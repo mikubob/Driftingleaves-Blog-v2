@@ -25,6 +25,7 @@ Home、Blog、Cv、Admin 四端各自维护源码、资源、配置和依赖，�
 - [接口索引](docs/API_INDEX.md)：按端和业务查找接口。
 - [接口文档](docs/API.md)：四端文档入口、通用协议与错误码。
 - [接口开发约定](docs/API_CONTRACT.md)：鉴权、事务、并发与资源访问规则。
+- [后端编写与接口文档同步规范](docs/后端编写与接口文档同步规范.md)
 - [数据库说明](sql/README.md)与[演示数据](sql/DEMO_DATA.md)。
 - [Docker 部署](DockerForDriftingLeaves/README.md)。
 - [后端依赖与模块](Backend/pom.xml)。

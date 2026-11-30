@@ -50,4 +50,7 @@ public interface TagMapper extends BaseMapper<BlogTag> {
      * @return 锁定的标签记录，不存在时返回 null
      */
     BlogTag lockById(@Param("id") long id);
+
+    /** 加共享锁检查标签是否存在。 */
+    Long lockSharedById(@Param("id") long id);
 }

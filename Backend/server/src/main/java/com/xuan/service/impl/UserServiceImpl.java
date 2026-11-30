@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.cache.UserAuthzCache;
+import com.xuan.cache.UserAuthCache;
 import com.xuan.client.OAuthProviderClient;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
@@ -92,7 +92,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private final OAuthBindingMapper oauth;
     private final AuthorizationMapper authorization;
     private final AuthorizationProvider permissions;
-    private final UserAuthzCache userAuthzCache;
+    private final UserAuthCache userAuthCache;
     private final BCryptPasswordEncoder encoder;
     private final SessionManager sessions;
     private final OAuthProviderClient providers;
@@ -264,7 +264,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
             // 4. 全部会话撤销成功后才能提交，并在提交后精准失效该用户的授权缓存。
             sessions.revokeAll(userId);
-            userAuthzCache.evictAfterCommit(userId);
+            userAuthCache.evictAfterCommit(userId);
         }
         return adminProfile(users.selectById(userId));
     }
@@ -309,7 +309,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         for (long userId : revoked) {
             sessions.revokeAll(userId);
         }
-        userAuthzCache.evictAfterCommit(targets.keySet());
+        userAuthCache.evictAfterCommit(targets.keySet());
         return BatchUtils.versions(items, versions);
     }
 
@@ -334,7 +334,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         for (long userId : targets.keySet()) {
             sessions.revokeAll(userId);
         }
-        userAuthzCache.evictAfterCommit(targets.keySet());
+        userAuthCache.evictAfterCommit(targets.keySet());
     }
 
     /**

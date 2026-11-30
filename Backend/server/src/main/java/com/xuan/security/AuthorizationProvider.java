@@ -2,7 +2,7 @@ package com.xuan.security;
 
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.stp.StpInterface;
-import com.xuan.cache.UserAuthzCache;
+import com.xuan.cache.UserAuthCache;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
 import com.xuan.mapper.AuthorizationMapper;
@@ -107,7 +107,7 @@ public class AuthorizationProvider implements StpInterface {
             "sys:log:query",
             "sys:log:delete");
     private final AuthorizationMapper mapper;
-    private final UserAuthzCache userAuthzCache;
+    private final UserAuthCache userAuthCache;
 
     /**
      * 按当前启用的用户、角色和权限，为 Sa-Token 返回有效权限码；同一次请求内复用缓存，避免拦截器重复查询。
@@ -129,7 +129,7 @@ public class AuthorizationProvider implements StpInterface {
      * 查询当前用户的有效权限，通过独立缓存组件读取，避免同类自调用绕过代理。
      */
     public CapabilitiesVO capabilities(long userId) {
-        return userAuthzCache.loadCapabilities(userId);
+        return userAuthCache.loadCapabilities(userId);
     }
 
     /**
@@ -158,7 +158,7 @@ public class AuthorizationProvider implements StpInterface {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<MenuNodeVO> menus(long userId) {
         // 1. 先查后台入口权限，普通 member 不返回后台菜单。
-        CapabilitiesVO capabilities = userAuthzCache.loadCapabilities(userId);
+        CapabilitiesVO capabilities = userAuthCache.loadCapabilities(userId);
         if (!capabilities.getPermissionCodes().contains("admin:access")) {
             return List.of();
         }
@@ -194,14 +194,14 @@ public class AuthorizationProvider implements StpInterface {
      */
     private CapabilitiesVO requestCapabilities(long userId) {
         if (!SaHolder.getContext().isValid()) {
-            return userAuthzCache.loadCapabilities(userId);
+            return userAuthCache.loadCapabilities(userId);
         }
         String key = REQUEST_CAPABILITIES_PREFIX + userId;
         Object cached = SaHolder.getStorage().get(key);
         if (cached instanceof CapabilitiesVO capabilities) {
             return capabilities;
         }
-        CapabilitiesVO loaded = userAuthzCache.loadCapabilities(userId);
+        CapabilitiesVO loaded = userAuthCache.loadCapabilities(userId);
         SaHolder.getStorage().set(key, loaded);
         return loaded;
     }

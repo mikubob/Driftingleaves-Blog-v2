@@ -22,7 +22,7 @@ import java.util.TreeMap;
  * 缓存用户有效角色、权限码及数据范围，读取回填带版本校验，授权变更提交后按用户 ID 精准失效。
  */
 @Component
-public class UserAuthzCache {
+public class UserAuthCache {
 
     public static final Duration TTL = Duration.ofMinutes(5);
 
@@ -30,9 +30,9 @@ public class UserAuthzCache {
     private final VersionedAccessCache accessCache;
     private final TransactionTemplate readOnlyTx;
 
-    public UserAuthzCache(AuthorizationMapper mapper,
-            VersionedAccessCache accessCache,
-            PlatformTransactionManager transactionManager) {
+    public UserAuthCache(AuthorizationMapper mapper,
+                         VersionedAccessCache accessCache,
+                         PlatformTransactionManager transactionManager) {
         this.mapper = mapper;
         this.accessCache = accessCache;
         this.readOnlyTx = new TransactionTemplate(transactionManager);

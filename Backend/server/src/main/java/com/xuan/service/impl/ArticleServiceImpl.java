@@ -33,6 +33,8 @@ import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IArticleService;
+import com.xuan.service.ICommentService;
+import com.xuan.service.ITagService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
 import com.xuan.store.FileStore;
@@ -67,7 +69,6 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -86,6 +87,8 @@ import java.util.TreeSet;
 public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> implements IArticleService {
 
     private final ArticleMapper articles;
+    private final ICommentService commentService;
+    private final ITagService tagService;
     private final ObjectProvider<IArticleService> self;
     private final SubscriptionNotifier notifications;
     private final UserMapper users;
@@ -386,7 +389,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .build();
         apply(article, request, references.coverUrl());
         articles.insert(article);
-        saveBody(article.getArticleId(), request, references.html(), references.fileIds());
+        saveContentAndRelations(article.getArticleId(), request, references.html(), references.fileIds());
         return profile(articles.scoped(article.getArticleId(), null, false));
     }
 
@@ -422,7 +425,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         // 4. 更新文章元数据与正文、标签及文件引用关联，返回最新详情与版本。
         apply(article, request, next.coverUrl());
         articles.updateArticle(article, requireAdmin("update"));
-        saveBody(id, request, next.html(), next.fileIds());
+        saveContentAndRelations(id, request, next.html(), next.fileIds());
         return profile(articles.scoped(id, null, false));
     }
 
@@ -460,40 +463,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             validateFiles(references.fileIds(), locked.files());
             lockAssociations(article.getCategoryId(), articles.tags(id).stream().map(BlogTag::getTagId).toList());
         }
-    }
-
-    /**
-     * 对已加锁的回收站文章执行永久删除，先锁住全部评论并自底向上删除，最后删除文章主记录。
-     */
-    private void applyPurge(long id) {
-        List<CommentNode> nodes = articles.lockComments(id);
-        requireArticle(articles.scoped(id, requireAdmin("purge"), false));
-
-        Map<Long, Long> parents = new HashMap<>();
-        Map<Long, Integer> children = new HashMap<>();
-        for (CommentNode node : nodes) {
-            parents.put(node.getCommentId(), node.getParentId());
-            if (node.getParentId() != null) {
-                children.merge(node.getParentId(), 1, Integer::sum);
-            }
-        }
-        ArrayDeque<Long> leaves = new ArrayDeque<>();
-        for (CommentNode node : nodes) {
-            if (!children.containsKey(node.getCommentId())) {
-                leaves.add(node.getCommentId());
-            }
-        }
-        while (CollUtil.isNotEmpty(leaves)) {
-            long comment = leaves.remove();
-            articles.deleteComment(id, comment);
-            Long parent = parents.get(comment);
-            if (parent != null && children.merge(parent, -1, Integer::sum) == 0) {
-                leaves.add(parent);
-            }
-        }
-
-        // 正文、标签和文件引用关联随数据库外键级联清理，保留附件文件。
-        articles.deleteScoped(id, requireAdmin("purge"));
     }
 
     /**
@@ -600,7 +569,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     }
 
     /**
-     * 持有文章锁时再锁分类和升序标签，避免检查存在后它们又被删掉。
+     * 先锁分类，再锁标签，防止保存或发布期间分类、标签被删除。
      *
      * @param category 分类可空，后台可引用隐藏分类
      * @param tags 入口已确认数量、不重复及ID格式的完整集合
@@ -609,11 +578,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (category != null && articles.lockCategory(category) == null) {
             throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
         }
-        for (long tag : new TreeSet<>(tags)) {
-            if (articles.lockTag(tag) == null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
-            }
-        }
+        tagService.lockTagsForArticle(tags);
     }
 
     /**
@@ -672,13 +637,16 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @param html 服务端生成并清理后的公开 HTML
      * @param fileIds 正文与封面引用的站内文件ID集合
      */
-    private void saveBody(long id, ArticleWriteDTO request, String html, Set<Long> fileIds) {
+    private void saveContentAndRelations(long id, ArticleWriteDTO request, String html, Set<Long> fileIds) {
         articles.saveContent(id, request.getMarkdownContent(), html);
+
+        // 替换这篇文章的标签关联，空列表会清空旧关联。
         articles.clearTags(id);
         Set<Long> sortedTags = new TreeSet<>(request.getTagIds());
         if (!sortedTags.isEmpty()) {
             articles.addTags(id, sortedTags);
         }
+
         articles.clearFiles(id);
         if (CollUtil.isNotEmpty(fileIds)) {
             articles.addFiles(id, new TreeSet<>(fileIds));
@@ -982,19 +950,23 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-delete", target = "blog:article", permission = "blog:article:delete")
     @ArticleCacheEvict
     public void recycleBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        lockBatchFiles(sorted, "delete");
+        List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
+        lockBatchFiles(sortedItems, "delete");
         List<ArticleRow> lockedArticles = new ArrayList<>();
-        for (var item : sorted) {
+
+        for (BatchItemDTO item : sortedItems) {
             long id = IdUtils.parse(item.getId());
             lockedArticles.add(lockArticle(id, "delete", item.getRevision(), Set.of()).article());
         }
+
+        // 只改变回收时间，恢复时仍可使用原正文、标签、评论、点赞和附件引用。
         LocalDateTime deletedAt = now();
         for (ArticleRow article : lockedArticles) {
-            if (article.getDeletedAt() == null) {
-                article.setDeletedAt(deletedAt);
-                articles.updateArticle(article, requireAdmin("delete"));
+            if (article.getDeletedAt() != null) {
+                continue;
             }
+            article.setDeletedAt(deletedAt);
+            articles.updateArticle(article, requireAdmin("delete"));
         }
     }
 
@@ -1006,10 +978,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-restore", target = "blog:article", permission = "blog:article:restore")
     @ArticleCacheEvict
     public BatchVersionsVO restoreBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        lockBatchFiles(sorted, "restore");
+        List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
+        lockBatchFiles(sortedItems, "restore");
         List<ArticleRow> lockedArticles = new ArrayList<>();
-        for (var item : sorted) {
+        for (BatchItemDTO item : sortedItems) {
             long id = IdUtils.parse(item.getId());
             ArticleRow article = lockArticle(id, "restore", item.getRevision(), Set.of()).article();
             if (article.getDeletedAt() == null) {
@@ -1017,37 +989,50 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             }
             lockedArticles.add(article);
         }
+
+        // 恢复到下架状态，保留首次发布时间，等用户主动发布。
         Map<Long, String> versions = new HashMap<>();
         for (ArticleRow article : lockedArticles) {
             article.setDeletedAt(null);
             article.setStatus(2);
             articles.updateArticle(article, requireAdmin("restore"));
-            versions.put(article.getArticleId(), profile(articles.scoped(article.getArticleId(), null, false)).getRevision());
+            long articleId = article.getArticleId();
+            ArticleProfileVO restored = profile(articles.scoped(articleId, null, false));
+            versions.put(articleId, restored.getRevision());
         }
         return BatchUtils.versions(items, versions);
     }
 
     /**
-     * 批量永久删除回收站文章，先锁住并检查全部目标，第二轮直接复用已加锁实体删除，任一失败则整批回滚。
+     * 批量永久删除回收站文章，任一失败则整批回滚。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = "batch-purge", target = "blog:article", permission = "blog:article:purge")
     @ArticleCacheEvict
     public void purgeBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        lockBatchFiles(sorted, "purge");
-        List<Long> lockedIds = new ArrayList<>();
-        for (var item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            ArticleRow article = lockArticle(id, "purge", item.getRevision(), Set.of()).article();
+        List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
+        lockBatchFiles(sortedItems, "purge");
+
+        List<Long> lockedArticleIds = new ArrayList<>();
+        for (BatchItemDTO item : sortedItems) {
+            long articleId = IdUtils.parse(item.getId());
+            ArticleRow article = lockArticle(articleId, "purge", item.getRevision(), Set.of()).article();
             if (article.getDeletedAt() == null) {
                 throw new BusinessException(409, "STATE_CONFLICT", "仅允许永久删除回收站文章");
             }
-            lockedIds.add(id);
+            lockedArticleIds.add(articleId);
         }
-        for (long id : lockedIds) {
-            applyPurge(id);
+
+        for (long articleId : lockedArticleIds) {
+            List<CommentNode> lockedComments = articles.lockComments(articleId);
+            // 等评论锁期间权限可能变化，删除评论前再次校验会话和文章范围。
+            requireArticle(articles.scoped(articleId, requireAdmin("purge"), false));
+            commentService.deleteLockedArticleComments(articleId, lockedComments);
+
+            // 外键级联清理正文、标签关联、点赞和附件引用，保留分类、标签和附件文件。
+            // 浏览明细保留，文章引用由外键置空。
+            articles.deleteScoped(articleId, requireAdmin("purge"));
         }
     }
 
@@ -1058,7 +1043,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         users.lockById(sessions.currentUserId());
         Long scope = requireAdmin(operation);
         List<Long> articleIds = new ArrayList<>(items.size());
-        for (var item : items) {
+        for (BatchItemDTO item : items) {
             long id = IdUtils.parse(item.getId());
             requireArticle(articles.scoped(id, scope, false));
             articleIds.add(id);

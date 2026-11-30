@@ -8,6 +8,7 @@ import com.xuan.dto.CommentOwnQueryDTO;
 import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.entity.BlogComment;
+import com.xuan.mapper.ArticleMapper.CommentNode;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.BatchVersionsVO;
@@ -64,6 +65,11 @@ public interface ICommentService extends IService<BlogComment> {
      * 根据id删除本人评论及全部子回复，不要求版本；即使有 ALL 范围，也只能选择自己的评论。
      */
     void deleteOwn(long id);
+
+    /**
+     * 永久删除文章的全部评论。调用方在同一事务中锁住文章和全部评论，并复核永久删除权限。
+     */
+    void deleteLockedArticleComments(long articleId, List<CommentNode> lockedComments);
 
     /**
      * 分页查询后台评论或一层回复，未传parentId保留平铺；SELF按所属文章作者限定。

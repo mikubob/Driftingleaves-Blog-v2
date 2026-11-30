@@ -153,13 +153,6 @@
         FOR UPDATE
     </select>
 
-    <!-- 删除文章下的单条评论 -->
-    <delete id="deleteComment">
-        DELETE FROM blog_comment
-        WHERE article_id = #{id}
-          AND comment_id = #{comment}
-    </delete>
-
     <!-- 永久删除回收站中的文章，并在 SQL 中限制操作者作者范围 -->
     <delete id="deleteScoped">
         DELETE FROM blog_article
@@ -302,14 +295,6 @@
         SELECT category_id
         FROM blog_category
         WHERE category_id = #{id}
-        FOR SHARE
-    </select>
-
-    <!-- 加共享锁检查标签是否存在 -->
-    <select id="lockTag" resultType="long">
-        SELECT tag_id
-        FROM blog_tag
-        WHERE tag_id = #{id}
         FOR SHARE
     </select>
 

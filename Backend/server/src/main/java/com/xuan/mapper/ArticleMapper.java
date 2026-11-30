@@ -76,14 +76,6 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<CommentNode> lockComments(@Param("id") long id);
 
     /**
-     * 按文章 ID 与评论 ID 删除单条评论，调用方按从叶到根顺序调用。
-     *
-     * @param id 文章 ID
-     * @param comment 评论 ID
-     */
-    void deleteComment(@Param("id") long id, @Param("comment") long comment);
-
-    /**
      * 永久删除回收站中的文章，并在 SQL 中限制操作者作者范围。
      *
      * @param id 文章 ID
@@ -192,14 +184,6 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @return 存在的分类 ID，不存在时返回 null
      */
     Long lockCategory(@Param("id") long id);
-
-    /**
-     * 加共享锁检查标签是否存在，调用方按标签 ID 升序调用。
-     *
-     * @param id 标签 ID
-     * @return 存在的标签 ID，不存在时返回 null
-     */
-    Long lockTag(@Param("id") long id);
 
     /**
      * 加行锁查询文件记录，调用方按文件 ID 升序锁定且早于文章锁。

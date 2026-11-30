@@ -42,6 +42,9 @@ public interface ITagService extends IService<BlogTag> {
      */
     BlogTag create(TagWriteDTO request);
 
+    /** 按id升序共享锁定文章引用的标签，任一不存在返回 400。调用方须在写事务中。 */
+    void lockTagsForArticle(List<Long> tagIds);
+
     /**
      * 根据id更新标签，先锁住标签并检查版本，再替换名称和 slug。
      */

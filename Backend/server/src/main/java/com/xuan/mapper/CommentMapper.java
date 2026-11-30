@@ -19,6 +19,9 @@ import java.util.List;
 @Mapper
 public interface CommentMapper extends BaseMapper<BlogComment> {
 
+    /** 根据文章id和评论id删除评论，调用方先删除子回复。 */
+    void deleteArticleComment(@Param("id") long articleId, @Param("comment") long commentId);
+
     /**
      * 加行锁查询 comment 站点配置，调用方须处于写事务内。
      *

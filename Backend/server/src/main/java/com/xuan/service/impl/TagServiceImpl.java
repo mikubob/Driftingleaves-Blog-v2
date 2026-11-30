@@ -33,7 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /**
  * 标签字典和成功日志一起提交，删除只清理关联，不删除文章。
@@ -48,6 +50,16 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     private final SessionManager sessions;
     private final AuthorizationProvider authorization;
     private final JsonMapper json;
+
+    /** 检查文章引用的标签，按id升序加共享锁，防止保存期间标签被删除。 */
+    @Override
+    public void lockTagsForArticle(List<Long> tagIds) {
+        for (long tagId : new TreeSet<>(tagIds)) {
+            if (tags.lockSharedById(tagId) == null) {
+                throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
+            }
+        }
+    }
 
     /**
      * 前台按 ID 升序取标签，不返回创建和修改时间。
@@ -215,16 +227,17 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             @CacheEvict(cacheNames = "sitemap", allEntries = true)
     })
     public void deleteBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        for (var item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            String revision = item.getRevision();
-            BlogTag row = lockTag(id, "delete");
-            checkRevision(row, revision);
+        List<Long> lockedTagIds = new ArrayList<>();
+        for (BatchItemDTO item : BatchUtils.sorted(items)) {
+            long tagId = IdUtils.parse(item.getId());
+            BlogTag tag = lockTag(tagId, "delete");
+            checkRevision(tag, item.getRevision());
+            lockedTagIds.add(tagId);
         }
-        for (var item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            tags.deleteById(id);
+
+        // 外键清理这些标签的文章关联，保留文章和其他标签。
+        for (long tagId : lockedTagIds) {
+            tags.deleteById(tagId);
         }
     }
 

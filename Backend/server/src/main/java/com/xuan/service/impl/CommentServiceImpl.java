@@ -62,11 +62,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -589,7 +589,38 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             ids.addAll(children.getOrDefault(ids.get(index), List.of()));
         }
         for (long id : ids.reversed()) {
-            articles.deleteComment(row.getArticleId(), id);
+            comments.deleteArticleComment(row.getArticleId(), id);
+        }
+    }
+
+    /** 永久删除文章时，从末层回复开始清理全部评论，满足父评论和根评论的 RESTRICT 外键。 */
+    @Override
+    public void deleteLockedArticleComments(long articleId, List<CommentNode> lockedComments) {
+        Map<Long, Long> parentByCommentId = new HashMap<>();
+        Map<Long, Integer> remainingReplies = new HashMap<>();
+        for (CommentNode comment : lockedComments) {
+            Long parentId = comment.getParentId();
+            parentByCommentId.put(comment.getCommentId(), parentId);
+            if (parentId != null) {
+                remainingReplies.merge(parentId, 1, Integer::sum);
+            }
+        }
+
+        ArrayDeque<Long> commentsWithoutReplies = new ArrayDeque<>();
+        for (CommentNode comment : lockedComments) {
+            long commentId = comment.getCommentId();
+            if (!remainingReplies.containsKey(commentId)) {
+                commentsWithoutReplies.add(commentId);
+            }
+        }
+
+        while (!commentsWithoutReplies.isEmpty()) {
+            long commentId = commentsWithoutReplies.remove();
+            comments.deleteArticleComment(articleId, commentId);
+            Long parentId = parentByCommentId.get(commentId);
+            if (parentId != null && remainingReplies.merge(parentId, -1, Integer::sum) == 0) {
+                commentsWithoutReplies.add(parentId);
+            }
         }
     }
 
@@ -713,24 +744,24 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     @OperationLog(type = "batch-review", target = "blog:comment", permission = "blog:comment:review")
     @CacheEvict(cacheNames = "comments", allEntries = true)
     public BatchVersionsVO reviewBatch(List<BatchItemDTO> items, int status) {
-        var sorted = BatchUtils.sorted(items);
+        List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
         lockBatchArticles(items.stream().map(item -> IdUtils.parse(item.getId())).toList(), "review");
-        Map<Long, CommentRow> lockedRows = new LinkedHashMap<>();
-        for (var item : sorted) {
+        List<CommentRow> lockedComments = new ArrayList<>();
+        for (BatchItemDTO item : sortedItems) {
             long id = IdUtils.parse(item.getId());
             CommentRow row = lockComment(id, "review", false);
             checkRevision(row, item.getRevision());
-            lockedRows.put(id, row);
+            lockedComments.add(row);
         }
+
         Long author = requireAdmin("review");
         Map<Long, String> versions = new HashMap<>();
-        for (var entry : lockedRows.entrySet()) {
-            CommentRow row = entry.getValue();
+        for (CommentRow row : lockedComments) {
             if (row.getStatus() != status) {
                 row.setStatus(status);
                 comments.change(row, author, null);
             }
-            versions.put(entry.getKey(), revision(row));
+            versions.put(row.getCommentId(), revision(row));
         }
         return BatchUtils.versions(items, versions);
     }
@@ -743,16 +774,19 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     @OperationLog(type = "batch-delete", target = "blog:comment", permission = "blog:comment:moderate")
     @CacheEvict(cacheNames = "comments", allEntries = true)
     public void moderateBatch(List<String> ids) {
-        var sorted = BatchUtils.ids(ids);
-        lockBatchArticles(sorted, "moderate");
-        Map<Long, CommentRow> selected = new HashMap<>();
-        for (long id : sorted) {
-            selected.put(id, lockComment(id, "moderate", false));
+        List<Long> sortedCommentIds = BatchUtils.ids(ids);
+        lockBatchArticles(sortedCommentIds, "moderate");
+        List<CommentRow> lockedComments = new ArrayList<>();
+        for (long commentId : sortedCommentIds) {
+            lockedComments.add(lockComment(commentId, "moderate", false));
         }
-        for (long id : sorted) {
-            if (comments.selectById(id) != null) {
-                deleteTree(selected.get(id), false);
+
+        for (CommentRow comment : lockedComments) {
+            // 父子一起选中时，子回复可能已随前一条删除。
+            if (comments.selectById(comment.getCommentId()) == null) {
+                continue;
             }
+            deleteTree(comment, false);
         }
     }
 

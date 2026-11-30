@@ -2330,7 +2330,7 @@ Location: /api/v1/admin/articles/101
 | `isTop` | integer | 是 | 0/1，默认 0 |
 | `allowComment` | integer | 是 | 0/1，默认 1 |
 | `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
-| `tagIds` | ID[] | 是 | ≤20 个，不重复且全部存在，默认 [] |
+| `tagIds` | ID[] | 是 | ≤20 个，不重复且全部存在，空数组清空标签关联 |
 
 #### 请求示例
 
@@ -2377,7 +2377,7 @@ X-Revision: "<current-revision>"
 }
 ```
 
-回收站不可编辑；当前已发布时还须 publish 权限及其数据范围。拒绝 status/authorId/publishTime/htmlContent 等服务端字段。
+回收站不可编辑；当前已发布时还须 publish 权限及其数据范围。拒绝 status/authorId/publishTime/htmlContent 等服务端字段。保存时完整替换文章的标签关联，标签字典保留。引用的标签不存在时返回 `400/VALIDATION_ERROR`，文章资料、正文及原有关联都保留。
 
 ---
 
@@ -6139,7 +6139,7 @@ Content-Type: application/json
 | 业务权限 | `blog:article:delete`，逐篇检查 ALL/SELF |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchDeleted` |
 
-继承[既有业务规则](API_CONTRACT.md#model-12-4)，仅设置 deletedAt，保留原状态、正文、标签、slug、评论和点赞，不删除文件。同目标已回收的处理沿用单条接口，仍先校验版本，不扩大为永久删除。
+按[批量公共约定](#admin-batch)提交每篇文章的版本。移入回收站只改变回收时间，保留原状态、正文、标签关联、slug、评论、点赞和附件引用。目标已在回收站时仍校验版本，通过后保留原回收时间。任一目标失败，整批文章保留原状。详见[文章开发约定](API_CONTRACT.md#model-12-4)。
 
 <a id="api-46"></a>
 
@@ -6153,7 +6153,7 @@ Content-Type: application/json
 | 业务权限 | `blog:article:restore`，逐篇检查 ALL/SELF |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchVersions` |
 
-全部目标必须在回收站，否则整批 409。继承[既有业务规则](API_CONTRACT.md#model-12-4)，统一恢复为下架 status=2、deletedAt=null，保留首次发布时间，不自动公开或发送发布通知。
+按[批量公共约定](#admin-batch)提交回收站详情中的版本。全部目标必须在回收站，否则返回 `409/STATE_CONFLICT`，整批保留原状。恢复统一设置 `status=2`、`deletedAt=null`，保留正文、标签关联、评论、点赞、附件引用和首次发布时间。重新公开须主动发布。
 
 <a id="api-159"></a>
 
@@ -6167,7 +6167,7 @@ Content-Type: application/json
 | 业务权限 | 同时具备 `blog:article:delete`、`blog:article:purge`；两项范围分别逐篇检查 |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchDeleted` |
 
-全部目标须先回收，不能混入正常文章。按[既有业务规则](API_CONTRACT.md#model-12-4)清理正文、标签关联、点赞及完整评论树；保留分类/标签字典、文件对象、历史审计和浏览明细，浏览关联 articleId 置 null。整批不可恢复，不能改成循环提交多个永久删除请求。
+按[批量公共约定](#admin-batch)提交回收站详情中的版本。全部目标须先回收，任一目标处于正常状态时返回 `409/STATE_CONFLICT`。先从末层回复开始删除全部评论，再删除文章，由外键清理正文、标签关联、点赞和附件引用。分类、标签、文件元数据、文件对象、历史审计和浏览明细仍保留，浏览明细的 `articleId` 置空。任一目标失败，整批数据库删除回滚。成功后无法恢复，详见[永久删除开发约定](API_CONTRACT.md#permanent-delete-rules)。
 
 <a id="api-52"></a>
 

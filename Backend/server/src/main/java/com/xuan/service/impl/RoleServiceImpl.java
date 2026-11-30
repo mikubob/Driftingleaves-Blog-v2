@@ -4,7 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.cache.UserAuthzCache;
+import com.xuan.cache.UserAuthCache;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
@@ -54,7 +54,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private final UserMapper users;
     private final IUserService identities;
     private final AuthorizationProvider authorization;
-    private final UserAuthzCache userAuthzCache;
+    private final UserAuthCache userAuthCache;
     private final SessionManager sessions;
     private final JsonMapper json;
 
@@ -277,7 +277,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         for (long userId : affected) {
             sessions.revokeAll(userId);
         }
-        userAuthzCache.evictAfterCommit(affected);
+        userAuthCache.evictAfterCommit(affected);
     }
 
     /**
