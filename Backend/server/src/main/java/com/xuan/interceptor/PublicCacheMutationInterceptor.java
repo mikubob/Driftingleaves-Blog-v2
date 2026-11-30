@@ -17,14 +17,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Intercepts(@Signature(type = Executor.class, method = "update", args = {MappedStatement.class, Object.class}))
 public class PublicCacheMutationInterceptor implements Interceptor {
-    private final PublicCacheStore store;
+    private final PublicCacheStore publicCacheStore;
 
     /**
      * 登记缓存保护后执行写入，登记失败时由原事务回滚。
      */
     @Override
     public Object intercept(Invocation invocation) throws Throwable {
-        store.beforeMutation();
+        publicCacheStore.beforeMutation();
         return invocation.proceed();
     }
 }

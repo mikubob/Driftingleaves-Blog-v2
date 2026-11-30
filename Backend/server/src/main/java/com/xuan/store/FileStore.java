@@ -27,8 +27,8 @@ import java.nio.file.StandardCopyOption;
 @RequiredArgsConstructor
 public class FileStore {
 
-    private final FileProperties files;
-    private final AliOssProperties ossProperties;
+    private final FileProperties fileProperties;
+    private final AliOssProperties aliOssProperties;
     private final ObjectProvider<AliOssClient> oss;
 
     /**
@@ -39,7 +39,7 @@ public class FileStore {
     public void requireAvailable(BlogFile file) {
         if ("oss".equals(file.getStorageType())) {
             AliOssClient client = oss.getIfAvailable();
-            if (client == null || !file.getBucket().equals(ossProperties.getBucket()) || !client.exists(
+            if (client == null || !file.getBucket().equals(aliOssProperties.getBucket()) || !client.exists(
                     file.getObjectKey())) {
                 throw unavailable();
             }
@@ -62,8 +62,8 @@ public class FileStore {
      */
     public Path temporary() {
         try {
-            Files.createDirectories(files.getLocalRoot());
-            return Files.createTempFile(files.getLocalRoot().toRealPath(), ".upload-", ".tmp");
+            Files.createDirectories(fileProperties.getLocalRoot());
+            return Files.createTempFile(fileProperties.getLocalRoot().toRealPath(), ".upload-", ".tmp");
         } catch (IOException exception) {
             throw unavailable();
         }
@@ -77,7 +77,7 @@ public class FileStore {
         AliOssClient client = oss.getIfAvailable();
         if (client != null) {
             file.setStorageType("oss");
-            file.setBucket(ossProperties.getBucket());
+            file.setBucket(aliOssProperties.getBucket());
             try (InputStream input = Files.newInputStream(temporary)) {
                 long size = Files.size(temporary);
                 file.setObjectKey(client.upload(input, size, extension, publicImage));
@@ -105,7 +105,7 @@ public class FileStore {
      * 根据服务端保存的目录区分公开图片和普通附件。
      */
     public boolean isPublicImage(BlogFile file) {
-        String prefix = "oss".equals(file.getStorageType()) ? ossProperties.getKeyPrefix() : "";
+        String prefix = "oss".equals(file.getStorageType()) ? aliOssProperties.getKeyPrefix() : "";
         return file.getObjectKey().startsWith(prefix + FileUtils.PUBLIC_IMAGE_CATEGORY + "/");
     }
 
@@ -196,7 +196,7 @@ public class FileStore {
      */
     private AliOssClient ossClient(BlogFile file) {
         AliOssClient client = oss.getIfAvailable();
-        if (client == null || !ossProperties.getBucket().equals(file.getBucket())) {
+        if (client == null || !aliOssProperties.getBucket().equals(file.getBucket())) {
             throw unavailable();
         }
         return client;
@@ -211,7 +211,7 @@ public class FileStore {
                 || !FileUtils.validObjectKey(file.getObjectKey())) {
             throw unavailable();
         }
-        Path root = files.getLocalRoot().toRealPath();
+        Path root = fileProperties.getLocalRoot().toRealPath();
         Path target = root.resolve(file.getObjectKey()).normalize();
         Path parent = target.getParent();
         // 分组目录尚未创建或已被清走时，仍先检查已有上级，保证上传和重试删除不越界。

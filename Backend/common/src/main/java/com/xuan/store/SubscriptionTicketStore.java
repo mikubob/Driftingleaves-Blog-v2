@@ -27,14 +27,14 @@ public class SubscriptionTicketStore {
             redis.call('DEL',KEYS[1])
             return 1
             """, Long.class);
-    private final StringRedisTemplate redis;
-    private final AuthProperties properties;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
 
     /**
      * 生成订阅确认票据，持有用户和订阅锁时更新申请轮次，旧票据立即失效。
      */
     public void issue(String ticket, long user, String round, String value) {
-        redis.execute(ISSUE, List.of(key("confirm", ticket), roundKey(user)), value, round);
+        stringRedisTemplate.execute(ISSUE, List.of(key("confirm", ticket), roundKey(user)), value, round);
     }
 
     /**
@@ -44,7 +44,7 @@ public class SubscriptionTicketStore {
         if (ticket == null || !ticket.matches("[A-Za-z0-9_-]{43}")) {
             throw invalid();
         }
-        String value = redis.opsForValue().get(key(kind, ticket));
+        String value = stringRedisTemplate.opsForValue().get(key(kind, ticket));
         if (value == null) {
             throw invalid();
         }
@@ -55,7 +55,7 @@ public class SubscriptionTicketStore {
      * 一次性使用订阅确认票据，完整数据和申请轮次匹配后才删除，不能消耗其他账号的票据。
      */
     public void consume(String ticket, long user, String round, String expected) {
-        if (!Long.valueOf(1).equals(redis.execute(CONSUME, List.of(key("confirm", ticket), roundKey(user)), expected, round))) {
+        if (!Long.valueOf(1).equals(stringRedisTemplate.execute(CONSUME, List.of(key("confirm", ticket), roundKey(user)), expected, round))) {
             throw invalid();
         }
     }
@@ -64,14 +64,14 @@ public class SubscriptionTicketStore {
      * 生成新的退订轮次标识，另存随机值，避免同一毫秒重新订阅时旧链接又生效。
      */
     public void newDeliveryRound(long subscription) {
-        redis.opsForValue().set(deliveryKey(subscription), TokenUtils.random());
+        stringRedisTemplate.opsForValue().set(deliveryKey(subscription), TokenUtils.random());
     }
 
     /**
      * 获取当前退订轮次，缺失时拒绝旧链接，不根据时间推算。
      */
     public String deliveryRound(long subscription) {
-        return redis.opsForValue().get(deliveryKey(subscription));
+        return stringRedisTemplate.opsForValue().get(deliveryKey(subscription));
     }
 
     /**
@@ -79,7 +79,7 @@ public class SubscriptionTicketStore {
      */
     public String unsubscribeTicket(String value) {
         String ticket = TokenUtils.random();
-        redis.opsForValue().set(key("unsubscribe", ticket), value, Duration.ofDays(30));
+        stringRedisTemplate.opsForValue().set(key("unsubscribe", ticket), value, Duration.ofDays(30));
         return ticket;
     }
 
@@ -87,21 +87,21 @@ public class SubscriptionTicketStore {
      * 生成票据缓存键，只使用摘要，不保存原票据。
      */
     private String key(String kind, String ticket) {
-        return properties.getRedisPrefix() + "subscription:" + kind + ":" + TokenUtils.digest(ticket);
+        return authProperties.getRedisPrefix() + "subscription:" + kind + ":" + TokenUtils.digest(ticket);
     }
 
     /**
      * 生成申请轮次缓存键，每个用户只保留当前轮次。
      */
     private String roundKey(long user) {
-        return properties.getRedisPrefix() + "subscription:application:" + user;
+        return authProperties.getRedisPrefix() + "subscription:application:" + user;
     }
 
     /**
      * 生成退订轮次缓存键，该轮次不用于登录认证。
      */
     private String deliveryKey(long subscription) {
-        return properties.getRedisPrefix() + "subscription:delivery:" + subscription;
+        return authProperties.getRedisPrefix() + "subscription:delivery:" + subscription;
     }
 
     /**

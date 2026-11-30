@@ -42,7 +42,7 @@ public class RedisRateLimiter {
             end
             return ttl
             """, Long.class);
-    private final StringRedisTemplate redis;
+    private final StringRedisTemplate stringRedisTemplate;
 
     /**
      * 增加请求次数，用一次脚本更新各项计数，任一超限就拒绝。
@@ -61,14 +61,14 @@ public class RedisRateLimiter {
         List<String> args = new ArrayList<>();
         args.add(Integer.toString(windowSeconds));
         limits.forEach(n -> args.add(n.toString()));
-        reject(redis.execute(HIT, keys, args.toArray()));
+        reject(stringRedisTemplate.execute(HIT, keys, args.toArray()));
     }
 
     /**
      * 检查已有请求次数，不增加计数，供只统计失败次数的密码登录使用。
      */
     public void check(List<String> keys, int limit) {
-        reject(redis.execute(CHECK, keys, Integer.toString(limit)));
+        reject(stringRedisTemplate.execute(CHECK, keys, Integer.toString(limit)));
     }
 
     /**

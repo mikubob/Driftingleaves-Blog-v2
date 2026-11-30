@@ -18,9 +18,9 @@ import java.util.List;
 @EnableWebSocket
 @RequiredArgsConstructor
 public class OnlineWebSocketConfig implements WebSocketConfigurer {
-    private final OnlineWebSocketHandler handler;
-    private final OnlineHandshakeInterceptor handshake;
-    private final PublicSiteProperties sites;
+    private final OnlineWebSocketHandler onlineWebSocketHandler;
+    private final OnlineHandshakeInterceptor onlineHandshakeInterceptor;
+    private final PublicSiteProperties publicSiteProperties;
 
     /**
      * 注册主页、博客和简历的在线统计连接。
@@ -28,8 +28,8 @@ public class OnlineWebSocketConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         for (String site : List.of("home", "blog", "cv")) {
-            registry.addHandler(handler, "/" + site + "/ws/online").addInterceptors(handshake)
-                    .setAllowedOrigins(sites.origin(site));
+            registry.addHandler(onlineWebSocketHandler, "/" + site + "/ws/online").addInterceptors(onlineHandshakeInterceptor)
+                    .setAllowedOrigins(publicSiteProperties.origin(site));
         }
     }
 }

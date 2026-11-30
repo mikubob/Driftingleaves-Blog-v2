@@ -68,16 +68,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     private final ObjectProvider<IFileService> fileService;
 
-    private final FileMapper files;
-    private final ArticleMapper articles;
-    private final MusicMapper music;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final FileContentPolicy contentPolicy;
-    private final MusicAttachmentPolicy musicResources;
-    private final FileStore storage;
+    private final FileMapper fileMapper;
+    private final ArticleMapper articleMapper;
+    private final MusicMapper musicMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final FileContentPolicy fileContentPolicy;
+    private final MusicAttachmentPolicy musicAttachmentPolicy;
+    private final FileStore fileStore;
     private final ImageProperties imageProperties;
     private final PublicSiteProperties publicSiteProperties;
     private final PlatformTransactionManager transactionManager;
@@ -89,7 +89,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<FileVO> listFiles(FileQueryDTO query) {
         Long filter = query.getUploaderId() == null ? null : IdUtils.parse(query.getUploaderId());
-        return PageResult.from(files.filePage(new Page<>(query.getPage(), query.getPageSize()), query,
+        return PageResult.from(fileMapper.filePage(new Page<>(query.getPage(), query.getPageSize()), query,
                 requireAdmin("query"), filter).convert(this::view));
     }
 
@@ -99,7 +99,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FileVO detail(long id) {
-        return view(requireFile(articles.scopedFile(id, requireAdmin("query"))));
+        return view(requireFile(articleMapper.scopedFile(id, requireAdmin("query"))));
     }
 
     /**
@@ -142,13 +142,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         }
 
         // 2. 在数据库事务外流式落盘、按类型校验并上传存储，避免行锁与数据库连接被存储 I/O 占用。
-        Path temporary = storage.temporary();
+        Path temporary = fileStore.temporary();
         BlogFile row = new BlogFile();
         boolean committed = false;
         try {
             long sizeBytes = copyBounded(upload, temporary, limit);
             if (mime.startsWith("image/")) {
-                BufferedImage image = contentPolicy.validateImage(temporary, extension);
+                BufferedImage image = fileContentPolicy.validateImage(temporary, extension);
                 byte[] originalBytes = Files.readAllBytes(temporary);
                 byte[] compressed = ImageCompressUtils.compress(originalBytes, image, extension, imageProperties);
                 if (imageProperties.isEnabled()) {
@@ -160,17 +160,17 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                     sizeBytes = compressed.length;
                 }
             } else if (mime.startsWith("audio/")) {
-                contentPolicy.validateAudio(temporary, sizeBytes, extension);
+                fileContentPolicy.validateAudio(temporary, sizeBytes, extension);
             } else {
-                contentPolicy.validateLyrics(Files.readAllBytes(temporary), extension);
+                fileContentPolicy.validateLyrics(Files.readAllBytes(temporary), extension);
             }
 
-            row.setUploaderId(sessions.currentUserId());
+            row.setUploaderId(sessionManager.currentUserId());
             row.setOriginalName(name);
             row.setMimeType(mime);
             row.setUploadUsage(FileUploadUsagePolicy.resolve(usage, mime));
             row.setSizeBytes(BigInteger.valueOf(sizeBytes));
-            storage.store(temporary, extension, row, publicImage);
+            fileStore.store(temporary, extension, row, publicImage);
 
             // 3. 通过代理进入短写事务复核权限、写入元数据并记录成功审计日志。
             FileVO result = fileService.getObject().commitUpload(upload, row);
@@ -179,7 +179,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         } catch (IOException exception) {
             throw unavailable();
         } finally {
-            storage.cleanup(temporary, committed ? null : row);
+            fileStore.cleanup(temporary, committed ? null : row);
         }
     }
 
@@ -190,11 +190,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = "upload", target = "blog:file", permission = "blog:file:upload")
     public FileVO commitUpload(MultipartFile upload, BlogFile row) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         // 内容处理和存储可能耗时，提交前还要确认原 Token 与上传权限未被撤销。
         requireAdmin("upload");
-        files.insert(row);
-        return view(files.selectById(row.getFileId()));
+        fileMapper.insert(row);
+        return view(fileMapper.selectById(row.getFileId()));
     }
 
     /**
@@ -202,7 +202,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent original(long id) {
-        BlogFile file = readOnly(() -> requireFile(articles.scopedFile(id, requireAdmin("query"))));
+        BlogFile file = readOnly(() -> requireFile(articleMapper.scopedFile(id, requireAdmin("query"))));
         return content(file);
     }
 
@@ -211,8 +211,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent displayImage(long id) {
-        BlogFile file = readOnly(() -> requireFile(articles.scopedFile(id, null)));
-        if (!storage.isPublicImage(file)) {
+        BlogFile file = readOnly(() -> requireFile(articleMapper.scopedFile(id, null)));
+        if (!fileStore.isPublicImage(file)) {
             throw missing();
         }
         String name = switch (file.getMimeType()) {
@@ -220,7 +220,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             case "image/png" -> "image.png";
             default -> "image.jpg";
         };
-        return storage.open(file, name);
+        return fileStore.open(file, name);
     }
 
     /**
@@ -231,23 +231,23 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @OperationLog(type = "delete", target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
     public void delete(long id) {
         // 1. 锁住操作者和目标文件，复核删除权限与范围。
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("delete");
-        articles.lockFile(id);
-        BlogFile row = requireFile(articles.scopedFile(id, requireAdmin("delete")));
+        articleMapper.lockFile(id);
+        BlogFile row = requireFile(articleMapper.scopedFile(id, requireAdmin("delete")));
 
         // 2. 检查音乐引用与 blog_article_file 关联表索引，仍被引用时拒绝删除。
-        if (music.hasFileReference(musicResources.fileUrl(id))) {
+        if (musicMapper.hasFileReference(musicAttachmentPolicy.fileUrl(id))) {
             throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被音乐引用");
         }
-        if (files.hasArticleReference(id)) {
+        if (fileMapper.hasArticleReference(id)) {
             throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被文章引用");
         }
 
         // 3. 再次确认权限后先删存储对象，并登记未提交时的告警日志。
         Long scope = requireAdmin("delete");
-        requireFile(articles.scopedFile(id, scope));
-        storage.delete(row);
+        requireFile(articleMapper.scopedFile(id, scope));
+        fileStore.delete(row);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
              * 文件已删除但数据库未提交时，记录清理失败，供后续重试。
@@ -260,7 +260,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 }
             }
         });
-        files.deleteScoped(id, scope);
+        fileMapper.deleteScoped(id, scope);
     }
 
     /**
@@ -269,13 +269,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     public FileContent attachment(long articleId, long fileId, boolean admin) {
         BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(articles.scopedFile(fileId, admin ? requireAdmin("query") : null));
-            ArticleRow article = admin ? articles.scoped(articleId, articleScope(), false)
-                    : articles.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
+            BlogFile candidate = requireFile(articleMapper.scopedFile(fileId, admin ? requireAdmin("query") : null));
+            ArticleRow article = admin ? articleMapper.scoped(articleId, articleScope(), false)
+                    : articleMapper.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
             if (article == null) {
                 throw missing();
             }
-            if (!files.hasArticleFileReference(articleId, fileId)) {
+            if (!fileMapper.hasArticleFileReference(articleId, fileId)) {
                 throw missing();
             }
             return candidate;
@@ -289,8 +289,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     public FileContent musicAttachment(long fileId) {
         BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(articles.scopedFile(fileId, null));
-            if (!music.hasPublicFileReference(musicResources.fileUrl(fileId))) {
+            BlogFile candidate = requireFile(articleMapper.scopedFile(fileId, null));
+            if (!musicMapper.hasPublicFileReference(musicAttachmentPolicy.fileUrl(fileId))) {
                 throw missing();
             }
             return candidate;
@@ -316,7 +316,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             }
         }
         if (total == 0) {
-            throw contentPolicy.invalid();
+            throw fileContentPolicy.invalid();
         }
         return total;
     }
@@ -325,20 +325,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 检查文件操作权限，原 Token 和账号必须仍有效，ALL/SELF 只使用本次操作的授权。
      */
     private Long requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        return "ALL".equals(authorization.requireScope(actor, "blog:file:" + operation)) ? null : actor;
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        return "ALL".equals(authorizationProvider.requireScope(actor, "blog:file:" + operation)) ? null : actor;
     }
 
     /**
      * 检查文章查询范围，文件的 ALL 权限不能扩大文章的 SELF 范围。
      */
     private Long articleScope() {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        return "ALL".equals(authorization.requireScope(actor, "blog:article:query")) ? null : actor;
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        return "ALL".equals(authorizationProvider.requireScope(actor, "blog:article:query")) ? null : actor;
     }
 
     /**
@@ -358,7 +358,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 .storageType(row.getStorageType())
                 .createTime(row.getCreateTime())
                 .previewUrl("/api/v1/admin/files/" + row.getFileId() + "/content")
-                .publicImage(storage.isPublicImage(row))
+                .publicImage(fileStore.isPublicImage(row))
                 .usage(usage)
                 .usages(List.of(usage))
                 .build();
@@ -388,7 +388,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 在事务外流式打开存储文件，返回本地路径或远端输入流描述。
      */
     private FileContent content(BlogFile row) {
-        return storage.open(row, row.getOriginalName());
+        return fileStore.open(row, row.getOriginalName());
     }
 
     /**

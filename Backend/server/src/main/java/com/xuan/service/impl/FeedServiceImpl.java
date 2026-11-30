@@ -45,12 +45,12 @@ public class FeedServiceImpl implements IFeedService {
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     private static final String OPEN = XML + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
     private static final String CLOSE = "</urlset>";
-    private final FeedMapper feeds;
-    private final ArticleMapper articles;
-    private final ArticleAttachmentPolicy attachments;
-    private final SiteConfigMapper configs;
-    private final PublicSiteProperties sites;
-    private final JsonMapper json;
+    private final FeedMapper feedMapper;
+    private final ArticleMapper articleMapper;
+    private final ArticleAttachmentPolicy articleAttachmentPolicy;
+    private final SiteConfigMapper siteConfigMapper;
+    private final PublicSiteProperties publicSiteProperties;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
@@ -60,26 +60,26 @@ public class FeedServiceImpl implements IFeedService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "rss", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public String rss() {
-        String base = sites.base("blog").toString();
-        BlogSiteConfig config = configs.selectById("site");
+        String base = publicSiteProperties.base("blog").toString();
+        BlogSiteConfig config = siteConfigMapper.selectById("site");
         if (config == null || config.getIsPublic() != 1) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "公开站点配置不可用");
         }
-        JsonNode value = json.readTree(config.getConfigValue());
+        JsonNode value = jsonMapper.readTree(config.getConfigValue());
         StringBuilder xml = new StringBuilder(XML).append(
                 "<rss version=\"2.0\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\"><channel>");
         xml.append(tag("title", value.path("title").asString())).append(tag("link", base))
                 .append(tag("description", value.path("description").asString()));
-        List<BlogArticle> recent = feeds.recent(now());
+        List<BlogArticle> recent = feedMapper.recent(now());
         Map<Long, BlogArticleContent> contents = new HashMap<>();
         if (CollUtil.isNotEmpty(recent)) {
             List<Long> ids = recent.stream().map(BlogArticle::getArticleId).toList();
-            for (BlogArticleContent item : articles.contentsByIds(ids)) {
+            for (BlogArticleContent item : articleMapper.contentsByIds(ids)) {
                 contents.put(item.getArticleId(), item);
             }
         }
         for (BlogArticle row : recent) {
-            String link = sites.articleUrl(row.getSlug());
+            String link = publicSiteProperties.articleUrl(row.getSlug());
             xml.append("<item>").append(tag("title", row.getTitle())).append(tag("link", link))
                     .append("<guid isPermaLink=\"true\">").append(escape(link)).append("</guid>")
                     .append(tag("pubDate",
@@ -101,12 +101,12 @@ public class FeedServiceImpl implements IFeedService {
         // 1. 初始化分页收集器，先写入已配置的公开站点首页地址。
         int wanted = ObjectUtil.defaultIfNull(requested, 1);
         SitemapPages pages = new SitemapPages(wanted);
-        pages.add(sites.base("blog").toString(), null);
-        if (!StrUtil.nullToEmpty(sites.getHomeBaseUrl()).isBlank()) {
-            pages.add(sites.base("home").toString(), null);
+        pages.add(publicSiteProperties.base("blog").toString(), null);
+        if (!StrUtil.nullToEmpty(publicSiteProperties.getHomeBaseUrl()).isBlank()) {
+            pages.add(publicSiteProperties.base("home").toString(), null);
         }
-        if (!StrUtil.nullToEmpty(sites.getCvBaseUrl()).isBlank()) {
-            pages.add(sites.base("cv").toString(), null);
+        if (!StrUtil.nullToEmpty(publicSiteProperties.getCvBaseUrl()).isBlank()) {
+            pages.add(publicSiteProperties.base("cv").toString(), null);
         }
 
         // 2. 按游标分批读取公开文章、分类和标签，按条数与字节数上限切分站点地图页。
@@ -114,12 +114,12 @@ public class FeedServiceImpl implements IFeedService {
         long after = 0;
         LocalDateTime at = now();
         while (true) {
-            List<SitemapRow> batch = feeds.sitemap(kind, after, at);
+            List<SitemapRow> batch = feedMapper.sitemap(kind, after, at);
             if (CollUtil.isEmpty(batch)) {
                 break;
             }
             for (SitemapRow row : batch) {
-                String link = sites.base("blog").toString() + switch (row.getKind()) {
+                String link = publicSiteProperties.base("blog").toString() + switch (row.getKind()) {
                     case 1 -> "/articles/";
                     case 2 -> "/categories/";
                     case 3 -> "/tags/";
@@ -143,7 +143,7 @@ public class FeedServiceImpl implements IFeedService {
         // 子图链接明确指向已存在的后端接口，不依赖额外的前端路由。
         for (int page = 1; page <= pages.page; page++) {
             index.append("<sitemap>")
-                    .append(tag("loc", sites.base("api").toString() + "/blog/sitemap.xml?page=" + page))
+                    .append(tag("loc", publicSiteProperties.base("api").toString() + "/blog/sitemap.xml?page=" + page))
                     .append("</sitemap>");
         }
         return index.append("</sitemapindex>").toString();
@@ -171,13 +171,13 @@ public class FeedServiceImpl implements IFeedService {
         }
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? content.getHtmlContent()
-                : attachments.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
+                : articleAttachmentPolicy.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
         Document document = Jsoup.parseBodyFragment(html, link);
         for (Element element : document.select("a[href], img[src]")) {
             String attribute = element.normalName().equals("a") ? "href" : "src";
             String value = element.attr(attribute);
             if (value.startsWith("/api/v1/blog/articles/")) {
-                element.attr(attribute, sites.base("api") + value.substring("/api/v1".length()));
+                element.attr(attribute, publicSiteProperties.base("api") + value.substring("/api/v1".length()));
             } else {
                 // RSS 没有当前文章页面作为基址，页内锚点和普通相对链接也要补全。
                 element.attr(attribute, element.absUrl(attribute));

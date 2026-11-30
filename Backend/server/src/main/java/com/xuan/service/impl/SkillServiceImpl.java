@@ -44,12 +44,12 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implements ISkillService {
-    private final SkillMapper items;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final SkillMapper skillMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 查询公开技能列表。
@@ -58,7 +58,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "skills", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<SkillPublicVO> publicItems(DisplayQueryDTO query) {
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
+        return PageResult.from(skillMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> SkillPublicVO.builder()
                         .skillId(row.getSkillId())
                         .name(row.getName())
@@ -75,7 +75,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<CvSkill> listItems(DisplayQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
+        return PageResult.from(skillMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
     }
 
     /**
@@ -85,7 +85,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<CvSkill> detail(long id) {
         requireAdmin("query");
-        return profile(requireItem(items.selectById(id)));
+        return profile(requireItem(skillMapper.selectById(id)));
     }
 
     /**
@@ -97,13 +97,13 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     @CacheEvict(cacheNames = "skills", allEntries = true)
     public ResourceVersion<CvSkill> create(SkillCreateDTO request) {
         validate(request);
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         CvSkill row = new CvSkill();
         assign(row, request);
         row.setStatus(request.getStatus());
-        items.insert(row);
-        return profile(items.selectById(row.getSkillId()));
+        skillMapper.insert(row);
+        return profile(skillMapper.selectById(row.getSkillId()));
     }
 
     /**
@@ -118,8 +118,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         CvSkill row = lock(id, "update");
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
-        items.replace(row);
-        return profile(items.selectById(id));
+        skillMapper.replace(row);
+        return profile(skillMapper.selectById(id));
     }
 
     /**
@@ -146,9 +146,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      * 锁住操作者和目标记录，每次等待结束后重新检查原 Token、账号启用状态和本次操作权限。
      */
     private CvSkill lock(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        CvSkill row = items.lockById(id);
+        CvSkill row = skillMapper.lockById(id);
         requireAdmin(operation);
         return requireItem(row);
     }
@@ -157,10 +157,10 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      * 检查本次操作的 ALL 权限，此类资料全站共用，不支持只操作本人的范围。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "cv:skill:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "cv:skill:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -179,7 +179,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<CvSkill> profile(CvSkill row) {
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(json.writeValueAsString(Arrays.asList(row.getSkillId(), row.getName(), row.getDescription(), row.getIcon(), row.getSortOrder(), row.getStatus()))) + "\"");
+        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(Arrays.asList(row.getSkillId(), row.getName(), row.getDescription(), row.getIcon(), row.getSortOrder(), row.getStatus()))) + "\"");
     }
 
     /**
@@ -199,7 +199,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            this.items.deleteById(id);
+            this.skillMapper.deleteById(id);
         }
     }
 
@@ -220,7 +220,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         Map<Long, String> versions = new HashMap<>();
         for (CvSkill row : rows) {
             if (row.getStatus() != status) {
-                this.items.updateStatus(row.getSkillId(), status);
+                this.skillMapper.updateStatus(row.getSkillId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getSkillId(), profile(row).getRevision());

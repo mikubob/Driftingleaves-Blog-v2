@@ -28,13 +28,13 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class OnlineServiceImpl implements IOnlineService {
-    private final PublicSiteProperties sites;
-    private final AuthProperties auth;
-    private final RedisRateLimiter limiter;
-    private final SessionManager sessions;
-    private final IUserService users;
-    private final OnlineTicketStore tickets;
-    private final JsonMapper json;
+    private final PublicSiteProperties publicSiteProperties;
+    private final AuthProperties authProperties;
+    private final RedisRateLimiter redisRateLimiter;
+    private final SessionManager sessionManager;
+    private final IUserService userService;
+    private final OnlineTicketStore onlineTicketStore;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
@@ -52,7 +52,7 @@ public class OnlineServiceImpl implements IOnlineService {
         if (!expectedSiteCode.equals(request.getSiteCode())) {
             throw new BusinessException(400, "VALIDATION_ERROR", "站点必须与接口所属端一致");
         }
-        String clientIp = IpUtils.clientIp(httpRequest, auth.getTrustedProxies());
+        String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         return issue(request, origin, clientIp);
     }
 
@@ -65,17 +65,17 @@ public class OnlineServiceImpl implements IOnlineService {
         if (request.getPagePath().contains("?") || request.getPagePath().contains("#")) {
             throw new BusinessException(400, "VALIDATION_ERROR", "在线路径不能包含查询参数或片段");
         }
-        sites.requireSite(request.getSiteCode(), origin, SitePathUtils.path(request.getPagePath()));
+        publicSiteProperties.requireSite(request.getSiteCode(), origin, SitePathUtils.path(request.getPagePath()));
 
         // 2. 已登录时校验当前会话并记录 Token 摘要与剩余有效期。
-        String token = sessions.currentToken();
+        String token = sessionManager.currentToken();
         Long userId = null;
         String tokenHash = null;
         long expiresAt = 0;
         if (token != null) {
-            userId = users.requireCurrent();
-            sessions.requireActive(token, userId);
-            long remaining = sessions.remainingSeconds(token);
+            userId = userService.requireCurrent();
+            sessionManager.requireActive(token, userId);
+            long remaining = sessionManager.remainingSeconds(token);
             if (remaining <= 0) {
                 throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
             }
@@ -92,11 +92,11 @@ public class OnlineServiceImpl implements IOnlineService {
                 .tokenHash(tokenHash)
                 .expiresAt(expiresAt)
                 .build();
-        String prefix = auth.getRedisPrefix() + "rate:online:ticket:";
-        limiter.hit(List.of(prefix + "ip:" + TokenUtils.digest(ip),
+        String prefix = authProperties.getRedisPrefix() + "rate:online:ticket:";
+        redisRateLimiter.hit(List.of(prefix + "ip:" + TokenUtils.digest(ip),
                 prefix + "browser:" + TokenUtils.digest(binding.browserKey())), 60, List.of(120, 30));
         return OnlineTicketVO.builder()
-                .ticket(tickets.issue(json.writeValueAsString(binding)))
+                .ticket(onlineTicketStore.issue(jsonMapper.writeValueAsString(binding)))
                 .expiresIn(30)
                 .build();
     }

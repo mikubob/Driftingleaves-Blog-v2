@@ -32,8 +32,8 @@ public class NotFoundRateLimiter {
             return 0
             """, Long.class);
 
-    private final StringRedisTemplate redis;
-    private final AuthProperties properties;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
 
     /**
      * 检查 IP 是否被封禁，访问不延长原封禁时间。
@@ -56,10 +56,10 @@ public class NotFoundRateLimiter {
         if (ip == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "无法确认访问地址");
         }
-        String prefix = properties.getRedisPrefix() + "abuse:ip:" + TokenUtils.digest(ip);
+        String prefix = authProperties.getRedisPrefix() + "abuse:ip:" + TokenUtils.digest(ip);
         Long remaining;
         try {
-            remaining = redis.execute(CHECK, List.of(prefix + ":404", prefix + ":blocked"), operation);
+            remaining = stringRedisTemplate.execute(CHECK, List.of(prefix + ":404", prefix + ":blocked"), operation);
         } catch (DataAccessException exception) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "请求保护暂不可用");
         }

@@ -37,9 +37,9 @@ public class RateLimitAspect {
     private static final Pattern PUBLIC_ARTICLE_DETAIL = Pattern.compile("/blog/articles/[^/]+");
     private static final Pattern RULE_NAME = Pattern.compile("[a-zA-Z0-9:._-]{1,100}");
 
-    private final RedisRateLimiter limiter;
-    private final AuthProperties properties;
-    private final SessionManager sessions;
+    private final RedisRateLimiter redisRateLimiter;
+    private final AuthProperties authProperties;
+    private final SessionManager sessionManager;
 
     /**
      * 检查公开 GET 请求频率，在参数转换后、读取缓存或修改数据前执行。
@@ -97,9 +97,9 @@ public class RateLimitAspect {
      * 按操作和可信客户端 IP 统计一分钟内的请求次数。
      */
     private void hitIp(String operation, int limit, HttpServletRequest request) {
-        String clientIp = String.valueOf(IpUtils.clientIp(request, properties.getTrustedProxies()));
-        String key = properties.getRedisPrefix() + "rate:interface:" + operation + ":ip:" + TokenUtils.digest(clientIp);
-        limiter.hit(List.of(key), 60, limit);
+        String clientIp = String.valueOf(IpUtils.clientIp(request, authProperties.getTrustedProxies()));
+        String key = authProperties.getRedisPrefix() + "rate:interface:" + operation + ":ip:" + TokenUtils.digest(clientIp);
+        redisRateLimiter.hit(List.of(key), 60, limit);
     }
 
     /**
@@ -116,17 +116,17 @@ public class RateLimitAspect {
             return point.proceed();
         }
         HttpServletRequest request = attributes.getRequest();
-        String prefix = properties.getRedisPrefix() + "rate:interface:" + rule.value() + ":";
+        String prefix = authProperties.getRedisPrefix() + "rate:interface:" + rule.value() + ":";
         List<String> keys = new ArrayList<>();
         keys.add(prefix + "ip:" + TokenUtils.digest(
-                String.valueOf(IpUtils.clientIp(request, properties.getTrustedProxies()))));
+                String.valueOf(IpUtils.clientIp(request, authProperties.getTrustedProxies()))));
         if (rule.dimension() != RateLimit.Dimension.IP) {
-            long userId = sessions.currentUserId();
+            long userId = sessionManager.currentUserId();
             String identity = rule.dimension() == RateLimit.Dimension.USER ? Long.toString(
-                    userId) : sessions.currentToken();
+                    userId) : sessionManager.currentToken();
             keys.add(prefix + rule.dimension().name() + ":" + TokenUtils.digest(identity));
         }
-        limiter.hit(keys, rule.windowSeconds(), rule.limit());
+        redisRateLimiter.hit(keys, rule.windowSeconds(), rule.limit());
         return point.proceed();
     }
 }

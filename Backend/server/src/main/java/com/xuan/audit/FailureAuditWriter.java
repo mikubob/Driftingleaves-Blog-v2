@@ -23,7 +23,7 @@ public class FailureAuditWriter {
     private static final int MAX_CONCURRENT_WRITES = 32;
 
     private final ExecutorService executor;
-    private final OperationLogMapper logs;
+    private final OperationLogMapper operationLogMapper;
     private final TransactionTemplate transaction;
     private final Semaphore permits;
 
@@ -31,9 +31,9 @@ public class FailureAuditWriter {
      * 初始化失败日志写入器，使用专用线程池与并发信号量，只接收已去掉敏感信息的记录。
      */
     public FailureAuditWriter(@Qualifier("auditExecutor") ExecutorService executor,
-            OperationLogMapper logs, PlatformTransactionManager manager) {
+            OperationLogMapper operationLogMapper, PlatformTransactionManager manager) {
         this.executor = executor;
-        this.logs = logs;
+        this.operationLogMapper = operationLogMapper;
         this.transaction = new TransactionTemplate(manager);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.permits = new Semaphore(MAX_CONCURRENT_WRITES);
@@ -57,7 +57,7 @@ public class FailureAuditWriter {
                     throw new IllegalStateException("失败审计写入被中断", interrupted);
                 }
                 try {
-                    transaction.executeWithoutResult(status -> logs.insertLog(log));
+                    transaction.executeWithoutResult(status -> operationLogMapper.insertLog(log));
                 } catch (RuntimeException exception) {
                     LOGGER.log(System.Logger.Level.ERROR, "失败审计写入失败，未保存该记录");
                     throw exception;

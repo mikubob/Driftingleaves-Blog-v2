@@ -33,12 +33,12 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMapper, SiteOwnerProfile> implements ISiteOwnerProfileService {
 
-    private final SiteOwnerProfileMapper profiles;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final SiteOwnerProfileMapper siteOwnerProfileMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 查询站长公开资料。
@@ -47,7 +47,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "home", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public SiteOwnerProfilePublicVO publicProfile() {
-        SiteOwnerProfile row = profiles.selectById(1L);
+        SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
         return row == null ? null : SiteOwnerProfilePublicVO.builder()
                 .nickname(row.getNickname())
                 .tagline(row.getTagline())
@@ -67,7 +67,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<SiteOwnerProfile> detail() {
         requireAdmin("query");
-        return profile(profiles.selectById(1L));
+        return profile(siteOwnerProfileMapper.selectById(1L));
     }
 
     /**
@@ -83,15 +83,15 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
                 request.getGithubUrl())) {
             throw new BusinessException(400, "VALIDATION_ERROR", "展示地址须为外部HTTP(S)资源");
         }
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理保护角色未初始化");
         }
         requireAdmin("update");
 
         // 2. 锁定操作者和站长资料，等待锁后复核权限，再检查版本。
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
-        SiteOwnerProfile row = profiles.lockProfile();
+        SiteOwnerProfile row = siteOwnerProfileMapper.lockProfile();
         requireAdmin("update");
         RevisionUtils.check(profile(row).getRevision(), revision);
 
@@ -110,21 +110,21 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         row.setGithubUrl(request.getGithubUrl());
         row.setLocation(request.getLocation());
         if (create) {
-            profiles.insert(row);
+            siteOwnerProfileMapper.insert(row);
         } else {
-            profiles.replace(row);
+            siteOwnerProfileMapper.replace(row);
         }
-        return profile(profiles.selectById(1L));
+        return profile(siteOwnerProfileMapper.selectById(1L));
     }
 
     /**
      * 锁等待后重新检查原会话、启用身份和本次操作的ALL。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "site:ownerProfile:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "site:ownerProfile:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -136,6 +136,6 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         Object value = row == null ? null : Arrays.asList(row.getNickname(), row.getTagline(),
                 row.getDescription(), row.getAvatar(), row.getWebsite(), row.getPublicEmail(), row.getGithubUrl(),
                 row.getLocation());
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(json.writeValueAsString(value)) + "\"");
+        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(value)) + "\"");
     }
 }

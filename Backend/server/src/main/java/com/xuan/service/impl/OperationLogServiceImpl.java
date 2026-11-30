@@ -36,12 +36,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, SysOperationLog> implements IOperationLogService {
 
-    private final OperationLogMapper logs;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final OperationLogMapper operationLogMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 分页查询后台操作日志。
@@ -53,7 +53,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
-        return PageResult.from(logs.logPage(new Page<>(query.getPage(), query.getPageSize()), query,
+        return PageResult.from(operationLogMapper.logPage(new Page<>(query.getPage(), query.getPageSize()), query,
                 IdUtils.parse(query.getUserId()), IdUtils.parse(query.getTargetId()), begin, end));
     }
 
@@ -64,9 +64,9 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OperationLogDetailVO detail(long id) {
         requireAdmin("query");
-        SysOperationLog row = required(logs.selectById(id));
+        SysOperationLog row = required(operationLogMapper.selectById(id));
         Map<String, Object> data = row.getOperationData() == null ? null
-                : json.readValue(row.getOperationData(), new TypeReference<Map<String, Object>>() { });
+                : jsonMapper.readValue(row.getOperationData(), new TypeReference<Map<String, Object>>() { });
         return OperationLogDetailVO.builder()
                 .logId(row.getLogId())
                 .userId(row.getUserId())
@@ -86,10 +86,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * 检查本次日志操作权限，查询范围不能代替删除范围，SELF 不能当作 ALL。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "sys:log:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "sys:log:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -113,14 +113,14 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     public void deleteBatch(List<String> ids) {
         var sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
-            users.lockById(sessions.currentUserId());
+            userMapper.lockById(sessionManager.currentUserId());
             requireAdmin("delete");
-            SysOperationLog row = logs.lockById(id);
+            SysOperationLog row = operationLogMapper.lockById(id);
             requireAdmin("delete");
             required(row);
         }
         for (long id : sorted) {
-            logs.deleteById(id);
+            operationLogMapper.deleteById(id);
         }
     }
 

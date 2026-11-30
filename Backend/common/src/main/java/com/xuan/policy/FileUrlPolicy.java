@@ -22,9 +22,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class FileUrlPolicy {
 
-    private final AuthProperties auth;
-    private final FileProperties files;
-    private final AliOssProperties ossProperties;
+    private final AuthProperties authProperties;
+    private final FileProperties fileProperties;
+    private final AliOssProperties aliOssProperties;
 
     /**
      * 解析本站附件路径，普通链接和外部地址返回 null，拒绝存储直链和编码不明确的地址。
@@ -87,8 +87,8 @@ public class FileUrlPolicy {
      * 判断是否为本站地址，只使用部署配置，不相信请求 Host 或转发头。
      */
     public boolean siteOrigin(URI uri) {
-        Set<String> origins = new HashSet<>(auth.getAllowedOrigins());
-        origins.addAll(files.getPublicOrigins());
+        Set<String> origins = new HashSet<>(authProperties.getAllowedOrigins());
+        origins.addAll(fileProperties.getPublicOrigins());
         return origins.stream().map(URI::create).anyMatch(origin -> origin.getHost() != null
                 && origin.getHost().equalsIgnoreCase(uri.getHost())
                 && origin.getScheme().equalsIgnoreCase(uri.getScheme() == null ? origin.getScheme() : uri.getScheme())
@@ -109,12 +109,12 @@ public class FileUrlPolicy {
      * 判断是否为存储域名，OSS endpoint 和 Bucket 地址都不能绕过附件接口直接公开。
      */
     private boolean storageHost(String host) {
-        String endpoint = ossProperties.getEndpoint();
+        String endpoint = aliOssProperties.getEndpoint();
         if (StrUtil.nullToEmpty(endpoint).isBlank()) {
             return false;
         }
         String storage = URI.create(endpoint).getHost();
-        return host.equalsIgnoreCase(storage) || host.equalsIgnoreCase(ossProperties.getBucket() + "." + storage);
+        return host.equalsIgnoreCase(storage) || host.equalsIgnoreCase(aliOssProperties.getBucket() + "." + storage);
     }
 
     /**

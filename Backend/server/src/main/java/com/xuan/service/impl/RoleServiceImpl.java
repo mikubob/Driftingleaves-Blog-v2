@@ -50,13 +50,13 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements IRoleService {
 
-    private final RoleMapper roles;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final AuthorizationProvider authorization;
+    private final RoleMapper roleMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final AuthorizationProvider authorizationProvider;
     private final UserAuthCache userAuthCache;
-    private final SessionManager sessions;
-    private final JsonMapper json;
+    private final SessionManager sessionManager;
+    private final JsonMapper jsonMapper;
 
     /**
      * 分页查询角色，在同一个只读事务中先检查后台入口和查询权限，确保总数、全部关联和返回资料一致。
@@ -68,7 +68,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<RoleVO> listRoles(RoleQueryDTO query) {
         requireAdmin("sys:role:query");
-        return PageResult.from(roles.rolePage(new Page<>(query.getPage(), query.getPageSize()), query).convert(this::view));
+        return PageResult.from(roleMapper.rolePage(new Page<>(query.getPage(), query.getPageSize()), query).convert(this::view));
     }
 
     /**
@@ -81,7 +81,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public RoleProfileVO detail(long roleId) {
         requireAdmin("sys:role:query");
-        return profile(requireRole(roles.selectById(roleId)));
+        return profile(requireRole(roleMapper.selectById(roleId)));
     }
 
     /**
@@ -102,8 +102,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
                 .dataScope(request.getDataScope())
                 .status(request.getStatus())
                 .build();
-        roles.insert(role);
-        return view(roles.selectById(role.getRoleId()));
+        roleMapper.insert(role);
+        return view(roleMapper.selectById(role.getRoleId()));
     }
 
     /**
@@ -120,7 +120,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public RoleProfileVO update(long roleId, RoleUpdateDTO request, String revision) {
         // 1. 先锁受影响用户，再锁角色；锁内重查当前身份、后台和业务权限、版本。
         List<Long> affected = lockUsers(roleId, "sys:role:update");
-        SysRole role = roles.lockById(roleId);
+        SysRole role = roleMapper.lockById(roleId);
         requireAdmin("sys:role:update");
         role = requireRole(role);
         checkRevision(role, revision);
@@ -130,13 +130,13 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         role.setRoleName(request.getRoleName());
         role.setDescription(request.getDescription());
         role.setDataScope(request.getDataScope());
-        roles.updateRole(role);
+        roleMapper.updateRole(role);
         if (changed) {
             // 3. 先确认修改后仍有有效管理员，再撤销所有关联用户会话，失败就不能提交。
             protectAdmin(roleId);
             revoke(affected);
         }
-        return profile(roles.selectById(roleId));
+        return profile(roleMapper.selectById(roleId));
     }
 
     /**
@@ -153,12 +153,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public RoleProfileVO grants(long roleId, RoleGrantDTO request, String revision) {
         // 1. 固定保护锁、升序用户锁之后再锁角色，重新检查身份和整体版本。
         List<Long> affected = lockUsers(roleId, "sys:role:grant");
-        SysRole role = roles.lockById(roleId);
+        SysRole role = roleMapper.lockById(roleId);
         requireAdmin("sys:role:grant");
         role = requireRole(role);
         checkRevision(role, revision);
         List<Long> permissions = request.getPermissionIds().stream().sorted().toList();
-        if (CollUtil.isNotEmpty(permissions) && roles.lockEnabledPermissions(permissions).size() != permissions.size()) {
+        if (CollUtil.isNotEmpty(permissions) && roleMapper.lockEnabledPermissions(permissions).size() != permissions.size()) {
             throw new BusinessException(400, "VALIDATION_ERROR", "permissionIds须全部存在且启用");
         }
         List<Long> menus = completeMenus(request.getMenuIds(), new HashSet<>(permissions));
@@ -166,14 +166,14 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         requireAdmin("sys:role:grant");
 
         // 2. 最终集合没变就保留版本和会话，不能因为输入顺序变了就当作修改。
-        if (!permissions.equals(roles.permissionIds(roleId)) || !menus.equals(roles.menuIds(roleId))) {
-            roles.deletePermissions(roleId);
-            roles.deleteMenus(roleId);
+        if (!permissions.equals(roleMapper.permissionIds(roleId)) || !menus.equals(roleMapper.menuIds(roleId))) {
+            roleMapper.deletePermissions(roleId);
+            roleMapper.deleteMenus(roleId);
             if (CollUtil.isNotEmpty(permissions)) {
-                roles.insertPermissions(roleId, permissions);
+                roleMapper.insertPermissions(roleId, permissions);
             }
             if (CollUtil.isNotEmpty(menus)) {
-                roles.insertMenus(roleId, menus);
+                roleMapper.insertMenus(roleId, menus);
             }
 
             // 3. 两类授权一起检查最后管理员，Redis 撤销会话成功后才提交数据库。
@@ -189,10 +189,10 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @param permission 具体 sys:role 操作权限；SELF 不限制全局资源
      */
     private void requireAdmin(String permission) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, permission);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, permission);
     }
 
     /**
@@ -203,14 +203,14 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @return 全部关联用户 ID，包含禁用用户，供提交前撤销所有会话
      */
     private List<Long> lockUsers(Long roleId, String permission) {
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
-        List<Long> affected = roleId == null ? List.of() : roles.userIds(roleId);
+        List<Long> affected = roleId == null ? List.of() : roleMapper.userIds(roleId);
         Set<Long> ids = new TreeSet<>(affected);
-        ids.add(sessions.currentUserId());
+        ids.add(sessionManager.currentUserId());
         for (long id : ids) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
         requireAdmin(permission);
         return affected;
@@ -228,7 +228,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         if (CollUtil.isEmpty(selected)) {
             return List.of();
         }
-        roles.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        roleMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         Set<Long> result = new TreeSet<>();
         for (long id : selected) {
             Set<Long> chain = new HashSet<>();
@@ -263,7 +263,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @throws BusinessException 最后管理员将失效，数据库写入必须回滚
      */
     private void protectAdmin(long roleId) {
-        if (roleId == 1 && users.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+        if (roleId == 1 && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }
     }
@@ -275,7 +275,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private void revoke(List<Long> affected) {
         for (long userId : affected) {
-            sessions.revokeAll(userId);
+            sessionManager.revokeAll(userId);
         }
         userAuthCache.evictAfterCommit(affected);
     }
@@ -311,7 +311,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private RoleProfileVO profile(SysRole role) {
         RoleVO value = view(role);
-        String canonical = json.writeValueAsString(Arrays.asList(value.getRoleId(), value.getRoleCode(), value.getRoleName(),
+        String canonical = jsonMapper.writeValueAsString(Arrays.asList(value.getRoleId(), value.getRoleCode(), value.getRoleName(),
                 value.getDescription(), value.getDataScope(), value.getStatus(), value.getPermissionIds(), value.getMenuIds()));
         return RoleProfileVO.builder()
                 .role(value)
@@ -335,8 +335,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
                 .status(role.getStatus())
                 .createTime(role.getCreateTime())
                 .updateTime(role.getUpdateTime())
-                .permissionIds(roles.permissionIds(role.getRoleId()))
-                .menuIds(roles.menuIds(role.getRoleId()))
+                .permissionIds(roleMapper.permissionIds(role.getRoleId()))
+                .menuIds(roleMapper.menuIds(role.getRoleId()))
                 .build();
     }
 
@@ -348,26 +348,26 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @OperationLog(type = "batch-delete", target = "sys:role", permission = "sys:role:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，按 ID 升序锁定全部受影响用户。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
         requireAdmin("sys:role:delete");
         var sorted = BatchUtils.sorted(items);
         Set<Long> affected = new TreeSet<>();
         for (var item : sorted) {
-            affected.addAll(roles.userIds(IdUtils.parse(item.getId())));
+            affected.addAll(roleMapper.userIds(IdUtils.parse(item.getId())));
         }
         Set<Long> lockedUsers = new TreeSet<>(affected);
-        lockedUsers.add(sessions.currentUserId());
+        lockedUsers.add(sessionManager.currentUserId());
         for (long id : lockedUsers) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
 
         // 2. 逐条锁定目标角色，复核版本并禁止删除内置角色。
         for (var item : sorted) {
             long roleId = IdUtils.parse(item.getId());
             String revision = item.getRevision();
-            SysRole role = roles.lockById(roleId);
+            SysRole role = roleMapper.lockById(roleId);
             requireAdmin("sys:role:delete");
             role = requireRole(role);
             checkRevision(role, revision);
@@ -378,9 +378,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
 
         // 3. 批量删除角色，校验有效管理员数量后撤销受影响用户会话。
         for (var item : sorted) {
-            roles.deleteById(IdUtils.parse(item.getId()));
+            roleMapper.deleteById(IdUtils.parse(item.getId()));
         }
-        if (users.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+        if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }
         revoke(new ArrayList<>(affected));
@@ -395,26 +395,26 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @OperationLog(type = "batch-status", target = "sys:role", permission = "sys:role:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标角色并检查版本。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
         requireAdmin("sys:role:update");
         var sorted = BatchUtils.sorted(items);
         Map<Long, List<Long>> related = new HashMap<>();
         Set<Long> lockedUsers = new TreeSet<>();
-        lockedUsers.add(sessions.currentUserId());
+        lockedUsers.add(sessionManager.currentUserId());
         for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
-            List<Long> userIds = roles.userIds(id);
+            List<Long> userIds = roleMapper.userIds(id);
             related.put(id, userIds);
             lockedUsers.addAll(userIds);
         }
         for (long userId : lockedUsers) {
-            users.lockById(userId);
+            userMapper.lockById(userId);
         }
         List<SysRole> rows = new ArrayList<>();
         for (BatchItemDTO item : sorted) {
-            SysRole row = roles.lockById(IdUtils.parse(item.getId()));
+            SysRole row = roleMapper.lockById(IdUtils.parse(item.getId()));
             requireAdmin("sys:role:update");
             row = requireRole(row);
             checkRevision(row, item.getRevision());
@@ -428,14 +428,14 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         for (SysRole row : rows) {
             long id = row.getRoleId();
             if (row.getStatus() != status) {
-                roles.updateStatus(id, status);
+                roleMapper.updateStatus(id, status);
                 row.setStatus(status);
                 changed.add(id);
                 revoked.addAll(related.get(id));
             }
             versions.put(id, profile(row).getRevision());
         }
-        if (changed.contains(1L) && users.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+        if (changed.contains(1L) && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }
 

@@ -60,13 +60,13 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             "statistics/overview/index", "statistics/visitor/index", "statistics/view/index");
     private static final Set<String> ICONS = Set.of("document", "setting", "home", "chart", "folder", "tag", "chat",
             "link", "picture", "music", "mail", "user", "lock", "menu", "key");
-    private final MenuMapper menus;
-    private final PermissionMapper permissions;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final AuthorizationProvider authorization;
-    private final SessionManager sessions;
-    private final JsonMapper json;
+    private final MenuMapper menuMapper;
+    private final PermissionMapper permissionMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final AuthorizationProvider authorizationProvider;
+    private final SessionManager sessionManager;
+    private final JsonMapper jsonMapper;
 
     /**
      * 查询完整后台菜单树，在同一个只读事务中先检查后台入口和查询权限，不按本人菜单范围筛选。
@@ -78,7 +78,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public List<MenuNodeVO> tree() {
         requireAdmin("sys:menu:query");
         Map<Long, List<MenuGrant>> children = new HashMap<>();
-        for (MenuGrant node : menus.allMenus()) {
+        for (MenuGrant node : menuMapper.allMenus()) {
             children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node);
         }
         return build(null, children);
@@ -94,7 +94,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MenuProfileVO detail(long menuId) {
         requireAdmin("sys:menu:query");
-        return profile(requireMenu(menus.selectById(menuId)));
+        return profile(requireMenu(menuMapper.selectById(menuId)));
     }
 
     /**
@@ -126,8 +126,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 .build();
         validateFields(menu);
         validateChain(menu, nodes);
-        menus.insert(menu);
-        return view(menus.selectById(menu.getMenuId()));
+        menuMapper.insert(menu);
+        return view(menuMapper.selectById(menu.getMenuId()));
     }
 
     /**
@@ -144,7 +144,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public MenuProfileVO update(long menuId, MenuUpdateDTO request, String revision) {
         // 1. 依次锁结构检查点、升序用户、目标菜单，按最新提交的树查版本和结构。
         Map<Long, SysMenu> nodes = lockStructure(menuId);
-        SysMenu menu = menus.lockById(menuId);
+        SysMenu menu = menuMapper.lockById(menuId);
         requireAdmin("sys:menu:update");
         menu = requireMenu(menu);
         checkRevision(menu, revision);
@@ -168,8 +168,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         }
 
         // 3. 角色关联都保留，下次查询本人菜单时按新结构和访问权限实时计算。
-        menus.updateMenu(menu);
-        return profile(menus.selectById(menuId));
+        menuMapper.updateMenu(menu);
+        return profile(menuMapper.selectById(menuId));
     }
 
     /**
@@ -178,10 +178,10 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param permission 当前 sys:menu 操作权限
      */
     private void requireAdmin(String permission) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, permission);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, permission);
     }
 
     /**
@@ -191,18 +191,18 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @return 结构锁保护下最新提交的整树，不持有授权缓存；Redis 身份定位失败阻止写入
      */
     private Map<Long, SysMenu> lockStructure(Long menuId) {
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
         }
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
-        menus.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         Set<Long> ids = new TreeSet<>();
         if (menuId != null) {
-            ids.addAll(menus.userIds(descendants(menuId, nodes)));
+            ids.addAll(menuMapper.userIds(descendants(menuId, nodes)));
         }
-        ids.add(sessions.currentUserId());
+        ids.add(sessionManager.currentUserId());
         for (long id : ids) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
         return nodes;
     }
@@ -261,7 +261,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         if (directory && menu.getPermissionId() != null) {
             throw new BusinessException(400, "VALIDATION_ERROR", "目录不需要绑定权限，请清空权限设置。");
         }
-        if (!directory && (menu.getPermissionId() == null || permissions.selectById(menu.getPermissionId()) == null)) {
+        if (!directory && (menu.getPermissionId() == null || permissionMapper.selectById(menu.getPermissionId()) == null)) {
             throw new BusinessException(400, "VALIDATION_ERROR", "页面和按钮必须绑定有效权限，请重新选择权限。");
         }
         if (!button) {
@@ -385,7 +385,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private MenuProfileVO profile(SysMenu menu) {
         MenuVO value = view(menu);
-        String canonical = json.writeValueAsString(Arrays.asList(value.getMenuId(), value.getParentId(), value.getMenuCode(),
+        String canonical = jsonMapper.writeValueAsString(Arrays.asList(value.getMenuId(), value.getParentId(), value.getMenuCode(),
                 value.getMenuName(), value.getMenuType(), value.getRouteName(), value.getPath(), value.getComponent(), value.getIcon(),
                 value.getPermissionId(), value.getSortOrder(), value.getIsVisible(), value.getKeepAlive(), value.getStatus()));
         return MenuProfileVO.builder()
@@ -429,24 +429,24 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @OperationLog(type = "batch-delete", target = "sys:menu", permission = "sys:menu:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
         }
         requireAdmin("sys:menu:delete");
         var sorted = BatchUtils.sorted(items);
         List<Long> ids = sorted.stream().map(item -> IdUtils.parse(item.getId())).toList();
-        Set<Long> affected = new TreeSet<>(menus.userIds(ids));
-        affected.add(sessions.currentUserId());
+        Set<Long> affected = new TreeSet<>(menuMapper.userIds(ids));
+        affected.add(sessionManager.currentUserId());
         for (long id : affected) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
 
         // 2. 逐条锁定菜单，复核权限、版本并确认不存在未删除的子节点。
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
-        menus.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         for (var item : sorted) {
             long menuId = IdUtils.parse(item.getId());
-            SysMenu menu = menus.lockById(menuId);
+            SysMenu menu = menuMapper.lockById(menuId);
             requireAdmin("sys:menu:delete");
             menu = requireMenu(menu);
             checkRevision(menu, item.getRevision());
@@ -457,7 +457,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
 
         // 3. 全部校验通过后执行批量删除。
         for (long id : ids) {
-            menus.deleteById(id);
+            menuMapper.deleteById(id);
         }
     }
 
@@ -469,26 +469,26 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @OperationLog(type = "batch-status", target = "sys:menu", permission = "sys:menu:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
         }
         requireAdmin("sys:menu:update");
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
-        menus.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         Set<Long> branchIds = new TreeSet<>();
         for (BatchItemDTO item : items) {
             branchIds.addAll(descendants(IdUtils.parse(item.getId()), nodes));
         }
-        Set<Long> affected = new TreeSet<>(menus.userIds(List.copyOf(branchIds)));
-        affected.add(sessions.currentUserId());
+        Set<Long> affected = new TreeSet<>(menuMapper.userIds(List.copyOf(branchIds)));
+        affected.add(sessionManager.currentUserId());
         for (long userId : affected) {
-            users.lockById(userId);
+            userMapper.lockById(userId);
         }
 
         // 2. 按 ID 升序锁定全部目标菜单并校验版本。
         List<SysMenu> rows = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            SysMenu row = menus.lockById(IdUtils.parse(item.getId()));
+            SysMenu row = menuMapper.lockById(IdUtils.parse(item.getId()));
             requireAdmin("sys:menu:update");
             row = requireMenu(row);
             checkRevision(row, item.getRevision());
@@ -499,7 +499,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         Map<Long, String> versions = new HashMap<>();
         for (SysMenu row : rows) {
             if (row.getStatus() != status) {
-                menus.updateStatus(row.getMenuId(), status);
+                menuMapper.updateStatus(row.getMenuId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getMenuId(), profile(row).getRevision());

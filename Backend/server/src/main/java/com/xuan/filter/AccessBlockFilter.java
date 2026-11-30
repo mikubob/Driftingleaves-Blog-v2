@@ -32,10 +32,10 @@ import java.time.Clock;
 @RequiredArgsConstructor
 public class AccessBlockFilter extends OncePerRequestFilter {
 
-    private final NotFoundRateLimiter guard;
+    private final NotFoundRateLimiter notFoundRateLimiter;
     private final IpBlockCache ipBlockCache;
-    private final AuthProperties properties;
-    private final JsonMapper json;
+    private final AuthProperties authProperties;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
@@ -53,8 +53,8 @@ public class AccessBlockFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
-            String ip = IpUtils.clientIp(request, properties.getTrustedProxies());
-            guard.check(ip);
+            String ip = IpUtils.clientIp(request, authProperties.getTrustedProxies());
+            notFoundRateLimiter.check(ip);
             // 手动封禁保留后台入口，管理员可以从同一网络解封；优先读取 Redis 封禁缓存并按到期时间判定。
             if (!request.getServletPath().startsWith("/admin/")) {
                 IpBlockCache.IpBlockState state = ipBlockCache.getState(TokenUtils.digest(ip), ip);
@@ -83,7 +83,7 @@ public class AccessBlockFilter extends OncePerRequestFilter {
         if (exception.getRetryAfter() != null) {
             response.setHeader(HttpConstants.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
         }
-        response.getWriter().write(json.writeValueAsString(
+        response.getWriter().write(jsonMapper.writeValueAsString(
                 Result.error(exception.getCode(), exception.getMessage())));
     }
 }

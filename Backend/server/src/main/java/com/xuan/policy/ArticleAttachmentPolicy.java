@@ -31,7 +31,7 @@ public class ArticleAttachmentPolicy {
             "/api/v1/blog/articles/([1-9][0-9]{0,18})/files/([1-9][0-9]{0,18})/content");
     private static final Parser PARSER = Parser.builder().build();
 
-    private final FileUrlPolicy urls;
+    private final FileUrlPolicy fileUrlPolicy;
 
     /**
      * 文章附件检查结果，包含清理后的 HTML、封面和引用id；Markdown 原文仍随文章保存。
@@ -91,7 +91,7 @@ public class ArticleAttachmentPolicy {
      * 检查并整理文章附件地址，本站附件必须属于当前文章，外部地址保持原样。
      */
     private String canonical(String value, Long articleId, Set<Long> ids) {
-        String path = urls.attachmentPath(value);
+        String path = fileUrlPolicy.attachmentPath(value);
         if (path == null) {
             return value;
         }

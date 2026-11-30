@@ -44,18 +44,18 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements ITagService {
 
-    private final TagMapper tags;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final TagMapper tagMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /** 检查文章引用的标签，按id升序加共享锁，防止保存期间标签被删除。 */
     @Override
     public void lockTagsForArticle(List<Long> tagIds) {
         for (long tagId : new TreeSet<>(tagIds)) {
-            if (tags.lockSharedById(tagId) == null) {
+            if (tagMapper.lockSharedById(tagId) == null) {
                 throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
             }
         }
@@ -68,7 +68,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "tags", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<TagPublicDetailVO> publicTags(PageQueryDTO query) {
-        return PageResult.from(tags.publicPage(new Page<>(query.getPage(), query.getPageSize()),
+        return PageResult.from(tagMapper.publicPage(new Page<>(query.getPage(), query.getPageSize()),
                 LocalDateTime.now(ZoneOffset.UTC)));
     }
 
@@ -79,7 +79,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "tags", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public TagPublicDetailVO publicDetail(String slug) {
-        TagPublicDetailVO value = tags.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
+        TagPublicDetailVO value = tagMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
             throw new BusinessException(404, "NOT_FOUND", "标签不存在");
         }
@@ -93,7 +93,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogTag> listTags(TagQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(tags.tagPage(new Page<>(query.getPage(), query.getPageSize()), query));
+        return PageResult.from(tagMapper.tagPage(new Page<>(query.getPage(), query.getPageSize()), query));
     }
 
     /**
@@ -103,7 +103,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TagProfileVO detail(long id) {
         requireAdmin("query");
-        return profile(requireTag(tags.selectById(id)));
+        return profile(requireTag(tagMapper.selectById(id)));
     }
 
     /**
@@ -125,14 +125,14 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             @CacheEvict(cacheNames = "sitemap", allEntries = true)
     })
     public BlogTag create(TagWriteDTO request) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         BlogTag row = BlogTag.builder()
                 .tagName(request.getTagName())
                 .slug(request.getSlug())
                 .build();
-        tags.insert(row);
-        return tags.selectById(row.getTagId());
+        tagMapper.insert(row);
+        return tagMapper.selectById(row.getTagId());
     }
 
     /**
@@ -158,17 +158,17 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
         checkRevision(row, revision);
         row.setTagName(request.getTagName());
         row.setSlug(request.getSlug());
-        tags.updateById(row);
-        return profile(tags.selectById(id));
+        tagMapper.updateById(row);
+        return profile(tagMapper.selectById(id));
     }
 
     /**
      * 先锁操作者、检查权限，再锁标签；等待结束后还要重新检查权限。
      */
     private BlogTag lockTag(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        BlogTag row = tags.lockById(id);
+        BlogTag row = tagMapper.lockById(id);
         requireAdmin(operation);
         return requireTag(row);
     }
@@ -177,10 +177,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * 字典没有“本人标签”，SELF 也允许操作，但后台入口和业务权限缺一不可。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, "blog:tag:" + operation);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, "blog:tag:" + operation);
     }
 
     /**
@@ -204,7 +204,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * 版本只包含 ID、名称和 slug，排除数据库维护的时间。
      */
     private TagProfileVO profile(BlogTag row) {
-        String value = json.writeValueAsString(List.of(row.getTagId(), row.getTagName(), row.getSlug()));
+        String value = jsonMapper.writeValueAsString(List.of(row.getTagId(), row.getTagName(), row.getSlug()));
         return TagProfileVO.builder().tag(row).revision("\"" + TokenUtils.digest(value) + "\"").build();
     }
 
@@ -237,7 +237,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
         // 外键清理这些标签的文章关联，保留文章和其他标签。
         for (long tagId : lockedTagIds) {
-            tags.deleteById(tagId);
+            tagMapper.deleteById(tagId);
         }
     }
 

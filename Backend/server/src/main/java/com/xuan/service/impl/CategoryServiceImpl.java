@@ -48,12 +48,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategory> implements ICategoryService {
 
-    private final CategoryMapper categories;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final CategoryMapper categoryMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 获取展示中的分类，排序相同时按 ID 排，不返回后台状态和时间。
@@ -62,7 +62,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "categories", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<CategoryPublicDetailVO> publicCategories(PageQueryDTO query) {
-        return PageResult.from(categories.publicPage(new Page<>(query.getPage(), query.getPageSize()),
+        return PageResult.from(categoryMapper.publicPage(new Page<>(query.getPage(), query.getPageSize()),
                 LocalDateTime.now(ZoneOffset.UTC)));
     }
 
@@ -73,7 +73,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "categories", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public CategoryPublicDetailVO publicDetail(String slug) {
-        CategoryPublicDetailVO value = categories.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
+        CategoryPublicDetailVO value = categoryMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
             throw new BusinessException(404, "NOT_FOUND", "分类不存在");
         }
@@ -87,7 +87,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogCategory> listCategories(CategoryQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(categories.categoryPage(new Page<>(query.getPage(), query.getPageSize()), query));
+        return PageResult.from(categoryMapper.categoryPage(new Page<>(query.getPage(), query.getPageSize()), query));
     }
 
     /**
@@ -97,7 +97,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CategoryProfileVO detail(long id) {
         requireAdmin("query");
-        return profile(requireCategory(categories.selectById(id)));
+        return profile(requireCategory(categoryMapper.selectById(id)));
     }
 
     /**
@@ -119,7 +119,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
             @CacheEvict(cacheNames = "sitemap", allEntries = true)
     })
     public BlogCategory create(CategoryCreateDTO request) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         BlogCategory row = BlogCategory.builder()
                 .categoryName(request.getCategoryName())
@@ -128,8 +128,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
                 .sortOrder(request.getSortOrder())
                 .status(request.getStatus())
                 .build();
-        categories.insert(row);
-        return categories.selectById(row.getCategoryId());
+        categoryMapper.insert(row);
+        return categoryMapper.selectById(row.getCategoryId());
     }
 
     /**
@@ -157,8 +157,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         row.setSlug(request.getSlug());
         row.setDescription(request.getDescription());
         row.setSortOrder(request.getSortOrder());
-        categories.updateCategory(row);
-        return profile(categories.selectById(id));
+        categoryMapper.updateCategory(row);
+        return profile(categoryMapper.selectById(id));
     }
 
     /**
@@ -190,7 +190,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         Map<Long, String> versions = new HashMap<>();
         for (BlogCategory row : rows) {
             if (row.getStatus() != status) {
-                categories.updateStatus(row.getCategoryId(), status);
+                categoryMapper.updateStatus(row.getCategoryId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getCategoryId(), profile(row).getRevision());
@@ -202,9 +202,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * 权限先于分类存在性检查，等待分类锁后再查一次，不能沿用旧授权。
      */
     private BlogCategory lockCategory(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        BlogCategory row = categories.lockById(id);
+        BlogCategory row = categoryMapper.lockById(id);
         requireAdmin(operation);
         return requireCategory(row);
     }
@@ -213,10 +213,10 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * SELF 对全站字典也有效，但仍要确认原 Token、账号和两项权限。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, "blog:category:" + operation);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, "blog:category:" + operation);
     }
 
     /**
@@ -240,7 +240,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * 版本只算这些业务字段，更新时间变化不会让没改过的资料变成新版本。
      */
     private CategoryProfileVO profile(BlogCategory row) {
-        String value = json.writeValueAsString(Arrays.asList(row.getCategoryId(), row.getCategoryName(), row.getSlug(),
+        String value = jsonMapper.writeValueAsString(Arrays.asList(row.getCategoryId(), row.getCategoryName(), row.getSlug(),
                 row.getDescription(), row.getSortOrder(), row.getStatus()));
         return CategoryProfileVO.builder()
                 .category(row)
@@ -276,7 +276,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            categories.deleteById(id);
+            categoryMapper.deleteById(id);
         }
     }
 

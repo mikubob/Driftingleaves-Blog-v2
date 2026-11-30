@@ -25,15 +25,15 @@ public class IpBlockCache {
 
     public static final Duration TTL = Duration.ofSeconds(60);
 
-    private final VisitorMapper visitors;
-    private final VersionedAccessCache accessCache;
+    private final VisitorMapper visitorMapper;
+    private final VersionedAccessCache versionedAccessCache;
     private final Clock clock;
 
     /**
      * 按 IP 摘要读取封禁状态，命中后仍由调用方按到期时间戳判断限时封禁是否已自然解除。
      */
     public IpBlockState getState(String ipDigest, String ip) {
-        return accessCache.getOrLoad(CacheNames.IP_BLOCK, ipDigest, TTL, IpBlockState.class, () -> loadState(ip));
+        return versionedAccessCache.getOrLoad(CacheNames.IP_BLOCK, ipDigest, TTL, IpBlockState.class, () -> loadState(ip));
     }
 
     /**
@@ -55,19 +55,19 @@ public class IpBlockCache {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    accessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
+                    versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
                 }
 
                 @Override
                 public void afterCompletion(int status) {
                     if (status == STATUS_UNKNOWN) {
-                        accessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
+                        versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
                     }
                 }
             });
             return;
         }
-        accessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
+        versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
     }
 
     /**
@@ -75,7 +75,7 @@ public class IpBlockCache {
      */
     private IpBlockState loadState(String ip) {
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        VisitorMapper.IpBlockSummary summary = visitors.activeIpBlockSummary(ip, now);
+        VisitorMapper.IpBlockSummary summary = visitorMapper.activeIpBlockSummary(ip, now);
         if (summary == null || summary.getActiveCount() <= 0) {
             return new IpBlockState(false, null);
         }

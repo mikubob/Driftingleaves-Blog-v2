@@ -20,14 +20,14 @@ import java.util.List;
 public class RedisOAuthStore implements AuthStateCache {
     private static final DefaultRedisScript<Long> CONSUME = new DefaultRedisScript<>(
             "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", Long.class);
-    private final StringRedisTemplate redis;
-    private final AuthProperties properties;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
 
     /**
      * 保存授权流程或票据，按用途区分，并设置指定的有效期。
      */
     public void save(String kind, String secret, String value, Duration ttl) {
-        redis.opsForValue().set(key(kind, secret), value, ttl);
+        stringRedisTemplate.opsForValue().set(key(kind, secret), value, ttl);
     }
 
     /**
@@ -40,7 +40,7 @@ public class RedisOAuthStore implements AuthStateCache {
         }
 
         // 2. 只取没过期的记录，格式不对、过期或重复使用都报流程失效。
-        String value = redis.opsForValue().get(key(kind, secret));
+        String value = stringRedisTemplate.opsForValue().get(key(kind, secret));
         if (value == null) {
             throw invalid();
         }
@@ -52,7 +52,7 @@ public class RedisOAuthStore implements AuthStateCache {
      */
     public void consume(String kind, String secret, String expected) {
         // 1. 在同一次 Lua 里比较完整记录并删除，并发请求只能有一个成功。
-        Long consumed = redis.execute(CONSUME, List.of(key(kind, secret)), expected);
+        Long consumed = stringRedisTemplate.execute(CONSUME, List.of(key(kind, secret)), expected);
 
         // 2. 记录改了、过期了或已经用过就拒绝，不能把旧记录放回去。
         if (!Long.valueOf(1).equals(consumed)) {
@@ -64,7 +64,7 @@ public class RedisOAuthStore implements AuthStateCache {
      * 删除 JustAuth state 缓存，流程结束后清理，不恢复已使用的授权流程。
      */
     public void deleteState(String state) {
-        redis.delete(key("justauth", state));
+        stringRedisTemplate.delete(key("justauth", state));
     }
 
     /**
@@ -89,7 +89,7 @@ public class RedisOAuthStore implements AuthStateCache {
      */
     @Override
     public String get(String key) {
-        return redis.opsForValue().get(key("justauth", key));
+        return stringRedisTemplate.opsForValue().get(key("justauth", key));
     }
 
     /**
@@ -97,14 +97,14 @@ public class RedisOAuthStore implements AuthStateCache {
      */
     @Override
     public boolean containsKey(String key) {
-        return Boolean.TRUE.equals(redis.hasKey(key("justauth", key)));
+        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(key("justauth", key)));
     }
 
     /**
      * 生成授权缓存键，按用途区分，只使用随机票据的摘要。
      */
     private String key(String kind, String secret) {
-        return properties.getRedisPrefix() + "oauth:" + kind + ":" + TokenUtils.digest(secret);
+        return authProperties.getRedisPrefix() + "oauth:" + kind + ":" + TokenUtils.digest(secret);
     }
 
     /**

@@ -37,11 +37,11 @@ public class OAuthServiceImpl implements IOAuthService {
 
     private static final System.Logger LOGGER = System.getLogger(OAuthServiceImpl.class.getName());
 
-    private final OAuthProviderClient providers;
-    private final RedisOAuthStore store;
-    private final IUserService users;
-    private final SessionManager sessions;
-    private final PublicSiteProperties sites;
+    private final OAuthProviderClient oauthProviderClient;
+    private final RedisOAuthStore redisOAuthStore;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final PublicSiteProperties publicSiteProperties;
     private final JsonMapper json = JsonMapper.builder().build();
     private final Clock clock;
 
@@ -57,8 +57,8 @@ public class OAuthServiceImpl implements IOAuthService {
     @Override
     public OAuthAuthorizeVO authorize(WebSession side, String source, Operation operation, String browser) {
         // 1. 先确认平台配置齐全，才能发起授权。
-        providers.requireEnabled(source);
-        if (!sites.origin(side.site()).startsWith("https://")) {
+        oauthProviderClient.requireEnabled(source);
+        if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
             throw new BusinessException(404, "NOT_FOUND", "第三方授权需要 HTTPS");
         }
         Long userId = null;
@@ -67,9 +67,9 @@ public class OAuthServiceImpl implements IOAuthService {
 
         // 2. 绑定记录当前用户、原 Token 摘要和最近认证时间，登录流程不借用本站身份。
         if (operation == Operation.BIND) {
-            userId = users.requireCurrent();
-            authenticatedAt = sessions.requireRecent(sessions.currentToken(), userId, false);
-            tokenHash = TokenUtils.digest(sessions.currentToken());
+            userId = userService.requireCurrent();
+            authenticatedAt = sessionManager.requireRecent(sessionManager.currentToken(), userId, false);
+            tokenHash = TokenUtils.digest(sessionManager.currentToken());
         }
 
         // 3. 生成不可预测的 state，关联当前浏览器和操作，同一浏览器可以同时有多个流程。
@@ -86,8 +86,8 @@ public class OAuthServiceImpl implements IOAuthService {
                 .build();
 
         // 4. JustAuth 的 state 缓存照常保留，另存 300 秒有效的本站一次性流程。
-        String url = providers.authorize(source, state);
-        store.save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
+        String url = oauthProviderClient.authorize(source, state);
+        redisOAuthStore.save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
         return OAuthAuthorizeVO.builder().authorizationUrl(url).expiresIn(300).build();
     }
 
@@ -106,14 +106,14 @@ public class OAuthServiceImpl implements IOAuthService {
     @Override
     public String callback(WebSession side, String source, String state, String code, String error, String browser) {
         // 1. 读取并校验本站授权流程；跨端登记回调时仅转发回发起端。
-        String registeredPath = providers.callbackPath(source);
-        String raw = store.read("state", state);
+        String registeredPath = oauthProviderClient.callbackPath(source);
+        String raw = redisOAuthStore.read("state", state);
         OAuthFlow flow = json.readValue(raw, OAuthFlow.class);
         if (!source.equals(flow.getSource()) || flow.getSite() == null) {
             throw RedisOAuthStore.invalid();
         }
 
-        String origin = sites.origin(flow.getSite());
+        String origin = publicSiteProperties.origin(flow.getSite());
         if (!origin.startsWith("https://")) {
             throw RedisOAuthStore.invalid();
         }
@@ -137,11 +137,11 @@ public class OAuthServiceImpl implements IOAuthService {
 
         // 2. 绑定按服务端保存的摘要重查原会话，平台回调不用带登录 Cookie。
         if (flow.getOperation() == Operation.BIND) {
-            sessions.originalToken(flow.getUserId(), flow.getTokenHash());
+            sessionManager.originalToken(flow.getUserId(), flow.getTokenHash());
         }
 
         // 3. 换码前先一次性消费本站流程，并发或重放不能再调一次平台。
-        store.consume("state", state, raw);
+        redisOAuthStore.consume("state", state, raw);
         try {
             // 4. 平台取消也要消耗这次流程，失败后重新发起。
             if (error != null) {
@@ -151,7 +151,7 @@ public class OAuthServiceImpl implements IOAuthService {
             // 5. 由平台验证授权码并校验返回的第三方身份，异常只转成去掉敏感信息的业务错误。
             OAuthProviderClient.Identity identity;
             try {
-                identity = providers.verify(source, state, code);
+                identity = oauthProviderClient.verify(source, state, code);
             } catch (DataAccessException exception) {
                 throw exception;
             } catch (Exception exception) {
@@ -172,10 +172,10 @@ public class OAuthServiceImpl implements IOAuthService {
             long userId;
             OAuthBindingVO binding = null;
             if (flow.getOperation() == Operation.LOGIN) {
-                userId = users.resolveOAuth(source, identity.uuid(), identity.nickname(), identity.avatar());
+                userId = userService.resolveOAuth(source, identity.uuid(), identity.nickname(), identity.avatar());
             } else {
                 userId = flow.getUserId();
-                binding = users.bindOAuth(userId, flow.getTokenHash(), source, identity.uuid());
+                binding = userService.bindOAuth(userId, flow.getTokenHash(), source, identity.uuid());
             }
 
             // 7. 只发 60 秒有效的结果票据，再跳固定完成页，URL 里不能带本站 Token。
@@ -191,7 +191,7 @@ public class OAuthServiceImpl implements IOAuthService {
                     .binding(binding)
                     .uuid(identity.uuid())
                     .build();
-            store.save("ticket", ticket, json.writeValueAsString(result), Duration.ofSeconds(60));
+            redisOAuthStore.save("ticket", ticket, json.writeValueAsString(result), Duration.ofSeconds(60));
             return complete + "#ticket=" + ticket + "&operation=" + flow.getOperation();
         } catch (BusinessException exception) {
             LOGGER.log(System.Logger.Level.WARNING, "第三方授权未完成，平台={0}，操作={1}，错误码={2}",
@@ -204,7 +204,7 @@ public class OAuthServiceImpl implements IOAuthService {
             return complete + "#error=SERVICE_UNAVAILABLE";
         } finally {
             // 8. 成功和失败都要清掉 JustAuth 校验值，已消费的本站流程不能恢复。
-            store.deleteState(state);
+            redisOAuthStore.deleteState(state);
         }
     }
 
@@ -222,7 +222,7 @@ public class OAuthServiceImpl implements IOAuthService {
     @Override
     public Object exchange(WebSession side, String ticket, String browser, String expectedUserId) {
         // 1. 先取未过期票据并核对浏览器，不能让其他浏览器消耗结果。
-        String raw = store.read("ticket", ticket);
+        String raw = redisOAuthStore.read("ticket", ticket);
         OAuthTicket result = json.readValue(raw, OAuthTicket.class);
         requireBrowser(result.getBrowserHash(), browser);
 
@@ -233,28 +233,28 @@ public class OAuthServiceImpl implements IOAuthService {
         // 2. 绑定必须带发起时同一枚会话的 Cookie，就算是同一用户的另一枚也不行。
         if (result.getOperation() == Operation.BIND) {
             if (side == WebSession.ADMIN) {
-                sessions.requireAdminAuthentication();
+                sessionManager.requireAdminAuthentication();
             }
-            String token = sessions.currentToken();
+            String token = sessionManager.currentToken();
             if (token == null) {
                 throw RedisOAuthStore.invalid();
             }
-            WebSession.requireExpectedUser(expectedUserId, sessions.currentUserId());
+            WebSession.requireExpectedUser(expectedUserId, sessionManager.currentUserId());
             if (!Objects.equals(result.getTokenHash(), TokenUtils.digest(token))) {
                 throw RedisOAuthStore.invalid();
             }
-            sessions.requireActive(token, result.getUserId());
+            sessionManager.requireActive(token, result.getUserId());
         }
 
         // 3. 一次性消费后才处理兑换，响应丢失也不能重复用票据。
-        store.consume("ticket", ticket, raw);
+        redisOAuthStore.consume("ticket", ticket, raw);
 
         // 4. 登录在用户锁内重查绑定并发会话，绑定只核对身份、返回绑定结果。
         if (result.getOperation() == Operation.LOGIN) {
-            return users.loginOAuth(result.getUserId(), result.getSource(), result.getUuid(), result.getAuthenticatedAt(),
+            return userService.loginOAuth(result.getUserId(), result.getSource(), result.getUuid(), result.getAuthenticatedAt(),
                     side.timeoutSeconds());
         }
-        if (users.requireCurrent() != result.getUserId()) {
+        if (userService.requireCurrent() != result.getUserId()) {
             throw RedisOAuthStore.invalid();
         }
         return OAuthBindResultVO.builder().operation("BIND").binding(result.getBinding()).build();

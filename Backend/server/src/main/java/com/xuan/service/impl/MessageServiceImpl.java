@@ -88,16 +88,16 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             .parentId(null)
             .build();
 
-    private final MessageMapper messages;
+    private final MessageMapper messageMapper;
     private final AuthorizationMapper authorizationMapper;
-    private final SiteConfigMapper configs;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final SubscriptionNotifier notifications;
-    private final JsonMapper json;
-    private final IpLocationResolver locations;
+    private final SiteConfigMapper siteConfigMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final SubscriptionNotifier subscriptionNotifier;
+    private final JsonMapper jsonMapper;
+    private final IpLocationResolver ipLocationResolver;
     private final CaptchaStore captchaStore;
     private final AuthProperties authProperties;
     private final ObjectProvider<IMessageService> self;
@@ -139,7 +139,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @PublicCacheRead("messages")
     public PageResult<MessagePublicVO> publicMessages(MessagePublicQueryDTO query) {
-        Long viewer = sessions.currentToken() == null ? null : requireMember(null);
+        Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
         if (viewer == null && ANONYMOUS_HOME.equals(query)) {
             return self.getObject().cachedAnonymousHome();
         }
@@ -170,7 +170,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 分页查询顶层可见根留言，仅按当前页根 ID 批量加载回复树统计可见回复数。
      */
     private PageResult<MessagePublicVO> loadPublicRoots(MessagePublicQueryDTO query, Long viewer) {
-        IPage<MessageNode> rootPage = messages.visibleRootPage(
+        IPage<MessageNode> rootPage = messageMapper.visibleRootPage(
                 new Page<>(query.getPage(), query.getPageSize()), viewer);
         List<MessageNode> roots = rootPage.getRecords();
         if (roots.isEmpty()) {
@@ -180,10 +180,10 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
 
         List<Long> rootIds = roots.stream().map(MessageNode::getMessageId).toList();
         List<MessageNode> nodes = new ArrayList<>(roots);
-        nodes.addAll(messages.nodesByRoots(rootIds));
+        nodes.addAll(messageMapper.nodesByRoots(rootIds));
 
         TreeMetrics metrics = analyzeTree(nodes, viewer);
-        List<MessageRow> fetched = messages.visibleRows(rootIds);
+        List<MessageRow> fetched = messageMapper.visibleRows(rootIds);
         applyBadges(fetched);
         List<MessagePublicVO> rows = fetched.stream().map(row -> {
             row.setReplyCount(metrics.replyCounts().getOrDefault(row.getMessageId(), 0L));
@@ -198,12 +198,12 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 按目标父留言所属的单一会话根加载该树节点，再校验可见性并分页返回回复。
      */
     private PageResult<MessagePublicVO> loadPublicReplies(MessagePublicQueryDTO query, long parent, Long viewer) {
-        BlogMessage parentRow = messages.selectById(parent);
+        BlogMessage parentRow = messageMapper.selectById(parent);
         if (parentRow == null) {
             throw missing();
         }
         long rootId = resolveRootId(parentRow);
-        List<MessageNode> nodes = messages.treeNodes(rootId);
+        List<MessageNode> nodes = messageMapper.treeNodes(rootId);
         Map<Long, MessageNode> index = MessageVisibilityPolicy.index(nodes);
         if (!MessageVisibilityPolicy.visible(parent, index, viewer)) {
             throw missing();
@@ -223,7 +223,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         if (CollUtil.isEmpty(ids)) {
             rows = List.of();
         } else {
-            List<MessageRow> fetched = messages.visibleRows(ids);
+            List<MessageRow> fetched = messageMapper.visibleRows(ids);
             applyBadges(fetched);
             rows = fetched.stream().map(row -> {
                 row.setReplyCount(metrics.replyCounts().getOrDefault(row.getMessageId(), 0L));
@@ -280,7 +280,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     public MessagePrivateVO create(MessageCreateDTO request, String ip, String userAgent) {
         // 1. 锁住用户和留言开关，每次等待结束后重新检查原会话与权限。
         long actor = requireMember("create");
-        users.lockById(actor);
+        userMapper.lockById(actor);
         requireMember("create");
         JsonNode policy = policy(lockConfig());
         requireMember("create");
@@ -301,18 +301,18 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                 .isSecret(request.getIsSecret() == 1 || secret(path) ? 1 : 0)
                 .build();
         boolean reviewRequired = policy.get("reviewRequired").asBoolean()
-                && !authorization.getRoleList(actor, null).contains("admin");
+                && !authorizationProvider.getRoleList(actor, null).contains("admin");
         row.setStatus(reviewRequired ? 0 : 1);
-        row.setLocation(locations.getIpLocation(ip));
+        row.setLocation(ipLocationResolver.getIpLocation(ip));
         row.setUserAgentOs(UserAgentUtils.operatingSystem(userAgent));
         row.setUserAgentBrowser(UserAgentUtils.browser(userAgent));
 
         // 4. 保存后登记通知，只有事务提交且留言通过审核才发送。
-        messages.insert(row);
+        messageMapper.insert(row);
         if (row.getStatus() == 1) {
-            notifications.afterMessageApproved(row.getMessageId());
+            subscriptionNotifier.afterMessageApproved(row.getMessageId());
         }
-        return privateView(required(messages.scoped(row.getMessageId(), actor)), actor);
+        return privateView(required(messageMapper.scoped(row.getMessageId(), actor)), actor);
     }
 
     /**
@@ -322,7 +322,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<MessagePrivateVO> ownMessages(MessageOwnQueryDTO query) {
         long actor = requireMember(null);
-        var result = messages.messagePage(new Page<>(query.getPage(), query.getPageSize()), actor, query.getStatus(),
+        var result = messageMapper.messagePage(new Page<>(query.getPage(), query.getPageSize()), actor, query.getStatus(),
                 null, null, null);
         if (result.getRecords().isEmpty()) {
             return PageResult.from(result.convert(row -> privateView(row, actor)));
@@ -333,7 +333,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         for (MessageRow row : result.getRecords()) {
             rootIds.add(resolveRootId(row));
         }
-        List<MessageNode> nodes = messages.treeNodesByRoots(rootIds);
+        List<MessageNode> nodes = messageMapper.treeNodesByRoots(rootIds);
         Map<Long, MessageNode> index = MessageVisibilityPolicy.index(nodes);
 
         // 2. 仅对当前页中已通过审核且可见的根留言按索引统计前台页码。
@@ -347,7 +347,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                     if (rootNode == null) {
                         return null;
                     }
-                    long rank = messages.visibleRootRank(actor, rootNode.getCreateTime(), rootNode.getMessageId());
+                    long rank = messageMapper.visibleRootRank(actor, rootNode.getCreateTime(), rootNode.getMessageId());
                     return (int) (rank / PUBLIC_ROOT_PAGE_SIZE) + 1;
                 });
             }
@@ -362,7 +362,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<MessagePrivateVO> ownDetail(long id) {
         long actor = requireMember(null);
-        return profile(required(messages.scoped(id, actor)), actor);
+        return profile(required(messageMapper.scoped(id, actor)), actor);
     }
 
     /**
@@ -373,13 +373,13 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @CacheEvict(cacheNames = "messages", allEntries = true)
     public void deleteOwn(long id) {
         long actor = requireMember("deleteOwn");
-        users.lockById(actor);
+        userMapper.lockById(actor);
         requireMember("deleteOwn");
         lockConfig();
         requireMember("deleteOwn");
-        required(messages.scoped(id, actor));
+        required(messageMapper.scoped(id, actor));
         List<BlogMessage> path = lockPath(id, "deleteOwn", false);
-        required(messages.scoped(id, requireMember("deleteOwn")));
+        required(messageMapper.scoped(id, requireMember("deleteOwn")));
         deleteTree(id, path.getFirst().getMessageId(), true);
     }
 
@@ -397,12 +397,12 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             parent = IdUtils.parse(query.getParentId());
         }
         if (parent != null && parent != 0L) {
-            required(messages.scoped(parent, null));
+            required(messageMapper.scoped(parent, null));
         }
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
-        IPage<MessageRow> page = messages.adminPage(new Page<>(query.getPage(), query.getPageSize()),
+        IPage<MessageRow> page = messageMapper.adminPage(new Page<>(query.getPage(), query.getPageSize()),
                 IdUtils.parse(query.getUserId()), query.getStatus(), query.getIsSecret(), begin, end, parent);
         applyBadges(page.getRecords());
         return PageResult.from(page.convert(row -> privateView(row, actor)));
@@ -415,8 +415,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DiscussionConversationVO<MessagePrivateVO> conversation(long id, DiscussionConversationQueryDTO query) {
         long actor = requireAdmin("query");
-        MessageRow target = required(messages.scoped(id, null));
-        List<MessageNode> nodes = messages.treeNodes(resolveRootId(target));
+        MessageRow target = required(messageMapper.scoped(id, null));
+        List<MessageNode> nodes = messageMapper.treeNodes(resolveRootId(target));
         var page = DiscussionLocationUtils.conversationPage(
                 id, nodes, MessageNode::getMessageId, MessageNode::getParentId, query);
         if (page == null) {
@@ -424,8 +424,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         }
 
         List<Long> replies = page.replyIds();
-        List<MessageRow> rootRows = messages.visibleRows(List.of(page.rootId()));
-        List<MessageRow> replyRows = replies.isEmpty() ? List.of() : messages.visibleRows(replies);
+        List<MessageRow> rootRows = messageMapper.visibleRows(List.of(page.rootId()));
+        List<MessageRow> replyRows = replies.isEmpty() ? List.of() : messageMapper.visibleRows(replies);
         List<MessageRow> allRows = new ArrayList<>(1 + replyRows.size());
         allRows.addAll(rootRows);
         allRows.addAll(replyRows);
@@ -443,8 +443,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<MessagePrivateVO> adminDetail(long id) {
         long actor = requireAdmin("query");
-        required(messages.scoped(id, null));
-        List<MessageRow> rows = messages.visibleRows(List.of(id));
+        required(messageMapper.scoped(id, null));
+        List<MessageRow> rows = messageMapper.visibleRows(List.of(id));
         applyBadges(rows);
         return profile(rows.getFirst(), actor);
     }
@@ -460,7 +460,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     public MessagePrivateVO replyAdmin(long id, MessageEditDTO request, String ip, String userAgent) {
         // 1. 后台回复也要检查开关和全部上级留言，管理员身份不能放宽私密范围。
         long actor = requireAdmin("review");
-        users.lockById(actor);
+        userMapper.lockById(actor);
         requireAdmin("review");
         JsonNode policy = policy(lockConfig());
         requireAdmin("review");
@@ -478,15 +478,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                 .notifyReply(request.getNotifyReply())
                 .isSecret(secret(path) ? 1 : 0)
                 .status(1)
-                .location(locations.getIpLocation(ip))
+                .location(ipLocationResolver.getIpLocation(ip))
                 .userAgentOs(UserAgentUtils.operatingSystem(userAgent))
                 .userAgentBrowser(UserAgentUtils.browser(userAgent))
                 .build();
 
         // 3. 保存回复后登记提交后的通知，不在事务提交前发送邮件。
-        messages.insert(row);
-        notifications.afterMessageApproved(row.getMessageId());
-        return privateView(required(messages.scoped(row.getMessageId(), null)), actor);
+        messageMapper.insert(row);
+        subscriptionNotifier.afterMessageApproved(row.getMessageId());
+        return privateView(required(messageMapper.scoped(row.getMessageId(), null)), actor);
     }
 
     /**
@@ -494,7 +494,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private List<BlogMessage> lockAdmin(long id, String operation) {
         long actor = requireAdmin(operation);
-        users.lockById(actor);
+        userMapper.lockById(actor);
         requireAdmin(operation);
         lockConfig();
         requireAdmin(operation);
@@ -515,7 +515,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             if (!seen.add(next)) {
                 throw conflict();
             }
-            BlogMessage row = messages.selectById(next);
+            BlogMessage row = messageMapper.selectById(next);
             if (row == null) {
                 throw missing();
             }
@@ -525,7 +525,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         Collections.reverse(ids);
         List<BlogMessage> path = new ArrayList<>();
         for (long target : ids) {
-            BlogMessage row = messages.lockById(target);
+            BlogMessage row = messageMapper.lockById(target);
             if (admin) {
                 requireAdmin(operation);
             } else {
@@ -580,7 +580,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 读取留言配置，与后台维护使用同一条记录，不另加缓存。
      */
     private BlogSiteConfig lockConfig() {
-        BlogSiteConfig row = configs.lockByKey("message");
+        BlogSiteConfig row = siteConfigMapper.lockByKey("message");
         if (row == null) {
             throw unavailable();
         }
@@ -591,7 +591,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 两项布尔值之外都算部署错误，不能用默认值悄悄放开留言。
      */
     private JsonNode policy(BlogSiteConfig row) {
-        return DiscussionConfigPolicy.parse(row, json, "留言配置不可用");
+        return DiscussionConfigPolicy.parse(row, jsonMapper, "留言配置不可用");
     }
 
     /**
@@ -607,10 +607,10 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 每个锁等待结束都重查原Token和启用身份。
      */
     private long requireMember(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
         if (operation != null) {
-            authorization.requireScope(actor, "blog:message:" + operation);
+            authorizationProvider.requireScope(actor, "blog:message:" + operation);
         }
         return actor;
     }
@@ -620,8 +620,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private long requireAdmin(String operation) {
         long actor = requireMember(null);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:message:" + operation))) {
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
         return actor;
@@ -632,7 +632,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private void deleteTree(long id, long rootId, boolean own) {
         Map<Long, List<Long>> children = new HashMap<>();
-        for (MessageNode node : messages.treeNodes(rootId)) {
+        for (MessageNode node : messageMapper.treeNodes(rootId)) {
             children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node.getMessageId());
         }
         List<Long> ids = new ArrayList<>();
@@ -641,7 +641,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             ids.addAll(children.getOrDefault(ids.get(index), List.of()));
         }
         for (long target : ids) {
-            messages.lockById(target);
+            messageMapper.lockById(target);
             if (own) {
                 requireMember("deleteOwn");
             } else {
@@ -649,7 +649,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             }
         }
         for (long target : ids.reversed()) {
-            messages.deleteById(target);
+            messageMapper.deleteById(target);
         }
     }
 
@@ -686,7 +686,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 计算留言版本，不包含昵称、头像和审计时间。
      */
     private String revision(BlogMessage row) {
-        return "\"" + TokenUtils.digest(json.writeValueAsString(
+        return "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(
                 Arrays.asList(row.getUserId(), row.getParentId(), row.getContent(), row.getContentFormat(),
                         row.getIsSecret(), row.getNotifyReply(), row.getStatus(), row.getEditedAt()))) + "\"";
     }
@@ -824,7 +824,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             List<BlogMessage> path = lockAdmin(id, "review");
-            MessageRow row = required(messages.scoped(id, null));
+            MessageRow row = required(messageMapper.scoped(id, null));
             RevisionUtils.check(revision(row), item.getRevision());
             if (status == 1) {
                 for (BlogMessage parent : path.subList(0, path.size() - 1)) {
@@ -844,12 +844,12 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             boolean approved = row.getStatus() != 1 && status == 1;
             if (row.getStatus() != status) {
                 row.setStatus(status);
-                messages.change(row, null);
+                messageMapper.change(row, null);
             }
             if (approved) {
-                notifications.afterMessageApproved(id);
+                subscriptionNotifier.afterMessageApproved(id);
             }
-            versions.put(id, revision(required(messages.scoped(id, null))));
+            versions.put(id, revision(required(messageMapper.scoped(id, null))));
         }
         return BatchUtils.versions(items, versions);
     }
@@ -866,11 +866,11 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         Map<Long, Long> roots = new HashMap<>();
         for (long id : sorted) {
             List<BlogMessage> path = lockAdmin(id, "moderate");
-            required(messages.scoped(id, null));
+            required(messageMapper.scoped(id, null));
             roots.put(id, path.getFirst().getMessageId());
         }
         for (long id : sorted) {
-            if (messages.selectById(id) != null) {
+            if (messageMapper.selectById(id) != null) {
                 deleteTree(id, roots.get(id), false);
             }
         }

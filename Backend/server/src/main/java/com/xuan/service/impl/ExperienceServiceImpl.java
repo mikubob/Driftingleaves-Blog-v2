@@ -46,12 +46,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExperience> implements IExperienceService {
 
-    private final ExperienceMapper items;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final ExperienceMapper experienceMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 查询公开经历列表。
@@ -60,7 +60,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "experiences", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<ExperiencePublicVO> publicItems(ExperienceQueryDTO query) {
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
+        return PageResult.from(experienceMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> ExperiencePublicVO.builder()
                         .experienceId(row.getExperienceId())
                         .experienceType(row.getExperienceType())
@@ -81,7 +81,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<CvExperience> listItems(ExperienceQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
+        return PageResult.from(experienceMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
     }
 
     /**
@@ -91,7 +91,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<CvExperience> detail(long id) {
         requireAdmin("query");
-        return profile(requireItem(items.selectById(id)));
+        return profile(requireItem(experienceMapper.selectById(id)));
     }
 
     /**
@@ -103,13 +103,13 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @CacheEvict(cacheNames = "experiences", allEntries = true)
     public ResourceVersion<CvExperience> create(ExperienceCreateDTO request) {
         validate(request);
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         CvExperience row = new CvExperience();
         assign(row, request);
         row.setStatus(request.getStatus());
-        items.insert(row);
-        return profile(items.selectById(row.getExperienceId()));
+        experienceMapper.insert(row);
+        return profile(experienceMapper.selectById(row.getExperienceId()));
     }
 
     /**
@@ -124,8 +124,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         CvExperience row = lock(id, "update");
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
-        items.replace(row);
-        return profile(items.selectById(id));
+        experienceMapper.replace(row);
+        return profile(experienceMapper.selectById(id));
     }
 
     /**
@@ -155,9 +155,9 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      * 锁住操作者和目标记录，每次等待结束后重新检查原 Token、账号启用状态和本次操作权限。
      */
     private CvExperience lock(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        CvExperience row = items.lockById(id);
+        CvExperience row = experienceMapper.lockById(id);
         requireAdmin(operation);
         return requireItem(row);
     }
@@ -166,10 +166,10 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      * 检查本次操作的 ALL 权限，此类资料全站共用，不支持只操作本人的范围。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "cv:experience:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "cv:experience:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -188,7 +188,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<CvExperience> profile(CvExperience row) {
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(json.writeValueAsString(
+        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(
                 Arrays.asList(row.getExperienceId(), row.getExperienceType(), row.getTitle(), row.getSubtitle(),
                         row.getLogoUrl(), row.getContent(), row.getStartDate(), row.getEndDate(), row.getSortOrder(),
                         row.getStatus()))) + "\"");
@@ -211,7 +211,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            this.items.deleteById(id);
+            this.experienceMapper.deleteById(id);
         }
     }
 
@@ -232,7 +232,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         Map<Long, String> versions = new HashMap<>();
         for (CvExperience row : rows) {
             if (row.getStatus() != status) {
-                this.items.updateStatus(row.getExperienceId(), status);
+                this.experienceMapper.updateStatus(row.getExperienceId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getExperienceId(), profile(row).getRevision());

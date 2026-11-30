@@ -60,12 +60,12 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     private static final ZoneId APPLICATION_ZONE = ZoneId.of("Asia/Shanghai");
     private static final int DAILY_APPLICATION_LIMIT = 3;
 
-    private final FriendLinkMapper links;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final FriendLinkMapper friendLinkMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
@@ -75,7 +75,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "links", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<LinkPublicVO> publicLinks(PageQueryDTO query) {
-        return PageResult.from(links.publicLinkPage(new Page<>(query.getPage(), query.getPageSize()))
+        return PageResult.from(friendLinkMapper.publicLinkPage(new Page<>(query.getPage(), query.getPageSize()))
                 .convert(row -> LinkPublicVO.builder()
                         .linkId(row.getLinkId())
                         .linkName(row.getLinkName())
@@ -91,7 +91,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     public BlogFriendLink ownApplication() {
-        return links.findApplication(identities.requireCurrent());
+        return friendLinkMapper.findApplication(userService.requireCurrent());
     }
 
     /**
@@ -103,14 +103,14 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         // 1. 校验申请站点地址，锁定当前账号并确认无未清理的已有申请。
         validateUrls(request);
         long userId = lockApplicant();
-        if (links.findApplication(userId) != null) {
+        if (friendLinkMapper.findApplication(userId) != null) {
             throw new BusinessException(409, "STATE_CONFLICT", "请先删除已有的友链申请");
         }
 
         // 2. 检查当日申请次数上限，超限时计算距次日零点的重试秒数。
         ZonedDateTime now = ZonedDateTime.now(clock.withZone(APPLICATION_ZONE));
         LocalDate date = now.toLocalDate();
-        Integer savedCount = links.applicationCount(userId, date);
+        Integer savedCount = friendLinkMapper.applicationCount(userId, date);
         int used = savedCount == null ? 0 : savedCount;
         if (used >= DAILY_APPLICATION_LIMIT) {
             long nextMidnight = date.plusDays(1).atStartOfDay(APPLICATION_ZONE).toEpochSecond();
@@ -123,9 +123,9 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         setSiteFields(row, request);
         row.setSortOrder(0);
         row.setStatus(0);
-        links.insertLink(row, userId, "APPLICATION");
-        links.saveApplicationCount(userId, date, used + 1);
-        return links.selectById(row.getLinkId());
+        friendLinkMapper.insertLink(row, userId, "APPLICATION");
+        friendLinkMapper.saveApplicationCount(userId, date, used + 1);
+        return friendLinkMapper.selectById(row.getLinkId());
     }
 
     /**
@@ -136,8 +136,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @CacheEvict(cacheNames = "links", allEntries = true)
     public void deleteOwnApplication(long id) {
         long userId = lockApplicant();
-        int deleted = links.deleteApplication(id, userId);
-        sessions.requireActive(sessions.currentToken(), userId);
+        int deleted = friendLinkMapper.deleteApplication(id, userId);
+        sessionManager.requireActive(sessionManager.currentToken(), userId);
         if (deleted == 0) {
             throw new BusinessException(404, "NOT_FOUND", "友链不存在");
         }
@@ -151,7 +151,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     public PageResult<AdminLinkVO> listLinks(LinkQueryDTO query) {
         requireAdmin("query");
         Long applicantId = IdUtils.parse(query.getApplicantId());
-        return PageResult.from(links.adminLinkPage(new Page<>(query.getPage(), query.getPageSize()), query, applicantId));
+        return PageResult.from(friendLinkMapper.adminLinkPage(new Page<>(query.getPage(), query.getPageSize()), query, applicantId));
     }
 
     /**
@@ -161,7 +161,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LinkProfileVO<AdminLinkVO> detail(long id) {
         requireAdmin("query");
-        AdminLinkVO row = requireLink(links.adminLinkDetail(id));
+        AdminLinkVO row = requireLink(friendLinkMapper.adminLinkDetail(id));
         Long applicantId = row.getApplicant() == null ? null : row.getApplicant().getUserId();
         return new LinkProfileVO<>(row, revision(row, applicantId));
     }
@@ -184,8 +184,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         setSiteFields(row, request);
         row.setSortOrder(request.getSortOrder());
         row.setStatus(request.getStatus());
-        links.insertLink(row, applicantId, "ADMIN");
-        return links.selectById(row.getLinkId());
+        friendLinkMapper.insertLink(row, applicantId, "ADMIN");
+        return friendLinkMapper.selectById(row.getLinkId());
     }
 
     /**
@@ -206,8 +206,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         }
         setSiteFields(row, request);
         row.setSortOrder(request.getSortOrder());
-        links.updateLink(row, applicantId);
-        BlogFriendLink updated = links.selectById(id);
+        friendLinkMapper.updateLink(row, applicantId);
+        BlogFriendLink updated = friendLinkMapper.selectById(id);
         return new LinkProfileVO<>(updated, revision(updated, applicantId));
     }
 
@@ -215,10 +215,10 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * 锁住当前账号，等锁后重新检查原会话和账号状态。
      */
     private long lockApplicant() {
-        long userId = sessions.currentUserId();
-        users.lockById(userId);
-        identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), userId);
+        long userId = sessionManager.currentUserId();
+        userMapper.lockById(userId);
+        userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), userId);
         return userId;
     }
 
@@ -249,13 +249,13 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private SysUser lockWriteAccounts(String operation, Long applicantId) {
         Set<Long> ids = new TreeSet<>();
-        ids.add(sessions.currentUserId());
+        ids.add(sessionManager.currentUserId());
         if (applicantId != null) {
             ids.add(applicantId);
         }
         SysUser applicant = null;
         for (Long id : ids) {
-            SysUser user = users.lockById(id);
+            SysUser user = userMapper.lockById(id);
             if (id.equals(applicantId)) {
                 applicant = user;
             }
@@ -271,7 +271,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         if (applicant == null || applicant.getStatus() != 1) {
             throw new BusinessException(400, "VALIDATION_ERROR", "所选用户不存在或已禁用。");
         }
-        if (links.findApplication(applicantId) != null) {
+        if (friendLinkMapper.findApplication(applicantId) != null) {
             throw new BusinessException(409, "STATE_CONFLICT", "所选用户已有友链申请。");
         }
     }
@@ -280,7 +280,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * 等到友链锁后再查权限，不能沿用旧授权。
      */
     private LinkApplicationRow lockLink(long id, String operation) {
-        LinkApplicationRow row = links.lockById(id);
+        LinkApplicationRow row = friendLinkMapper.lockById(id);
         requireAdmin(operation);
         return requireLink(row);
     }
@@ -289,10 +289,10 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * SELF 对全站字典也有效，但仍要确认原 Token、账号和两项权限。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, "blog:link:" + operation);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, "blog:link:" + operation);
     }
 
     /**
@@ -316,7 +316,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * 绑定变更也要检查版本，账号昵称等展示资料不影响版本。
      */
     private String revision(BlogFriendLink row, Long applicantId) {
-        String value = json.writeValueAsString(Arrays.asList(row.getLinkId(), row.getLinkName(), row.getUrl(),
+        String value = jsonMapper.writeValueAsString(Arrays.asList(row.getLinkId(), row.getLinkName(), row.getUrl(),
                 row.getAvatar(), row.getDescription(), row.getSortOrder(), row.getStatus(), applicantId));
         return "\"" + TokenUtils.digest(value) + "\"";
     }
@@ -339,7 +339,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            links.deleteById(id);
+            friendLinkMapper.deleteById(id);
         }
     }
 
@@ -361,7 +361,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         Map<Long, String> versions = new HashMap<>();
         for (LinkApplicationRow row : rows) {
             if (row.getStatus() != status) {
-                links.updateStatus(row.getLinkId(), status);
+                friendLinkMapper.updateStatus(row.getLinkId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getLinkId(), revision(row, row.getApplicantId()));

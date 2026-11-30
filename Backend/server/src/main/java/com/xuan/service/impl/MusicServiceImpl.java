@@ -48,15 +48,15 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implements IMusicService {
 
-    private final MusicMapper items;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
-    private final MusicAttachmentPolicy resources;
-    private final FileStore storage;
-    private final ArticleMapper articles;
+    private final MusicMapper musicMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
+    private final MusicAttachmentPolicy musicAttachmentPolicy;
+    private final FileStore fileStore;
+    private final ArticleMapper articleMapper;
 
     /**
      * 查询公开音乐列表。
@@ -65,7 +65,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "music", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query) {
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
+        return PageResult.from(musicMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> MusicPublicVO.builder()
                         .musicId(row.getMusicId())
                         .title(row.getTitle())
@@ -86,7 +86,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogMusic> listItems(DisplayQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
+        return PageResult.from(musicMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
     }
 
     /**
@@ -96,7 +96,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<BlogMusic> detail(long id) {
         requireAdmin("query");
-        return profile(requireItem(items.selectById(id)));
+        return profile(requireItem(musicMapper.selectById(id)));
     }
 
     /**
@@ -108,7 +108,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @CacheEvict(cacheNames = "music", allEntries = true)
     public ResourceVersion<BlogMusic> create(MusicCreateDTO request) {
         validate(request);
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         lockFiles(request);
         requireAdmin("create");
@@ -117,8 +117,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         BlogMusic row = new BlogMusic();
         assign(row, request);
         row.setStatus(request.getStatus());
-        items.insert(row);
-        return profile(items.selectById(row.getMusicId()));
+        musicMapper.insert(row);
+        return profile(musicMapper.selectById(row.getMusicId()));
     }
 
     /**
@@ -130,27 +130,27 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @CacheEvict(cacheNames = "music", allEntries = true)
     public ResourceVersion<BlogMusic> update(long id, MusicWriteDTO request, String revision) {
         validate(request);
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
         lockFiles(request);
-        BlogMusic row = items.lockById(id);
+        BlogMusic row = musicMapper.lockById(id);
         requireAdmin("update");
         requireItem(row);
         RevisionUtils.check(profile(row).getRevision(), revision);
         validateFiles(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl(), request.getLyricType());
         requireAdmin("update");
         assign(row, request);
-        items.replace(row);
-        return profile(items.selectById(id));
+        musicMapper.replace(row);
+        return profile(musicMapper.selectById(id));
     }
 
     /**
      * 整理音乐文件地址，外部链接只校验和保存，不下载内容。
      */
     private void validate(MusicWriteDTO request) {
-        request.setCoverUrl(resources.normalizeUrl(request.getCoverUrl()));
-        request.setAudioUrl(resources.normalizeUrl(request.getAudioUrl()));
-        request.setLyricUrl(resources.normalizeUrl(request.getLyricUrl()));
+        request.setCoverUrl(musicAttachmentPolicy.normalizeUrl(request.getCoverUrl()));
+        request.setAudioUrl(musicAttachmentPolicy.normalizeUrl(request.getAudioUrl()));
+        request.setLyricUrl(musicAttachmentPolicy.normalizeUrl(request.getLyricUrl()));
     }
 
     /**
@@ -159,13 +159,13 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private void lockFiles(MusicWriteDTO request) {
         var ids = new TreeSet<Long>();
         for (String url : Arrays.asList(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl())) {
-            Long id = resources.fileId(url);
+            Long id = musicAttachmentPolicy.fileId(url);
             if (id != null) {
                 ids.add(id);
             }
         }
         for (long id : ids) {
-            articles.lockFile(id);
+            articleMapper.lockFile(id);
         }
     }
 
@@ -175,14 +175,14 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private void validateFiles(String coverUrl, String audioUrl, String lyricUrl, String lyricType) {
         List<String> urls = Arrays.asList(coverUrl, audioUrl, lyricUrl);
         for (int index = 0; index < urls.size(); index++) {
-            Long id = resources.fileId(urls.get(index));
+            Long id = musicAttachmentPolicy.fileId(urls.get(index));
             if (id == null) {
                 continue;
             }
-            long actor = identities.requireCurrent();
-            sessions.requireActive(sessions.currentToken(), actor);
-            String scope = authorization.requireScope(actor, "blog:file:query");
-            var file = articles.scopedFile(id, "ALL".equals(scope) ? null : actor);
+            long actor = userService.requireCurrent();
+            sessionManager.requireActive(sessionManager.currentToken(), actor);
+            String scope = authorizationProvider.requireScope(actor, "blog:file:query");
+            var file = articleMapper.scopedFile(id, "ALL".equals(scope) ? null : actor);
             if (file == null) {
                 throw new BusinessException(400, "VALIDATION_ERROR", "引用文件不存在或不在文件权限范围内");
             }
@@ -197,7 +197,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             if (!typeMatches) {
                 throw new BusinessException(400, "VALIDATION_ERROR", "引用文件类型与音乐字段或歌词格式不一致");
             }
-            storage.requireAvailable(file);
+            fileStore.requireAvailable(file);
         }
     }
 
@@ -219,9 +219,9 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * 锁住操作者和目标记录，每次等待结束后重新检查原 Token、账号启用状态和本次操作权限。
      */
     private BlogMusic lock(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        BlogMusic row = items.lockById(id);
+        BlogMusic row = musicMapper.lockById(id);
         requireAdmin(operation);
         return requireItem(row);
     }
@@ -230,10 +230,10 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * 检查本次操作的 ALL 权限，此类资料全站共用，不支持只操作本人的范围。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:music:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:music:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -252,7 +252,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<BlogMusic> profile(BlogMusic row) {
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(json.writeValueAsString(
+        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(
                 Arrays.asList(row.getMusicId(), row.getTitle(), row.getArtist(), row.getDurationSeconds(),
                         row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl(), row.getLyricType(), row.getSortOrder(),
                         row.getStatus()))) + "\"");
@@ -275,7 +275,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            this.items.deleteById(id);
+            this.musicMapper.deleteById(id);
         }
     }
 
@@ -288,21 +288,21 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     @CacheEvict(cacheNames = "music", allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定操作者；启用音乐前先按顺序锁定引用的站内文件，避免与文件删除死锁。
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
         if (status == 1) {
             var fileIds = new TreeSet<Long>();
             for (BatchItemDTO item : BatchUtils.sorted(items)) {
-                BlogMusic row = requireItem(this.items.selectById(IdUtils.parse(item.getId())));
+                BlogMusic row = requireItem(this.musicMapper.selectById(IdUtils.parse(item.getId())));
                 for (String url : Arrays.asList(row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl())) {
-                    Long fileId = resources.fileId(url);
+                    Long fileId = musicAttachmentPolicy.fileId(url);
                     if (fileId != null) {
                         fileIds.add(fileId);
                     }
                 }
             }
             for (long fileId : fileIds) {
-                articles.lockFile(fileId);
+                articleMapper.lockFile(fileId);
             }
         }
 
@@ -322,7 +322,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         Map<Long, String> versions = new HashMap<>();
         for (BlogMusic row : rows) {
             if (row.getStatus() != status) {
-                this.items.updateStatus(row.getMusicId(), status);
+                this.musicMapper.updateStatus(row.getMusicId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getMusicId(), profile(row).getRevision());

@@ -24,12 +24,12 @@ import java.time.ZoneOffset;
 @RequiredArgsConstructor
 public class ArticleLikeServiceImpl implements IArticleLikeService {
 
-    private final ArticleLikeMapper likes;
-    private final ArticleMapper articles;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
+    private final ArticleLikeMapper articleLikeMapper;
+    private final ArticleMapper articleMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
 
     /**
      * 查询本人对公开文章的点赞状态，在同一个只读事务中检查文章和点赞记录，不要求点赞权限。
@@ -39,7 +39,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     public LikeStateVO state(long article) {
         long actor = requireCurrent(false);
         requirePublic(article);
-        return likes.state(article, actor);
+        return articleLikeMapper.state(article, actor);
     }
 
     /**
@@ -49,10 +49,10 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LikeStateVO like(long article) {
         long actor = lockArticle(article);
-        if (!likes.state(article, actor).isLiked()) {
-            likes.add(article, actor);
+        if (!articleLikeMapper.state(article, actor).isLiked()) {
+            articleLikeMapper.add(article, actor);
         }
-        return likes.state(article, actor);
+        return articleLikeMapper.state(article, actor);
     }
 
     /**
@@ -62,8 +62,8 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LikeStateVO unlike(long article) {
         long actor = lockArticle(article);
-        likes.remove(article, actor);
-        return likes.state(article, actor);
+        articleLikeMapper.remove(article, actor);
+        return articleLikeMapper.state(article, actor);
     }
 
     /**
@@ -71,8 +71,8 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     private long lockArticle(long article) {
         long actor = requireCurrent(true);
-        users.lockById(actor);
-        articles.scoped(article, null, true);
+        userMapper.lockById(actor);
+        articleMapper.scoped(article, null, true);
         // 锁等待期间 Token、权限和公开状态都可能变化，拿到锁后不能沿用旧结论。
         requireCurrent(true);
         requirePublic(article);
@@ -83,10 +83,10 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      * 检查原 Token 与启用账号，写操作还要有点赞权限。
      */
     private long requireCurrent(boolean write) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
         if (write) {
-            authorization.requireScope(actor, "blog:article:like");
+            authorizationProvider.requireScope(actor, "blog:article:like");
         }
         return actor;
     }
@@ -95,7 +95,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      * 只允许对公开文章读取或修改点赞，其他状态统一返回 404。
      */
     private void requirePublic(long article) {
-        if (articles.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
+        if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
             throw new BusinessException(404, "NOT_FOUND", "文章不存在");
         }
     }

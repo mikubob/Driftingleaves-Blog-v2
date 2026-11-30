@@ -32,7 +32,7 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class RequestBoundaryFilter extends OncePerRequestFilter {
 
-    private final JsonMapper json;
+    private final JsonMapper jsonMapper;
 
     /**
      * 预检 Content-Length 并包装有界输入流，避免在鉴权与限流前将超大 JSON 整包读入内存。
@@ -68,7 +68,7 @@ public class RequestBoundaryFilter extends OncePerRequestFilter {
         response.setStatus(413);
         response.setContentType(HttpConstants.APPLICATION_JSON_UTF8);
         response.getWriter()
-                .write(json.writeValueAsString(Result.error(ErrorCode.PAYLOAD_TOO_LARGE, "JSON请求体超过8MiB")));
+                .write(jsonMapper.writeValueAsString(Result.error(ErrorCode.PAYLOAD_TOO_LARGE, "JSON请求体超过8MiB")));
     }
 
     /**

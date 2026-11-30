@@ -78,10 +78,10 @@ public class AuthWebConfig implements WebMvcConfigurer {
     private static final Set<String> ANONYMOUS_WRITES = Set.of(
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "POST /blog/rss-subscriptions/unsubscribe");
-    private final IUserService users;
-    private final SessionManager sessions;
-    private final OAuthProviderClient providers;
-    private final PublicSiteProperties sites;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final OAuthProviderClient oauthProviderClient;
+    private final PublicSiteProperties publicSiteProperties;
     private final Environment environment;
     private final ObjectProvider<HttpServletRequest> requests;
 
@@ -145,7 +145,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         String route = method + " " + path;
         boolean write = requiresOrigin(side, method, route);
         if (write) {
-            String trustedOrigin = sites.origin(side.site());
+            String trustedOrigin = publicSiteProperties.origin(side.site());
             requireOrigin(request, trustedOrigin);
             request.setAttribute(WebSession.VERIFIED_ORIGIN, trustedOrigin);
         }
@@ -177,7 +177,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 }
             }
             if (optional) {
-                WebSession.requireExpectedUser(expectedUserId, users.requireCurrent());
+                WebSession.requireExpectedUser(expectedUserId, userService.requireCurrent());
             }
         }
         if (publicRoute) {
@@ -187,17 +187,17 @@ public class AuthWebConfig implements WebMvcConfigurer {
         // 4. 第三方授权发起与回调只检查平台是否启用，具体流程由业务层处理。
         boolean authorize = "POST".equals(method) && path.matches("/(admin|blog)/auth/oauth/[^/]+/authorize");
         if (authorize || (callback && "GET".equals(method))) {
-            providers.requireEnabled(path.split("/")[4]);
+            oauthProviderClient.requireEnabled(path.split("/")[4]);
             return;
         }
 
         // 5. 其余请求实时检查登录和账号状态，后台接口再检查 admin:access。
-        long userId = users.requireCurrent();
+        long userId = userService.requireCurrent();
         if (side != null && (write || expectedUserId != null)) {
             WebSession.requireExpectedUser(expectedUserId, userId);
         }
         if (side == WebSession.ADMIN) {
-            sessions.requireAdminAuthentication();
+            sessionManager.requireAdminAuthentication();
         }
         if (isAdminBusinessPath(path)) {
             StpUtil.checkPermission("admin:access");
@@ -267,12 +267,12 @@ public class AuthWebConfig implements WebMvcConfigurer {
      */
     @Bean
     public FilterRegistrationBean<CorsFilter> corsFilter(JsonMapper json) {
-        String adminOrigin = sites.origin("admin");
-        String blogOrigin = sites.origin("blog");
+        String adminOrigin = publicSiteProperties.origin("admin");
+        String blogOrigin = publicSiteProperties.origin("blog");
         validateSessionOrigins(URI.create(adminOrigin), URI.create(blogOrigin));
         Map<WebSession, String> sessionOrigins = Map.of(WebSession.ADMIN, adminOrigin, WebSession.BLOG, blogOrigin);
-        CorsConfiguration homeCors = publicCors(sites.origin("home"));
-        CorsConfiguration cvCors = publicCors(sites.origin("cv"));
+        CorsConfiguration homeCors = publicCors(publicSiteProperties.origin("home"));
+        CorsConfiguration cvCors = publicCors(publicSiteProperties.origin("cv"));
         CorsConfiguration denied = new CorsConfiguration();
         CorsFilter cors = new CorsFilter(request -> {
             String path = request.getServletPath();

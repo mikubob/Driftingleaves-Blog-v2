@@ -65,8 +65,8 @@ public class PublicCacheStore {
             return 1
             """, Long.class);
 
-    private final StringRedisTemplate redis;
-    private final AuthProperties auth;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
     private final PublicCacheSerializer serializer;
     private final Clock clock;
 
@@ -79,7 +79,7 @@ public class PublicCacheStore {
      * 公开缓存使用独立前缀，不与会话、票据和限流键混用。
      */
     public String prefix(String domain) {
-        return auth.getRedisPrefix() + "cache:public:v1:" + domain + ":";
+        return authProperties.getRedisPrefix() + "cache:public:v1:" + domain + ":";
     }
 
     /**
@@ -93,7 +93,7 @@ public class PublicCacheStore {
         }
         String prefix = prefix(domain);
         try {
-            String gen = redis.execute(BEGIN, List.of(prefix + "generation", writersKey(domain)),
+            String gen = stringRedisTemplate.execute(BEGIN, List.of(prefix + "generation", writersKey(domain)),
                     UUID.randomUUID().toString(), nowMillis());
             frame.generations().put(slot, gen == null ? "" : gen);
         } catch (RuntimeException cacheUnavailable) {
@@ -114,7 +114,7 @@ public class PublicCacheStore {
         String slot = domain + ":" + query;
         frame.generations().remove(slot);
         try {
-            List<?> result = redis.execute(READ, List.of(prefix + "generation", writersKey(domain)),
+            List<?> result = stringRedisTemplate.execute(READ, List.of(prefix + "generation", writersKey(domain)),
                     UUID.randomUUID().toString(), prefix, query, nowMillis());
             if (result == null || result.get(0).toString().isEmpty()) {
                 return null;
@@ -148,7 +148,7 @@ public class PublicCacheStore {
         }
         String prefix = prefix(domain);
         try {
-            redis.execute(PUT, List.of(prefix + "generation", writersKey(domain), prefix + gen + ":" + key),
+            stringRedisTemplate.execute(PUT, List.of(prefix + "generation", writersKey(domain), prefix + gen + ":" + key),
                     gen, new String(serializer.serialize(value), StandardCharsets.UTF_8),
                     Long.toString(ttl.toMillis()), nowMillis());
         } catch (RuntimeException cacheUnavailable) {
@@ -183,7 +183,7 @@ public class PublicCacheStore {
                         // 失败时不替换原业务异常；清理失败的令牌也会在超时后自动过期。
                         for (String domain : owned.domains()) {
                             try {
-                                redis.opsForZSet().remove(writersKey(domain), owned.token());
+                                stringRedisTemplate.opsForZSet().remove(writersKey(domain), owned.token());
                             } catch (RuntimeException failedCleanup) {
                                 log.error("公开缓存回滚保护清理失败，令牌将在超时后自动失效: domain={}", domain, failedCleanup);
                             }
@@ -210,7 +210,7 @@ public class PublicCacheStore {
         long now = clock.millis();
         long expireAt = now + WRITER_TTL_MS;
         try {
-            Long result = redis.execute(PROTECT, domains.stream().map(this::writersKey).toList(),
+            Long result = stringRedisTemplate.execute(PROTECT, domains.stream().map(this::writersKey).toList(),
                     write.token(), Long.toString(now), Long.toString(expireAt), Long.toString(WRITER_TTL_MS));
             if (!Long.valueOf(1).equals(result)) {
                 throw new IllegalStateException("保护登记失败");
@@ -238,7 +238,7 @@ public class PublicCacheStore {
      */
     private void rotateAndRemove(String domain, String token) {
         String prefix = prefix(domain);
-        Long result = redis.execute(INVALIDATE, List.of(prefix + "generation", writersKey(domain)),
+        Long result = stringRedisTemplate.execute(INVALIDATE, List.of(prefix + "generation", writersKey(domain)),
                 UUID.randomUUID().toString(), token == null ? "" : token);
         if (!Long.valueOf(1).equals(result)) {
             throw new IllegalStateException("失效失败");

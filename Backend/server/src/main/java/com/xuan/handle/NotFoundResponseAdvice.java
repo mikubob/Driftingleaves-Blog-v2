@@ -24,8 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 @RequiredArgsConstructor
 public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
 
-    private final NotFoundRateLimiter guard;
-    private final AuthProperties properties;
+    private final NotFoundRateLimiter notFoundRateLimiter;
+    private final AuthProperties authProperties;
 
     /**
      * 在响应写出时检查状态，不受方法是否返回 ResponseEntity 影响。
@@ -49,7 +49,7 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
             return body;
         }
         try {
-            guard.record(IpUtils.clientIp(servletRequest.getServletRequest(), properties.getTrustedProxies()));
+            notFoundRateLimiter.record(IpUtils.clientIp(servletRequest.getServletRequest(), authProperties.getTrustedProxies()));
         } catch (BusinessException exception) {
             servletResponse.getServletResponse().setStatus(exception.getStatus());
             if (exception.getRetryAfter() != null) {

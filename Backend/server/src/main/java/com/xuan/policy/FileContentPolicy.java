@@ -35,7 +35,7 @@ public class FileContentPolicy {
 
     private static final Pattern LRC_TIMESTAMP = Pattern.compile("\\[[0-9]{1,6}:[0-5][0-9](?:\\.[0-9]{1,3})?]");
 
-    private final JsonMapper json;
+    private final JsonMapper jsonMapper;
 
     /**
      * 只信 ImageIO 识别结果，先读尺寸限制内存，再实际解码；声明的 Content-Type 不参与。
@@ -180,7 +180,7 @@ public class FileContentPolicy {
             return;
         }
         try {
-            var lines = json.readTree(text);
+            var lines = jsonMapper.readTree(text);
             if (!lines.isArray() || lines.isEmpty()) {
                 throw invalid();
             }

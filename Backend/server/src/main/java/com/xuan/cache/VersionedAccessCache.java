@@ -48,8 +48,8 @@ public class VersionedAccessCache {
             return ver
             """, Long.class);
 
-    private final StringRedisTemplate redis;
-    private final AuthProperties auth;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
     private final Clock clock;
     private final JsonMapper json = JsonMapper.builder().build();
     private final AtomicLong bypassEpoch = new AtomicLong();
@@ -84,7 +84,7 @@ public class VersionedAccessCache {
         String valueKey = valueKey(domain, key);
         String versionBeforeLoad;
         try {
-            List<?> result = redis.execute(READ, List.of(versionKey, valueKey));
+            List<?> result = stringRedisTemplate.execute(READ, List.of(versionKey, valueKey));
             if (result == null || result.size() < 2) {
                 return loader.get();
             }
@@ -105,7 +105,7 @@ public class VersionedAccessCache {
         }
         try {
             String serialized = json.writeValueAsString(loaded);
-            redis.execute(PUT_IF_VERSION, List.of(versionKey, valueKey),
+            stringRedisTemplate.execute(PUT_IF_VERSION, List.of(versionKey, valueKey),
                     versionBeforeLoad, serialized, Long.toString(ttl.toMillis()));
         } catch (RuntimeException exception) {
             log.warn("访问控制缓存回填失败，已返回数据库结果: domain={}, key={}", domain, key, exception);
@@ -219,7 +219,7 @@ public class VersionedAccessCache {
     private boolean tryInvalidate(String domain, String key, Duration ttl) {
         try {
             long versionTtlMs = Math.max(ttl.toMillis() * 4L, MIN_VERSION_TTL_MS);
-            Long result = redis.execute(INVALIDATE, List.of(versionKey(domain, key), valueKey(domain, key)),
+            Long result = stringRedisTemplate.execute(INVALIDATE, List.of(versionKey(domain, key), valueKey(domain, key)),
                     Long.toString(versionTtlMs));
             return result != null && result > 0L;
         } catch (RuntimeException exception) {
@@ -239,13 +239,13 @@ public class VersionedAccessCache {
      * 构造指定域与业务键的 Redis 版本号键名。
      */
     private String versionKey(String domain, String key) {
-        return auth.getRedisPrefix() + "cache:access:v1:" + domain + ":ver:" + key;
+        return authProperties.getRedisPrefix() + "cache:access:v1:" + domain + ":ver:" + key;
     }
 
     /**
      * 构造指定域与业务键的 Redis 缓存值键名。
      */
     private String valueKey(String domain, String key) {
-        return auth.getRedisPrefix() + "cache:access:v1:" + domain + ":val:" + key;
+        return authProperties.getRedisPrefix() + "cache:access:v1:" + domain + ":val:" + key;
     }
 }

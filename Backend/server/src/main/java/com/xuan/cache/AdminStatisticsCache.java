@@ -28,7 +28,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AdminStatisticsCache {
 
-    private final StatisticsMapper statistics;
+    private final StatisticsMapper statisticsMapper;
 
     /**
      * 查询后台统计总览；因包含实时文章与待审计数，统一使用短 TTL 缓存。
@@ -41,7 +41,7 @@ public class AdminStatisticsCache {
     )
     public AdminStatisticsVO overview(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, LocalDateTime now) {
-        return statistics.overview(lower, upper, siteCode, now);
+        return statisticsMapper.overview(lower, upper, siteCode, now);
     }
 
     /**
@@ -66,7 +66,7 @@ public class AdminStatisticsCache {
     public List<ViewTrendVO> viewTrend(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, boolean historical) {
         Map<LocalDate, ViewTrendVO> rows = new HashMap<>();
-        statistics.viewTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
+        statisticsMapper.viewTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
         List<ViewTrendVO> result = new ArrayList<>();
         for (LocalDate day = begin; !day.isAfter(end); day = day.plusDays(1)) {
             result.add(rows.getOrDefault(day, ViewTrendVO.builder()
@@ -100,7 +100,7 @@ public class AdminStatisticsCache {
     public List<VisitorTrendVO> visitorTrend(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, boolean historical) {
         Map<LocalDate, VisitorTrendVO> rows = new HashMap<>();
-        statistics.visitorTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
+        statisticsMapper.visitorTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
         List<VisitorTrendVO> result = new ArrayList<>();
         BigInteger cumulative = BigInteger.ZERO;
         for (LocalDate day = begin; !day.isAfter(end); day = day.plusDays(1)) {
@@ -136,7 +136,7 @@ public class AdminStatisticsCache {
     })
     public List<ProvinceMetricVO> provinces(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, boolean historical) {
-        return statistics.provinces(lower, upper, siteCode);
+        return statisticsMapper.provinces(lower, upper, siteCode);
     }
 
     /**
@@ -160,7 +160,7 @@ public class AdminStatisticsCache {
     })
     public List<ArticleViewMetricVO> articles(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, int limit, boolean historical) {
-        return statistics.articles(lower, upper, limit);
+        return statisticsMapper.articles(lower, upper, limit);
     }
 
     /**
@@ -184,6 +184,6 @@ public class AdminStatisticsCache {
     })
     public List<RefererMetricVO> referers(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, int limit, boolean historical) {
-        return statistics.referers(lower, upper, siteCode, limit);
+        return statisticsMapper.referers(lower, upper, siteCode, limit);
     }
 }

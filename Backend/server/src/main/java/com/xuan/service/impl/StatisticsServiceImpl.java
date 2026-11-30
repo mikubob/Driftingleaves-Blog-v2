@@ -39,13 +39,13 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class StatisticsServiceImpl implements IStatisticsService {
-    private final StatisticsMapper statistics;
+    private final StatisticsMapper statisticsMapper;
     private final AdminStatisticsCache adminStatisticsCache;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
     private final Clock clock;
-    private final AuthRateLimiter limiter;
+    private final AuthRateLimiter authRateLimiter;
     private final ObjectProvider<HttpServletRequest> requests;
 
     /**
@@ -56,7 +56,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     @Cacheable(cacheNames = "statistics", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PublicStatisticsVO publicStatistics() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        return statistics.publicStatistics(today.atStartOfDay(), today.plusDays(1).atStartOfDay(), now());
+        return statisticsMapper.publicStatistics(today.atStartOfDay(), today.plusDays(1).atStartOfDay(), now());
     }
 
     /**
@@ -144,17 +144,17 @@ public class StatisticsServiceImpl implements IStatisticsService {
         if (RequestContextHolder.getRequestAttributes() == null) {
             return;
         }
-        limiter.report(requests.getObject(), sessions.currentUserId());
+        authRateLimiter.report(requests.getObject(), sessionManager.currentUserId());
     }
 
     /**
      * 检查统计查询权限，公开接口不支持指定日期，后台需要入口权限和本次报表的 ALL 范围。
      */
     private void requireAdmin() {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:statistics:query"))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:statistics:query"))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }

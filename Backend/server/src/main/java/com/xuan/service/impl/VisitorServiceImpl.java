@@ -47,13 +47,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> implements IVisitorService {
 
-    private final VisitorMapper visitors;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
+    private final VisitorMapper visitorMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
     private final IpBlockCache ipBlockCache;
-    private final JsonMapper json;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
@@ -64,7 +64,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     public PageResult<VisitorVO> listVisitors(VisitorQueryDTO query) {
         requireAdmin("query");
         LocalDateTime at = now();
-        var result = visitors.visitorPage(new Page<>(query.getPage(), query.getPageSize()), query, at);
+        var result = visitorMapper.visitorPage(new Page<>(query.getPage(), query.getPageSize()), query, at);
         for (VisitorVO row : result.getRecords()) {
             normalizeRestriction(row, at);
         }
@@ -78,7 +78,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<VisitorVO> detail(long id) {
         requireAdmin("query");
-        VisitorVO row = visitors.visitorDetail(id);
+        VisitorVO row = visitorMapper.visitorDetail(id);
         if (row == null) {
             throw new BusinessException(404, "NOT_FOUND", "访客统计不存在");
         }
@@ -92,9 +92,9 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      * 操作者和目标锁各自等待后重新检查原会话和独立ALL。
      */
     private BlogVisitor lock(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        BlogVisitor row = visitors.lockById(id);
+        BlogVisitor row = visitorMapper.lockById(id);
         requireAdmin(operation);
         return required(row);
     }
@@ -132,7 +132,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         LocalDateTime effectiveUntil = active ? blockedUntil : null;
         String effectiveBlockedIp = active ? blockedIp : null;
         String targetIp = effectiveBlockedIp == null ? lastIp : effectiveBlockedIp;
-        return "\"" + TokenUtils.digest(json.writeValueAsString(
+        return "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(
                 Arrays.asList(effectiveBlocked, effectiveUntil, effectiveBlockedIp, targetIp))) + "\"";
     }
 
@@ -140,10 +140,10 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      * 无独立ALL时不能查看或修改全站统计标识。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:visitor:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:visitor:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -183,7 +183,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            visitors.deleteById(id);
+            visitorMapper.deleteById(id);
         }
         ipBlockCache.evictAfterCommit(affectedIps);
     }
@@ -227,8 +227,8 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         }
         Map<Long, String> versions = new HashMap<>();
         for (BlogVisitor row : rows) {
-            visitors.restriction(row);
-            versions.put(row.getVisitorId(), restrictionRevision(visitors.selectById(row.getVisitorId()), at));
+            visitorMapper.restriction(row);
+            versions.put(row.getVisitorId(), restrictionRevision(visitorMapper.selectById(row.getVisitorId()), at));
         }
         ipBlockCache.evictAfterCommit(affectedIps);
         return BatchUtils.versions(items, versions);
@@ -260,7 +260,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
                 row.setIsBlocked(0);
                 row.setBlockedUntil(null);
                 row.setBlockedIpAddress(null);
-                visitors.restriction(row);
+                visitorMapper.restriction(row);
             }
             versions.put(row.getVisitorId(), restrictionRevision(row, at));
         }

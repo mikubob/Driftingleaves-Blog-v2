@@ -42,12 +42,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSiteConfig> implements ISiteConfigService {
     private static final Set<String> KEYS = Set.of("site", "comment", "message");
-    private final SiteConfigMapper configs;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final SiteConfigMapper siteConfigMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * SQL 同时限制 site 与公开标记，不会因为错误公开 comment 而暴露审核策略。
@@ -56,7 +56,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "configs", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public List<ConfigVO> publicConfigs() {
-        return configs.configs(true).stream().map(this::view).toList();
+        return siteConfigMapper.configs(true).stream().map(this::view).toList();
     }
 
     /**
@@ -66,7 +66,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ConfigVO> listConfigs() {
         requireAdmin("query");
-        return configs.configs(false).stream().map(this::view).toList();
+        return siteConfigMapper.configs(false).stream().map(this::view).toList();
     }
 
     /**
@@ -77,7 +77,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     public ConfigProfileVO detail(String key) {
         requireAdmin("query");
         requireKey(key);
-        return profile(requireConfig(configs.selectById(key)));
+        return profile(requireConfig(siteConfigMapper.selectById(key)));
     }
 
     /**
@@ -92,30 +92,30 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
             @CacheEvict(cacheNames = "sitemap", allEntries = true, condition = "#key == 'site'")
     })
     public ConfigProfileVO update(String key, ConfigWriteDTO request, String revision) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
         requireKey(key);
-        BlogSiteConfig row = configs.lockByKey(key);
+        BlogSiteConfig row = siteConfigMapper.lockByKey(key);
         // 等待期间权限和原 Token 可能失效，拿到配置锁后重新检查。
         requireAdmin("update");
         row = requireConfig(row);
         checkRevision(row, revision);
         Map<String, Object> value = policy(key, request.getConfigValue(), request.getIsPublic());
-        row.setConfigValue(json.writeValueAsString(value));
+        row.setConfigValue(jsonMapper.writeValueAsString(value));
         row.setDescription(request.getDescription());
         row.setIsPublic(request.getIsPublic());
-        configs.updateConfig(row);
-        return profile(configs.selectById(key));
+        siteConfigMapper.updateConfig(row);
+        return profile(siteConfigMapper.selectById(key));
     }
 
     /**
      * 检查本次配置操作权限，查询权限不能代替更新权限。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, "blog:config:" + operation);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, "blog:config:" + operation);
     }
 
     /**
@@ -142,7 +142,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private Map<String, Object> policy(String key, Map<String, Object> value, int isPublic) {
         // 1. 限制单条配置 JSON 总大小不超过 16 KiB。
-        if (json.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > 16 * 1024) {
+        if (jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > 16 * 1024) {
             throw new BusinessException(400, "VALIDATION_ERROR", "配置内容不能超过 16 KiB，请缩短后重试。");
         }
 
@@ -205,7 +205,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private ConfigVO view(BlogSiteConfig row) {
         try {
-            Map<String, Object> raw = json.readValue(row.getConfigValue(), new TypeReference<Map<String, Object>>() { });
+            Map<String, Object> raw = jsonMapper.readValue(row.getConfigValue(), new TypeReference<Map<String, Object>>() { });
             if (raw == null) {
                 throw invalid();
             }
@@ -226,7 +226,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private ConfigProfileVO profile(BlogSiteConfig row) {
         ConfigVO value = view(row);
-        String digest = json.writeValueAsString(Arrays.asList(value.getConfigKey(), value.getConfigValue(),
+        String digest = jsonMapper.writeValueAsString(Arrays.asList(value.getConfigKey(), value.getConfigValue(),
                 value.getDescription(), value.getIsPublic()));
         return ConfigProfileVO.builder()
                 .config(value)

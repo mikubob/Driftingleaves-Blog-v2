@@ -44,12 +44,12 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink> implements ISocialService {
-    private final SocialMapper items;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final JsonMapper json;
+    private final SocialMapper socialMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final JsonMapper jsonMapper;
 
     /**
      * 查询公开社交链接列表。
@@ -58,7 +58,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "social", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public List<SocialPublicVO> publicItems() {
-        return items.publicItems().stream().map(row -> SocialPublicVO.builder()
+        return socialMapper.publicItems().stream().map(row -> SocialPublicVO.builder()
                 .socialId(row.getSocialId())
                 .name(row.getName())
                 .icon(row.getIcon())
@@ -74,7 +74,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<HomeSocialLink> listItems(DisplayQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(items.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
+        return PageResult.from(socialMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
     }
 
     /**
@@ -84,7 +84,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<HomeSocialLink> detail(long id) {
         requireAdmin("query");
-        return profile(requireItem(items.selectById(id)));
+        return profile(requireItem(socialMapper.selectById(id)));
     }
 
     /**
@@ -96,13 +96,13 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @CacheEvict(cacheNames = "social", allEntries = true)
     public ResourceVersion<HomeSocialLink> create(SocialCreateDTO request) {
         validate(request);
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         HomeSocialLink row = new HomeSocialLink();
         assign(row, request);
         row.setStatus(request.getStatus());
-        items.insert(row);
-        return profile(items.selectById(row.getSocialId()));
+        socialMapper.insert(row);
+        return profile(socialMapper.selectById(row.getSocialId()));
     }
 
     /**
@@ -117,8 +117,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         HomeSocialLink row = lock(id, "update");
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
-        items.replace(row);
-        return profile(items.selectById(id));
+        socialMapper.replace(row);
+        return profile(socialMapper.selectById(id));
     }
 
     /**
@@ -148,9 +148,9 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * 锁住操作者和目标记录，每次等待结束后重新检查原 Token、账号启用状态和本次操作权限。
      */
     private HomeSocialLink lock(long id, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin(operation);
-        HomeSocialLink row = items.lockById(id);
+        HomeSocialLink row = socialMapper.lockById(id);
         requireAdmin(operation);
         return requireItem(row);
     }
@@ -159,10 +159,10 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * 检查本次操作的 ALL 权限，此类资料全站共用，不支持只操作本人的范围。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "home:social:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "home:social:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -181,7 +181,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<HomeSocialLink> profile(HomeSocialLink row) {
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(json.writeValueAsString(Arrays.asList(row.getSocialId(), row.getName(), row.getIcon(), row.getUrl(), row.getSortOrder(), row.getStatus()))) + "\"");
+        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(Arrays.asList(row.getSocialId(), row.getName(), row.getIcon(), row.getUrl(), row.getSortOrder(), row.getStatus()))) + "\"");
     }
 
     /**
@@ -201,7 +201,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            this.items.deleteById(id);
+            this.socialMapper.deleteById(id);
         }
     }
 
@@ -222,7 +222,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         Map<Long, String> versions = new HashMap<>();
         for (HomeSocialLink row : rows) {
             if (row.getStatus() != status) {
-                this.items.updateStatus(row.getSocialId(), status);
+                this.socialMapper.updateStatus(row.getSocialId(), status);
                 row.setStatus(status);
             }
             versions.put(row.getSocialId(), profile(row).getRevision());

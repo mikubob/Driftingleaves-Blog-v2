@@ -28,10 +28,10 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
-    private final AuthProperties auth;
-    private final PublicSiteProperties sites;
-    private final RedisRateLimiter limiter;
-    private final JsonMapper json;
+    private final AuthProperties authProperties;
+    private final PublicSiteProperties publicSiteProperties;
+    private final RedisRateLimiter redisRateLimiter;
+    private final JsonMapper jsonMapper;
 
     /**
      * 检查握手参数、来源和请求频率，通过后保存站点信息。
@@ -49,11 +49,11 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
             var servlet = ((ServletServerHttpRequest) request).getServletRequest();
             String site = servlet.getServletPath().split("/")[1];
             String origin = headers.getOrigin();
-            if (!sites.origin(site).equals(origin)) {
+            if (!publicSiteProperties.origin(site).equals(origin)) {
                 throw new BusinessException(403, "FORBIDDEN", "在线统计来源不被允许");
             }
-            String ip = IpUtils.clientIp(servlet, auth.getTrustedProxies());
-            limiter.hit(List.of(auth.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
+            String ip = IpUtils.clientIp(servlet, authProperties.getTrustedProxies());
+            redisRateLimiter.hit(List.of(authProperties.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
             attributes.put("onlineOrigin", origin);
             attributes.put("onlineSite", site);
             return true;
@@ -76,7 +76,7 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
         if (error.getRetryAfter() != null) {
             response.getHeaders().set("Retry-After", error.getRetryAfter().toString());
         }
-        response.getBody().write(json.writeValueAsString(Result.error(error.getCode(), error.getMessage()))
+        response.getBody().write(jsonMapper.writeValueAsString(Result.error(error.getCode(), error.getMessage()))
                 .getBytes(StandardCharsets.UTF_8));
     }
 

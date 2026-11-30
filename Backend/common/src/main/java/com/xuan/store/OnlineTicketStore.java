@@ -22,15 +22,15 @@ public class OnlineTicketStore {
             redis.call('DEL',KEYS[1])
             return 1
             """, Long.class);
-    private final StringRedisTemplate redis;
-    private final AuthProperties auth;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
 
     /**
      * 生成在线票据，此时不增加在线人数，读取时不延长有效期。
      */
     public String issue(String value) {
         String ticket = TokenUtils.random();
-        redis.opsForValue().set(key(ticket), value, Duration.ofSeconds(30));
+        stringRedisTemplate.opsForValue().set(key(ticket), value, Duration.ofSeconds(30));
         return ticket;
     }
 
@@ -41,7 +41,7 @@ public class OnlineTicketStore {
         if (ticket == null || !ticket.matches("[A-Za-z0-9_-]{43}")) {
             throw invalid();
         }
-        String value = redis.opsForValue().get(key(ticket));
+        String value = stringRedisTemplate.opsForValue().get(key(ticket));
         if (value == null) {
             throw invalid();
         }
@@ -52,7 +52,7 @@ public class OnlineTicketStore {
      * 一次性使用在线票据，并发请求只能成功一次，失败后不恢复票据。
      */
     public void consume(String ticket, String expected) {
-        if (!Long.valueOf(1).equals(redis.execute(CONSUME, List.of(key(ticket)), expected))) {
+        if (!Long.valueOf(1).equals(stringRedisTemplate.execute(CONSUME, List.of(key(ticket)), expected))) {
             throw invalid();
         }
     }
@@ -61,7 +61,7 @@ public class OnlineTicketStore {
      * 生成在线票据缓存键，只保存摘要，与其他票据分开。
      */
     private String key(String ticket) {
-        return auth.getRedisPrefix() + "online:ticket:" + TokenUtils.digest(ticket);
+        return authProperties.getRedisPrefix() + "online:ticket:" + TokenUtils.digest(ticket);
     }
 
     /**

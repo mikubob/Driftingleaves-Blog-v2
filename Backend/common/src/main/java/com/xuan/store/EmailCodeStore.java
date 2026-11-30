@@ -32,9 +32,9 @@ public class EmailCodeStore {
             redis.call('DEL', KEYS[1])
             return code
             """, String.class);
-    private final StringRedisTemplate redis;
-    private final AuthProperties auth;
-    private final MailClient mail;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
+    private final MailClient mailClient;
 
     /**
      * 发送邮件验证码，先保存摘要，发送失败时删除本次验证码并抛出错误。
@@ -42,7 +42,7 @@ public class EmailCodeStore {
     public void send(String email, String purpose) {
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         String key = key(email, purpose);
-        redis.opsForValue().set(key, TokenUtils.digest(code), Duration.ofMinutes(5));
+        stringRedisTemplate.opsForValue().set(key, TokenUtils.digest(code), Duration.ofMinutes(5));
         try {
             String action = switch (purpose) {
                 case REGISTER -> "注册账号";
@@ -55,11 +55,11 @@ public class EmailCodeStore {
                     throw new IllegalArgumentException("未知邮件验证码用途");
                 }
             };
-            mail.send(email, "Drifting Leaves - " + action + "验证码",
+            mailClient.send(email, "Drifting Leaves - " + action + "验证码",
                     "您正在" + action + "，验证码：" + code + "。五分钟内仅用于本次操作，请勿向他人透露。若非本人操作，请忽略。",
                     EmailTemplateUtils.verificationCode(action, code));
         } catch (RuntimeException exception) {
-            redis.delete(key);
+            stringRedisTemplate.delete(key);
             throw exception;
         }
     }
@@ -68,7 +68,7 @@ public class EmailCodeStore {
      * 校验邮件验证码，每次尝试后删除，拒绝错误、过期、重复或跨用途使用。
      */
     public void verify(String email, String purpose, String code) {
-        String expected = redis.execute(CONSUME, List.of(key(email, purpose)));
+        String expected = stringRedisTemplate.execute(CONSUME, List.of(key(email, purpose)));
         if (code == null || expected == null || !expected.equals(TokenUtils.digest(code))) {
             throw new BusinessException(400, "EMAIL_CODE_INVALID", "邮箱验证码错误或已失效，请重新发送");
         }
@@ -78,14 +78,14 @@ public class EmailCodeStore {
      * 清除旧邮箱验证码，邮箱已解绑时也不能保留已尝试使用的验证码。
      */
     public void discard(String email, String purpose) {
-        redis.delete(key(email, purpose));
+        stringRedisTemplate.delete(key(email, purpose));
     }
 
     /**
      * 生成邮件验证码缓存键，统一邮箱大小写并去掉首尾空白，不保存原邮箱地址。
      */
     private String key(String email, String purpose) {
-        return auth.getRedisPrefix() + "email-code:" + purpose + ":"
+        return authProperties.getRedisPrefix() + "email-code:" + purpose + ":"
                 + TokenUtils.digest(email.strip().toLowerCase(Locale.ROOT));
     }
 }

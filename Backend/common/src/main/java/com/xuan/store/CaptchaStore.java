@@ -24,8 +24,8 @@ public class CaptchaStore {
             redis.call('DEL', KEYS[1])
             return code
             """, String.class);
-    private final StringRedisTemplate redis;
-    private final AuthProperties auth;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final AuthProperties authProperties;
 
     /**
      * 生成验证码并短期保存答案，不把答案返回浏览器。
@@ -60,7 +60,7 @@ public class CaptchaStore {
      */
     private String issue(String code, String purpose) {
         String captchaId = TokenUtils.random();
-        redis.opsForValue().set(key(captchaId, purpose), code, Duration.ofSeconds(EXPIRES_IN));
+        stringRedisTemplate.opsForValue().set(key(captchaId, purpose), code, Duration.ofSeconds(EXPIRES_IN));
         return captchaId;
     }
 
@@ -71,7 +71,7 @@ public class CaptchaStore {
         if (captchaId == null || !captchaId.matches("[A-Za-z0-9_-]{43}")) {
             throw invalid();
         }
-        String expected = redis.execute(CONSUME, List.of(key(captchaId, purpose)));
+        String expected = stringRedisTemplate.execute(CONSUME, List.of(key(captchaId, purpose)));
         if (expected == null || !expected.equals(code)) {
             throw invalid();
         }
@@ -81,7 +81,7 @@ public class CaptchaStore {
      * 生成用途隔离的验证码缓存键。
      */
     private String key(String captchaId, String purpose) {
-        return auth.getRedisPrefix() + "captcha:" + purpose + TokenUtils.digest(captchaId);
+        return authProperties.getRedisPrefix() + "captcha:" + purpose + TokenUtils.digest(captchaId);
     }
 
     /**

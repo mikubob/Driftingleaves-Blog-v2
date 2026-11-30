@@ -21,7 +21,7 @@ public class MusicAttachmentPolicy {
     private static final Pattern MUSIC_FILE = Pattern.compile(
             "/api/v1/blog/music/files/([1-9][0-9]{0,18})/content");
 
-    private final FileUrlPolicy urls;
+    private final FileUrlPolicy fileUrlPolicy;
 
     /**
      * 整理音乐文件地址，只保存本站读取路径或外部 HTTP(S) 地址，不公开私有存储直链。
@@ -33,7 +33,7 @@ public class MusicAttachmentPolicy {
         try {
             URI uri = URI.create(value);
             String path = uri.getRawPath();
-            boolean local = uri.getHost() == null || urls.siteOrigin(uri);
+            boolean local = uri.getHost() == null || fileUrlPolicy.siteOrigin(uri);
             Matcher match = MUSIC_FILE.matcher(path == null ? "" : path);
             if (local && match.matches()
                     && (value.equals(path) || UrlPolicy.valid(value))
@@ -41,7 +41,7 @@ public class MusicAttachmentPolicy {
                 IdUtils.parse(match.group(1));
                 return path;
             }
-            if (urls.attachmentPath(value) == null && UrlPolicy.valid(value)) {
+            if (fileUrlPolicy.attachmentPath(value) == null && UrlPolicy.valid(value)) {
                 return value;
             }
         } catch (IllegalArgumentException exception) {

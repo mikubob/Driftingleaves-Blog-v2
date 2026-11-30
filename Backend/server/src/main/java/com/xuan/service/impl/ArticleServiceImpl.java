@@ -86,18 +86,18 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> implements IArticleService {
 
-    private final ArticleMapper articles;
+    private final ArticleMapper articleMapper;
     private final ICommentService commentService;
     private final ITagService tagService;
     private final ObjectProvider<IArticleService> self;
-    private final SubscriptionNotifier notifications;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
-    private final ArticleAttachmentPolicy resources;
-    private final FileStore storage;
-    private final JsonMapper json;
+    private final SubscriptionNotifier subscriptionNotifier;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
+    private final ArticleAttachmentPolicy articleAttachmentPolicy;
+    private final FileStore fileStore;
+    private final JsonMapper jsonMapper;
 
     /**
      * 已加锁的文章和文件，必须先锁文件再锁文章，后续不能倒过来补锁文件。
@@ -125,7 +125,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         // 2. 实时查询当前页文章的公开计数；若发现有文章已下架则回源重新分页。
         List<Long> ids = cached.records().stream().map(ArticlePublicVO::getArticleId).toList();
         Map<Long, ArticleRow> counts = new HashMap<>();
-        for (ArticleRow row : articles.publicCounts(ids, now())) {
+        for (ArticleRow row : articleMapper.publicCounts(ids, now())) {
             counts.put(row.getArticleId(), row);
         }
 
@@ -193,7 +193,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .until(upper(month))
                 .now(now())
                 .build();
-        IPage<ArticleRow> raw = articles.articlePage(new Page<>(query.getPage(), query.getPageSize()), filter);
+        IPage<ArticleRow> raw = articleMapper.articlePage(new Page<>(query.getPage(), query.getPageSize()), filter);
         if (raw.getRecords().isEmpty()) {
             return PageResult.from(raw.convert(row -> new ArticlePublicVO()));
         }
@@ -210,7 +210,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "authors", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<AuthorPublicVO> publicAuthors(PageQueryDTO query) {
-        return PageResult.from(articles.authorPage(new Page<>(query.getPage(), query.getPageSize()), now()));
+        return PageResult.from(articleMapper.authorPage(new Page<>(query.getPage(), query.getPageSize()), now()));
     }
 
     /**
@@ -220,7 +220,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "authors", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public AuthorPublicVO publicAuthor(long userId) {
-        AuthorPublicVO value = articles.publicAuthor(userId, now());
+        AuthorPublicVO value = articleMapper.publicAuthor(userId, now());
         if (value == null) {
             throw new BusinessException(404, "NOT_FOUND", "作者不存在");
         }
@@ -233,9 +233,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<LikedArticleVO> likedArticles(PageQueryDTO query) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        IPage<ArticleRow> raw = articles.likedPage(new Page<>(query.getPage(), query.getPageSize()), actor, now());
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        IPage<ArticleRow> raw = articleMapper.likedPage(new Page<>(query.getPage(), query.getPageSize()), actor, now());
         if (raw.getRecords().isEmpty()) {
             return PageResult.from(raw.convert(row -> LikedArticleVO.builder().build()));
         }
@@ -262,7 +262,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @PublicCacheRead("articleDetail")
     public ArticlePublicDetailVO publicDetail(String slug) {
         LocalDateTime at = now();
-        ArticleRow row = requireArticle(articles.publicBySlug(slug, at, false));
+        ArticleRow row = requireArticle(articleMapper.publicBySlug(slug, at, false));
         // 附件合法性已在文章保存时校验并落库到 blog_article_file，详情读取不再重复解析全文。
         String markdown = content(row.getArticleId()).getMarkdownContent();
         ArticlePublicDetailVO cached = self.getObject().cachedPublicDetail(row, markdown);
@@ -270,8 +270,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         value.setMarkdownContent(markdown);
         value.setLikeCount(row.getLikeCount());
         value.setCommentCount(commentCount(row.getArticleId()));
-        articles.incrementViews(row.getArticleId());
-        BigInteger latestViews = articles.viewCount(row.getArticleId());
+        articleMapper.incrementViews(row.getArticleId());
+        BigInteger latestViews = articleMapper.viewCount(row.getArticleId());
         value.setViewCount(latestViews == null ? row.getViewCount().add(BigInteger.ONE) : latestViews);
         return value;
     }
@@ -284,13 +284,13 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     public ArticlePublicDetailVO cachedPublicDetail(ArticleRow row, String markdown) {
         LocalDateTime at = now();
         ArticleContent parsed = MarkdownUtils.article(markdown);
-        BlogCategory category = row.getCategoryId() == null ? null : articles.category(row.getCategoryId());
-        ArticlePublicDetailVO value = publicView(row, new ArticlePublicDetailVO(), category, articles.tags(row.getArticleId()));
+        BlogCategory category = row.getCategoryId() == null ? null : articleMapper.category(row.getCategoryId());
+        ArticlePublicDetailVO value = publicView(row, new ArticlePublicDetailVO(), category, articleMapper.tags(row.getArticleId()));
         value.setWordCount(parsed.wordCount());
         value.setReadingMinutes(parsed.readingMinutes());
-        value.setPrevArticle(articles.adjacent(row, true, at));
-        value.setNextArticle(articles.adjacent(row, false, at));
-        value.setRelatedArticles(value.getCategory() == null ? List.of() : articles.related(row, at));
+        value.setPrevArticle(articleMapper.adjacent(row, true, at));
+        value.setNextArticle(articleMapper.adjacent(row, false, at));
+        value.setRelatedArticles(value.getCategory() == null ? List.of() : articleMapper.related(row, at));
         value.setViewCount(null);
         value.setLikeCount(null);
         value.setCommentCount(null);
@@ -308,7 +308,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = "archives", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<ArchiveVO> archives(int page, int pageSize) {
-        return PageResult.from(articles.archives(new Page<>(page, pageSize), now()));
+        return PageResult.from(articleMapper.archives(new Page<>(page, pageSize), now()));
     }
 
     /**
@@ -335,7 +335,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .until(null)
                 .now(now())
                 .build();
-        IPage<ArticleRow> raw = articles.articlePage(new Page<>(query.getPage(), query.getPageSize()), filter);
+        IPage<ArticleRow> raw = articleMapper.articlePage(new Page<>(query.getPage(), query.getPageSize()), filter);
         if (raw.getRecords().isEmpty()) {
             return PageResult.from(raw.convert(row -> new ArticleAdminVO()));
         }
@@ -357,7 +357,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ArticleProfileVO detail(long id) {
-        return profile(requireArticle(articles.scoped(id, requireAdmin("query"), false)));
+        return profile(requireArticle(articleMapper.scoped(id, requireAdmin("query"), false)));
     }
 
     /**
@@ -372,10 +372,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @ArticleCacheEvict
     public ArticleProfileVO create(ArticleWriteDTO request) {
         // 1. 锁住操作者后检查创建权限，再校验正文、封面和关联字典。
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
         validateWrite(request);
-        References references = resources.inspect(null, request.getMarkdownContent(), request.getCoverUrl());
+        References references = articleAttachmentPolicy.inspect(null, request.getMarkdownContent(), request.getCoverUrl());
         lockAssociations(request.getCategoryId(), request.getTagIds());
 
         // 2. 字典行也可能等待，拿齐锁后不能沿用等待前的 Token 和权限。
@@ -383,14 +383,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
 
         // 3. 以当前用户创建草稿，正文、标签、文件引用和成功审计在同一事务提交。
         BlogArticle article = BlogArticle.builder()
-                .authorId(sessions.currentUserId())
+                .authorId(sessionManager.currentUserId())
                 .status(0)
                 .viewCount(BigInteger.ZERO)
                 .build();
         apply(article, request, references.coverUrl());
-        articles.insert(article);
+        articleMapper.insert(article);
         saveContentAndRelations(article.getArticleId(), request, references.html(), references.fileIds());
-        return profile(articles.scoped(article.getArticleId(), null, false));
+        return profile(articleMapper.scoped(article.getArticleId(), null, false));
     }
 
     /**
@@ -408,7 +408,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     public ArticleProfileVO update(long id, ArticleWriteDTO request, String revision) {
         // 1. 校验请求内容并解析正文和封面中引用的站内文件。
         validateWrite(request);
-        References next = resources.inspect(id, request.getMarkdownContent(), request.getCoverUrl());
+        References next = articleAttachmentPolicy.inspect(id, request.getMarkdownContent(), request.getCoverUrl());
 
         // 2. 按顺序锁住文件和文章，复核权限、版本及未回收状态；已发布文章同步检查发布条件。
         LockedArticle locked = lockArticle(id, "update", revision, next.fileIds());
@@ -424,9 +424,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
 
         // 4. 更新文章元数据与正文、标签及文件引用关联，返回最新详情与版本。
         apply(article, request, next.coverUrl());
-        articles.updateArticle(article, requireAdmin("update"));
+        articleMapper.updateArticle(article, requireAdmin("update"));
         saveContentAndRelations(id, request, next.html(), next.fileIds());
-        return profile(articles.scoped(id, null, false));
+        return profile(articleMapper.scoped(id, null, false));
     }
 
     /**
@@ -439,12 +439,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             article.setPublishTime(now());
         }
         article.setStatus(status);
-        articles.updateArticle(article, requireAdmin("publish"));
+        articleMapper.updateArticle(article, requireAdmin("publish"));
 
         if (firstPublic) {
-            notifications.afterArticlePublished(id);
+            subscriptionNotifier.afterArticlePublished(id);
         }
-        return profile(articles.scoped(id, null, false));
+        return profile(articleMapper.scoped(id, null, false));
     }
 
     /**
@@ -459,9 +459,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (status == 1) {
             String markdown = content(id).getMarkdownContent();
             requirePublishable(markdown, article.getArticleType(), article.getOriginalUrl());
-            References references = resources.inspect(id, markdown, article.getCoverUrl());
+            References references = articleAttachmentPolicy.inspect(id, markdown, article.getCoverUrl());
             validateFiles(references.fileIds(), locked.files());
-            lockAssociations(article.getCategoryId(), articles.tags(id).stream().map(BlogTag::getTagId).toList());
+            lockAssociations(article.getCategoryId(), articleMapper.tags(id).stream().map(BlogTag::getTagId).toList());
         }
     }
 
@@ -479,7 +479,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     public List<HotArticleVO> rankings(String period, String metric, int limit) {
         LocalDateTime at = now();
         YearMonth month = "month".equals(period) ? YearMonth.from(at) : null;
-        return articles.rankings(month == null ? null : month.atDay(1).atStartOfDay(), upper(month), at,
+        return articleMapper.rankings(month == null ? null : month.atDay(1).atStartOfDay(), upper(month), at,
                 "like".equals(metric), limit).stream().map(row -> HotArticleVO.builder()
                         .articleId(row.getArticleId())
                         .title(row.getTitle())
@@ -500,11 +500,11 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return ALL为null，SELF为当前作者ID，交给SQL作为独立过滤
      */
     private Long requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        String scope = authorization.requireScope(actor, "blog:article:" + operation);
-        if ("purge".equals(operation) && !"ALL".equals(authorization.requireScope(actor, "blog:article:delete"))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        String scope = authorizationProvider.requireScope(actor, "blog:article:" + operation);
+        if ("purge".equals(operation) && !"ALL".equals(authorizationProvider.requireScope(actor, "blog:article:delete"))) {
             return actor;
         }
         return "ALL".equals(scope) ? null : actor;
@@ -521,27 +521,27 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     private LockedArticle lockArticle(long id, String operation, String revision, Set<Long> added) {
         // 1. 锁住操作者，汇总新旧引用的站内文件并按 ID 升序加锁。
-        users.lockById(sessions.currentUserId());
-        requireArticle(articles.scoped(id, requireAdmin(operation), false));
-        Set<Long> locked = new TreeSet<>(articles.fileIds(id));
+        userMapper.lockById(sessionManager.currentUserId());
+        requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
+        Set<Long> locked = new TreeSet<>(articleMapper.fileIds(id));
         locked.addAll(added);
         Map<Long, BlogFile> lockedFiles = new HashMap<>();
         for (long file : locked) {
-            lockedFiles.put(file, articles.lockFile(file));
+            lockedFiles.put(file, articleMapper.lockFile(file));
         }
 
         // 2. 锁定文章与现有标签，等待锁结束后复核操作权限、范围及已发布文章的发布权限。
-        ArticleRow current = requireArticle(articles.scoped(id, requireAdmin(operation), true));
-        current = requireArticle(articles.scoped(id, requireAdmin(operation), false));
+        ArticleRow current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), true));
+        current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
         if ("update".equals(operation) && current.getStatus() == 1) {
-            requireArticle(articles.scoped(id, requireAdmin("publish"), false));
+            requireArticle(articleMapper.scoped(id, requireAdmin("publish"), false));
         }
-        articles.lockCurrentTags(id);
-        current = requireArticle(articles.scoped(id, requireAdmin(operation), false));
+        articleMapper.lockCurrentTags(id);
+        current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
 
         // 3. 校验编辑版本并确认等锁期间未新增未锁定的文件引用。
         checkRevision(current, revision);
-        if (!locked.containsAll(articles.fileIds(id))) {
+        if (!locked.containsAll(articleMapper.fileIds(id))) {
             throw new BusinessException(412, "REVISION_CONFLICT", "文章引用已变化，请重新获取");
         }
         return new LockedArticle(current, lockedFiles);
@@ -557,14 +557,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (CollUtil.isEmpty(ids)) {
             return;
         }
-        long actor = sessions.currentUserId();
-        String scope = authorization.requireScope(actor, "blog:file:query");
+        long actor = sessionManager.currentUserId();
+        String scope = authorizationProvider.requireScope(actor, "blog:file:query");
         for (long id : new TreeSet<>(ids)) {
             BlogFile file = locked.get(id);
-            if (file == null || articles.scopedFile(id, "SELF".equals(scope) ? actor : null) == null) {
+            if (file == null || articleMapper.scopedFile(id, "SELF".equals(scope) ? actor : null) == null) {
                 throw new BusinessException(400, "VALIDATION_ERROR", "引用文件不存在或不在文件权限范围内");
             }
-            storage.requireAvailable(file);
+            fileStore.requireAvailable(file);
         }
     }
 
@@ -575,7 +575,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @param tags 入口已确认数量、不重复及ID格式的完整集合
      */
     private void lockAssociations(Long category, List<Long> tags) {
-        if (category != null && articles.lockCategory(category) == null) {
+        if (category != null && articleMapper.lockCategory(category) == null) {
             throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
         }
         tagService.lockTagsForArticle(tags);
@@ -638,18 +638,18 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @param fileIds 正文与封面引用的站内文件ID集合
      */
     private void saveContentAndRelations(long id, ArticleWriteDTO request, String html, Set<Long> fileIds) {
-        articles.saveContent(id, request.getMarkdownContent(), html);
+        articleMapper.saveContent(id, request.getMarkdownContent(), html);
 
         // 替换这篇文章的标签关联，空列表会清空旧关联。
-        articles.clearTags(id);
+        articleMapper.clearTags(id);
         Set<Long> sortedTags = new TreeSet<>(request.getTagIds());
         if (!sortedTags.isEmpty()) {
-            articles.addTags(id, sortedTags);
+            articleMapper.addTags(id, sortedTags);
         }
 
-        articles.clearFiles(id);
+        articleMapper.clearFiles(id);
         if (CollUtil.isNotEmpty(fileIds)) {
-            articles.addFiles(id, new TreeSet<>(fileIds));
+            articleMapper.addFiles(id, new TreeSet<>(fileIds));
         }
     }
 
@@ -684,7 +684,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 存在的正文；缺失返回503使写事务回滚
      */
     private BlogArticleContent content(long id) {
-        BlogArticleContent value = articles.content(id);
+        BlogArticleContent value = articleMapper.content(id);
         if (value == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "文章正文暂不可用");
         }
@@ -698,15 +698,15 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 后台Markdown及带引号版本，不包含计数、审计时间和根据正文计算的阅读信息
      */
     private ArticleProfileVO profile(ArticleRow row) {
-        BlogCategory category = row.getCategoryId() == null ? null : articles.category(row.getCategoryId());
-        List<BlogTag> tags = articles.tags(row.getArticleId());
+        BlogCategory category = row.getCategoryId() == null ? null : articleMapper.category(row.getCategoryId());
+        List<BlogTag> tags = articleMapper.tags(row.getArticleId());
         ArticleAdminDetailVO value = adminView(row, new ArticleAdminDetailVO(), category, tags,
                 commentCount(row.getArticleId()));
         String markdown = content(row.getArticleId()).getMarkdownContent();
         value.setCategoryId(row.getCategoryId());
         value.setTagIds(value.getTags().stream().map(BlogTag::getTagId).toList());
         value.setMarkdownContent(markdown);
-        resources.inspect(row.getArticleId(), markdown, row.getCoverUrl());
+        articleAttachmentPolicy.inspect(row.getArticleId(), markdown, row.getCoverUrl());
         return ArticleProfileVO.builder()
                 .article(value)
                 .revision(revision(row, markdown, value.getTagIds()))
@@ -722,7 +722,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 带引号SHA-256业务版本，不包含计算得到的计数和审计时间
      */
     private String revision(BlogArticle row, String markdown, List<Long> tags) {
-        return "\"" + TokenUtils.digest(json.writeValueAsString(Arrays.asList(row.getArticleId(), row.getAuthorId(),
+        return "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(Arrays.asList(row.getArticleId(), row.getAuthorId(),
                 row.getCategoryId(), row.getTitle(), row.getSlug(), row.getSummary(), row.getCoverUrl(),
                 row.getArticleType(),
                 row.getOriginalUrl(), row.getStatus(), row.getVisibility(), row.getIsTop(), row.getAllowComment(),
@@ -737,7 +737,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     private void checkRevision(BlogArticle article, String expected) {
         String actual = revision(article, content(article.getArticleId()).getMarkdownContent(),
-                articles.tags(article.getArticleId()).stream().map(BlogTag::getTagId).toList());
+                articleMapper.tags(article.getArticleId()).stream().map(BlogTag::getTagId).toList());
         RevisionUtils.check(actual, expected, "文章已修改，请重新获取");
     }
 
@@ -755,7 +755,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             return Map.of();
         }
         Map<Long, BlogCategory> result = new HashMap<>();
-        for (BlogCategory category : articles.categoriesByIds(categoryIds)) {
+        for (BlogCategory category : articleMapper.categoriesByIds(categoryIds)) {
             result.put(category.getCategoryId(), category);
         }
         return result;
@@ -770,7 +770,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             return Map.of();
         }
         Map<Long, List<BlogTag>> result = new HashMap<>();
-        for (ArticleTagRow tag : articles.tagsByArticles(ids)) {
+        for (ArticleTagRow tag : articleMapper.tagsByArticles(ids)) {
             result.computeIfAbsent(tag.getArticleId(), key -> new ArrayList<>()).add(tag);
         }
         return result;
@@ -784,7 +784,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             return Map.of();
         }
         Map<Long, List<CommentNode>> byArticle = new HashMap<>();
-        for (CommentNode node : articles.commentNodesByArticles(articleIds)) {
+        for (CommentNode node : articleMapper.commentNodesByArticles(articleIds)) {
             byArticle.computeIfAbsent(node.getArticleId(), key -> new ArrayList<>()).add(node);
         }
         Map<Long, Long> counts = new HashMap<>();
@@ -887,7 +887,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 不含待审、驳回及隐藏后代的真实明细数量，无额外缓存或SQL计数列
      */
     private long commentCount(long id) {
-        return commentCount(articles.commentNodes(id));
+        return commentCount(articleMapper.commentNodes(id));
     }
 
     /**
@@ -966,7 +966,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 continue;
             }
             article.setDeletedAt(deletedAt);
-            articles.updateArticle(article, requireAdmin("delete"));
+            articleMapper.updateArticle(article, requireAdmin("delete"));
         }
     }
 
@@ -995,9 +995,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         for (ArticleRow article : lockedArticles) {
             article.setDeletedAt(null);
             article.setStatus(2);
-            articles.updateArticle(article, requireAdmin("restore"));
+            articleMapper.updateArticle(article, requireAdmin("restore"));
             long articleId = article.getArticleId();
-            ArticleProfileVO restored = profile(articles.scoped(articleId, null, false));
+            ArticleProfileVO restored = profile(articleMapper.scoped(articleId, null, false));
             versions.put(articleId, restored.getRevision());
         }
         return BatchUtils.versions(items, versions);
@@ -1025,14 +1025,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         }
 
         for (long articleId : lockedArticleIds) {
-            List<CommentNode> lockedComments = articles.lockComments(articleId);
+            List<CommentNode> lockedComments = articleMapper.lockComments(articleId);
             // 等评论锁期间权限可能变化，删除评论前再次校验会话和文章范围。
-            requireArticle(articles.scoped(articleId, requireAdmin("purge"), false));
+            requireArticle(articleMapper.scoped(articleId, requireAdmin("purge"), false));
             commentService.deleteLockedArticleComments(articleId, lockedComments);
 
             // 外键级联清理正文、标签关联、点赞和附件引用，保留分类、标签和附件文件。
             // 浏览明细保留，文章引用由外键置空。
-            articles.deleteScoped(articleId, requireAdmin("purge"));
+            articleMapper.deleteScoped(articleId, requireAdmin("purge"));
         }
     }
 
@@ -1040,19 +1040,19 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * 多篇文章先按关联表批量查出全部引用文件并升序加锁，再锁文章，保持文件引用与删除的既有锁顺序。
      */
     private void lockBatchFiles(List<BatchItemDTO> items, String operation) {
-        users.lockById(sessions.currentUserId());
+        userMapper.lockById(sessionManager.currentUserId());
         Long scope = requireAdmin(operation);
         List<Long> articleIds = new ArrayList<>(items.size());
         for (BatchItemDTO item : items) {
             long id = IdUtils.parse(item.getId());
-            requireArticle(articles.scoped(id, scope, false));
+            requireArticle(articleMapper.scoped(id, scope, false));
             articleIds.add(id);
         }
         if (articleIds.isEmpty()) {
             return;
         }
-        for (long fileId : articles.fileIdsByArticles(articleIds)) {
-            articles.lockFile(fileId);
+        for (long fileId : articleMapper.fileIdsByArticles(articleIds)) {
+            articleMapper.lockFile(fileId);
         }
     }
 

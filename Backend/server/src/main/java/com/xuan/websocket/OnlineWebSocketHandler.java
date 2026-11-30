@@ -45,9 +45,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     private static final int SEND_BUFFER_BYTES = 16 * 1024;
 
-    private final OnlineTicketStore tickets;
-    private final OnlineIdentityPolicy identities;
-    private final JsonMapper json;
+    private final OnlineTicketStore onlineTicketStore;
+    private final OnlineIdentityPolicy onlineIdentityPolicy;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
     private final ExecutorService executor;
     /**
@@ -63,11 +63,11 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     /**
      * 初始化在线连接，专用执行器由容器在本组件停止后关闭。
      */
-    public OnlineWebSocketHandler(OnlineTicketStore tickets, OnlineIdentityPolicy identities,
-            JsonMapper json, Clock clock, @Qualifier("onlineExecutor") ExecutorService executor) {
-        this.tickets = tickets;
-        this.identities = identities;
-        this.json = json;
+    public OnlineWebSocketHandler(OnlineTicketStore onlineTicketStore, OnlineIdentityPolicy onlineIdentityPolicy,
+            JsonMapper jsonMapper, Clock clock, @Qualifier("onlineExecutor") ExecutorService executor) {
+        this.onlineTicketStore = onlineTicketStore;
+        this.onlineIdentityPolicy = onlineIdentityPolicy;
+        this.jsonMapper = jsonMapper;
         this.clock = clock;
         this.executor = executor;
     }
@@ -130,7 +130,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 }
 
                 // 2. 解析消息类型并分派：join 交由虚拟线程异步核验票据，ping 刷新心跳并回发 pong。
-                JsonNode body = json.readTree(message.getPayload());
+                JsonNode body = jsonMapper.readTree(message.getPayload());
                 if (body == null || !body.isObject() || !body.path("type").isString()) {
                     throw invalidMessage();
                 }
@@ -276,14 +276,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         OnlineBinding binding = null;
         BusinessException failure = null;
         try {
-            String value = tickets.read(ticket);
-            binding = json.readValue(value, OnlineBinding.class);
+            String value = onlineTicketStore.read(ticket);
+            binding = jsonMapper.readValue(value, OnlineBinding.class);
             if (!binding.getOrigin().equals(member.session.getAttributes().get("onlineOrigin"))
                     || !binding.getSiteCode().equals(member.session.getAttributes().get("onlineSite"))) {
                 throw OnlineTicketStore.invalid();
             }
-            identities.requireActive(binding);
-            tickets.consume(ticket, value);
+            onlineIdentityPolicy.requireActive(binding);
+            onlineTicketStore.consume(ticket, value);
         } catch (BusinessException error) {
             failure = error;
         } catch (JacksonException error) {
@@ -328,7 +328,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     private void checkIdentity(Member member) {
         BusinessException failure = null;
         try {
-            identities.requireActive(member.binding);
+            onlineIdentityPolicy.requireActive(member.binding);
         } catch (BusinessException error) {
             failure = error;
         } catch (RuntimeException error) {
@@ -554,7 +554,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * WebSocket 单独增加消息类型，保持 HTTP Result 不变。
      */
     private String envelope(String type, String code, String msg, Object data) {
-        return json.writeValueAsString(new Envelope(type, code, msg, data, List.of()));
+        return jsonMapper.writeValueAsString(new Envelope(type, code, msg, data, List.of()));
     }
 
     /**

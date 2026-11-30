@@ -45,13 +45,13 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPermission> implements IPermissionService {
 
-    private final PermissionMapper permissions;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final AuthorizationProvider authorization;
+    private final PermissionMapper permissionMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final AuthorizationProvider authorizationProvider;
     private final UserAuthCache userAuthCache;
-    private final SessionManager sessions;
-    private final JsonMapper json;
+    private final SessionManager sessionManager;
+    private final JsonMapper jsonMapper;
 
     /**
      * 分页查询权限，在同一个只读事务中先检查后台入口和查询权限，列表和总数使用相同条件。
@@ -63,7 +63,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<PermissionVO> listPermissions(PermissionQueryDTO query) {
         requireAdmin("sys:permission:query");
-        return PageResult.from(permissions.permissionPage(new Page<>(query.getPage(), query.getPageSize()), query)
+        return PageResult.from(permissionMapper.permissionPage(new Page<>(query.getPage(), query.getPageSize()), query)
                 .convert(this::view));
     }
 
@@ -77,7 +77,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PermissionProfileVO detail(long permissionId) {
         requireAdmin("sys:permission:query");
-        return profile(requirePermission(permissions.selectById(permissionId)));
+        return profile(requirePermission(permissionMapper.selectById(permissionId)));
     }
 
     /**
@@ -98,8 +98,8 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .description(request.getDescription())
                 .status(request.getStatus())
                 .build();
-        permissions.insert(permission);
-        return view(permissions.selectById(permission.getPermissionId()));
+        permissionMapper.insert(permission);
+        return view(permissionMapper.selectById(permission.getPermissionId()));
     }
 
     /**
@@ -117,7 +117,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     public PermissionProfileVO update(long permissionId, PermissionUpdateDTO request, String revision) {
         // 1. 锁内重查原会话、启用身份、后台和业务权限、版本，不能拿等待前的授权继续写。
         lockUsers(permissionId, "sys:permission:update");
-        SysPermission permission = permissions.lockById(permissionId);
+        SysPermission permission = permissionMapper.lockById(permissionId);
         requireAdmin("sys:permission:update");
         permission = requirePermission(permission);
         checkRevision(permission, revision);
@@ -126,8 +126,8 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         permission.setPermissionName(request.getPermissionName());
         permission.setModule(request.getModule());
         permission.setDescription(request.getDescription());
-        permissions.updatePermission(permission);
-        return profile(permissions.selectById(permissionId));
+        permissionMapper.updatePermission(permission);
+        return profile(permissionMapper.selectById(permissionId));
     }
 
     /**
@@ -136,10 +136,10 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @param permission 当前 sys:permission 操作权限，SELF 对全局字典不区分本人记录
      */
     private void requireAdmin(String permission) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        authorization.requireScope(actor, permission);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, permission);
     }
 
     /**
@@ -150,14 +150,14 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @return 全部受影响用户，包含禁用角色和禁用用户，多角色关联去重
      */
     private List<Long> lockUsers(Long permissionId, String permission) {
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
-        List<Long> affected = permissionId == null ? List.of() : permissions.userIds(permissionId);
+        List<Long> affected = permissionId == null ? List.of() : permissionMapper.userIds(permissionId);
         Set<Long> ids = new TreeSet<>(affected);
-        ids.add(sessions.currentUserId());
+        ids.add(sessionManager.currentUserId());
         for (long id : ids) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
         requireAdmin(permission);
         return affected;
@@ -170,7 +170,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private void revoke(List<Long> affected) {
         for (long userId : affected) {
-            sessions.revokeAll(userId);
+            sessionManager.revokeAll(userId);
         }
         userAuthCache.evictAfterCommit(affected);
     }
@@ -206,7 +206,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private PermissionProfileVO profile(SysPermission permission) {
         PermissionVO value = view(permission);
-        String canonical = json.writeValueAsString(Arrays.asList(value.getPermissionId(), value.getPermissionCode(),
+        String canonical = jsonMapper.writeValueAsString(Arrays.asList(value.getPermissionId(), value.getPermissionCode(),
                 value.getPermissionName(), value.getModule(), value.getDescription(), value.getStatus()));
         return PermissionProfileVO.builder()
                 .permission(value)
@@ -241,26 +241,26 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @OperationLog(type = "batch-delete", target = "sys:permission", permission = "sys:permission:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，汇总全部受影响用户后按 ID 升序加锁。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
         requireAdmin("sys:permission:delete");
         var sorted = BatchUtils.sorted(items);
         Set<Long> affected = new TreeSet<>();
         for (var item : sorted) {
-            affected.addAll(permissions.userIds(IdUtils.parse(item.getId())));
+            affected.addAll(permissionMapper.userIds(IdUtils.parse(item.getId())));
         }
         Set<Long> lockedUsers = new TreeSet<>(affected);
-        lockedUsers.add(sessions.currentUserId());
+        lockedUsers.add(sessionManager.currentUserId());
         for (long id : lockedUsers) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
 
         // 2. 逐条锁定权限，复核版本、内置权限保护与菜单引用。
         for (var item : sorted) {
             long permissionId = IdUtils.parse(item.getId());
             String revision = item.getRevision();
-            SysPermission permission = permissions.lockById(permissionId);
+            SysPermission permission = permissionMapper.lockById(permissionId);
             requireAdmin("sys:permission:delete");
             permission = requirePermission(permission);
             checkRevision(permission, revision);
@@ -273,7 +273,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                     || AuthorizationProvider.EXTENDED_PERMISSIONS.contains(permission.getPermissionCode())) {
                 throw new BusinessException(409, "STATE_CONFLICT", "固定后端权限禁止删除");
             }
-            if (permissions.menuReferences(permissionId) != 0) {
+            if (permissionMapper.menuReferences(permissionId) != 0) {
                 throw new BusinessException(409, "RESOURCE_IN_USE", "权限仍被菜单引用");
             }
             // 菜单外键仍是 RESTRICT，只有角色关联允许 CASCADE；撤销会话失败时字典和关联一起回滚。
@@ -281,9 +281,9 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
 
         // 3. 批量删除权限，校验仍存在有效管理员后撤销受影响用户会话。
         for (var item : sorted) {
-            permissions.deleteById(IdUtils.parse(item.getId()));
+            permissionMapper.deleteById(IdUtils.parse(item.getId()));
         }
-        if (users.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+        if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }
         revoke(new ArrayList<>(affected));
@@ -297,26 +297,26 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @OperationLog(type = "batch-status", target = "sys:permission", permission = "sys:permission:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标权限并检查版本。
-        if (users.lockAdminGuard() == null) {
+        if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
         }
         requireAdmin("sys:permission:update");
         var sorted = BatchUtils.sorted(items);
         Map<Long, List<Long>> related = new HashMap<>();
         Set<Long> lockedUsers = new TreeSet<>();
-        lockedUsers.add(sessions.currentUserId());
+        lockedUsers.add(sessionManager.currentUserId());
         for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
-            List<Long> userIds = permissions.userIds(id);
+            List<Long> userIds = permissionMapper.userIds(id);
             related.put(id, userIds);
             lockedUsers.addAll(userIds);
         }
         for (long userId : lockedUsers) {
-            users.lockById(userId);
+            userMapper.lockById(userId);
         }
         List<SysPermission> rows = new ArrayList<>();
         for (BatchItemDTO item : sorted) {
-            SysPermission row = permissions.lockById(IdUtils.parse(item.getId()));
+            SysPermission row = permissionMapper.lockById(IdUtils.parse(item.getId()));
             requireAdmin("sys:permission:update");
             row = requirePermission(row);
             checkRevision(row, item.getRevision());
@@ -330,14 +330,14 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         for (SysPermission row : rows) {
             long id = row.getPermissionId();
             if (row.getStatus() != status) {
-                permissions.updateStatus(id, status);
+                permissionMapper.updateStatus(id, status);
                 row.setStatus(status);
                 revoked.addAll(related.get(id));
                 protect |= AuthorizationProvider.ADMIN_PERMISSIONS.contains(row.getPermissionCode());
             }
             versions.put(id, profile(row).getRevision());
         }
-        if (protect && users.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+        if (protect && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }
 

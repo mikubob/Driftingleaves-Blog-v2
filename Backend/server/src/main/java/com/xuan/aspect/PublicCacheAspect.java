@@ -34,7 +34,7 @@ import java.util.Set;
 public class PublicCacheAspect {
     private static final SpelExpressionParser EXPRESSIONS = new SpelExpressionParser();
     private static final DefaultParameterNameDiscoverer PARAMETERS = new DefaultParameterNameDiscoverer();
-    private final PublicCacheStore store;
+    private final PublicCacheStore publicCacheStore;
 
     /**
      * 处理公开查询缓存，只缓存已声明的方法，不缓存私有业务或通用 Mapper。
@@ -66,7 +66,7 @@ public class PublicCacheAspect {
             PublicCacheRead entry = method.getAnnotation(PublicCacheRead.class);
             if (entry != null) {
                 for (String domain : entry.value()) {
-                    store.beginRead(domain);
+                    publicCacheStore.beginRead(domain);
                 }
             }
             return point.proceed();

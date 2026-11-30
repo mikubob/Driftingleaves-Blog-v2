@@ -26,15 +26,15 @@ public class UserAuthCache {
 
     public static final Duration TTL = Duration.ofMinutes(5);
 
-    private final AuthorizationMapper mapper;
-    private final VersionedAccessCache accessCache;
+    private final AuthorizationMapper authorizationMapper;
+    private final VersionedAccessCache versionedAccessCache;
     private final TransactionTemplate readOnlyTx;
 
-    public UserAuthCache(AuthorizationMapper mapper,
-                         VersionedAccessCache accessCache,
+    public UserAuthCache(AuthorizationMapper authorizationMapper,
+                         VersionedAccessCache versionedAccessCache,
                          PlatformTransactionManager transactionManager) {
-        this.mapper = mapper;
-        this.accessCache = accessCache;
+        this.authorizationMapper = authorizationMapper;
+        this.versionedAccessCache = versionedAccessCache;
         this.readOnlyTx = new TransactionTemplate(transactionManager);
         this.readOnlyTx.setReadOnly(true);
         this.readOnlyTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -44,7 +44,7 @@ public class UserAuthCache {
      * 读取用户当前有效角色、权限码和各自数据范围；命中缓存时不开启数据库事务，未命中时在同一只读事务中回源读取。
      */
     public CapabilitiesVO loadCapabilities(long userId) {
-        return accessCache.getOrLoad(CacheNames.USER_AUTHZ, Long.toString(userId), TTL,
+        return versionedAccessCache.getOrLoad(CacheNames.USER_AUTHZ, Long.toString(userId), TTL,
                 CapabilitiesVO.class, () -> queryCapabilities(userId));
     }
 
@@ -74,19 +74,19 @@ public class UserAuthCache {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    accessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
+                    versionedAccessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
                 }
 
                 @Override
                 public void afterCompletion(int status) {
                     if (status == STATUS_UNKNOWN) {
-                        accessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
+                        versionedAccessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
                     }
                 }
             });
             return;
         }
-        accessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
+        versionedAccessCache.invalidate(CacheNames.USER_AUTHZ, targets, TTL);
     }
 
     /**
@@ -96,14 +96,14 @@ public class UserAuthCache {
         return readOnlyTx.execute(status -> {
             // 1. 按权限码合并真正授予它的角色范围，用 TreeMap 让响应按字典序排列。
             Map<String, String> scopes = new TreeMap<>();
-            for (AuthorizationMapper.Grant grant : mapper.grants(userId)) {
+            for (AuthorizationMapper.Grant grant : authorizationMapper.grants(userId)) {
                 scopes.merge(grant.getPermissionCode(), grant.getDataScope(),
                         (left, right) -> "ALL".equals(left) || "ALL".equals(right) ? "ALL" : "SELF");
             }
 
             // 2. 返回有效角色、权限和各自范围，不能按角色名给通配权限。
             return CapabilitiesVO.builder()
-                    .roleCodes(mapper.roleCodes(userId))
+                    .roleCodes(authorizationMapper.roleCodes(userId))
                     .permissionCodes(List.copyOf(scopes.keySet()))
                     .dataScopes(scopes)
                     .build();

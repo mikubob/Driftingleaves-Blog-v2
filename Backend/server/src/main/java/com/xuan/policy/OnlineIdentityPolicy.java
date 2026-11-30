@@ -14,8 +14,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class OnlineIdentityPolicy {
-    private final SessionManager sessions;
-    private final UserMapper users;
+    private final SessionManager sessionManager;
+    private final UserMapper userMapper;
 
     /**
      * 检查在线用户，重新查询原会话和账号启用状态，查询失败时不能改为访客继续。
@@ -24,8 +24,8 @@ public class OnlineIdentityPolicy {
         if (binding.getUserId() == null) {
             return;
         }
-        sessions.requireOriginalActive(binding.getUserId(), binding.getTokenHash(), binding.getExpiresAt());
-        SysUser user = users.selectById(binding.getUserId());
+        sessionManager.requireOriginalActive(binding.getUserId(), binding.getTokenHash(), binding.getExpiresAt());
+        SysUser user = userMapper.selectById(binding.getUserId());
         if (user == null) {
             throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
         }

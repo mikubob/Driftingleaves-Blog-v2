@@ -59,15 +59,15 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, BlogRssSubscription> implements ISubscriptionService {
 
-    private final SubscriptionMapper subscriptions;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final AuthorizationProvider authorization;
-    private final SessionManager sessions;
-    private final SubscriptionTicketStore tickets;
-    private final MailClient mail;
-    private final MailProperties properties;
-    private final JsonMapper json;
+    private final SubscriptionMapper subscriptionMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final AuthorizationProvider authorizationProvider;
+    private final SessionManager sessionManager;
+    private final SubscriptionTicketStore subscriptionTicketStore;
+    private final MailClient mailClient;
+    private final MailProperties mailProperties;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
@@ -77,7 +77,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SubscriptionVO own() {
-        return view(subscriptions.byUser(requireMember(null)));
+        return view(subscriptionMapper.byUser(requireMember(null)));
     }
 
     /**
@@ -90,9 +90,9 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         TransactionTemplate transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         Application application = transaction.execute(status -> {
-            var user = users.lockById(actor);
+            var user = userMapper.lockById(actor);
             requireMember("subscribe");
-            BlogRssSubscription row = subscriptions.lockByUser(actor);
+            BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
             requireMember("subscribe");
             String email = user.getEmail();
             if (email == null || email.isBlank()) {
@@ -118,27 +118,27 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             row.setSubscribeTime(null);
             row.setUnsubscribeTime(null);
             if (create) {
-                subscriptions.insert(row);
+                subscriptionMapper.insert(row);
             } else {
-                subscriptions.replace(row);
+                subscriptionMapper.replace(row);
             }
             String ticket = TokenUtils.random();
             String round = TokenUtils.random();
-            tickets.newDeliveryRound(row.getSubscriptionId());
-            tickets.issue(ticket, actor, round, json.writeValueAsString(
+            subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
+            subscriptionTicketStore.issue(ticket, actor, round, jsonMapper.writeValueAsString(
                     SubscriptionConfirmation.builder()
                             .userId(actor)
                             .subscriptionId(row.getSubscriptionId())
                             .email(row.getEmail())
                             .round(round)
                             .build()));
-            return new Application(subscriptions.selectById(row.getSubscriptionId()), ticket);
+            return new Application(subscriptionMapper.selectById(row.getSubscriptionId()), ticket);
         });
 
         // 3. 待确认记录提交后再发邮件，SMTP 失败返回 503，用户可以重新申请确认信。
         if (application.ticket() != null) {
-            String url = properties.getConfirmUrl() + "#confirmTicket=" + application.ticket();
-            mail.send(application.row().getEmail(), "确认邮件订阅", "请登录发起申请的本站账号，并在固定完成页确认：\n"
+            String url = mailProperties.getConfirmUrl() + "#confirmTicket=" + application.ticket();
+            mailClient.send(application.row().getEmail(), "确认邮件订阅", "请登录发起申请的本站账号，并在固定完成页确认：\n"
                     + url + "\n链接24小时内有效。未申请可忽略。", EmailTemplateUtils.subscriptionConfirmation(url));
         }
         return view(application.row());
@@ -152,29 +152,29 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     public SubscriptionVO confirm(String ticket) {
         // 1. 锁住当前用户及其订阅，锁等待后再次核对原会话。
         long actor = requireMember("subscribe");
-        var user = users.lockById(actor);
+        var user = userMapper.lockById(actor);
         requireMember("subscribe");
-        BlogRssSubscription row = subscriptions.lockByUser(actor);
+        BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
         requireMember("subscribe");
 
         // 2. 票据必须匹配当前用户、账号邮箱和申请轮次，验证后只能消费一次。
-        String raw = tickets.read("confirm", ticket);
+        String raw = subscriptionTicketStore.read("confirm", ticket);
         SubscriptionConfirmation value = confirmation(raw);
         if (row == null || row.getStatus() != 0 || value.getUserId() != actor || value.getSubscriptionId() != row.getSubscriptionId()
                 || !value.getEmail().equals(row.getEmail()) || user.getEmail() == null
                 || !row.getEmail().equals(user.getEmail().strip().toLowerCase(Locale.ROOT))) {
             throw SubscriptionTicketStore.invalid();
         }
-        tickets.consume(ticket, actor, value.getRound(), raw);
+        subscriptionTicketStore.consume(ticket, actor, value.getRound(), raw);
 
         // 3. 确认后激活订阅并更新投递轮次，旧退订票据不能影响本轮订阅。
         row.setStatus(1);
         row.setVerifiedAt(now());
         row.setSubscribeTime(now());
         row.setUnsubscribeTime(null);
-        tickets.newDeliveryRound(row.getSubscriptionId());
-        subscriptions.replace(row);
-        return view(subscriptions.selectById(row.getSubscriptionId()));
+        subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
+        subscriptionMapper.replace(row);
+        return view(subscriptionMapper.selectById(row.getSubscriptionId()));
     }
 
     /**
@@ -184,9 +184,9 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancelOwn() {
         long actor = requireMember("unsubscribe");
-        users.lockById(actor);
+        userMapper.lockById(actor);
         requireMember("unsubscribe");
-        BlogRssSubscription row = subscriptions.lockByUser(actor);
+        BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
         requireMember("unsubscribe");
         if (row != null) {
             cancel(row);
@@ -199,17 +199,17 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancelTicket(String ticket) {
-        SubscriptionUnsubscribe value = unsubscribe(tickets.read("unsubscribe", ticket));
-        BlogRssSubscription located = subscriptions.selectById(value.getSubscriptionId());
+        SubscriptionUnsubscribe value = unsubscribe(subscriptionTicketStore.read("unsubscribe", ticket));
+        BlogRssSubscription located = subscriptionMapper.selectById(value.getSubscriptionId());
         if (located == null) {
             throw SubscriptionTicketStore.invalid();
         }
-        users.lockById(located.getUserId());
-        BlogRssSubscription row = subscriptions.lockById(value.getSubscriptionId());
+        userMapper.lockById(located.getUserId());
+        BlogRssSubscription row = subscriptionMapper.lockById(value.getSubscriptionId());
         if (row == null || !Objects.equals(row.getEmail(), value.getEmail()) || !Objects.equals(row.getVerifiedAt(),
                 value.getVerifiedAt())
                 || !Objects.equals(row.getSubscribeTime(), value.getSubscribeTime()) || value.getRound() == null
-                || !Objects.equals(tickets.deliveryRound(value.getSubscriptionId()), value.getRound())
+                || !Objects.equals(subscriptionTicketStore.deliveryRound(value.getSubscriptionId()), value.getRound())
                 || !List.of(1, 2).contains(row.getStatus())) {
             throw SubscriptionTicketStore.invalid();
         }
@@ -223,7 +223,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogRssSubscription> listSubscriptions(SubscriptionQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(subscriptions.subscriptionPage(new Page<>(query.getPage(), query.getPageSize()), query,
+        return PageResult.from(subscriptionMapper.subscriptionPage(new Page<>(query.getPage(), query.getPageSize()), query,
                 IdUtils.parse(query.getUserId())));
     }
 
@@ -234,7 +234,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<BlogRssSubscription> detail(long id) {
         requireAdmin("query");
-        return profile(required(subscriptions.selectById(id)));
+        return profile(required(subscriptionMapper.selectById(id)));
     }
 
     /**
@@ -248,16 +248,16 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
                 row.setStatus(1);
                 row.setSubscribeTime(now());
                 row.setUnsubscribeTime(null);
-                tickets.newDeliveryRound(row.getSubscriptionId());
-                subscriptions.replace(row);
+                subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
+                subscriptionMapper.replace(row);
             }
         }
-        return profile(subscriptions.selectById(row.getSubscriptionId()));
+        return profile(subscriptionMapper.selectById(row.getSubscriptionId()));
     }
 
     /** 后台只能启用当前账号仍在使用且已验证的邮箱。 */
     private void requireVerifiedCurrentEmail(BlogRssSubscription row) {
-        var user = users.selectById(row.getUserId());
+        var user = userMapper.selectById(row.getUserId());
         String email = user.getEmail();
         if (row.getVerifiedAt() == null || user.getStatus() != 1 || email == null
                 || !row.getEmail().equals(email.strip().toLowerCase(Locale.ROOT))) {
@@ -270,15 +270,15 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private BlogRssSubscription lockAdmin(long id, String operation) {
         requireAdmin(operation);
-        BlogRssSubscription located = required(subscriptions.selectById(id));
+        BlogRssSubscription located = required(subscriptionMapper.selectById(id));
         Set<Long> ids = new TreeSet<>();
-        ids.add(sessions.currentUserId());
+        ids.add(sessionManager.currentUserId());
         ids.add(located.getUserId());
         for (long user : ids) {
-            users.lockById(user);
+            userMapper.lockById(user);
             requireAdmin(operation);
         }
-        BlogRssSubscription row = subscriptions.lockById(id);
+        BlogRssSubscription row = subscriptionMapper.lockById(id);
         requireAdmin(operation);
         return required(row);
     }
@@ -290,7 +290,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         if (row.getStatus() != 2) {
             row.setStatus(2);
             row.setUnsubscribeTime(now());
-            subscriptions.replace(row);
+            subscriptionMapper.replace(row);
         }
     }
 
@@ -298,10 +298,10 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      * 本人查询不额外要求后台权限，写入仍检查独立前台权限。
      */
     private long requireMember(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
         if (operation != null) {
-            authorization.requireScope(actor, "blog:rss:" + operation);
+            authorizationProvider.requireScope(actor, "blog:rss:" + operation);
         }
         return actor;
     }
@@ -311,8 +311,8 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private void requireAdmin(String operation) {
         long actor = requireMember(null);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:rss:" + operation))) {
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:rss:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -322,7 +322,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private SubscriptionConfirmation confirmation(String raw) {
         try {
-            return json.readValue(raw, SubscriptionConfirmation.class);
+            return jsonMapper.readValue(raw, SubscriptionConfirmation.class);
         } catch (JacksonException error) {
             throw SubscriptionTicketStore.invalid();
         }
@@ -333,7 +333,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private SubscriptionUnsubscribe unsubscribe(String raw) {
         try {
-            return json.readValue(raw, SubscriptionUnsubscribe.class);
+            return jsonMapper.readValue(raw, SubscriptionUnsubscribe.class);
         } catch (JacksonException error) {
             throw SubscriptionTicketStore.invalid();
         }
@@ -370,7 +370,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private ResourceVersion<BlogRssSubscription> profile(BlogRssSubscription row) {
         return new ResourceVersion<>(row, "\"" + TokenUtils.digest(
-                json.writeValueAsString(Arrays.asList(row.getUserId(), row.getEmail(), row.getStatus(),
+                jsonMapper.writeValueAsString(Arrays.asList(row.getUserId(), row.getEmail(), row.getStatus(),
                         row.getVerifiedAt(), row.getSubscribeTime(), row.getUnsubscribeTime()))) + "\"");
     }
 
@@ -405,7 +405,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         }
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            subscriptions.deleteById(id);
+            subscriptionMapper.deleteById(id);
         }
     }
 
@@ -442,12 +442,12 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     private void lockBatchUsers(List<BatchItemDTO> items, String operation) {
         requireAdmin(operation);
         Set<Long> userIds = new TreeSet<>();
-        userIds.add(sessions.currentUserId());
+        userIds.add(sessionManager.currentUserId());
         for (var item : items) {
-            userIds.add(required(subscriptions.selectById(IdUtils.parse(item.getId()))).getUserId());
+            userIds.add(required(subscriptionMapper.selectById(IdUtils.parse(item.getId()))).getUserId());
         }
         for (long id : userIds) {
-            users.lockById(id);
+            userMapper.lockById(id);
         }
     }
 

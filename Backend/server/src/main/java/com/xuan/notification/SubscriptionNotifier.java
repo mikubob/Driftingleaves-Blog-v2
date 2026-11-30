@@ -41,15 +41,15 @@ import java.util.concurrent.Semaphore;
 @Component
 public class SubscriptionNotifier {
 
-    private final SubscriptionMapper subscriptions;
-    private final UserMapper users;
-    private final ArticleMapper articles;
-    private final MessageMapper messages;
-    private final SubscriptionTicketStore tickets;
-    private final MailClient mail;
-    private final MailProperties properties;
-    private final PublicSiteProperties sites;
-    private final JsonMapper json;
+    private final SubscriptionMapper subscriptionMapper;
+    private final UserMapper userMapper;
+    private final ArticleMapper articleMapper;
+    private final MessageMapper messageMapper;
+    private final SubscriptionTicketStore subscriptionTicketStore;
+    private final MailClient mailClient;
+    private final MailProperties mailProperties;
+    private final PublicSiteProperties publicSiteProperties;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
     private final ExecutorService executor;
     private final Semaphore deliveries;
@@ -58,22 +58,22 @@ public class SubscriptionNotifier {
     /**
      * 初始化邮件通知，使用专用线程池，不传递请求线程、Token 或会话信息。
      */
-    public SubscriptionNotifier(SubscriptionMapper subscriptions, UserMapper users, ArticleMapper articles,
-            MessageMapper messages, SubscriptionTicketStore tickets, MailClient mail, MailProperties properties,
-            PublicSiteProperties sites, JsonMapper json, Clock clock, PlatformTransactionManager transactions,
+    public SubscriptionNotifier(SubscriptionMapper subscriptionMapper, UserMapper userMapper, ArticleMapper articleMapper,
+            MessageMapper messageMapper, SubscriptionTicketStore subscriptionTicketStore, MailClient mailClient, MailProperties mailProperties,
+            PublicSiteProperties publicSiteProperties, JsonMapper jsonMapper, Clock clock, PlatformTransactionManager transactions,
             @Qualifier("mailExecutor") ExecutorService executor) {
-        this.subscriptions = subscriptions;
-        this.users = users;
-        this.articles = articles;
-        this.messages = messages;
-        this.tickets = tickets;
-        this.mail = mail;
-        this.properties = properties;
-        this.sites = sites;
-        this.json = json;
+        this.subscriptionMapper = subscriptionMapper;
+        this.userMapper = userMapper;
+        this.articleMapper = articleMapper;
+        this.messageMapper = messageMapper;
+        this.subscriptionTicketStore = subscriptionTicketStore;
+        this.mailClient = mailClient;
+        this.mailProperties = mailProperties;
+        this.publicSiteProperties = publicSiteProperties;
+        this.jsonMapper = jsonMapper;
         this.clock = clock;
         this.executor = executor;
-        this.deliveries = new Semaphore(properties.getNotificationConcurrency());
+        this.deliveries = new Semaphore(mailProperties.getNotificationConcurrency());
         this.deliveryTransaction = new TransactionTemplate(transactions);
         this.deliveryTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -124,10 +124,10 @@ public class SubscriptionNotifier {
     private void article(long id) {
         long after = 0;
         while (true) {
-            if (articles.publicById(id, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)) == null) {
+            if (articleMapper.publicById(id, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)) == null) {
                 return;
             }
-            List<BlogRssSubscription> batch = subscriptions.recipients(after);
+            List<BlogRssSubscription> batch = subscriptionMapper.recipients(after);
             if (batch.isEmpty()) {
                 return;
             }
@@ -146,13 +146,13 @@ public class SubscriptionNotifier {
      * 获得发送名额后重新查询文章和订阅，等待期间下架、退订或换邮箱的收件人不发送。
      */
     private void articleRecipient(long id, BlogRssSubscription candidate) {
-        ArticleRow row = articles.publicById(id, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        ArticleRow row = articleMapper.publicById(id, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         if (row == null) {
             return;
         }
         deliverToCurrentSubscription(candidate.getUserId(), candidate, "新文章发布", "您订阅的博客有新文章发布了：",
                 row.getTitle(), "阅读全文 →",
-                sites.articleUrl(row.getSlug()));
+                publicSiteProperties.articleUrl(row.getSlug()));
     }
 
     /**
@@ -179,11 +179,11 @@ public class SubscriptionNotifier {
      * 发送留言回复通知，只提醒直接被回复的人，使用已确认的订阅邮箱，不包含留言原文。
      */
     private void reply(long id) {
-        MessageRow reply = messages.scoped(id, null);
+        MessageRow reply = messageMapper.scoped(id, null);
         if (reply == null || reply.getStatus() != 1 || reply.getParentId() == null) {
             return;
         }
-        MessageRow parent = messages.scoped(reply.getParentId(), null);
+        MessageRow parent = messageMapper.scoped(reply.getParentId(), null);
         if (parent == null || parent.getNotifyReply() != 1 || parent.getUserId()
                 .equals(reply.getUserId())) {
             return;
@@ -194,7 +194,7 @@ public class SubscriptionNotifier {
             return;
         }
         deliverToCurrentSubscription(parent.getUserId(), null, "留言收到新回复", "你的留言收到新回复，请登录查看：",
-                "登录后查看留言回复", "查看回复 →", sites.base("blog") + "/messages");
+                "登录后查看留言回复", "查看回复 →", publicSiteProperties.base("blog") + "/messages");
     }
 
     /**
@@ -206,7 +206,7 @@ public class SubscriptionNotifier {
         chain.put(parent.getMessageId(), toNode(parent));
         Long nextId = parent.getParentId();
         while (nextId != null && !chain.containsKey(nextId)) {
-            MessageRow ancestor = messages.scoped(nextId, null);
+            MessageRow ancestor = messageMapper.scoped(nextId, null);
             if (ancestor == null) {
                 break;
             }
@@ -236,8 +236,8 @@ public class SubscriptionNotifier {
     private void deliverToCurrentSubscription(long userId, BlogRssSubscription candidate, String subject,
             String description, String detail, String buttonText, String url) {
         BlogRssSubscription current = deliveryTransaction.execute(status -> {
-            users.lockById(userId);
-            BlogRssSubscription row = subscriptions.confirmed(userId);
+            userMapper.lockById(userId);
+            BlogRssSubscription row = subscriptionMapper.confirmed(userId);
             if (row == null) {
                 return null;
             }
@@ -259,11 +259,11 @@ public class SubscriptionNotifier {
      */
     private void send(BlogRssSubscription row, String subject, String description, String detail, String buttonText,
             String url) {
-        String round = tickets.deliveryRound(row.getSubscriptionId());
+        String round = subscriptionTicketStore.deliveryRound(row.getSubscriptionId());
         if (round == null) {
             throw new IllegalStateException("订阅邮件轮次缺失");
         }
-        String ticket = tickets.unsubscribeTicket(json.writeValueAsString(
+        String ticket = subscriptionTicketStore.unsubscribeTicket(jsonMapper.writeValueAsString(
                 SubscriptionUnsubscribe.builder()
                         .subscriptionId(row.getSubscriptionId())
                         .email(row.getEmail())
@@ -271,8 +271,8 @@ public class SubscriptionNotifier {
                         .subscribeTime(row.getSubscribeTime())
                         .round(round)
                         .build()));
-        String unsubscribeUrl = properties.getUnsubscribeUrl() + "#unsubscribeTicket=" + ticket;
-        mail.send(row.getEmail(), subject, description + "\n" + detail + "\n" + url + "\n退订：" + unsubscribeUrl,
+        String unsubscribeUrl = mailProperties.getUnsubscribeUrl() + "#unsubscribeTicket=" + ticket;
+        mailClient.send(row.getEmail(), subject, description + "\n" + detail + "\n" + url + "\n退订：" + unsubscribeUrl,
                 EmailTemplateUtils.notification(subject + "通知", description, detail, buttonText, url, unsubscribeUrl));
     }
 

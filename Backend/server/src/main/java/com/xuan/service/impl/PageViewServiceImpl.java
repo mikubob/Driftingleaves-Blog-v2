@@ -33,11 +33,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageView> implements IPageViewService {
 
-    private final PageViewMapper views;
-    private final UserMapper users;
-    private final IUserService identities;
-    private final SessionManager sessions;
-    private final AuthorizationProvider authorization;
+    private final PageViewMapper pageViewMapper;
+    private final UserMapper userMapper;
+    private final IUserService userService;
+    private final SessionManager sessionManager;
+    private final AuthorizationProvider authorizationProvider;
 
     /**
      * 分页查询后台浏览记录。
@@ -53,7 +53,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
             throw new BusinessException(400, "VALIDATION_ERROR", "查询路径须为不含参数的规范路径");
         }
         return PageResult.from(
-                views.viewPage(new Page<>(query.getPage(), query.getPageSize()), query, IdUtils.parse(query.getVisitorId()),
+                pageViewMapper.viewPage(new Page<>(query.getPage(), query.getPageSize()), query, IdUtils.parse(query.getVisitorId()),
                         IdUtils.parse(query.getUserId()), IdUtils.parse(query.getArticleId()), begin, end));
     }
 
@@ -61,10 +61,10 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
      * 查询与清理分别使用自己的ALL，不能借另一项权限扩大范围。
      */
     private void requireAdmin(String operation) {
-        long actor = identities.requireCurrent();
-        sessions.requireActive(sessions.currentToken(), actor);
-        authorization.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorization.requireScope(actor, "blog:view:" + operation))) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, "admin:access");
+        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
             throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
@@ -79,16 +79,16 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     public void deleteBatch(List<String> ids) {
         var sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
-            users.lockById(sessions.currentUserId());
+            userMapper.lockById(sessionManager.currentUserId());
             requireAdmin("delete");
-            BlogPageView row = views.lockById(id);
+            BlogPageView row = pageViewMapper.lockById(id);
             requireAdmin("delete");
             if (row == null) {
                 throw new BusinessException(404, "NOT_FOUND", "浏览记录不存在");
             }
         }
         for (long id : sorted) {
-            views.deleteById(id);
+            pageViewMapper.deleteById(id);
         }
     }
 

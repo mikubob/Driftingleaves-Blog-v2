@@ -132,12 +132,12 @@ public class OperationLogAspect {
             "status", "key", "until", "revision", "expected");
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
             "startDate", "enabled", "reviewRequired");
-    private final OperationLogMapper logs;
-    private final FailureAuditWriter failures;
-    private final SessionManager sessions;
-    private final AuthProperties properties;
+    private final OperationLogMapper operationLogMapper;
+    private final FailureAuditWriter failureAuditWriter;
+    private final SessionManager sessionManager;
+    private final AuthProperties authProperties;
     private final Clock clock;
-    private final JsonMapper json;
+    private final JsonMapper jsonMapper;
 
     /**
      * 记录本次操作，先保存 JSON 参数供成功和失败日志共用，不记录响应或异常原文。
@@ -149,7 +149,7 @@ public class OperationLogAspect {
             throw new IllegalStateException("操作审计必须在业务写事务内执行");
         }
         SysOperationLog log = new SysOperationLog();
-        log.setUserId(sessions.currentUserId());
+        log.setUserId(sessionManager.currentUserId());
         ObjectNode data = operationData(point);
         String operationType = operation.type();
         if (operationType.startsWith("batch-") && data.path("ids").size() == 1) {
@@ -163,9 +163,9 @@ public class OperationLogAspect {
             log.setTargetId((Long) point.getArgs()[operation.targetIdArgument()]);
         }
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            log.setIpAddress(IpUtils.clientIp(attributes.getRequest(), properties.getTrustedProxies()));
+            log.setIpAddress(IpUtils.clientIp(attributes.getRequest(), authProperties.getTrustedProxies()));
         }
-        log.setOperationData(json.writeValueAsString(data));
+        log.setOperationData(jsonMapper.writeValueAsString(data));
 
         // 1. 先登记事务结束回调，业务、外层事务或提交阶段出错都能记录失败。
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -179,7 +179,7 @@ public class OperationLogAspect {
                     if (log.getErrorMessage() == null) {
                         log.setErrorMessage("TRANSACTION_NOT_COMMITTED");
                     }
-                    failures.write(log);
+                    failureAuditWriter.write(log);
                 }
             }
         });
@@ -191,7 +191,7 @@ public class OperationLogAspect {
 
             // 2. 成功日志要在提交前写进同一事务，不能异步保存。
             log.setResult(1);
-            logs.insertLog(log);
+            operationLogMapper.insertLog(log);
             return result;
         } catch (Throwable error) {
             log.setErrorMessage(safeError(error));
@@ -206,14 +206,14 @@ public class OperationLogAspect {
         // 1. 遍历切点参数，仅按白名单提取脱敏后的审计摘要。
         String[] names = ((MethodSignature) point.getSignature()).getParameterNames();
         Object[] arguments = point.getArgs();
-        ObjectNode data = json.createObjectNode();
+        ObjectNode data = jsonMapper.createObjectNode();
         for (int index = 0; index < arguments.length; index++) {
             Object argument = arguments[index];
             String name = names[index];
 
             // 1.1 批量目标只记 ID 列表和选中条数。
             if (argument instanceof List<?> selected && ("items".equals(name) || "ids".equals(name))) {
-                var ids = json.createArrayNode();
+                var ids = jsonMapper.createArrayNode();
                 for (Object value : selected) {
                     if (value instanceof BatchItemDTO item) {
                         ids.add(item.getId());
@@ -228,7 +228,7 @@ public class OperationLogAspect {
 
             // 1.2 上传文件只记文件名、类型与字节数，不记二进制内容。
             if (argument instanceof MultipartFile file) {
-                ObjectNode metadata = json.createObjectNode();
+                ObjectNode metadata = jsonMapper.createObjectNode();
                 metadata.put("originalFilename", file.getOriginalFilename());
                 metadata.put("contentType", file.getContentType());
                 metadata.put("sizeBytes", Long.toString(file.getSize()));
@@ -238,10 +238,10 @@ public class OperationLogAspect {
 
             // 1.3 已登记 DTO 仅保留白名单字段；站点配置额外过滤内层允许键。
             if (argument != null && DATA_FIELDS.containsKey(argument.getClass())) {
-                ObjectNode value = json.valueToTree(argument);
+                ObjectNode value = jsonMapper.valueToTree(argument);
                 value.retain(DATA_FIELDS.get(argument.getClass()));
                 if (argument instanceof ConfigWriteDTO && value.get("configValue") instanceof ObjectNode config) {
-                    ObjectNode fields = json.createObjectNode();
+                    ObjectNode fields = jsonMapper.createObjectNode();
                     for (String field : CONFIG_FIELDS) {
                         JsonNode fieldValue = config.get(field);
                         if (fieldValue != null && fieldValue.isValueNode()) {
@@ -258,7 +258,7 @@ public class OperationLogAspect {
             if (SCALAR_FIELDS.contains(name)
                     && (argument == null || argument instanceof String
                     || argument instanceof Long || argument instanceof Integer)) {
-                data.set(name, json.valueToTree(argument));
+                data.set(name, jsonMapper.valueToTree(argument));
             }
         }
         return data;

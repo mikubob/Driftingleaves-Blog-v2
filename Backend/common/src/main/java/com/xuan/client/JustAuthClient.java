@@ -35,16 +35,16 @@ public class JustAuthClient implements OAuthProviderClient {
 
     private static final System.Logger LOGGER = System.getLogger(JustAuthClient.class.getName());
     private static final Map<String, String> SOURCES = Map.of("GITHUB", "GitHub", "GITEE", "Gitee", "QQ", "QQ");
-    private final AuthProperties properties;
-    private final PublicSiteProperties sites;
-    private final RedisOAuthStore states;
+    private final AuthProperties authProperties;
+    private final PublicSiteProperties publicSiteProperties;
+    private final RedisOAuthStore redisOAuthStore;
 
     /**
      * 查询已启用且配置完整的第三方平台。
      */
     @Override
     public List<Provider> providers(String site) {
-        if (!sites.origin(site).startsWith("https://")) {
+        if (!publicSiteProperties.origin(site).startsWith("https://")) {
             return List.of();
         }
         return enabledSources().stream().sorted().map(source -> new Provider(source, SOURCES.get(source))).toList();
@@ -71,7 +71,7 @@ public class JustAuthClient implements OAuthProviderClient {
     @Override
     public String callbackPath(String source) {
         requireEnabled(source);
-        return URI.create(properties.getProviders().get(source).getRedirectUri()).getRawPath();
+        return URI.create(authProperties.getProviders().get(source).getRedirectUri()).getRawPath();
     }
 
     /**
@@ -97,7 +97,7 @@ public class JustAuthClient implements OAuthProviderClient {
         try {
             // 2. 自行执行 JustAuth 的同样检查，避免 login() 记录原始平台响应。
             AuthChecker.checkCode(AuthDefaultSource.valueOf(source), callback);
-            AuthChecker.checkState(state, AuthDefaultSource.valueOf(source), states);
+            AuthChecker.checkState(state, AuthDefaultSource.valueOf(source), redisOAuthStore);
 
             // 3. 用授权码换取平台确认的身份，只向本站传必要资料。
             stage = "兑换授权码";
@@ -131,16 +131,16 @@ public class JustAuthClient implements OAuthProviderClient {
      */
     private AuthRequest request(String source) {
         // 1. 先按服务端配置准备授权参数，JustAuth 的 state 检查不能关。
-        AuthProperties.Provider provider = properties.getProviders().get(source);
+        AuthProperties.Provider provider = authProperties.getProviders().get(source);
         AuthConfig config = AuthConfig.builder().clientId(provider.getClientId())
                 .clientSecret(provider.getClientSecret()).redirectUri(provider.getRedirectUri())
                 .ignoreCheckState(false).build();
 
         // 2. 只创建名单里的平台客户端，state 缓存共用 Redis。
         return switch (source) {
-            case "GITHUB" -> new AuthGithubRequest(config, states);
-            case "GITEE" -> new AuthGiteeRequest(config, states);
-            case "QQ" -> new AuthQqRequest(config, states);
+            case "GITHUB" -> new AuthGithubRequest(config, redisOAuthStore);
+            case "GITEE" -> new AuthGiteeRequest(config, redisOAuthStore);
+            case "QQ" -> new AuthQqRequest(config, redisOAuthStore);
             default -> throw new IllegalArgumentException("平台不在服务端白名单");
         };
     }
@@ -150,7 +150,7 @@ public class JustAuthClient implements OAuthProviderClient {
      */
     private boolean configured(String source) {
         // 1. 先看开关、凭据和地址是否齐全，缺配置的平台不能算可用登录方式。
-        AuthProperties.Provider provider = properties.getProviders().get(source);
+        AuthProperties.Provider provider = authProperties.getProviders().get(source);
         if (provider == null || !provider.isEnabled() || blank(provider.getClientId()) || blank(
                 provider.getClientSecret())
                 || blank(provider.getRedirectUri()) || !UrlPolicy.valid(provider.getRedirectUri())) {
@@ -168,7 +168,7 @@ public class JustAuthClient implements OAuthProviderClient {
         } else {
             return false;
         }
-        String origin = sites.origin(side);
+        String origin = publicSiteProperties.origin(side);
         return "https".equals(callback.getScheme())
                 && origin.equals(PublicSiteProperties.originOf(callback))
                 && callback.getRawQuery() == null && callback.getRawFragment() == null;

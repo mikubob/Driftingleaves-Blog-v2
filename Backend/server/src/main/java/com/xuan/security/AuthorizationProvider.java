@@ -106,7 +106,7 @@ public class AuthorizationProvider implements StpInterface {
             "blog:statistics:query",
             "sys:log:query",
             "sys:log:delete");
-    private final AuthorizationMapper mapper;
+    private final AuthorizationMapper authorizationMapper;
     private final UserAuthCache userAuthCache;
 
     /**
@@ -137,7 +137,7 @@ public class AuthorizationProvider implements StpInterface {
      */
     public String requireScope(long userId, String permission) {
         String scope = null;
-        for (AuthorizationMapper.Grant grant : mapper.grants(userId)) {
+        for (AuthorizationMapper.Grant grant : authorizationMapper.grants(userId)) {
             if (!permission.equals(grant.getPermissionCode())) {
                 continue;
             }
@@ -166,7 +166,7 @@ public class AuthorizationProvider implements StpInterface {
         // 2. 菜单授权还要和有效权限一起检查；目录只管结构，授权的隐藏项保留。
         Set<String> permissions = new HashSet<>(capabilities.getPermissionCodes());
         Map<Long, MenuGrant> candidates = new HashMap<>();
-        for (MenuGrant menu : mapper.menus(userId)) {
+        for (MenuGrant menu : authorizationMapper.menus(userId)) {
             if ("D".equals(menu.getMenuType()) || permissions.contains(menu.getPermissionCode())) {
                 candidates.put(menu.getMenuId(), menu);
             }
