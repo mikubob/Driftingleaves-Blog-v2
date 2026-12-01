@@ -1,0 +1,235 @@
+package com.xuan.service.impl;
+
+import com.xuan.cache.UserAuthCache;
+import com.xuan.dto.ArticleWriteDTO;
+import com.xuan.dto.BatchItemDTO;
+import com.xuan.exception.BusinessException;
+import com.xuan.mapper.ArticleMapper;
+import com.xuan.mapper.AuthorizationMapper;
+import com.xuan.mapper.TagMapper;
+import com.xuan.mapper.UserMapper;
+import com.xuan.policy.ArticleAttachmentPolicy;
+import com.xuan.policy.ArticleAttachmentPolicy.References;
+import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.IUserService;
+import com.xuan.session.SessionManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class RelationCleanupTest {
+
+    private static final List<String> USER_RELATIONS = List.of("sys_user_role", "sys_user_oauth", "blog_article_like",
+            "blog_rss_subscription", "blog_friend_link_quota");
+    private static final int TIMEOUT_SECONDS = 10;
+
+    /** 批量删除时，先确认全部用户可删除，再清理关联并保留历史。 */
+    @Test
+    void userDeletionKeepsWholeBatchOnReferenceAndClearsRelationsOnSuccess() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        UserMapper users = database.sessions().getMapper(UserMapper.class);
+        SessionManager adminSession = actor(1L);
+        UserServiceImpl service = new UserServiceImpl(users, null, null,
+                database.sessions().getMapper(AuthorizationMapper.class), mock(AuthorizationProvider.class),
+                mock(UserAuthCache.class), null, adminSession, null, JsonMapper.builder().build(),
+                null, null, null, null, null);
+
+        // 1. 为两个用户建立关联，并让其中一个用户被评论引用。
+        long articleId = jdbc.queryForObject("SELECT article_id FROM blog_article WHERE slug = 'v2-demo-article-01'",
+                Long.class);
+        long free = createUser(jdbc, "relations-free");
+        long referenced = createUser(jdbc, "relations-referenced");
+        for (long userId : List.of(free, referenced)) {
+            jdbc.update("INSERT INTO sys_user_role (user_id, role_id) VALUES (?, 3)", userId);
+            jdbc.update("INSERT INTO sys_user_oauth (user_id, source, uuid) VALUES (?, 'QQ', ?)",
+                    userId, "relations-oauth-" + userId);
+            jdbc.update("INSERT INTO blog_article_like (article_id, user_id) VALUES (?, ?)", articleId, userId);
+            jdbc.update("INSERT INTO blog_rss_subscription (user_id, email) VALUES (?, ?)",
+                    userId, "relations-" + userId + "@example.test");
+            jdbc.update("""
+                    INSERT INTO blog_friend_link_quota (user_id, submission_date, submission_count)
+                    VALUES (?, CURRENT_DATE(), 1)
+                    """, userId);
+            jdbc.update("INSERT INTO blog_friend_link (applicant_id, link_name, url) VALUES (?, ?, 'https://example.test')",
+                    userId, "relations-link-" + userId);
+            jdbc.update("INSERT INTO blog_page_view (user_id, article_id, site_code, page_path) VALUES (?, ?, 'blog', ?)",
+                    userId, articleId, "/relations/user-" + userId);
+            jdbc.update("""
+                    INSERT INTO sys_operation_log (user_id, target_id, operation_type, operation_target, result)
+                    VALUES (?, ?, 'create', 'relations-user-fixture', 1)
+                    """, userId, userId);
+        }
+        jdbc.update("INSERT INTO blog_comment (article_id, user_id, content) VALUES (?, ?, '用户删除引用测试')",
+                articleId, referenced);
+        List<BatchItemDTO> items = List.of(new BatchItemDTO(Long.toString(free), service.adminDetail(free).getRevision()),
+                new BatchItemDTO(Long.toString(referenced), service.adminDetail(referenced).getRevision()));
+
+        // 2. 尝试批量删除，确认只要还有一个内容引用，两人的数据都保留。
+        BusinessException blocked = assertThrows(BusinessException.class,
+                () -> database.transaction().executeWithoutResult(status -> service.adminDeleteBatch(items)));
+
+        assertEquals("RESOURCE_IN_USE", blocked.getCode());
+        assertEquals(2, count(jdbc, "SELECT COUNT(*) FROM sys_user WHERE user_id IN (?, ?)", free, referenced));
+        for (String table : USER_RELATIONS) {
+            assertEquals(2, count(jdbc, "SELECT COUNT(*) FROM " + table + " WHERE user_id IN (?, ?)", free, referenced),
+                    table);
+        }
+        assertEquals(2, count(jdbc, "SELECT COUNT(*) FROM blog_friend_link WHERE applicant_id IN (?, ?)", free, referenced));
+        assertEquals(2, count(jdbc, """
+                SELECT COUNT(*) FROM blog_page_view WHERE article_id = ? AND user_id IN (?, ?)
+                """, articleId, free, referenced));
+        assertEquals(2, count(jdbc, """
+                SELECT COUNT(*) FROM sys_operation_log
+                WHERE operation_target = 'relations-user-fixture' AND user_id IN (?, ?)
+                """, free, referenced));
+
+        // 3. 移除阻止删除的评论后重试，检查应删除的关联和应保留的历史记录。
+        jdbc.update("DELETE FROM blog_comment WHERE article_id = ? AND user_id = ?", articleId, referenced);
+        database.transaction().executeWithoutResult(status -> service.adminDeleteBatch(items));
+
+        assertEquals(0, count(jdbc, "SELECT COUNT(*) FROM sys_user WHERE user_id IN (?, ?)", free, referenced));
+        for (String table : USER_RELATIONS) {
+            assertEquals(0, count(jdbc, "SELECT COUNT(*) FROM " + table + " WHERE user_id IN (?, ?)", free, referenced),
+                    table);
+        }
+        assertEquals(2, count(jdbc, """
+                SELECT COUNT(*) FROM blog_friend_link WHERE applicant_id IS NULL AND link_name IN (?, ?)
+                """, "relations-link-" + free, "relations-link-" + referenced));
+        assertEquals(2, count(jdbc, """
+                SELECT COUNT(*) FROM blog_page_view
+                WHERE user_id IS NULL AND article_id = ? AND page_path IN (?, ?)
+                """, articleId, "/relations/user-" + free, "/relations/user-" + referenced));
+        assertEquals(2, count(jdbc, """
+                SELECT COUNT(*) FROM sys_operation_log
+                WHERE user_id IS NULL AND operation_target = 'relations-user-fixture' AND target_id IN (?, ?)
+                """, free, referenced));
+    }
+
+    /** 文章保存持有标签锁时，删除标签等待提交并清理刚写入的关联。 */
+    @Test
+    void tagDeletionWaitsForArticleSaveAndRemovesTheNewRelation() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        UserMapper users = database.sessions().getMapper(UserMapper.class);
+        TagMapper tagMapper = database.sessions().getMapper(TagMapper.class);
+        JsonMapper json = JsonMapper.builder().build();
+        long deleter = createUser(jdbc, "relations-tag-deleter");
+        IUserService writerIdentity = mock(IUserService.class);
+        when(writerIdentity.requireCurrent()).thenReturn(1L);
+        IUserService deleterIdentity = mock(IUserService.class);
+        when(deleterIdentity.requireCurrent()).thenReturn(deleter);
+        AuthorizationProvider authorization = mock(AuthorizationProvider.class);
+        when(authorization.requireScope(1L, "blog:article:create")).thenReturn("ALL");
+        TagServiceImpl tags = new TagServiceImpl(tagMapper, users, deleterIdentity, actor(deleter), authorization, json);
+        ArticleAttachmentPolicy attachments = mock(ArticleAttachmentPolicy.class);
+        when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
+        ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
+                tags, null, null, users, writerIdentity, actor(1L), authorization, attachments, null, json);
+
+        jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");
+        long tagId = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'relations-concurrent-tag'", Long.class);
+        BatchItemDTO item = new BatchItemDTO(Long.toString(tagId), tags.detail(tagId).getRevision());
+        ArticleWriteDTO request = new ArticleWriteDTO();
+        request.setTitle("标签并发测试");
+        request.setSlug("relations-concurrent-article");
+        request.setMarkdownContent("标签并发测试");
+        request.setTagIds(List.of(tagId));
+
+        CompletableFuture<Long> savedArticle = new CompletableFuture<>();
+        CompletableFuture<Long> deletingConnection = new CompletableFuture<>();
+        CountDownLatch commitArticle = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            // 1. 保存文章后暂停提交，让写入事务继续持有标签的共享锁。
+            Future<?> saving = workers.submit(() -> database.transaction().executeWithoutResult(status -> {
+                savedArticle.complete(articles.create(request).getArticle().getArticleId());
+                awaitCommit(commitArticle);
+            }));
+            Future<?> deleting;
+            long articleId;
+            try {
+                articleId = savedArticle.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                // 2. 用另一个事务删除标签，确认 MySQL 已经报告标签行锁等待。
+                deleting = workers.submit(() -> database.transaction().executeWithoutResult(status -> {
+                    deletingConnection.complete(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class));
+                    tags.deleteBatch(List.of(item));
+                }));
+                long connectionId = deletingConnection.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                awaitTagLock(jdbc, connectionId, deleting);
+            } finally {
+                commitArticle.countDown();
+            }
+            // 3. 放行文章提交后等两个事务结束，确认保留文章并清掉刚写入的关联。
+            saving.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            deleting.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            assertEquals(1, count(jdbc, "SELECT COUNT(*) FROM blog_article WHERE article_id = ?", articleId));
+            assertEquals(1, count(jdbc, "SELECT COUNT(*) FROM blog_article_content WHERE article_id = ?", articleId));
+            assertEquals(0, count(jdbc, "SELECT COUNT(*) FROM blog_tag WHERE tag_id = ?", tagId));
+            assertEquals(0, count(jdbc, "SELECT COUNT(*) FROM blog_article_tag WHERE tag_id = ?", tagId));
+        }
+    }
+
+    /** 等到 MySQL 报告删除事务正在等待标签行锁。 */
+    private void awaitTagLock(JdbcTemplate jdbc, long connectionId, Future<?> deleting) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+        while (System.nanoTime() < deadline) {
+            if (count(jdbc, """
+                    SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+                    JOIN performance_schema.threads t ON t.THREAD_ID = w.REQUESTING_THREAD_ID
+                    JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+                    WHERE t.PROCESSLIST_ID = ? AND l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = 'blog_tag'
+                    """, connectionId) > 0) {
+                return;
+            }
+            if (deleting.isDone()) {
+                deleting.get();
+                fail("删除标签未等待文章提交");
+            }
+            Thread.sleep(25);
+        }
+        fail("未观察到删除事务等待标签行锁");
+    }
+
+    /** 保存完成后等待测试放行提交，超时则结束事务。 */
+    private void awaitCommit(CountDownLatch commitArticle) {
+        try {
+            assertTrue(commitArticle.await(2L * TIMEOUT_SECONDS, TimeUnit.SECONDS), "等待文章提交超时");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待文章提交被中断", interrupted);
+        }
+    }
+
+    /** 插入独立的测试账号并返回id。 */
+    private long createUser(JdbcTemplate jdbc, String username) {
+        jdbc.update("INSERT INTO sys_user (username, nickname) VALUES (?, ?)", username, username);
+        return jdbc.queryForObject("SELECT user_id FROM sys_user WHERE username = ?", Long.class, username);
+    }
+
+    /** 模拟已认证会话，数据库写入使用真正的 Mapper。 */
+    private SessionManager actor(long userId) {
+        SessionManager session = mock(SessionManager.class);
+        when(session.currentUserId()).thenReturn(userId);
+        return session;
+    }
+
+    /** 读取断言所需的记录数。 */
+    private int count(JdbcTemplate jdbc, String sql, Object... parameters) {
+        return jdbc.queryForObject(sql, Integer.class, parameters);
+    }
+}

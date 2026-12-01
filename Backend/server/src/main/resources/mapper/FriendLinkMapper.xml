@@ -13,7 +13,8 @@
 
     <!-- 分页查询公开展示中的友情链接 -->
     <select id="publicLinkPage" resultType="com.xuan.entity.BlogFriendLink">
-        SELECT *
+        SELECT link_id, applicant_id, source, link_name, url, avatar, description, sort_order, status,
+               create_time, update_time
         FROM blog_friend_link
         WHERE status = 1
         ORDER BY sort_order ASC, link_id ASC
@@ -69,7 +70,8 @@
 
     <!-- 加行锁查询友链记录 -->
     <select id="lockById" resultType="com.xuan.model.LinkApplicationRow">
-        SELECT *
+        SELECT link_id, applicant_id, source, link_name, url, avatar, description, sort_order, status,
+               create_time, update_time
         FROM blog_friend_link
         WHERE link_id = #{id}
         FOR UPDATE
@@ -77,7 +79,8 @@
 
     <!-- 查询指定用户当前的友链申请记录 -->
     <select id="findApplication" resultType="com.xuan.entity.BlogFriendLink">
-        SELECT *
+        SELECT link_id, applicant_id, source, link_name, url, avatar, description, sort_order, status,
+               create_time, update_time
         FROM blog_friend_link
         WHERE applicant_id = #{userId}
     </select>

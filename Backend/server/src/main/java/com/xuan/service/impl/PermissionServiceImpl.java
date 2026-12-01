@@ -276,13 +276,15 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
             if (permissionMapper.menuReferences(permissionId) != 0) {
                 throw new BusinessException(409, "RESOURCE_IN_USE", "权限仍被菜单引用");
             }
-            // 菜单外键仍是 RESTRICT，只有角色关联允许 CASCADE；撤销会话失败时字典和关联一起回滚。
         }
 
-        // 3. 批量删除权限，校验仍存在有效管理员后撤销受影响用户会话。
+        // 3. 先清理角色对该权限的授权，再删权限。
         for (var item : sorted) {
-            permissionMapper.deleteById(IdUtils.parse(item.getId()));
+            long permissionId = IdUtils.parse(item.getId());
+            permissionMapper.deleteRoleGrants(permissionId);
+            permissionMapper.deleteById(permissionId);
         }
+        // 4. 确认还有有效管理员，再撤销受影响用户的会话。
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }

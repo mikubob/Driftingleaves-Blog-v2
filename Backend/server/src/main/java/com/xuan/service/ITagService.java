@@ -10,7 +10,9 @@ import com.xuan.result.PageResult;
 import com.xuan.vo.TagProfileVO;
 import com.xuan.vo.TagPublicDetailVO;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 标签业务接口，标签全站共用，文章标签关联仍由文章接口保存。
@@ -42,8 +44,8 @@ public interface ITagService extends IService<BlogTag> {
      */
     BlogTag create(TagWriteDTO request);
 
-    /** 按id升序共享锁定文章引用的标签，任一不存在返回 400。调用方须在写事务中。 */
-    void lockTagsForArticle(List<Long> tagIds);
+    /** 按id升序锁定仍存在的标签，返回已锁定的id。调用方须在写事务中。 */
+    Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds);
 
     /**
      * 根据id更新标签，先锁住标签并检查版本，再替换名称和 slug。

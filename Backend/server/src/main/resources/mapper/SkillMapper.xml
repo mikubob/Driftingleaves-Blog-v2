@@ -4,7 +4,7 @@
 
     <!-- 分页查询简历技能列表，公开查询仅返回启用记录 -->
     <select id="resourcePage" resultType="com.xuan.entity.CvSkill">
-        SELECT *
+        SELECT skill_id, name, description, icon, sort_order, status, create_time, update_time
         FROM cv_skill
         <where>
             <if test="publicOnly">
@@ -22,7 +22,7 @@
 
     <!-- 加行锁查询技能记录 -->
     <select id="lockById" resultType="com.xuan.entity.CvSkill">
-        SELECT *
+        SELECT skill_id, name, description, icon, sort_order, status, create_time, update_time
         FROM cv_skill
         WHERE skill_id = #{id}
         FOR UPDATE

@@ -4,7 +4,7 @@
 
     <!-- 查询最近发布的 20 篇公开文章，用于生成 RSS 订阅源 -->
     <select id="recent" resultType="com.xuan.entity.BlogArticle">
-        SELECT a.*
+        SELECT a.article_id, a.title, a.slug, a.summary, a.cover_url, a.publish_time
         FROM blog_article a
         WHERE <include refid="com.xuan.mapper.ArticleMapper.publicCondition"/>
         ORDER BY a.publish_time DESC, a.article_id DESC
@@ -13,7 +13,7 @@
 
     <!-- 按资源类型与主键游标分批查询站点地图条目 -->
     <select id="sitemap" resultType="com.xuan.model.SitemapRow">
-        SELECT *
+        SELECT kind, resource_id, slug, updated_at
         FROM (
             SELECT
                 1 AS kind,

@@ -64,4 +64,7 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
      * @return 受影响行数
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
+
+    /** 根据权限id清理角色授权。 */
+    void deleteRoleGrants(@Param("id") long id);
 }

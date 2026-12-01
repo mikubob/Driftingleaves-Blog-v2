@@ -117,4 +117,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
      * @return 访客详情，不存在时返回 null
      */
     VisitorVO visitorDetail(@Param("id") long id);
+
+    /** 保留浏览明细并清除访客引用。 */
+    void clearPageViewVisitor(@Param("id") long id);
 }

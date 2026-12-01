@@ -55,7 +55,9 @@
 
     <!-- 查询用户有效角色授予的启用菜单及关联权限编码，保留隐藏项和按钮 -->
     <select id="menus" resultType="com.xuan.mapper.AuthorizationMapper$MenuGrant">
-        SELECT DISTINCT m.*, p.permission_code
+        SELECT DISTINCT m.menu_id, m.parent_id, m.menu_code, m.menu_name, m.menu_type, m.route_name, m.path, m.component,
+               m.icon, m.permission_id, m.sort_order, m.is_visible, m.keep_alive, m.status, m.create_time,
+               m.update_time, p.permission_code
         FROM sys_user u
         JOIN sys_user_role ur ON ur.user_id = u.user_id
         JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1

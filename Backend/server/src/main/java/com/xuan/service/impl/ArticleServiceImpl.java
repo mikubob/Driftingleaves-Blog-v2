@@ -99,10 +99,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     private final FileStore fileStore;
     private final JsonMapper jsonMapper;
 
-    /**
-     * 已加锁的文章和文件，必须先锁文件再锁文章，后续不能倒过来补锁文件。
-     */
-    private record LockedArticle(ArticleRow article, Map<Long, BlogFile> files) {
+    /** 保存文章前锁定的文件和标签。 */
+    private record LockedRelations(Map<Long, BlogFile> files, Set<Long> tags) {
 
     }
 
@@ -394,7 +392,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     }
 
     /**
-     * 根据id更新文章，先锁文件和文章，重新检查权限及版本，再完整替换内容；已发布文章还要检查发布权限范围。
+     * 根据id更新文章，先锁分类、文件和标签再锁文章，复核权限和版本后替换内容。已发布文章还要检查发布权限。
      *
      * @param id 目标文章
      * @param request PUT全部允许字段
@@ -410,17 +408,25 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         validateWrite(request);
         References next = articleAttachmentPolicy.inspect(id, request.getMarkdownContent(), request.getCoverUrl());
 
-        // 2. 按顺序锁住文件和文章，复核权限、版本及未回收状态；已发布文章同步检查发布条件。
-        LockedArticle locked = lockArticle(id, "update", revision, next.fileIds());
-        ArticleRow article = locked.article();
+        // 2. 先锁操作者、新分类、文件和标签，再锁文章。
+        userMapper.lockById(sessionManager.currentUserId());
+        Long scope = requireAdmin("update");
+        requireArticle(articleMapper.scoped(id, scope, false));
+        Long categoryId = request.getCategoryId();
+        boolean categoryExists = categoryId == null || articleMapper.lockCategory(categoryId) != null;
+        LockedRelations locked = lockRelations(List.of(id), next.fileIds(), request.getTagIds());
+        ArticleRow article = lockArticle(id, "update", revision, locked);
         requireNormal(article);
         if (article.getStatus() == 1) {
             requirePublishable(request.getMarkdownContent(), request.getArticleType(), request.getOriginalUrl());
         }
 
-        // 3. 拿锁后重新检查最终文件引用并锁定分类、标签，防止并发删除。
+        // 3. 拿齐锁后检查文件是否可引用，以及分类、标签是否仍然存在。
         validateFiles(next.fileIds(), locked.files());
-        lockAssociations(request.getCategoryId(), request.getTagIds());
+        if (!categoryExists) {
+            throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
+        }
+        requireTags(locked.tags(), request.getTagIds());
 
         // 4. 更新文章元数据与正文、标签及文件引用关联，返回最新详情与版本。
         apply(article, request, next.coverUrl());
@@ -439,7 +445,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             article.setPublishTime(now());
         }
         article.setStatus(status);
-        articleMapper.updateArticle(article, requireAdmin("publish"));
+        articleMapper.updateStatus(article, requireAdmin("publish"));
 
         if (firstPublic) {
             subscriptionNotifier.afterArticlePublished(id);
@@ -448,10 +454,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     }
 
     /**
-     * 检查发布或下架条件，发布时校验正文和附件并锁住分类、标签。
+     * 检查发布或下架条件，发布时校验正文和附件。
      */
-    private void validateStatusChange(long id, int status, LockedArticle locked) {
-        ArticleRow article = locked.article();
+    private void validateStatusChange(long id, int status, ArticleRow article, LockedRelations locked) {
         requireNormal(article);
         if (article.getStatus() == 0 && status == 2) {
             throw new BusinessException(409, "STATE_CONFLICT", "草稿须先发布");
@@ -461,7 +466,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             requirePublishable(markdown, article.getArticleType(), article.getOriginalUrl());
             References references = articleAttachmentPolicy.inspect(id, markdown, article.getCoverUrl());
             validateFiles(references.fileIds(), locked.files());
-            lockAssociations(article.getCategoryId(), articleMapper.tags(id).stream().map(BlogTag::getTagId).toList());
         }
     }
 
@@ -510,41 +514,39 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         return "ALL".equals(scope) ? null : actor;
     }
 
-    /**
-     * 先锁操作者并定位旧引用，再升序锁新旧文件、锁文章，最后重查原 Token、范围和版本。
-     *
-     * @param id 目标文章
-     * @param operation 当前操作的独立权限
-     * @param revision 客户端详情版本
-     * @param added 候选内容引用集合；锁前读取仅用于定位
-     * @return 锁后最新文章；等待中正文/关联变化必须412，绝不晚于文章锁补拿文件锁
-     */
-    private LockedArticle lockArticle(long id, String operation, String revision, Set<Long> added) {
-        // 1. 锁住操作者，汇总新旧引用的站内文件并按 ID 升序加锁。
-        userMapper.lockById(sessionManager.currentUserId());
-        requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
-        Set<Long> locked = new TreeSet<>(articleMapper.fileIds(id));
-        locked.addAll(added);
+    /** 按id升序锁住整批文章引用的文件和标签。 */
+    private LockedRelations lockRelations(List<Long> articleIds, Set<Long> addedFiles, List<Long> addedTags) {
+        // 1. 合并已有和待写入的文件引用，按id升序锁文件，锁完再处理标签。
+        Set<Long> fileIds = new TreeSet<>(articleMapper.fileIdsByArticles(articleIds));
+        fileIds.addAll(addedFiles);
         Map<Long, BlogFile> lockedFiles = new HashMap<>();
-        for (long file : locked) {
-            lockedFiles.put(file, articleMapper.lockFile(file));
+        for (long fileId : fileIds) {
+            lockedFiles.put(fileId, articleMapper.lockFile(fileId));
         }
 
-        // 2. 锁定文章与现有标签，等待锁结束后复核操作权限、范围及已发布文章的发布权限。
-        ArticleRow current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), true));
-        current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
+        // 2. 合并已有和待写入的标签，统一拿共享锁，防止保存期间标签被删。
+        Set<Long> tagIds = new HashSet<>(articleMapper.tagIdsByArticles(articleIds));
+        tagIds.addAll(addedTags);
+        return new LockedRelations(lockedFiles, tagService.lockExistingTagsForArticle(tagIds));
+    }
+
+    /** 锁住文章后复核权限和版本，关联已变化时要求重新读取。 */
+    private ArticleRow lockArticle(long id, String operation, String revision, LockedRelations locked) {
+        // 1. 拿到文章锁后重查会话和操作范围。编辑已发布文章时同时检查发布权限。
+        requireArticle(articleMapper.scoped(id, requireAdmin(operation), true));
+        ArticleRow current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
         if ("update".equals(operation) && current.getStatus() == 1) {
             requireArticle(articleMapper.scoped(id, requireAdmin("publish"), false));
         }
-        articleMapper.lockCurrentTags(id);
-        current = requireArticle(articleMapper.scoped(id, requireAdmin(operation), false));
 
-        // 3. 校验编辑版本并确认等锁期间未新增未锁定的文件引用。
-        checkRevision(current, revision);
-        if (!locked.containsAll(articleMapper.fileIds(id))) {
+        // 2. 用锁后读到的正文和标签校验版本。若有新引用，让客户端重新读取，避免反过来补锁。
+        List<Long> currentTags = articleMapper.tagIdsByArticles(List.of(id));
+        checkRevision(current, revision, currentTags);
+        if (!locked.files().keySet().containsAll(articleMapper.fileIds(id))
+                || !locked.tags().containsAll(currentTags)) {
             throw new BusinessException(412, "REVISION_CONFLICT", "文章引用已变化，请重新获取");
         }
-        return new LockedArticle(current, lockedFiles);
+        return current;
     }
 
     /**
@@ -569,7 +571,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     }
 
     /**
-     * 先锁分类，再锁标签，防止保存或发布期间分类、标签被删除。
+     * 先锁分类，再锁标签，防止创建文章期间分类、标签被删除。
      *
      * @param category 分类可空，后台可引用隐藏分类
      * @param tags 入口已确认数量、不重复及ID格式的完整集合
@@ -578,7 +580,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (category != null && articleMapper.lockCategory(category) == null) {
             throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
         }
-        tagService.lockTagsForArticle(tags);
+        requireTags(tagService.lockExistingTagsForArticle(tags), tags);
+    }
+
+    /** 拒绝写入不存在的标签。 */
+    private void requireTags(Set<Long> existingTags, List<Long> requestedTags) {
+        if (!existingTags.containsAll(requestedTags)) {
+            throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
+        }
     }
 
     /**
@@ -732,12 +741,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     /**
      * 拿到文章锁并检查范围后，先查单个具体版本，再查状态或是否重复操作。
      *
-     * @param article 当前已加锁的文章资料，关联标签也已加锁
+     * @param article 当前已加锁的文章资料，关联标签在文章之前加锁
      * @param expected 客户端原样版本；缺失428、格式错误400、过期412
+     * @param tags 当前升序标签id
      */
-    private void checkRevision(BlogArticle article, String expected) {
-        String actual = revision(article, content(article.getArticleId()).getMarkdownContent(),
-                articleMapper.tags(article.getArticleId()).stream().map(BlogTag::getTagId).toList());
+    private void checkRevision(BlogArticle article, String expected, List<Long> tags) {
+        String actual = revision(article, content(article.getArticleId()).getMarkdownContent(), tags);
         RevisionUtils.check(actual, expected, "文章已修改，请重新获取");
     }
 
@@ -926,18 +935,21 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-status", target = "blog:article", permission = "blog:article:publish")
     @ArticleCacheEvict
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+        // 1. 按顺序锁定整批文章引用的文件和标签。
         var sorted = BatchUtils.sorted(items);
-        lockBatchFiles(sorted, "publish");
-        Map<Long, LockedArticle> lockedArticles = new LinkedHashMap<>();
+        LockedRelations locked = lockBatchRelations(sorted, "publish");
+        // 2. 逐篇锁住文章，复核权限、版本及发布或下架条件。
+        Map<Long, ArticleRow> lockedArticles = new LinkedHashMap<>();
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            LockedArticle locked = lockArticle(id, "publish", item.getRevision(), Set.of());
-            validateStatusChange(id, status, locked);
-            lockedArticles.put(id, locked);
+            ArticleRow article = lockArticle(id, "publish", item.getRevision(), locked);
+            validateStatusChange(id, status, article, locked);
+            lockedArticles.put(id, article);
         }
+        // 3. 整批通过后再写状态，按原请求顺序返回新版本。
         Map<Long, String> versions = new HashMap<>();
         for (var entry : lockedArticles.entrySet()) {
-            versions.put(entry.getKey(), applyStatusChange(entry.getValue().article(), status).getRevision());
+            versions.put(entry.getKey(), applyStatusChange(entry.getValue(), status).getRevision());
         }
         return BatchUtils.versions(items, versions);
     }
@@ -950,23 +962,25 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-delete", target = "blog:article", permission = "blog:article:delete")
     @ArticleCacheEvict
     public void recycleBatch(List<BatchItemDTO> items) {
+        // 1. 先锁整批文章引用的文件和标签。
         List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
-        lockBatchFiles(sortedItems, "delete");
+        LockedRelations locked = lockBatchRelations(sortedItems, "delete");
+        // 2. 逐篇锁住文章，复核删除权限和版本。
         List<ArticleRow> lockedArticles = new ArrayList<>();
 
         for (BatchItemDTO item : sortedItems) {
             long id = IdUtils.parse(item.getId());
-            lockedArticles.add(lockArticle(id, "delete", item.getRevision(), Set.of()).article());
+            lockedArticles.add(lockArticle(id, "delete", item.getRevision(), locked));
         }
 
-        // 只改变回收时间，恢复时仍可使用原正文、标签、评论、点赞和附件引用。
+        // 3. 只写回收时间，保留正文、标签、评论、点赞和附件引用供恢复。
         LocalDateTime deletedAt = now();
         for (ArticleRow article : lockedArticles) {
             if (article.getDeletedAt() != null) {
                 continue;
             }
             article.setDeletedAt(deletedAt);
-            articleMapper.updateArticle(article, requireAdmin("delete"));
+            articleMapper.recycle(article, requireAdmin("delete"));
         }
     }
 
@@ -978,24 +992,26 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-restore", target = "blog:article", permission = "blog:article:restore")
     @ArticleCacheEvict
     public BatchVersionsVO restoreBatch(List<BatchItemDTO> items) {
+        // 1. 先锁整批文章引用的文件和标签。
         List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
-        lockBatchFiles(sortedItems, "restore");
+        LockedRelations locked = lockBatchRelations(sortedItems, "restore");
+        // 2. 逐篇锁住文章，复核恢复权限、版本和回收状态。
         List<ArticleRow> lockedArticles = new ArrayList<>();
         for (BatchItemDTO item : sortedItems) {
             long id = IdUtils.parse(item.getId());
-            ArticleRow article = lockArticle(id, "restore", item.getRevision(), Set.of()).article();
+            ArticleRow article = lockArticle(id, "restore", item.getRevision(), locked);
             if (article.getDeletedAt() == null) {
                 throw new BusinessException(409, "STATE_CONFLICT", "文章不在回收站");
             }
             lockedArticles.add(article);
         }
 
-        // 恢复到下架状态，保留首次发布时间，等用户主动发布。
+        // 3. 恢复为下架状态并返回新版本，保留首次发布时间。
         Map<Long, String> versions = new HashMap<>();
         for (ArticleRow article : lockedArticles) {
             article.setDeletedAt(null);
             article.setStatus(2);
-            articleMapper.updateArticle(article, requireAdmin("restore"));
+            articleMapper.restore(article, requireAdmin("restore"));
             long articleId = article.getArticleId();
             ArticleProfileVO restored = profile(articleMapper.scoped(articleId, null, false));
             versions.put(articleId, restored.getRevision());
@@ -1011,35 +1027,42 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @OperationLog(type = "batch-purge", target = "blog:article", permission = "blog:article:purge")
     @ArticleCacheEvict
     public void purgeBatch(List<BatchItemDTO> items) {
+        // 1. 先锁整批文章引用的文件和标签，统一加锁顺序。
         List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
-        lockBatchFiles(sortedItems, "purge");
+        LockedRelations locked = lockBatchRelations(sortedItems, "purge");
 
+        // 2. 逐篇锁住文章，复核权限和版本，确认整批文章都在回收站。
         List<Long> lockedArticleIds = new ArrayList<>();
         for (BatchItemDTO item : sortedItems) {
             long articleId = IdUtils.parse(item.getId());
-            ArticleRow article = lockArticle(articleId, "purge", item.getRevision(), Set.of()).article();
+            ArticleRow article = lockArticle(articleId, "purge", item.getRevision(), locked);
             if (article.getDeletedAt() == null) {
                 throw new BusinessException(409, "STATE_CONFLICT", "仅允许永久删除回收站文章");
             }
             lockedArticleIds.add(articleId);
         }
 
+        // 3. 锁住评论后再查一次权限，从末层回复开始删除评论。
         for (long articleId : lockedArticleIds) {
             List<CommentNode> lockedComments = articleMapper.lockComments(articleId);
-            // 等评论锁期间权限可能变化，删除评论前再次校验会话和文章范围。
-            requireArticle(articleMapper.scoped(articleId, requireAdmin("purge"), false));
+            Long scope = requireAdmin("purge");
+            requireArticle(articleMapper.scoped(articleId, scope, false));
             commentService.deleteLockedArticleComments(articleId, lockedComments);
 
-            // 外键级联清理正文、标签关联、点赞和附件引用，保留分类、标签和附件文件。
-            // 浏览明细保留，文章引用由外键置空。
-            articleMapper.deleteScoped(articleId, requireAdmin("purge"));
+            // 4. 清理关联并清空浏览明细中的文章id，最后删文章。分类、标签和文件本身都保留。
+            articleMapper.deleteContent(articleId);
+            articleMapper.clearTags(articleId);
+            articleMapper.deleteLikes(articleId);
+            articleMapper.clearFiles(articleId);
+            articleMapper.clearViewArticle(articleId);
+            if (articleMapper.deleteScoped(articleId, requireAdmin("purge")) != 1) {
+                throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+            }
         }
     }
 
-    /**
-     * 多篇文章先按关联表批量查出全部引用文件并升序加锁，再锁文章，保持文件引用与删除的既有锁顺序。
-     */
-    private void lockBatchFiles(List<BatchItemDTO> items, String operation) {
+    /** 检查每篇文章的范围，再统一锁住引用的文件和标签。 */
+    private LockedRelations lockBatchRelations(List<BatchItemDTO> items, String operation) {
         userMapper.lockById(sessionManager.currentUserId());
         Long scope = requireAdmin(operation);
         List<Long> articleIds = new ArrayList<>(items.size());
@@ -1049,11 +1072,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             articleIds.add(id);
         }
         if (articleIds.isEmpty()) {
-            return;
+            return new LockedRelations(Map.of(), Set.of());
         }
-        for (long fileId : articleMapper.fileIdsByArticles(articleIds)) {
-            articleMapper.lockFile(fileId);
-        }
+        return lockRelations(articleIds, Set.of(), List.of());
     }
 
 }

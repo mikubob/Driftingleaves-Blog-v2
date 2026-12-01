@@ -67,4 +67,7 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
      * @return 受影响行数
      */
     int updateCategory(@Param("category") BlogCategory category);
+
+    /** 清除文章的分类引用。 */
+    void clearArticleCategory(@Param("id") long id);
 }

@@ -42,7 +42,7 @@
 
     <!-- 分页查询后台标签列表 -->
     <select id="tagPage" resultType="com.xuan.entity.BlogTag">
-        SELECT *
+        SELECT tag_id, tag_name, slug, create_time, update_time
         FROM blog_tag
         <where>
             <if test="query.keyword != null">
@@ -54,10 +54,15 @@
 
     <!-- 加行锁查询标签记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogTag">
-        SELECT *
+        SELECT tag_id, tag_name, slug, create_time, update_time
         FROM blog_tag
         WHERE tag_id = #{id}
         FOR UPDATE
     </select>
 
+    <!-- 删除标签前移除文章使用该标签的关联 -->
+    <delete id="deleteArticleTags">
+        DELETE FROM blog_article_tag
+        WHERE tag_id = #{id}
+    </delete>
 </mapper>

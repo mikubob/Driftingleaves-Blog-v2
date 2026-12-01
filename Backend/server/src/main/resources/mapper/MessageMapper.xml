@@ -4,7 +4,9 @@
 
     <!-- 留言公共展示列 -->
     <sql id="columns">
-        m.*,
+        m.message_id, m.user_id, m.parent_id, m.root_id, m.content, m.location, m.user_agent_os,
+               m.user_agent_browser, m.content_format, m.is_secret, m.notify_reply, m.status, m.edited_at,
+               m.create_time, m.update_time,
         u.nickname AS author_nickname,
         u.avatar AS author_avatar
     </sql>
@@ -126,7 +128,8 @@
 
     <!-- 加行锁查询留言记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogMessage">
-        SELECT *
+        SELECT message_id, user_id, parent_id, root_id, content, location, user_agent_os, user_agent_browser,
+               content_format, is_secret, notify_reply, status, edited_at, create_time, update_time
         FROM blog_message
         WHERE message_id = #{id}
         FOR UPDATE

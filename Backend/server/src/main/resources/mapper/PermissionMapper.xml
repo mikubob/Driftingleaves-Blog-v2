@@ -4,7 +4,8 @@
 
     <!-- 分页查询权限列表，按权限 ID 升序排列 -->
     <select id="permissionPage" resultType="com.xuan.entity.SysPermission">
-        SELECT *
+        SELECT permission_id, permission_code, permission_name, module, description, status, create_time,
+               update_time
         FROM sys_permission
         <where>
             <if test="query.keyword != null">
@@ -34,7 +35,8 @@
 
     <!-- 加行锁查询权限记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysPermission">
-        SELECT *
+        SELECT permission_id, permission_code, permission_name, module, description, status, create_time,
+               update_time
         FROM sys_permission
         WHERE permission_id = #{permissionId}
         FOR UPDATE
@@ -63,4 +65,9 @@
         WHERE permission_id = #{id}
     </update>
 
+    <!-- 删除权限前清理角色对该权限的授权 -->
+    <delete id="deleteRoleGrants">
+        DELETE FROM sys_role_permission
+        WHERE permission_id = #{id}
+    </delete>
 </mapper>

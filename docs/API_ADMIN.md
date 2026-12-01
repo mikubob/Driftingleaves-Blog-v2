@@ -6043,7 +6043,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 
 | 结果模型 | HTTP 与完整 data 结构 |
 | --- | --- |
-| `BatchDeleted` | HTTP 200，`data:null`；全部所选目标及应级联的数据已清理，或文章已移入回收站 |
+| `BatchDeleted` | HTTP 200，`data:null`；全部所选目标及应清理的关联已处理，或文章已移入回收站 |
 | `BatchVersions` | HTTP 200，`data:{items:[{id:ID,revision:string}]}`；顺序与请求相同，恰好每个目标一项；revision 为写入后的业务版本，同目标无变化可保持原版本 |
 | `BatchFileResults` | HTTP 200，`data:{results:[{id:ID,httpStatus:integer,code:string,msg:string}]}`；顺序与请求相同，每个目标恰好一项，成功为 httpStatus=200/code=OK/msg=成功；失败沿用既有错误码和脱敏提示 |
 
@@ -6167,7 +6167,7 @@ Content-Type: application/json
 | 业务权限 | 同时具备 `blog:article:delete`、`blog:article:purge`；两项范围分别逐篇检查 |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchDeleted` |
 
-按[批量公共约定](#admin-batch)提交回收站详情中的版本。全部目标须先回收，任一目标处于正常状态时返回 `409/STATE_CONFLICT`。先从末层回复开始删除全部评论，再删除文章，由外键清理正文、标签关联、点赞和附件引用。分类、标签、文件元数据、文件对象、历史审计和浏览明细仍保留，浏览明细的 `articleId` 置空。任一目标失败，整批数据库删除回滚。成功后无法恢复，详见[永久删除开发约定](API_CONTRACT.md#permanent-delete-rules)。
+按[批量公共约定](#admin-batch)提交回收站详情中的版本。全部目标须先回收，任一目标处于正常状态或评论关系异常时返回 `409/STATE_CONFLICT`。先从末层回复开始删除全部评论，清理正文、标签关联、点赞和附件引用，再删除文章。分类、标签、文件元数据、文件对象、历史审计和浏览明细仍保留，浏览明细的 `articleId` 置空。任一目标失败，整批数据库删除回滚。成功后无法恢复，详见[永久删除开发约定](API_CONTRACT.md#permanent-delete-rules)。
 
 <a id="api-52"></a>
 
@@ -6483,7 +6483,7 @@ Content-Type: application/json
 | 业务权限 | `sys:permission:delete`；全局资源，沿用原权限规则 |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchDeleted` |
 
-继承[既有业务规则](API_CONTRACT.md#model-12-2)，固定后端权限禁止删除（409/STATE_CONFLICT），被任意菜单引用时整批 409/RESOURCE_IN_USE；只级联角色权限关联，不自动删菜单或角色。统一检查整批最终管理员能力，撤销所有受影响用户会话、清理授权缓存；失败不留下部分字典删除。
+继承[既有业务规则](API_CONTRACT.md#model-12-2)，固定后端权限禁止删除（409/STATE_CONFLICT），被任意菜单引用时整批 409/RESOURCE_IN_USE；只清理角色权限关联，不自动删菜单或角色。统一检查整批最终管理员能力，撤销所有受影响用户会话、清理授权缓存；失败不留下部分字典删除。
 
 <a id="api-36"></a>
 
@@ -6497,7 +6497,7 @@ Content-Type: application/json
 | 业务权限 | `sys:menu:delete`；全局资源，沿用原权限规则 |
 | 请求 → 响应 | `BatchRevisionRequest` → `BatchDeleted` |
 
-继承[既有业务规则](API_CONTRACT.md#model-12-3)的叶子限制：以写入前锁定的整棵树判断，任一目标有子节点即整批 409/RESOURCE_IN_USE；即使子节点也在本次集合中，仍须先另批删除子节点，不隐式递归删除目录。只级联角色菜单关联，清理受影响菜单缓存，不删除权限或撤销接口权限。
+继承[既有业务规则](API_CONTRACT.md#model-12-3)的叶子限制：以写入前锁定的整棵树判断，任一目标有子节点即整批 409/RESOURCE_IN_USE；即使子节点也在本次集合中，仍须先另批删除子节点，不隐式递归删除目录。只清理角色菜单关联，后续查询按最新授权和菜单结构计算，不删除权限或撤销接口权限。
 
 <a id="batch-user-enable"></a>
 
@@ -6535,7 +6535,7 @@ Content-Type: application/json
 
 物理删除用户；一个用户也提交只有一项的 items，不另设单条删除入口。先锁固定管理员保护行，再按数值升序锁操作者及全部目标，复核权限、存在性及每项版本后才能写入。任一目标仍被文章（含回收站）、评论、上传文件或留言引用，返回 `409/RESOURCE_IN_USE`，整批保留；须先按各模块规则处理引用，不能以删除用户为由自动删除内容。删除后的整批结果必须保留最后有效管理员，否则 `409/LAST_ADMIN`。
 
-数据库按既有外键级联清理角色关联、OAuth 绑定、点赞及邮件订阅；浏览记录和操作日志保留，userId 置 null。删除前持有用户锁，提交前撤销所有目标会话；撤销或成功审计失败则数据库整批回滚，已撤销会话不恢复。审计记录所选 ID 和数量，不记录密码、Token、OAuth 身份。删除成功清理统计缓存；文章点赞计数沿用明细实时统计规则。
+应用清理角色关联、OAuth 绑定、点赞、友链申请额度及邮件订阅。友链保留并清除申请人，浏览记录和操作日志保留并将 userId 置 null。删除前持有用户锁，提交前撤销所有目标会话；撤销或成功审计失败则数据库整批回滚，已撤销会话不恢复。审计记录所选 ID 和数量，不记录密码、Token、OAuth 身份。删除成功清理统计缓存；文章点赞计数沿用明细实时统计规则。
 
 请求继承本节公共约束：items 为 1..100 项，不重复，ID 为十进制字符串，revision 为各自用户详情的 X-Revision，不发送 If-Revision。无权限为 403；目标不存在为 404；版本缺失/错误/过期分别为 428/400/412；数据库或 Redis 不可用为 503。任一失败不返回部分成功。
 

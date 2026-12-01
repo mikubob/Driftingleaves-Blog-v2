@@ -4,7 +4,7 @@
 
     <!-- 分页查询角色列表，按角色 ID 升序排列 -->
     <select id="rolePage" resultType="com.xuan.entity.SysRole">
-        SELECT *
+        SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
         FROM sys_role
         <where>
             <if test="query.keyword != null">
@@ -46,7 +46,7 @@
 
     <!-- 加行锁查询角色记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysRole">
-        SELECT *
+        SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
         FROM sys_role
         WHERE role_id = #{roleId}
         FOR UPDATE
@@ -76,7 +76,8 @@
 
     <!-- 查询全部菜单节点（含禁用项） -->
     <select id="allMenus" resultType="com.xuan.entity.SysMenu">
-        SELECT *
+        SELECT menu_id, parent_id, menu_code, menu_name, menu_type, route_name, path, component, icon,
+               permission_id, sort_order, is_visible, keep_alive, status, create_time, update_time
         FROM sys_menu
         ORDER BY menu_id
     </select>
@@ -118,4 +119,9 @@
         WHERE role_id = #{id}
     </update>
 
+    <!-- 删除角色前清理用户的角色分配 -->
+    <delete id="deleteUserRoles">
+        DELETE FROM sys_user_role
+        WHERE role_id = #{id}
+    </delete>
 </mapper>

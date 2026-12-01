@@ -293,7 +293,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         for (SysUser user : targets.values()) {
             if (user.getStatus() != status) {
                 user.setStatus(status);
-                userMapper.updateAdmin(user);
+                userMapper.updateStatus(user.getUserId(), status);
                 if (status == 0) {
                     revoked.add(user.getUserId());
                 }
@@ -314,22 +314,33 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 批量删除用户，用户锁阻止新增外键引用，所有引用检查完成后才开始删除。
+     * 批量删除用户，先锁住用户并检查内容引用，再清理关联。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = "batch-delete", target = "sys:user", permission = "sys:user:delete")
     @CacheEvict(cacheNames = "statistics", allEntries = true)
     public void adminDeleteBatch(List<BatchItemDTO> items) {
+        // 1. 锁住整批用户并校验版本。只要有一个用户仍被内容引用，整批都不能删。
         Map<Long, SysUser> targets = lockAdminTargets(items, "sys:user:delete");
         for (long userId : targets.keySet()) {
             if (userMapper.hasContentReferences(userId)) {
                 throw new BusinessException(409, "RESOURCE_IN_USE", "用户仍被文章、评论、文件或留言引用");
             }
         }
+        // 2. 删除账号附属数据，清空友链、浏览明细和操作日志的用户引用，再删除账号。
         for (long userId : targets.keySet()) {
+            userMapper.deleteRoles(userId);
+            userMapper.deleteOAuthBindings(userId);
+            userMapper.deleteArticleLikes(userId);
+            userMapper.deleteLinkQuota(userId);
+            userMapper.deleteSubscription(userId);
+            userMapper.clearLinkApplicant(userId);
+            userMapper.clearPageViewUser(userId);
+            userMapper.clearAuditUser(userId);
             userMapper.deleteById(userId);
         }
+        // 3. 确认还有有效管理员，再撤销被删用户的会话。授权缓存等事务提交后再清理。
         requireRemainingAdmin();
         for (long userId : targets.keySet()) {
             sessionManager.revokeAll(userId);

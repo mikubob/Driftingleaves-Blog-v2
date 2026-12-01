@@ -7,6 +7,7 @@ import com.xuan.exception.BusinessException;
 import com.xuan.location.IpLocationResolver;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.PageViewMapper;
+import com.xuan.mapper.UserMapper;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.properties.AuthProperties;
@@ -42,6 +43,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     private final VisitorMapper visitorMapper;
     private final PageViewMapper pageViewMapper;
     private final ArticleMapper articleMapper;
+    private final UserMapper userMapper;
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final IpLocationResolver ipLocationResolver;
@@ -75,19 +77,23 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TrackingResultVO track(PageViewCreateDTO request, String origin, String ip, String userAgent) {
-        // 1. 先核验站点来源和规范路径；携带 Token 时还要检查有效身份。
+        // 1. 核验站点来源和路径并检查限流。登录用户拿到共享锁后再核对会话。
         String path = SitePathUtils.path(request.getPagePath());
         publicSiteProperties.requireSite(request.getSiteCode(), origin, path);
         String referer = SitePathUtils.referer(request.getReferer());
         Long actor = current();
         authRateLimiter.analytics(ip, request.getFingerprint(), actor);
+        if (actor != null) {
+            userMapper.lockSharedById(actor);
+            current();
+        }
 
-        // 2. 文章详情路径即使没传关联 ID 也要核验 PUBLIC，不加文章行锁，并统一落库解析出的文章 ID。
+        // 2. 锁住公开文章后再保存明细，防止校验通过后文章被删除。
         Long articleId = null;
         String prefix = "blog".equals(request.getSiteCode()) ? publicSiteProperties.base("blog").getPath() + "/articles/" : "";
         if ("blog".equals(request.getSiteCode()) && path.startsWith(prefix)) {
             String slug = path.substring(prefix.length());
-            ArticleRow article = articleMapper.publicBySlug(slug, now(), false);
+            ArticleRow article = articleMapper.lockPublicArticleForTracking(slug, now());
             if (article == null) {
                 throw new BusinessException(404, "NOT_FOUND", "文章不存在");
             }

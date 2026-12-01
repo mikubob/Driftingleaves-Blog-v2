@@ -4,7 +4,8 @@
 
     <!-- 分页查询音乐列表，公开查询仅返回启用记录 -->
     <select id="resourcePage" resultType="com.xuan.entity.BlogMusic">
-        SELECT *
+        SELECT music_id, title, artist, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
+               sort_order, status, create_time, update_time
         FROM blog_music
         <where>
             <if test="publicOnly">
@@ -25,7 +26,8 @@
 
     <!-- 加行锁查询音乐记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogMusic">
-        SELECT *
+        SELECT music_id, title, artist, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
+               sort_order, status, create_time, update_time
         FROM blog_music
         WHERE music_id = #{id}
         FOR UPDATE
@@ -68,7 +70,8 @@
 
     <!-- 加行锁查询一条引用指定文件地址的公开曲目 -->
     <select id="lockPublicFileReference" resultType="com.xuan.entity.BlogMusic">
-        SELECT *
+        SELECT music_id, title, artist, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
+               sort_order, status, create_time, update_time
         FROM blog_music
         WHERE status = 1
           AND (cover_url = #{url} OR audio_url = #{url} OR lyric_url = #{url})

@@ -455,8 +455,9 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             }
         }
 
-        // 3. 全部校验通过后执行批量删除。
+        // 3. 全部校验通过后先清理角色的菜单关联，再删菜单。
         for (long id : ids) {
+            menuMapper.deleteRoleMenus(id);
             menuMapper.deleteById(id);
         }
     }

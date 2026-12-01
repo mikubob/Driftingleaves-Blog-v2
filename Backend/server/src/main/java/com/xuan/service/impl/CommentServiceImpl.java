@@ -593,9 +593,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         }
     }
 
-    /** 永久删除文章时，从末层回复开始清理全部评论，满足父评论和根评论的 RESTRICT 外键。 */
+    /** 删除文章的全部评论，调用方须在同一事务内先锁住文章和评论。 */
     @Override
     public void deleteLockedArticleComments(long articleId, List<CommentNode> lockedComments) {
+        // 1. 记录每条评论的父节点和直接回复数，找出可以先删的末层评论。
         Map<Long, Long> parentByCommentId = new HashMap<>();
         Map<Long, Integer> remainingReplies = new HashMap<>();
         for (CommentNode comment : lockedComments) {
@@ -614,13 +615,20 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             }
         }
 
+        // 2. 删完一条回复就减少父节点的剩余回复数，清空回复后才能删父节点。
+        int deleted = 0;
         while (!commentsWithoutReplies.isEmpty()) {
             long commentId = commentsWithoutReplies.remove();
             commentMapper.deleteArticleComment(articleId, commentId);
+            deleted++;
             Long parentId = parentByCommentId.get(commentId);
             if (parentId != null && remainingReplies.merge(parentId, -1, Integer::sum) == 0) {
                 commentsWithoutReplies.add(parentId);
             }
+        }
+        // 3. 还有评论未处理说明父子关系异常，抛错让本次永久删除回滚。
+        if (deleted != lockedComments.size()) {
+            throw new BusinessException(409, "STATE_CONFLICT", "评论关系异常，无法删除文章");
         }
     }
 

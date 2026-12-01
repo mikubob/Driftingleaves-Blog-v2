@@ -34,7 +34,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -51,14 +54,16 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
 
-    /** 检查文章引用的标签，按id升序加共享锁，防止保存期间标签被删除。 */
+    /** 按id升序锁住仍存在的标签，调用方根据返回的id检查新旧引用。 */
     @Override
-    public void lockTagsForArticle(List<Long> tagIds) {
+    public Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds) {
+        Set<Long> lockedIds = new HashSet<>();
         for (long tagId : new TreeSet<>(tagIds)) {
-            if (tagMapper.lockSharedById(tagId) == null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
+            if (tagMapper.lockSharedById(tagId) != null) {
+                lockedIds.add(tagId);
             }
         }
+        return lockedIds;
     }
 
     /**
@@ -227,6 +232,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             @CacheEvict(cacheNames = "sitemap", allEntries = true)
     })
     public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 按id升序锁住标签，等锁后复核权限并检查版本。
         List<Long> lockedTagIds = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
             long tagId = IdUtils.parse(item.getId());
@@ -235,8 +241,9 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             lockedTagIds.add(tagId);
         }
 
-        // 外键清理这些标签的文章关联，保留文章和其他标签。
+        // 2. 先移除文章与这些标签的关联，再删标签，保留文章和其他标签。
         for (long tagId : lockedTagIds) {
+            tagMapper.deleteArticleTags(tagId);
             tagMapper.deleteById(tagId);
         }
     }

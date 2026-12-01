@@ -37,7 +37,7 @@
 
     <!-- 分页查询后台分类列表 -->
     <select id="categoryPage" resultType="com.xuan.entity.BlogCategory">
-        SELECT *
+        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
         FROM blog_category
         <where>
             <if test="query.status != null">
@@ -52,7 +52,7 @@
 
     <!-- 加行锁查询分类记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogCategory">
-        SELECT *
+        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
         FROM blog_category
         WHERE category_id = #{id}
         FOR UPDATE
@@ -75,4 +75,10 @@
         WHERE category_id = #{category.categoryId}
     </update>
 
+    <!-- 删除分类前清空文章的分类id，保留文章 -->
+    <update id="clearArticleCategory">
+        UPDATE blog_article
+        SET category_id = NULL, update_time = update_time
+        WHERE category_id = #{id}
+    </update>
 </mapper>

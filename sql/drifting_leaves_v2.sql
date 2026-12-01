@@ -39,7 +39,6 @@ CREATE TABLE sys_user_oauth (
   PRIMARY KEY (oauth_id),
   UNIQUE KEY uk_oauth_identity (source, uuid),
   UNIQUE KEY uk_oauth_user_source (user_id, source),
-  CONSTRAINT fk_oauth_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE CASCADE,
   CONSTRAINT ck_oauth_source CHECK (CHAR_LENGTH(TRIM(source)) > 0),
   CONSTRAINT ck_oauth_uuid CHECK (CHAR_LENGTH(TRIM(uuid)) > 0)
 ) ENGINE=InnoDB COMMENT='JustAuth第三方身份绑定；每用户每平台一个账号，不存第三方Token';
@@ -64,9 +63,7 @@ CREATE TABLE sys_user_role (
   role_id BIGINT NOT NULL COMMENT '角色ID',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '用户获授该角色的时间',
   PRIMARY KEY (user_id, role_id),
-  KEY idx_user_role_role (role_id),
-  CONSTRAINT fk_user_role_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE CASCADE,
-  CONSTRAINT fk_user_role_role FOREIGN KEY (role_id) REFERENCES sys_role (role_id) ON DELETE CASCADE
+  KEY idx_user_role_role (role_id)
 ) ENGINE=InnoDB COMMENT='用户多角色；复合主键防重复授权';
 
 CREATE TABLE sys_permission (
@@ -88,9 +85,7 @@ CREATE TABLE sys_role_permission (
   permission_id BIGINT NOT NULL COMMENT '权限ID',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '角色获授该权限的时间',
   PRIMARY KEY (role_id, permission_id),
-  KEY idx_role_permission_permission (permission_id),
-  CONSTRAINT fk_role_permission_role FOREIGN KEY (role_id) REFERENCES sys_role (role_id) ON DELETE CASCADE,
-  CONSTRAINT fk_role_permission_permission FOREIGN KEY (permission_id) REFERENCES sys_permission (permission_id) ON DELETE CASCADE
+  KEY idx_role_permission_permission (permission_id)
 ) ENGINE=InnoDB COMMENT='角色接口权限；不从角色菜单表推导';
 
 CREATE TABLE sys_menu (
@@ -116,8 +111,6 @@ CREATE TABLE sys_menu (
   UNIQUE KEY uk_menu_path (path),
   KEY idx_menu_parent_sort (parent_id, sort_order, menu_id),
   KEY idx_menu_permission (permission_id),
-  CONSTRAINT fk_menu_parent FOREIGN KEY (parent_id) REFERENCES sys_menu (menu_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_menu_permission FOREIGN KEY (permission_id) REFERENCES sys_permission (permission_id) ON DELETE RESTRICT,
   CONSTRAINT ck_menu_type CHECK (menu_type IN ('D', 'M', 'B')),
   CONSTRAINT ck_menu_status CHECK (status IN (0, 1)),
   CONSTRAINT ck_menu_visible CHECK (is_visible IN (0, 1)),
@@ -134,9 +127,7 @@ CREATE TABLE sys_role_menu (
   menu_id BIGINT NOT NULL COMMENT '菜单ID',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '角色获授该菜单的时间',
   PRIMARY KEY (role_id, menu_id),
-  KEY idx_role_menu_menu (menu_id),
-  CONSTRAINT fk_role_menu_role FOREIGN KEY (role_id) REFERENCES sys_role (role_id) ON DELETE CASCADE,
-  CONSTRAINT fk_role_menu_menu FOREIGN KEY (menu_id) REFERENCES sys_menu (menu_id) ON DELETE CASCADE
+  KEY idx_role_menu_menu (menu_id)
 ) ENGINE=InnoDB COMMENT='角色可访问的菜单/按钮；配置时同时选择祖先节点';
 
 -- 二、博客核心业务。
@@ -191,8 +182,6 @@ CREATE TABLE blog_article (
   KEY idx_article_category (category_id, status, visibility, deleted_at, publish_time DESC, article_id DESC),
   KEY idx_article_author (author_id, deleted_at, status, create_time DESC, article_id DESC),
   KEY idx_article_admin_update (deleted_at, is_top DESC, update_time DESC, article_id DESC),
-  CONSTRAINT fk_article_author FOREIGN KEY (author_id) REFERENCES sys_user (user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_article_category FOREIGN KEY (category_id) REFERENCES blog_category (category_id) ON DELETE SET NULL,
   CONSTRAINT ck_article_type CHECK (article_type IN (1, 2, 3)),
   CONSTRAINT ck_article_source CHECK (article_type = 1 OR (original_url IS NOT NULL AND CHAR_LENGTH(TRIM(original_url)) > 0)),
   CONSTRAINT ck_article_status CHECK (status IN (0, 1, 2)),
@@ -203,21 +192,18 @@ CREATE TABLE blog_article (
 ) ENGINE=InnoDB COMMENT='文章元数据；发布、可见范围与回收站状态独立';
 
 CREATE TABLE blog_article_content (
-  article_id BIGINT NOT NULL COMMENT '文章ID，同时作为主键及关联blog_article.article_id的外键',
+  article_id BIGINT NOT NULL COMMENT '文章ID，同时作为主键，关联blog_article.article_id',
   markdown_content LONGTEXT NOT NULL COMMENT 'Markdown格式的文章正文',
   html_content LONGTEXT DEFAULT NULL COMMENT '可选渲染缓存；输出前由应用过滤不安全HTML',
   update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间，记录修改时自动更新',
-  PRIMARY KEY (article_id),
-  CONSTRAINT fk_content_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE CASCADE
+  PRIMARY KEY (article_id)
 ) ENGINE=InnoDB COMMENT='正文一对一拆分，列表查询无需读取大字段';
 
 CREATE TABLE blog_article_tag (
   article_id BIGINT NOT NULL COMMENT '文章ID，关联blog_article.article_id',
   tag_id BIGINT NOT NULL COMMENT '标签ID，关联blog_tag.tag_id',
   PRIMARY KEY (article_id, tag_id),
-  KEY idx_article_tag_tag (tag_id, article_id),
-  CONSTRAINT fk_article_tag_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE CASCADE,
-  CONSTRAINT fk_article_tag_tag FOREIGN KEY (tag_id) REFERENCES blog_tag (tag_id) ON DELETE CASCADE
+  KEY idx_article_tag_tag (tag_id, article_id)
 ) ENGINE=InnoDB COMMENT='文章多标签；禁止逗号拼接标签ID';
 
 CREATE TABLE blog_comment (
@@ -240,10 +226,6 @@ CREATE TABLE blog_comment (
   KEY idx_comment_root (article_id, root_id, create_time, comment_id),
   KEY idx_comment_user (user_id, create_time DESC),
   KEY idx_comment_review (status, create_time, comment_id),
-  CONSTRAINT fk_comment_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_comment_parent FOREIGN KEY (parent_id, article_id) REFERENCES blog_comment (comment_id, article_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_comment_root FOREIGN KEY (root_id, article_id) REFERENCES blog_comment (comment_id, article_id) ON DELETE RESTRICT,
   CONSTRAINT ck_comment_root CHECK ((parent_id IS NULL AND root_id IS NULL) OR (parent_id IS NOT NULL AND root_id IS NOT NULL)),
   CONSTRAINT ck_comment_status CHECK (status IN (0, 1, 2)),
   CONSTRAINT ck_comment_content CHECK (CHAR_LENGTH(TRIM(content)) BETWEEN 1 AND 2000)
@@ -254,9 +236,7 @@ CREATE TABLE blog_article_like (
   user_id BIGINT NOT NULL COMMENT '点赞用户ID',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '点赞时间',
   PRIMARY KEY (article_id, user_id),
-  KEY idx_article_like_user (user_id, create_time DESC),
-  CONSTRAINT fk_like_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE CASCADE,
-  CONSTRAINT fk_like_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE CASCADE
+  KEY idx_article_like_user (user_id, create_time DESC)
 ) ENGINE=InnoDB COMMENT='登录用户点赞，复合主键防重复；取消点赞物理删除';
 
 CREATE TABLE blog_friend_link (
@@ -274,7 +254,6 @@ CREATE TABLE blog_friend_link (
   PRIMARY KEY (link_id),
   UNIQUE KEY uk_friend_link_applicant (applicant_id),
   KEY idx_friend_link_status_sort (status, sort_order, link_id),
-  CONSTRAINT fk_friend_link_applicant FOREIGN KEY (applicant_id) REFERENCES sys_user (user_id) ON DELETE SET NULL,
   CONSTRAINT ck_friend_link_source CHECK (source IN ('APPLICATION', 'ADMIN', 'UNKNOWN')),
   CONSTRAINT ck_friend_link_status CHECK (status IN (0, 1, 2))
 ) ENGINE=InnoDB COMMENT='友情链接；URL协议及长度由应用校验';
@@ -284,7 +263,6 @@ CREATE TABLE blog_friend_link_quota (
   submission_date DATE NOT NULL COMMENT '最近一次成功提交的上海自然日',
   submission_count TINYINT NOT NULL COMMENT '该日成功提交次数',
   PRIMARY KEY (user_id),
-  CONSTRAINT fk_friend_link_quota_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE CASCADE,
   CONSTRAINT ck_friend_link_quota_count CHECK (submission_count BETWEEN 1 AND 3)
 ) ENGINE=InnoDB COMMENT='友链申请次数，删除友链不返还次数';
 
@@ -306,18 +284,15 @@ CREATE TABLE blog_file (
   CONSTRAINT ck_file_upload_usage CHECK (upload_usage IN (
     'ARTICLE_COVER', 'ARTICLE_IMAGE', 'MUSIC_COVER', 'AVATAR', 'LINK_AVATAR',
     'EXPERIENCE_LOGO', 'ICON', 'IMAGE', 'SONG', 'LYRIC', 'ATTACHMENT'
-  )),
-  CONSTRAINT fk_file_uploader FOREIGN KEY (uploader_id) REFERENCES sys_user (user_id) ON DELETE RESTRICT
+  ))
 ) ENGINE=InnoDB COMMENT='上传文件元数据；私有对象由服务端鉴权后签发地址';
 
 CREATE TABLE blog_article_file (
   article_id BIGINT NOT NULL COMMENT '文章ID，关联blog_article.article_id',
   file_id BIGINT NOT NULL COMMENT '文件ID，关联blog_file.file_id',
   PRIMARY KEY (article_id, file_id),
-  KEY idx_article_file_file (file_id, article_id),
-  CONSTRAINT fk_article_file_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE CASCADE,
-  CONSTRAINT fk_article_file_file FOREIGN KEY (file_id) REFERENCES blog_file (file_id) ON DELETE RESTRICT
-) ENGINE=InnoDB COMMENT='文章正文与封面引用的站内文件；删除文章时级联清理，删除文件时由引用检查及外键保护';
+  KEY idx_article_file_file (file_id, article_id)
+) ENGINE=InnoDB COMMENT='文章正文与封面引用的站内文件；应用负责删除关联和检查文件引用';
 
 CREATE TABLE blog_site_config (
   config_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '唯一配置键，如site、comment',
@@ -421,9 +396,6 @@ CREATE TABLE blog_message (
   KEY idx_message_root (root_id, create_time, message_id),
   KEY idx_message_user (user_id, create_time DESC, message_id),
   KEY idx_message_review (status, create_time, message_id),
-  CONSTRAINT fk_message_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_message_parent FOREIGN KEY (parent_id) REFERENCES blog_message (message_id) ON DELETE RESTRICT,
-  CONSTRAINT fk_message_root FOREIGN KEY (root_id) REFERENCES blog_message (message_id) ON DELETE RESTRICT,
   CONSTRAINT ck_message_root CHECK ((parent_id IS NULL AND root_id IS NULL) OR (parent_id IS NOT NULL AND root_id IS NOT NULL)),
   CONSTRAINT ck_message_status CHECK (status IN (0, 1, 2)),
   CONSTRAINT ck_message_format CHECK (content_format IN (0, 1)),
@@ -470,7 +442,6 @@ CREATE TABLE blog_rss_subscription (
   UNIQUE KEY uk_rss_user (user_id),
   UNIQUE KEY uk_rss_email ((CASE WHEN status IN (0, 1) THEN email END)),
   KEY idx_rss_delivery (status, subscription_id),
-  CONSTRAINT fk_rss_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE CASCADE,
   CONSTRAINT ck_rss_status CHECK (status IN (0, 1, 2)),
   CONSTRAINT ck_rss_email CHECK (CHAR_LENGTH(TRIM(email)) > 0),
   CONSTRAINT ck_rss_active CHECK (status <> 1 OR (verified_at IS NOT NULL AND subscribe_time IS NOT NULL AND unsubscribe_time IS NULL)),
@@ -526,9 +497,6 @@ CREATE TABLE blog_page_view (
   KEY idx_view_site_path (site_code, page_path(191), view_time),
   KEY idx_view_site_time_visitor (site_code, view_time, visitor_id),
   KEY idx_view_site_time_article (site_code, view_time, article_id),
-  CONSTRAINT fk_view_visitor FOREIGN KEY (visitor_id) REFERENCES blog_visitor (visitor_id) ON DELETE SET NULL,
-  CONSTRAINT fk_view_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE SET NULL,
-  CONSTRAINT fk_view_article FOREIGN KEY (article_id) REFERENCES blog_article (article_id) ON DELETE SET NULL,
   CONSTRAINT ck_view_site CHECK (site_code IN ('home', 'blog', 'cv')),
   CONSTRAINT ck_view_path CHECK (CHAR_LENGTH(TRIM(page_path)) > 0)
 ) ENGINE=InnoDB COMMENT='页面浏览明细；支持站点趋势、访客记录及按时间段文章排行';
@@ -550,7 +518,6 @@ CREATE TABLE sys_operation_log (
   KEY idx_log_user (user_id, operation_time DESC),
   KEY idx_log_target (operation_target, target_id, operation_time DESC),
   KEY idx_log_type (operation_type, operation_time DESC),
-  CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES sys_user (user_id) ON DELETE SET NULL,
   CONSTRAINT ck_log_result CHECK (result IN (0, 1))
 ) ENGINE=InnoDB COMMENT='管理操作审计，使用现有本站账号与权限码；不复制旧admin表';
 

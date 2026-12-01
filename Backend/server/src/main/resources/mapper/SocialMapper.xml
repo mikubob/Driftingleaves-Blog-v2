@@ -4,7 +4,7 @@
 
     <!-- 分页查询社交链接列表，公开查询仅返回启用记录 -->
     <select id="resourcePage" resultType="com.xuan.entity.HomeSocialLink">
-        SELECT *
+        SELECT social_id, name, icon, url, sort_order, status, create_time, update_time
         FROM home_social_link
         <where>
             <if test="publicOnly">
@@ -22,7 +22,7 @@
 
     <!-- 加行锁查询社交链接记录 -->
     <select id="lockById" resultType="com.xuan.entity.HomeSocialLink">
-        SELECT *
+        SELECT social_id, name, icon, url, sort_order, status, create_time, update_time
         FROM home_social_link
         WHERE social_id = #{id}
         FOR UPDATE
@@ -40,7 +40,7 @@
 
     <!-- 查询全部公开展示的社交链接列表 -->
     <select id="publicItems" resultType="com.xuan.entity.HomeSocialLink">
-        SELECT *
+        SELECT social_id, name, icon, url, sort_order, status, create_time, update_time
         FROM home_social_link
         WHERE status = 1
         ORDER BY sort_order, social_id

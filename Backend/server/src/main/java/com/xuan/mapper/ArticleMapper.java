@@ -76,15 +76,15 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<CommentNode> lockComments(@Param("id") long id);
 
     /**
-     * 永久删除回收站中的文章，并在 SQL 中限制操作者作者范围。
+     * 删除回收站文章，按作者范围限制可删除的记录。
      *
      * @param id 文章 ID
      * @param author SELF 范围作者 ID，ALL 范围为 null
      */
-    void deleteScoped(@Param("id") long id, @Param("author") Long author);
+    int deleteScoped(@Param("id") long id, @Param("author") Long author);
 
     /**
-     * 按权限范围查询文章，lock 为 true 时加行锁（调用方须在事务内并先锁文件）。
+     * 按权限范围查询文章。lock 为 true 时锁住文章行，调用方须在事务内先拿齐本次操作所需的文件和标签锁。
      *
      * @param id 文章 ID
      * @param author SELF 范围作者 ID，ALL 范围为 null
@@ -102,6 +102,9 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @return 公开文章记录，非公开或不存在时返回 null
      */
     ArticleRow publicBySlug(@Param("slug") String slug, @Param("now") LocalDateTime now, @Param("lock") boolean lock);
+
+    /** 按slug共享锁定公开文章。调用方在同一事务内保存浏览明细，防止文章中途被删。 */
+    ArticleRow lockPublicArticleForTracking(@Param("slug") String slug, @Param("now") LocalDateTime now);
 
     /**
      * 根据文章 ID 查询公开文章
@@ -153,13 +156,8 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     List<ArticleTagRow> tagsByArticles(@Param("ids") Collection<Long> ids);
 
-    /**
-     * 加共享锁查询文章当前关联的标签 ID 列表，防止检查版本后标签被级联删除。
-     *
-     * @param id 文章 ID
-     * @return 按升序排列的标签 ID 列表
-     */
-    List<Long> lockCurrentTags(@Param("id") long id);
+    /** 查询文章关联的标签id，供写操作按顺序加锁。 */
+    List<Long> tagIdsByArticles(@Param("ids") Collection<Long> ids);
 
     /**
      * 根据分类 ID 查询分类记录
@@ -210,6 +208,24 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @return 受影响行数
      */
     int updateArticle(@Param("article") BlogArticle article, @Param("author") Long author);
+
+    /** 更新文章发布状态和首次发布时间。 */
+    int updateStatus(@Param("article") BlogArticle article, @Param("author") Long author);
+
+    /** 设置文章的回收时间。 */
+    int recycle(@Param("article") BlogArticle article, @Param("author") Long author);
+
+    /** 清除回收时间，并保存恢复后的状态。 */
+    int restore(@Param("article") BlogArticle article, @Param("author") Long author);
+
+    /** 根据文章id删除正文。 */
+    void deleteContent(@Param("id") long id);
+
+    /** 根据文章id删除点赞。 */
+    void deleteLikes(@Param("id") long id);
+
+    /** 保留浏览明细并清除文章引用。 */
+    void clearViewArticle(@Param("id") long id);
 
     /**
      * 保存或更新文章 Markdown 正文及服务端渲染的安全 HTML

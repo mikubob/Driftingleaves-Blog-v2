@@ -48,7 +48,8 @@
 
     <!-- 分页查询后台用户列表 -->
     <select id="adminPage" resultType="com.xuan.entity.SysUser">
-        SELECT u.*
+        SELECT u.user_id, u.username, u.password_hash, u.nickname, u.email, u.avatar, u.intro, u.status,
+               u.last_login_time, u.last_login_ip, u.last_login_location, u.create_time, u.update_time
         FROM sys_user u
         <where>
             <if test="query.keyword != null">
@@ -83,7 +84,7 @@
 
     <!-- 按角色 ID 升序加行锁查询候选角色列表 -->
     <select id="lockRoles" resultType="com.xuan.entity.SysRole">
-        SELECT *
+        SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
         FROM sys_role
         WHERE role_id IN
         <foreach collection="roleIds" item="id" open="(" separator=", " close=")">
@@ -93,15 +94,21 @@
         FOR UPDATE
     </select>
 
-    <!-- 完整更新后台用户资料和状态，显式写入可空字段以支持清空 -->
+    <!-- 完整更新后台用户资料，显式写入可空字段以支持清空 -->
     <update id="updateAdmin">
         UPDATE sys_user
         SET nickname = #{user.nickname},
             email = #{user.email},
             avatar = #{user.avatar},
-            intro = #{user.intro},
-            status = #{user.status}
+            intro = #{user.intro}
         WHERE user_id = #{user.userId}
+    </update>
+
+    <!-- 只更新启用状态，保留后台资料的其他字段 -->
+    <update id="updateStatus">
+        UPDATE sys_user
+        SET status = #{status}
+        WHERE user_id = #{id}
     </update>
 
     <!-- 检查用户是否被文章、评论、文件或留言引用 -->
@@ -152,7 +159,8 @@
 
     <!-- 按用户名加行锁查询用户记录 -->
     <select id="lockByUsername" resultType="com.xuan.entity.SysUser">
-        SELECT *
+        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
+               last_login_ip, last_login_location, create_time, update_time
         FROM sys_user
         WHERE username = #{username}
         FOR UPDATE
@@ -160,7 +168,8 @@
 
     <!-- 按邮箱加行锁查询用户记录 -->
     <select id="lockByEmail" resultType="com.xuan.entity.SysUser">
-        SELECT *
+        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
+               last_login_ip, last_login_location, create_time, update_time
         FROM sys_user
         WHERE email = #{email}
         FOR UPDATE
@@ -168,7 +177,8 @@
 
     <!-- 按用户 ID 加行锁查询用户记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysUser">
-        SELECT *
+        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
+               last_login_ip, last_login_location, create_time, update_time
         FROM sys_user
         WHERE user_id = #{userId}
         FOR UPDATE
@@ -209,4 +219,56 @@
           AND status = 1
     </insert>
 
+    <!-- 共享锁定用户，防止保存引用期间账号被删除 -->
+    <select id="lockSharedById" resultType="long">
+        SELECT user_id
+        FROM sys_user
+        WHERE user_id = #{id}
+        FOR SHARE
+    </select>
+
+    <!-- 删除账号前解除第三方账号绑定 -->
+    <delete id="deleteOAuthBindings">
+        DELETE FROM sys_user_oauth
+        WHERE user_id = #{id}
+    </delete>
+
+    <!-- 删除账号前清理该用户的文章点赞 -->
+    <delete id="deleteArticleLikes">
+        DELETE FROM blog_article_like
+        WHERE user_id = #{id}
+    </delete>
+
+    <!-- 删除账号前清理该用户的友链申请额度 -->
+    <delete id="deleteLinkQuota">
+        DELETE FROM blog_friend_link_quota
+        WHERE user_id = #{id}
+    </delete>
+
+    <!-- 删除账号前清理该用户的 RSS 订阅 -->
+    <delete id="deleteSubscription">
+        DELETE FROM blog_rss_subscription
+        WHERE user_id = #{id}
+    </delete>
+
+    <!-- 删除账号前清空友链申请人，保留友链 -->
+    <update id="clearLinkApplicant">
+        UPDATE blog_friend_link
+        SET applicant_id = NULL, update_time = update_time
+        WHERE applicant_id = #{id}
+    </update>
+
+    <!-- 删除账号前清空浏览明细中的用户id，保留浏览记录 -->
+    <update id="clearPageViewUser">
+        UPDATE blog_page_view
+        SET user_id = NULL
+        WHERE user_id = #{id}
+    </update>
+
+    <!-- 删除账号前清空操作日志中的用户id，保留审计记录 -->
+    <update id="clearAuditUser">
+        UPDATE sys_operation_log
+        SET user_id = NULL
+        WHERE user_id = #{id}
+    </update>
 </mapper>

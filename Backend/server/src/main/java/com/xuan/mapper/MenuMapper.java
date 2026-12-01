@@ -53,4 +53,7 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
      * @return 受影响行数
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
+
+    /** 根据菜单id清理角色菜单关联。 */
+    void deleteRoleMenus(@Param("id") long id);
 }

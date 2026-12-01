@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 分类和成功日志一起提交，删分类时由外键把文章的分类置空。
+ * 管理文章分类，写入和成功日志一起提交。删除分类时清除文章中的分类引用。
  */
 @Service
 @RequiredArgsConstructor
@@ -267,6 +267,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
             @CacheEvict(cacheNames = "sitemap", allEntries = true)
     })
     public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 按id升序锁住全部分类，等锁后复核权限并检查版本。
         var sorted = BatchUtils.sorted(items);
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
@@ -274,8 +275,10 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
             BlogCategory row = lockCategory(id, "delete");
             checkRevision(row, revision);
         }
+        // 2. 全部通过后先清除文章的分类引用，再删分类，文章继续保留。
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
+            categoryMapper.clearArticleCategory(id);
             categoryMapper.deleteById(id);
         }
     }

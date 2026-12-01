@@ -4,7 +4,8 @@
 
     <!-- 分页查询文件列表，并在 SQL 中限制上传者权限范围 -->
     <select id="filePage" resultType="com.xuan.entity.BlogFile">
-        SELECT *
+        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
+               size_bytes, create_time
         FROM blog_file
         <where>
             <if test="uploader != null">

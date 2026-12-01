@@ -4,7 +4,7 @@
 
     <!-- 查询白名单站点配置列表，公开查询仅返回公开的 site 配置 -->
     <select id="configs" resultType="com.xuan.entity.BlogSiteConfig">
-        SELECT *
+        SELECT config_key, config_value, description, is_public, update_time
         FROM blog_site_config
         WHERE
         <choose>
@@ -20,7 +20,7 @@
 
     <!-- 根据配置键加行锁查询站点配置 -->
     <select id="lockByKey" resultType="com.xuan.entity.BlogSiteConfig">
-        SELECT *
+        SELECT config_key, config_value, description, is_public, update_time
         FROM blog_site_config
         WHERE config_key = #{key}
         FOR UPDATE

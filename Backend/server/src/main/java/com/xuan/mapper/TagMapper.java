@@ -53,4 +53,7 @@ public interface TagMapper extends BaseMapper<BlogTag> {
 
     /** 加共享锁检查标签是否存在。 */
     Long lockSharedById(@Param("id") long id);
+
+    /** 根据标签id删除文章关联。 */
+    void deleteArticleTags(@Param("id") long id);
 }

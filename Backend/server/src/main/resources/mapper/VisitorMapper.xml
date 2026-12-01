@@ -12,7 +12,8 @@
 
     <!-- 按统计标识加行锁查询访客记录 -->
     <select id="lockFingerprint" resultType="com.xuan.entity.BlogVisitor">
-        SELECT *
+        SELECT visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
+               blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
         FROM blog_visitor
         WHERE fingerprint = #{fingerprint}
         FOR UPDATE
@@ -20,7 +21,8 @@
 
     <!-- 按访客 ID 加行锁查询访客记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogVisitor">
-        SELECT *
+        SELECT visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
+               blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
         FROM blog_visitor
         WHERE visitor_id = #{id}
         FOR UPDATE
@@ -121,4 +123,10 @@
         ORDER BY last_visit_time DESC, visitor_id DESC
     </select>
 
+    <!-- 删除访客前清空浏览明细中的访客id，保留浏览记录 -->
+    <update id="clearPageViewVisitor">
+        UPDATE blog_page_view
+        SET visitor_id = NULL
+        WHERE visitor_id = #{id}
+    </update>
 </mapper>

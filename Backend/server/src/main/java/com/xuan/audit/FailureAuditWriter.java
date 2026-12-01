@@ -3,11 +3,13 @@ package com.xuan.audit;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.mapper.OperationLogMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -40,15 +42,16 @@ public class FailureAuditWriter {
     }
 
     /**
-     * 提交失败日志任务，必须等原事务结束；限制并发写入上限，日志写入失败时单独记录固定错误。
+     * 提交失败日志任务，必须等原事务结束；限制并发写入上限，日志写入失败时记录脱敏的原因。
      *
      * @param log 不含请求对象、凭据、原始异常或其他可变业务对象的审计记录
-     * @return 可观察的写入完成结果；失败仍以固定消息报告，不改变原业务错误
+     * @return 可观察的写入完成结果；写入失败不改变原业务错误
      */
     public CompletableFuture<Void> write(SysOperationLog log) {
         try {
             // shortcut: 失败审计在进程内排队，要求跨宕机可靠投递时改用持久化任务。
             return CompletableFuture.runAsync(() -> {
+                // 1. 拿到并发名额后才开始写入，等待被中断时保留中断状态。
                 try {
                     permits.acquire();
                 } catch (InterruptedException interrupted) {
@@ -56,12 +59,19 @@ public class FailureAuditWriter {
                     LOGGER.log(System.Logger.Level.ERROR, "失败审计写入被中断，未保存该记录");
                     throw new IllegalStateException("失败审计写入被中断", interrupted);
                 }
+                // 2. 用独立事务保存失败日志，写入失败时只记录操作标识和原因类型。
                 try {
                     transaction.executeWithoutResult(status -> operationLogMapper.insertLog(log));
                 } catch (RuntimeException exception) {
-                    LOGGER.log(System.Logger.Level.ERROR, "失败审计写入失败，未保存该记录");
+                    Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+                    String sqlState = cause instanceof SQLException sql ? sql.getSQLState() : null;
+                    LOGGER.log(System.Logger.Level.ERROR,
+                            "失败审计写入失败，操作={0}，资源={1}，目标id={2}，原因类型={3}，SQLState={4}",
+                            log.getOperationType(), log.getOperationTarget(), log.getTargetId(),
+                            cause.getClass().getName(), sqlState);
                     throw exception;
                 } finally {
+                    // 3. 写入成功或失败都要归还并发名额。
                     permits.release();
                 }
             }, executor);

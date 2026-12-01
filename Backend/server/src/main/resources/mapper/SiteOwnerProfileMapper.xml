@@ -4,7 +4,8 @@
 
     <!-- 加行锁查询站长资料 -->
     <select id="lockProfile" resultType="com.xuan.entity.SiteOwnerProfile">
-        SELECT *
+        SELECT profile_id, nickname, tagline, description, avatar, website, public_email, github_url, location,
+               create_time, update_time
         FROM site_owner_profile
         WHERE profile_id = 1
         FOR UPDATE

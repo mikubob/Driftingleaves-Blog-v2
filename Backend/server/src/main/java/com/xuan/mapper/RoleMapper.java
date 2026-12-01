@@ -122,4 +122,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * @return 受影响行数
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
+
+    /** 根据角色id清理用户角色关联。 */
+    void deleteUserRoles(@Param("id") long id);
 }

@@ -45,13 +45,14 @@
 
     <!-- 加行锁查询操作日志记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysOperationLog">
-        SELECT *
+        SELECT log_id, user_id, operation_type, operation_target, target_id, permission_code, operation_data,
+               result, error_message, ip_address, operation_time
         FROM sys_operation_log
         WHERE log_id = #{id}
         FOR UPDATE
     </select>
 
-    <!-- 新增一条操作日志记录，操作者已物理删除时 user_id 自动写入 NULL -->
+    <!-- 新增操作日志时锁定仍存在的操作人，账号已删除时保留空引用 -->
     <insert id="insertLog">
         INSERT INTO sys_operation_log (
             user_id,
@@ -66,7 +67,7 @@
             operation_time
         )
         VALUES (
-            (SELECT user_id FROM sys_user WHERE user_id = #{userId}),
+            (SELECT user_id FROM sys_user WHERE user_id = #{userId} FOR SHARE),
             #{operationType},
             #{operationTarget},
             #{targetId},

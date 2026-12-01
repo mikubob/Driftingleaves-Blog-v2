@@ -72,12 +72,15 @@ public interface UserMapper extends BaseMapper<SysUser> {
     List<SysRole> lockRoles(@Param("roleIds") List<Long> roleIds);
 
     /**
-     * 完整更新后台用户资料和状态，显式写入可空字段以支持清空。
+     * 完整更新后台用户资料，显式写入可空字段以支持清空。
      *
      * @param user 待更新的用户实体
      * @return 受影响行数
      */
     int updateAdmin(@Param("user") SysUser user);
+
+    /** 更新用户启用状态。 */
+    int updateStatus(@Param("id") long id, @Param("status") int status);
 
     /**
      * 检查用户是否存在文章、文件、评论或留言等内容引用
@@ -182,4 +185,28 @@ public interface UserMapper extends BaseMapper<SysUser> {
 
         private Long userId;
     }
+
+    /** 共享锁定存在的用户，防止写入引用期间账号被删除。 */
+    Long lockSharedById(@Param("id") long id);
+
+    /** 根据用户id删除第三方账号绑定。 */
+    void deleteOAuthBindings(@Param("id") long id);
+
+    /** 根据用户id删除点赞。 */
+    void deleteArticleLikes(@Param("id") long id);
+
+    /** 根据用户id删除友链申请额度。 */
+    void deleteLinkQuota(@Param("id") long id);
+
+    /** 根据用户id删除订阅。 */
+    void deleteSubscription(@Param("id") long id);
+
+    /** 保留友链并清除申请人引用。 */
+    void clearLinkApplicant(@Param("id") long id);
+
+    /** 保留浏览明细并清除用户引用。 */
+    void clearPageViewUser(@Param("id") long id);
+
+    /** 保留操作日志并清除用户引用。 */
+    void clearAuditUser(@Param("id") long id);
 }

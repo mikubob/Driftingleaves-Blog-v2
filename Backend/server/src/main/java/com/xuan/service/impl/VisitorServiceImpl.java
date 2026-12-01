@@ -166,6 +166,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     @OperationLog(type = "batch-delete", target = "blog:visitor", permission = "blog:visitor:delete")
     @CacheEvict(cacheNames = "statistics", allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 按id升序锁住访客并检查版本，仍有生效的 IP 封禁时禁止删除。
         var sorted = BatchUtils.sorted(items);
         LocalDateTime at = now();
         List<String> affectedIps = new ArrayList<>();
@@ -181,10 +182,14 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
                 affectedIps.add(row.getBlockedIpAddress());
             }
         }
+        // 2. 先清空浏览明细中的访客id，再删访客，保留浏览历史。
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
+            visitorMapper.clearPageViewVisitor(id);
             visitorMapper.deleteById(id);
         }
+
+        // 3. 事务提交后清理受影响 IP 的封禁缓存。
         ipBlockCache.evictAfterCommit(affectedIps);
     }
 

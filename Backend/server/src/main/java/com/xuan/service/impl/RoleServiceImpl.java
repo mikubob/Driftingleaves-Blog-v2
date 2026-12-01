@@ -376,10 +376,15 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             }
         }
 
-        // 3. 批量删除角色，校验有效管理员数量后撤销受影响用户会话。
+        // 3. 先清理用户角色、角色权限和角色菜单关联，再删角色。
         for (var item : sorted) {
-            roleMapper.deleteById(IdUtils.parse(item.getId()));
+            long roleId = IdUtils.parse(item.getId());
+            roleMapper.deleteUserRoles(roleId);
+            roleMapper.deletePermissions(roleId);
+            roleMapper.deleteMenus(roleId);
+            roleMapper.deleteById(roleId);
         }
+        // 4. 确认还有有效管理员，再撤销受影响用户的会话。
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
             throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
         }

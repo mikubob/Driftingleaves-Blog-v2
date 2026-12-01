@@ -304,7 +304,7 @@ SPA 未知路由未必请求后端，Blog 与 Admin 在每次成功进入兜底�
 | `POST /admin/articles/batch-recycle`；`POST /admin/articles/batch-restore` | 同文章元数据写入，并清理该文章的全部公开评论页；恢复保持下架，清缓存不代表恢复成PUBLIC |
 | `POST /admin/articles/batch-permanent-delete` | 同回收规则；成功后文章详情、评论、列表、导航、推荐和XML不得残留可访问条目；文件仍按原业务保留，不因清缓存删除存储对象 |
 | `POST /admin/categories`；`PUT /admin/categories/{categoryId}`；`PUT /admin/categories/batch-status`；`POST /admin/categories/batch-delete` | 分类列表/详情域；文章列表/搜索/详情域、归档、热门榜、作者列表/详情、公开统计、RSS及地图；覆盖改名、隐藏、排序、旧/新slug及删除后category_id置null |
-| `POST /admin/tags`；`PUT /admin/tags/{tagId}`；`POST /admin/tags/batch-delete` | 标签列表/详情域；文章列表/搜索/详情域、归档、热门榜、作者列表/详情、公开统计、RSS及地图；删除还覆盖文章标签关联级联变化，不能只删标签详情 |
+| `POST /admin/tags`；`PUT /admin/tags/{tagId}`；`POST /admin/tags/batch-delete` | 标签列表/详情域；文章列表/搜索/详情域、归档、热门榜、作者列表/详情、公开统计、RSS及地图；删除还覆盖文章标签关联变化，不能只删标签详情 |
 | `PUT /admin/users/batch-enable`；`PUT /admin/users/batch-disable` | 作者、文章、搜索、文章详情和评论缓存整批成功后统一清理；只修改账号状态 |
 | `POST /admin/users/batch-delete` | 清理统计缓存；点赞按明细实时聚合，历史浏览及日志保留 |
 | `PATCH /blog/me/profile`；`PUT /admin/users/{userId}` 中公开字段变化 | 作者列表/详情、含作者资料的文章列表/搜索/详情、公开评论域；昵称/头像/简介变化不能继续使用缓存中的旧资料；邮箱等未公开字段不进入公共缓存 |

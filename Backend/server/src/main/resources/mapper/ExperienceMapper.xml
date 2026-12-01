@@ -4,7 +4,8 @@
 
     <!-- 分页查询简历经历列表，公开查询仅返回启用记录 -->
     <select id="resourcePage" resultType="com.xuan.entity.CvExperience">
-        SELECT *
+        SELECT experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
+               sort_order, status, create_time, update_time
         FROM cv_experience
         <where>
             <if test="publicOnly">
@@ -25,7 +26,8 @@
 
     <!-- 加行锁查询经历记录 -->
     <select id="lockById" resultType="com.xuan.entity.CvExperience">
-        SELECT *
+        SELECT experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
+               sort_order, status, create_time, update_time
         FROM cv_experience
         WHERE experience_id = #{id}
         FOR UPDATE

@@ -4,7 +4,7 @@
 
     <!-- 根据平台标识与平台用户唯一标识查询绑定记录 -->
     <select id="findIdentity" resultType="com.xuan.entity.SysUserOauth">
-        SELECT *
+        SELECT oauth_id, user_id, source, uuid, create_time
         FROM sys_user_oauth
         WHERE source = #{source}
           AND uuid = #{uuid}
@@ -12,7 +12,7 @@
 
     <!-- 查询指定用户的全部第三方绑定记录，按平台标识升序排列 -->
     <select id="findByUser" resultType="com.xuan.entity.SysUserOauth">
-        SELECT *
+        SELECT oauth_id, user_id, source, uuid, create_time
         FROM sys_user_oauth
         WHERE user_id = #{userId}
         ORDER BY source

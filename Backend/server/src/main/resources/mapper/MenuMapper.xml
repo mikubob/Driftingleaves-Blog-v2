@@ -4,7 +4,9 @@
 
     <!-- 查询全部状态的菜单及关联权限编码，按排序值与菜单 ID 升序排列 -->
     <select id="allMenus" resultType="com.xuan.mapper.AuthorizationMapper$MenuGrant">
-        SELECT m.*, p.permission_code
+        SELECT m.menu_id, m.parent_id, m.menu_code, m.menu_name, m.menu_type, m.route_name, m.path, m.component,
+               m.icon, m.permission_id, m.sort_order, m.is_visible, m.keep_alive, m.status, m.create_time,
+               m.update_time, p.permission_code
         FROM sys_menu m
         LEFT JOIN sys_permission p ON p.permission_id = m.permission_id
         ORDER BY m.sort_order ASC, m.menu_id ASC
@@ -24,7 +26,8 @@
 
     <!-- 加行锁查询菜单记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysMenu">
-        SELECT *
+        SELECT menu_id, parent_id, menu_code, menu_name, menu_type, route_name, path, component, icon,
+               permission_id, sort_order, is_visible, keep_alive, status, create_time, update_time
         FROM sys_menu
         WHERE menu_id = #{menuId}
         FOR UPDATE
@@ -54,4 +57,9 @@
         WHERE menu_id = #{id}
     </update>
 
+    <!-- 删除菜单前清理角色对该菜单的授权 -->
+    <delete id="deleteRoleMenus">
+        DELETE FROM sys_role_menu
+        WHERE menu_id = #{id}
+    </delete>
 </mapper>

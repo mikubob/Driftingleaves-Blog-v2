@@ -4,14 +4,16 @@
 
     <!-- 根据用户 ID 查询本人订阅记录 -->
     <select id="byUser" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT *
+        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
+               create_time, update_time
         FROM blog_rss_subscription
         WHERE user_id = #{user}
     </select>
 
     <!-- 根据用户 ID 加行锁查询订阅记录 -->
     <select id="lockByUser" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT *
+        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
+               create_time, update_time
         FROM blog_rss_subscription
         WHERE user_id = #{user}
         FOR UPDATE
@@ -19,7 +21,8 @@
 
     <!-- 根据订阅 ID 加行锁查询订阅记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT *
+        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
+               create_time, update_time
         FROM blog_rss_subscription
         WHERE subscription_id = #{id}
         FOR UPDATE
@@ -50,7 +53,8 @@
 
     <!-- 分页查询后台邮件订阅列表 -->
     <select id="subscriptionPage" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT *
+        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
+               create_time, update_time
         FROM blog_rss_subscription
         <where>
             <if test="user != null">
@@ -68,7 +72,8 @@
 
     <!-- 按主键游标分批查询可接收通知的有效订阅记录 -->
     <select id="recipients" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT s.*
+        SELECT s.subscription_id, s.user_id, s.email, s.status, s.verified_at, s.subscribe_time,
+               s.unsubscribe_time, s.create_time, s.update_time
         FROM blog_rss_subscription s
         JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1
           AND s.email = LOWER(TRIM(u.email))
@@ -81,7 +86,8 @@
 
     <!-- 查询指定用户当前有效且已验证的订阅记录 -->
     <select id="confirmed" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT s.*
+        SELECT s.subscription_id, s.user_id, s.email, s.status, s.verified_at, s.subscribe_time,
+               s.unsubscribe_time, s.create_time, s.update_time
         FROM blog_rss_subscription s
         JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1
           AND s.email = LOWER(TRIM(u.email))
