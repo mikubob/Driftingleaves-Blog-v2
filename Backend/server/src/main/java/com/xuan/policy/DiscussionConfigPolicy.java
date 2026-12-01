@@ -1,5 +1,6 @@
 package com.xuan.policy;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.exception.BusinessException;
 import tools.jackson.core.JacksonException;
@@ -29,18 +30,18 @@ public final class DiscussionConfigPolicy {
     public static JsonNode parse(BlogSiteConfig config, JsonMapper json, String unavailableMessage) {
         if (config == null || config.getIsPublic() != 0 || config.getConfigValue() == null
                 || config.getConfigValue().getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", unavailableMessage);
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
         }
         try {
             JsonNode node = json.readTree(config.getConfigValue());
             if (node == null || !node.isObject() || node.size() != 2
                     || !node.path("enabled").isBoolean()
                     || !node.path("reviewRequired").isBoolean()) {
-                throw new BusinessException(503, "SERVICE_UNAVAILABLE", unavailableMessage);
+                throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
             }
             return node;
         } catch (JacksonException exception) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", unavailableMessage);
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
         }
     }
 }

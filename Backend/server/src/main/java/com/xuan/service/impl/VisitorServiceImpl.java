@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.IpBlockCache;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.VisitorQueryDTO;
 import com.xuan.entity.BlogVisitor;
@@ -80,7 +81,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         requireAdmin("query");
         VisitorVO row = visitorMapper.visitorDetail(id);
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "访客统计不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "访客统计不存在");
         }
         LocalDateTime at = now();
         normalizeRestriction(row, at);
@@ -144,7 +145,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:visitor:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -153,7 +154,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     private BlogVisitor required(BlogVisitor row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "访客统计不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "访客统计不存在");
         }
         return row;
     }
@@ -217,7 +218,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
                 ip = IpUtils.normalize(row.getIpAddress());
             }
             if (ip == null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "该访客没有可封禁的 IP 地址");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "该访客没有可封禁的 IP 地址");
             }
             row.setIsBlocked(1);
             row.setBlockedUntil(end);
@@ -228,7 +229,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
         // 2. 校验封禁截止时间，全部通过后统一落库并在提交后精准失效 IP 封禁缓存。
         if (end != null && !end.isAfter(at)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "限制结束时间须晚于当前UTC时间");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "限制结束时间须晚于当前UTC时间");
         }
         Map<Long, String> versions = new HashMap<>();
         for (BlogVisitor row : rows) {

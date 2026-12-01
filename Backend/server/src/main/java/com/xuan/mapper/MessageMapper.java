@@ -18,6 +18,9 @@ import java.util.List;
 @Mapper
 public interface MessageMapper extends BaseMapper<BlogMessage> {
 
+    /** 查询目标留言的祖先和回复分支，供公开回复分页检查可见性。 */
+    List<MessageNode> publicReplyBranch(@Param("rootId") long rootId, @Param("parentId") long parentId);
+
     /**
      * 分页查询对当前读者可见的顶层根留言节点，走 idx_message_public 索引。
      *

@@ -6,6 +6,7 @@ import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.CannedAccessControlList;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.PutObjectRequest;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.utils.FileUtils;
@@ -45,7 +46,7 @@ public class AliOssClient {
      */
     public String upload(byte[] bytes, String extension, boolean publicImage) {
         if (bytes == null) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
         }
         return upload(new ByteArrayInputStream(bytes), bytes.length, extension, publicImage);
     }
@@ -61,7 +62,7 @@ public class AliOssClient {
      */
     public String upload(InputStream input, long contentLength, String extension, boolean publicImage) {
         if (input == null || contentLength <= 0 || contentLength > FileUtils.maxBytes(extension)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
         }
         String category = publicImage ? FileUtils.PUBLIC_IMAGE_CATEGORY : FileUtils.getFileCategory(extension);
         String key = prefix + category + "/" + TokenUtils.random() + "." + extension;
@@ -74,12 +75,12 @@ public class AliOssClient {
             oss.putObject(new PutObjectRequest(bucket, key, input, metadata));
             return key;
         } catch (OSSException | ClientException exception) {
-            logWriteFailure("OSS 上传失败", exception);
+            logFailure("OSS 上传失败", exception);
             // 云端可能已保存文件但响应丢失，按本次随机文件名尝试删除。
             try {
                 oss.deleteObject(bucket, key);
             } catch (OSSException | ClientException cleanupFailure) {
-                logWriteFailure("OSS 上传失败后的对象清理失败", cleanupFailure);
+                logFailure("OSS 上传失败后的对象清理失败", cleanupFailure);
             }
             throw unavailable();
         }
@@ -97,11 +98,11 @@ public class AliOssClient {
             return oss.getObject(bucket, key).getObjectContent();
         } catch (OSSException exception) {
             if ("NoSuchKey".equals(exception.getErrorCode())) {
-                throw new BusinessException(404, "NOT_FOUND", "文件不存在");
+                throw new BusinessException(404, ErrorCode.NOT_FOUND, "文件不存在");
             }
-            throw unavailable();
+            throw unavailable("打开 OSS 文件", exception);
         } catch (ClientException exception) {
-            throw unavailable();
+            throw unavailable("打开 OSS 文件", exception);
         }
     }
 
@@ -113,7 +114,7 @@ public class AliOssClient {
         try {
             return oss.doesObjectExist(bucket, key);
         } catch (OSSException | ClientException exception) {
-            throw unavailable();
+            throw unavailable("检查 OSS 文件", exception);
         }
     }
 
@@ -125,14 +126,22 @@ public class AliOssClient {
         try {
             oss.deleteObject(bucket, key);
         } catch (OSSException | ClientException exception) {
-            throw unavailable();
+            throw unavailable("删除 OSS 文件", exception);
         }
     }
 
+    /** 记录脱敏错误并保留原始异常。 */
+    private BusinessException unavailable(String action, RuntimeException exception) {
+        logFailure(action, exception);
+        BusinessException failure = unavailable();
+        failure.initCause(exception);
+        return failure;
+    }
+
     /**
-     * 记录写入失败的错误编号和请求 ID，不记录响应正文、签名或存储路径。
+     * 记录失败的错误编号和请求 ID，不记录响应正文、签名或存储路径。
      */
-    private void logWriteFailure(String action, RuntimeException exception) {
+    private void logFailure(String action, RuntimeException exception) {
         if (exception instanceof OSSException error) {
             LOGGER.log(System.Logger.Level.ERROR, "{0}，错误码={1}，EC={2}，RequestId={3}",
                     action, logIdentifier(error.getErrorCode()), logIdentifier(error.getEC()),
@@ -159,7 +168,7 @@ public class AliOssClient {
     private void requireKey(String key) {
         if (key == null || key.length() > 512 || !key.startsWith(prefix)
                 || !FileUtils.validObjectKey(key.substring(prefix.length()))) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "对象键不符合本站存储边界");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "对象键不符合本站存储边界");
         }
     }
 
@@ -167,6 +176,6 @@ public class AliOssClient {
      * 返回 OSS 服务错误，不带 SDK 异常、签名、Bucket 或内部地址。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "对象存储暂不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "对象存储暂不可用");
     }
 }

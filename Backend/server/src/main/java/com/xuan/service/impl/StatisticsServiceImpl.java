@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.AdminStatisticsCache;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.StatisticsMapper;
@@ -155,7 +156,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:statistics:query"))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -175,7 +176,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
             LocalDateTime upper = end.equals(LocalDate.of(9999, 12, 31)) ? null : end.plusDays(1).atStartOfDay();
             return new Range(begin, end, begin.atStartOfDay(), upper);
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "日期区间须成对且最多367天");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "日期区间须成对且最多367天");
         }
     }
 

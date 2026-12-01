@@ -4,6 +4,7 @@ import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
@@ -80,7 +81,7 @@ public class SessionManager {
         SaSession session = token == null ? null : StpUtil.getStpLogic().getTokenSessionByToken(token, false);
         Object method = session == null ? null : session.get("method");
         if (!"ADMIN_PASSWORD".equals(method) && !"ADMIN_EMAIL".equals(method) && !"ADMIN_OAUTH".equals(method)) {
-            throw new BusinessException(403, "FORBIDDEN", "请重新登录后台");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "请重新登录后台");
         }
     }
 

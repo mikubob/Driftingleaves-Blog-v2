@@ -1,5 +1,6 @@
 package com.xuan.policy;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 
 /**
@@ -33,7 +34,7 @@ public final class FileUploadUsagePolicy {
             default -> defaultUsage.equals(usage);
         };
         if (!allowed) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "上传用途无效或与文件类型不符。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "上传用途无效或与文件类型不符。");
         }
         return usage;
     }

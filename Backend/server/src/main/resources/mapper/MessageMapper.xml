@@ -67,6 +67,26 @@
         ORDER BY create_time, message_id
     </select>
 
+    <!-- 查询目标留言的父链和回复分支，不读取同会话里的兄弟分支。 -->
+    <select id="publicReplyBranch" resultType="com.xuan.model.MessageNode">
+        WITH RECURSIVE ancestors (message_id, parent_id) AS (
+            SELECT message_id, parent_id FROM blog_message WHERE message_id = #{parentId}
+            UNION DISTINCT
+            SELECT m.message_id, m.parent_id FROM blog_message m JOIN ancestors a ON a.parent_id = m.message_id
+            WHERE m.message_id = #{rootId} OR m.root_id = #{rootId}
+        ), descendants (message_id) AS (
+            SELECT message_id FROM blog_message WHERE message_id = #{parentId}
+            UNION DISTINCT
+            SELECT m.message_id FROM blog_message m JOIN descendants d ON m.parent_id = d.message_id
+            WHERE m.root_id = #{rootId}
+        )
+        SELECT /*+ SET_VAR(cte_max_recursion_depth=4294967295) */
+            m.message_id, m.user_id, m.parent_id, m.root_id, m.status, m.is_secret, m.create_time
+        FROM blog_message m
+        JOIN (SELECT message_id FROM ancestors UNION SELECT message_id FROM descendants) branch USING (message_id)
+        ORDER BY m.create_time, m.message_id
+    </select>
+
     <!-- 批量查询多棵留言会话树（根节点及全部回复），供本人留言列表计算可见性 -->
     <select id="treeNodesByRoots" resultType="com.xuan.model.MessageNode">
         SELECT message_id, user_id, parent_id, root_id, status, is_secret, create_time

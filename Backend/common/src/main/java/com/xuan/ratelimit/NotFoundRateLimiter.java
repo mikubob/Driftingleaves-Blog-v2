@@ -1,5 +1,6 @@
 package com.xuan.ratelimit;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import com.xuan.utils.TokenUtils;
@@ -54,17 +55,17 @@ public class NotFoundRateLimiter {
      */
     private void execute(String ip, String operation) {
         if (ip == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "无法确认访问地址");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "无法确认访问地址");
         }
         String prefix = authProperties.getRedisPrefix() + "abuse:ip:" + TokenUtils.digest(ip);
         Long remaining;
         try {
             remaining = stringRedisTemplate.execute(CHECK, List.of(prefix + ":404", prefix + ":blocked"), operation);
         } catch (DataAccessException exception) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "请求保护暂不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
         }
         if (remaining == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "请求保护暂不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
         }
         if (remaining > 0) {
             throw new BusinessException(403, "ACCESS_BLOCKED", "访问暂时受限", Math.toIntExact(remaining));

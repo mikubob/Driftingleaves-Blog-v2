@@ -2,6 +2,7 @@ package com.xuan.controller.blog;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import com.xuan.service.IArticleLikeService;
@@ -82,7 +83,7 @@ public class ArticleLikeController {
      */
     private void rejectBody(String body) {
         if (body != null) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "本接口不接受请求体");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "本接口不接受请求体");
         }
     }
 }

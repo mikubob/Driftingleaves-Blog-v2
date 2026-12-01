@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.PublicCacheRead;
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.dto.MessageAdminQueryDTO;
@@ -203,7 +204,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             throw missing();
         }
         long rootId = resolveRootId(parentRow);
-        List<MessageNode> nodes = messageMapper.treeNodes(rootId);
+        List<MessageNode> nodes = rootId == parent ? messageMapper.treeNodes(rootId)
+                : messageMapper.publicReplyBranch(rootId, parent);
         Map<Long, MessageNode> index = MessageVisibilityPolicy.index(nodes);
         if (!MessageVisibilityPolicy.visible(parent, index, viewer)) {
             throw missing();
@@ -622,7 +624,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         long actor = requireMember(null);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
         return actor;
     }
@@ -789,7 +791,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 不向前台区分私密、隐藏或不存在。
      */
     private BusinessException missing() {
-        return new BusinessException(404, "NOT_FOUND", "留言不存在");
+        return new BusinessException(404, ErrorCode.NOT_FOUND, "留言不存在");
     }
 
     /**
@@ -803,7 +805,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 不回显配置值。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "留言配置不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "留言配置不可用");
     }
 
     /**

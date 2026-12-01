@@ -1,6 +1,7 @@
 package com.xuan.store;
 
 import com.xuan.client.AliOssClient;
+import com.xuan.constant.ErrorCode;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.FileContent;
@@ -9,6 +10,7 @@ import com.xuan.properties.FileProperties;
 import com.xuan.utils.FileUtils;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +27,7 @@ import java.nio.file.StandardCopyOption;
  */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class FileStore {
 
     private final FileProperties fileProperties;
@@ -53,7 +56,7 @@ public class FileStore {
                 throw unavailable();
             }
         } catch (IOException exception) {
-            throw unavailable();
+            throw unavailable("校验本地文件", file.getFileId(), exception);
         }
     }
 
@@ -65,7 +68,7 @@ public class FileStore {
             Files.createDirectories(fileProperties.getLocalRoot());
             return Files.createTempFile(fileProperties.getLocalRoot().toRealPath(), ".upload-", ".tmp");
         } catch (IOException exception) {
-            throw unavailable();
+            throw unavailable("创建上传临时文件", null, exception);
         }
     }
 
@@ -82,7 +85,7 @@ public class FileStore {
                 long size = Files.size(temporary);
                 file.setObjectKey(client.upload(input, size, extension, publicImage));
             } catch (IOException exception) {
-                throw unavailable();
+                throw unavailable("读取上传临时文件", file.getFileId(), exception);
             }
             return;
         }
@@ -97,7 +100,7 @@ public class FileStore {
             Files.createDirectories(target.getParent());
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException exception) {
-            throw unavailable();
+            throw unavailable("保存本地文件", file.getFileId(), exception);
         }
     }
 
@@ -114,7 +117,7 @@ public class FileStore {
      *
      * @param file 数据库中的文件元数据
      * @param displayName 对外响应展示的文件名
-     * @return 本地路径或待写出层关闭的远端输入流描述
+     * @return 本地路径或可重复打开的远端输入流描述
      */
     public FileContent open(BlogFile file, String displayName) {
         String key = file.getObjectKey();
@@ -127,17 +130,25 @@ public class FileStore {
         }
         long sizeBytes = file.getSizeBytes().longValueExact();
         if ("oss".equals(file.getStorageType())) {
-            try {
-                InputStream input = ossClient(file).open(file.getObjectKey());
-                return FileContent.builder()
-                        .name(displayName)
-                        .mimeType(file.getMimeType())
-                        .sizeBytes(sizeBytes)
-                        .stream(input)
-                        .build();
-            } catch (BusinessException exception) {
+            AliOssClient client = ossClient(file);
+            if (!client.exists(key)) {
                 throw unavailable();
             }
+            return FileContent.builder()
+                    .name(displayName)
+                    .mimeType(file.getMimeType())
+                    .sizeBytes(sizeBytes)
+                    .openStream(() -> {
+                        try {
+                            return client.open(key);
+                        } catch (BusinessException exception) {
+                            if (exception.getStatus() == 404) {
+                                throw unavailable();
+                            }
+                            throw exception;
+                        }
+                    })
+                    .build();
         }
         try {
             Path target = localTarget(file);
@@ -152,7 +163,7 @@ public class FileStore {
                     .localPath(target)
                     .build();
         } catch (IOException exception) {
-            throw unavailable();
+            throw unavailable("打开本地文件", file.getFileId(), exception);
         }
     }
 
@@ -167,7 +178,7 @@ public class FileStore {
         try {
             Files.deleteIfExists(localTarget(file));
         } catch (IOException exception) {
-            throw unavailable();
+            throw unavailable("删除本地文件", file.getFileId(), exception);
         }
     }
 
@@ -180,14 +191,14 @@ public class FileStore {
                 delete(stored);
             }
         } catch (RuntimeException exception) {
-            System.getLogger(getClass().getName()).log(System.Logger.Level.ERROR, "文件补偿清理失败，需要检查孤立对象");
+            log.warn("上传补偿删除失败，文件id={}", stored == null ? null : stored.getFileId());
         }
         try {
             if (temporary != null) {
                 Files.deleteIfExists(temporary);
             }
         } catch (IOException exception) {
-            System.getLogger(getClass().getName()).log(System.Logger.Level.ERROR, "上传临时文件清理失败，需要运维清理");
+            logFailure("清理上传临时文件", null, exception);
         }
     }
 
@@ -231,6 +242,21 @@ public class FileStore {
      * 返回文件存储不可用错误，文件缺失时也不能返回空内容充当成功。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "引用文件存储暂不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "引用文件存储暂不可用");
+    }
+
+    /** 记录本地存储故障，保留原异常供服务内部排查。 */
+    private BusinessException unavailable(String action, Long fileId, IOException cause) {
+        logFailure(action, fileId, cause);
+        BusinessException failure = unavailable();
+        failure.initCause(cause);
+        return failure;
+    }
+
+    /** 记录故障位置，避开可能包含磁盘路径的异常消息。 */
+    private void logFailure(String action, Long fileId, IOException cause) {
+        StackTraceElement[] frames = cause.getStackTrace();
+        log.error("文件存储失败，操作={}，文件id={}，原因类型={}，位置={}", action, fileId,
+                cause.getClass().getName(), frames.length == 0 ? null : frames[0]);
     }
 }

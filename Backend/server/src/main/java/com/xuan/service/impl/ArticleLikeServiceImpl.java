@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleLikeMapper;
 import com.xuan.mapper.ArticleMapper;
@@ -96,7 +97,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     private void requirePublic(long article) {
         if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
-            throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
         }
     }
 }

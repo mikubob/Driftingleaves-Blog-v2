@@ -238,12 +238,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> unavailable(Exception exception) {
         // 只记录诊断码和类型，异常消息可能包含 SQL、参数或连接凭据。
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+        StackTraceElement[] frames = cause.getStackTrace();
+        StackTraceElement location = frames.length == 0 ? null : frames[0];
         if (cause instanceof SQLException sql) {
-            log.error("基础服务异常：类型={}，根因类型={}，SQLState={}，数据库错误码={}",
-                    exception.getClass().getName(), cause.getClass().getName(), sql.getSQLState(), sql.getErrorCode());
+            log.error("基础服务异常：类型={}，根因类型={}，SQLState={}，数据库错误码={}，位置={}",
+                    exception.getClass().getName(), cause.getClass().getName(), sql.getSQLState(), sql.getErrorCode(), location);
         } else {
-            log.error("基础服务异常：类型={}，根因类型={}",
-                    exception.getClass().getName(), cause.getClass().getName());
+            log.error("基础服务异常：类型={}，根因类型={}，位置={}",
+                    exception.getClass().getName(), cause.getClass().getName(), location);
         }
         return error(503, ErrorCode.SERVICE_UNAVAILABLE, "服务暂时不可用，请保留当前输入并稍后重试；提交结果可在列表中确认。");
     }
@@ -273,12 +275,14 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 未预期异常只记录类型，响应不包含堆栈或秘密输入。
+     * 记录未预期异常的类型和位置，响应不包含堆栈或秘密输入。
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> unexpected(Exception exception) {
-        // 日志只记异常类型，避免 SQL、平台或解析异常的消息夹带秘密输入。
-        log.error("未预期异常类型：{}", exception.getClass().getName());
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+        StackTraceElement[] frames = cause.getStackTrace();
+        log.error("未预期异常：类型={}，根因类型={}，位置={}", exception.getClass().getName(),
+                cause.getClass().getName(), frames.length == 0 ? null : frames[0]);
         return error(500, ErrorCode.INTERNAL_ERROR, "暂时无法完成操作，请保留当前输入并稍后重试；仍失败时请联系站点管理员。");
     }
 

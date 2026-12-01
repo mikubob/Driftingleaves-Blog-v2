@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.OperationLogQueryDTO;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.exception.BusinessException;
@@ -90,7 +91,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "sys:log:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -99,7 +100,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     private SysOperationLog required(SysOperationLog row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "日志不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "日志不存在");
         }
         return row;
     }

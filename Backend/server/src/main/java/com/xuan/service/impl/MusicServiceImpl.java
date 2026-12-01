@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.MusicCreateDTO;
@@ -184,7 +185,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             String scope = authorizationProvider.requireScope(actor, "blog:file:query");
             var file = articleMapper.scopedFile(id, "ALL".equals(scope) ? null : actor);
             if (file == null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "引用文件不存在或不在文件权限范围内");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "引用文件不存在或不在文件权限范围内");
             }
             boolean typeMatches;
             if (index == 0) {
@@ -195,7 +196,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 typeMatches = file.getObjectKey().endsWith("." + lyricType);
             }
             if (!typeMatches) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "引用文件类型与音乐字段或歌词格式不一致");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "引用文件类型与音乐字段或歌词格式不一致");
             }
             fileStore.requireAvailable(file);
         }
@@ -234,7 +235,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:music:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -243,7 +244,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private BlogMusic requireItem(BlogMusic row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "资料不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
         }
         return row;
     }

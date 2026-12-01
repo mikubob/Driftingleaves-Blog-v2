@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
@@ -159,7 +160,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         checkRevision(role, revision);
         List<Long> permissions = request.getPermissionIds().stream().sorted().toList();
         if (CollUtil.isNotEmpty(permissions) && roleMapper.lockEnabledPermissions(permissions).size() != permissions.size()) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "permissionIds须全部存在且启用");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "permissionIds须全部存在且启用");
         }
         List<Long> menus = completeMenus(request.getMenuIds(), new HashSet<>(permissions));
         // 权限行锁也可能等待，拿齐锁后再确认原 Token 和本次授权权限。
@@ -204,7 +205,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private List<Long> lockUsers(Long roleId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         List<Long> affected = roleId == null ? List.of() : roleMapper.userIds(roleId);
         Set<Long> ids = new TreeSet<>(affected);
@@ -236,19 +237,19 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             while (true) {
                 if (node == null || node.getStatus() != 1 || !chain.add(node.getMenuId())
                         || (!"D".equals(node.getMenuType()) && !permissions.contains(node.getPermissionId()))) {
-                    throw new BusinessException(400, "VALIDATION_ERROR", "菜单及祖先须存在、启用且显式配置门禁权限");
+                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单及祖先须存在、启用且显式配置门禁权限");
                 }
                 result.add(node.getMenuId());
                 if (node.getParentId() == null) {
                     if ("B".equals(node.getMenuType())) {
-                        throw new BusinessException(400, "VALIDATION_ERROR", "按钮必须属于页面");
+                        throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮必须属于页面");
                     }
                     break;
                 }
                 SysMenu parent = nodes.get(node.getParentId());
                 if (parent == null || !("B".equals(node.getMenuType())
                         ? "M".equals(parent.getMenuType()) : "D".equals(parent.getMenuType()))) {
-                    throw new BusinessException(400, "VALIDATION_ERROR", "菜单祖先类型无效");
+                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单祖先类型无效");
                 }
                 node = parent;
             }
@@ -288,7 +289,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private SysRole requireRole(SysRole role) {
         if (role == null) {
-            throw new BusinessException(404, "NOT_FOUND", "角色不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "角色不存在");
         }
         return role;
     }
@@ -349,7 +350,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，按 ID 升序锁定全部受影响用户。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         requireAdmin("sys:role:delete");
         var sorted = BatchUtils.sorted(items);
@@ -401,7 +402,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标角色并检查版本。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         requireAdmin("sys:role:update");
         var sorted = BatchUtils.sorted(items);

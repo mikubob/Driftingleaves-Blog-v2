@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.PageViewQueryDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.exception.BusinessException;
@@ -50,7 +51,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
         if (query.getPagePath() != null && !query.getPagePath().equals(SitePathUtils.path(query.getPagePath()))) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "查询路径须为不含参数的规范路径");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "查询路径须为不含参数的规范路径");
         }
         return PageResult.from(
                 pageViewMapper.viewPage(new Page<>(query.getPage(), query.getPageSize()), query, IdUtils.parse(query.getVisitorId()),
@@ -65,7 +66,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -84,7 +85,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
             BlogPageView row = pageViewMapper.lockById(id);
             requireAdmin("delete");
             if (row == null) {
-                throw new BusinessException(404, "NOT_FOUND", "浏览记录不存在");
+                throw new BusinessException(404, ErrorCode.NOT_FOUND, "浏览记录不存在");
             }
         }
         for (long id : sorted) {

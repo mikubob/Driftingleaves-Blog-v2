@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.PermissionCreateDTO;
 import com.xuan.dto.PermissionQueryDTO;
@@ -151,7 +152,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private List<Long> lockUsers(Long permissionId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         List<Long> affected = permissionId == null ? List.of() : permissionMapper.userIds(permissionId);
         Set<Long> ids = new TreeSet<>(affected);
@@ -183,7 +184,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private SysPermission requirePermission(SysPermission permission) {
         if (permission == null) {
-            throw new BusinessException(404, "NOT_FOUND", "权限不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "权限不存在");
         }
         return permission;
     }
@@ -242,7 +243,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，汇总全部受影响用户后按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         requireAdmin("sys:permission:delete");
         var sorted = BatchUtils.sorted(items);
@@ -300,7 +301,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标权限并检查版本。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         requireAdmin("sys:permission:update");
         var sorted = BatchUtils.sorted(items);

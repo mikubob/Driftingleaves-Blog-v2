@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
@@ -138,7 +139,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         requireAdmin("sys:user:query");
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(404, "NOT_FOUND", "用户不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
         }
         return adminProfile(user);
     }
@@ -220,7 +221,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     public void sendAdminEmailChangeCode(long userId, String email, HttpServletRequest request) {
         requireAdmin("sys:user:update");
         if (userMapper.selectById(userId) == null) {
-            throw new BusinessException(404, "NOT_FOUND", "用户不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
         }
         authRateLimiter.email(request, email);
         emailCodeStore.send(email, emailChangePurpose(userId));
@@ -248,7 +249,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         if (CollUtil.isNotEmpty(next)) {
             List<SysRole> roles = userMapper.lockRoles(next);
             if (roles.size() != next.size() || roles.stream().anyMatch(role -> role.getStatus() != 1)) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "roleIds须全部存在且启用");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "roleIds须全部存在且启用");
             }
         }
         List<Long> previous = authorizationMapper.roleIds(userId);
@@ -358,7 +359,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private Map<Long, SysUser> lockAdminTargets(List<BatchItemDTO> items, String permission) {
         // 1. 锁定管理员保护检查点，并将操作者与全部目标用户按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         Set<Long> ids = new TreeSet<>();
         for (BatchItemDTO item : items) {
@@ -377,7 +378,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             long userId = IdUtils.parse(item.getId());
             SysUser user = locked.get(userId);
             if (user == null) {
-                throw new BusinessException(404, "NOT_FOUND", "用户不存在");
+                throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
             }
             checkRevision(user, item.getRevision());
             targets.put(userId, user);
@@ -406,7 +407,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private SysUser lockAdminTarget(long userId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理员保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
         }
         long actor = sessionManager.currentUserId();
         SysUser target = null;
@@ -418,7 +419,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
         requireAdmin(permission);
         if (target == null) {
-            throw new BusinessException(404, "NOT_FOUND", "用户不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
         }
         return target;
     }
@@ -701,7 +702,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         String currentEmail = user.getEmail();
         if (email == null) {
             if (currentEmail != null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "请填写要绑定的新邮箱");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请填写要绑定的新邮箱");
             }
             return;
         }
@@ -745,7 +746,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 按原来有没有密码分别检查，已有密码时不能靠漏传旧密码绕过验证。
         if (user.getPasswordHash() == null) {
             if (request.hasCurrentPassword()) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "当前账号尚未设置密码，请清空当前密码后再设置新密码。");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "当前账号尚未设置密码，请清空当前密码后再设置新密码。");
             }
         } else {
             verifyPassword(user, request.getCurrentPassword());
@@ -814,7 +815,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 锁内确认绑定还在，移除后也得有可用登录方式。
         if (oauthBindingMapper.findByUser(user.getUserId()).stream().noneMatch(binding -> source.equals(binding.getSource()))) {
-            throw new BusinessException(404, "NOT_FOUND", "未绑定该平台");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "未绑定该平台");
         }
         if (user.getPasswordHash() == null && !hasAvailableBinding(user.getUserId(), source)) {
             throw new BusinessException(409, "LAST_LOGIN_METHOD", "至少保留一种可用登录方式");
@@ -974,7 +975,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 只分配启用的 member，初始化不完整就让整个注册失败。
         if (userMapper.assignMember(user.getUserId()) != 1) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "member角色未正确初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "member角色未正确初始化");
         }
     }
 
@@ -1043,7 +1044,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void verifyPassword(SysUser user, String password) {
         if (password == null) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "必须提供currentPassword");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "必须提供currentPassword");
         }
         if (!bcryptPasswordEncoder.matches(password, user.getPasswordHash())) {
             throw new BusinessException(401, "AUTH_FAILED", "账号或密码错误");

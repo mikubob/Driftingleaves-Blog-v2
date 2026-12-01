@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.PublicCacheRead;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.CommentAdminQueryDTO;
 import com.xuan.dto.CommentCreateDTO;
@@ -178,7 +179,9 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         if (parentRow == null || parentRow.getArticleId() != article) {
             throw missing();
         }
-        List<CommentNode> nodes = commentMapper.treeNodes(article, resolveRootId(parentRow));
+        long rootId = resolveRootId(parentRow);
+        List<CommentNode> nodes = rootId == parent ? commentMapper.treeNodes(article, rootId)
+                : commentMapper.publicReplyBranch(article, rootId, parent);
         TreeMetrics metrics = analyzeTree(nodes, viewer);
         if (!metrics.visible().contains(parent)) {
             throw missing();
@@ -488,7 +491,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private BlogSiteConfig lockConfig() {
         BlogSiteConfig config = commentMapper.lockConfig();
         if (config == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "评论配置不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "评论配置不可用");
         }
         return config;
     }
@@ -555,7 +558,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private ArticleRow requirePublic(long id) {
         ArticleRow row = articleMapper.publicById(id, LocalDateTime.now(ZoneOffset.UTC));
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
         }
         return row;
     }
@@ -734,7 +737,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 统一返回评论不存在，避免暴露范围外记录。
      */
     private BusinessException missing() {
-        return new BusinessException(404, "NOT_FOUND", "评论不存在");
+        return new BusinessException(404, ErrorCode.NOT_FOUND, "评论不存在");
     }
 
     /**

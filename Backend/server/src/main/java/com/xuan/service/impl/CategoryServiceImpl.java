@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.CategoryCreateDTO;
 import com.xuan.dto.CategoryQueryDTO;
@@ -75,7 +76,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     public CategoryPublicDetailVO publicDetail(String slug) {
         CategoryPublicDetailVO value = categoryMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
-            throw new BusinessException(404, "NOT_FOUND", "分类不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "分类不存在");
         }
         return value;
     }
@@ -224,7 +225,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     private BlogCategory requireCategory(BlogCategory row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "分类不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "分类不存在");
         }
         return row;
     }

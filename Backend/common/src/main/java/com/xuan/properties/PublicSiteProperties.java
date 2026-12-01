@@ -1,6 +1,7 @@
 package com.xuan.properties;
 
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.UrlPolicy;
 import lombok.Data;
@@ -46,7 +47,7 @@ public class PublicSiteProperties {
             }
             return URI.create(value.replaceAll("/+$", ""));
         } catch (IllegalArgumentException error) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "公开站点基址未正确配置");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开站点基址未正确配置");
         }
     }
 
@@ -78,7 +79,7 @@ public class PublicSiteProperties {
                 throw new IllegalArgumentException();
             }
         } catch (IllegalArgumentException error) {
-            throw new BusinessException(403, "FORBIDDEN", "采集来源不被允许");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "采集来源不被允许");
         }
         base(code);
         String sourceOrigin = originOf(source);
@@ -98,7 +99,7 @@ public class PublicSiteProperties {
             if (originOf(value).equals(sourceOrigin)
                     && (StrUtil.isEmpty(prefix) || path.equals(prefix) || path.startsWith(prefix + "/"))) {
                 if (prefix.length() == longest) {
-                    throw new BusinessException(503, "SERVICE_UNAVAILABLE", "公开站点来源与路径配置重叠");
+                    throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开站点来源与路径配置重叠");
                 }
                 if (prefix.length() > longest) {
                     longest = prefix.length();
@@ -107,7 +108,7 @@ public class PublicSiteProperties {
             }
         }
         if (!code.equals(match)) {
-            throw new BusinessException(403, "FORBIDDEN", "采集站点与来源路径不匹配");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "采集站点与来源路径不匹配");
         }
     }
 

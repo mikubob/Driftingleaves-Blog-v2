@@ -1,5 +1,6 @@
 package com.xuan.ratelimit;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -76,7 +77,7 @@ public class RedisRateLimiter {
      */
     private void reject(Long retryAfter) {
         if (retryAfter == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "请求保护暂不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
         }
         if (retryAfter > 0) {
             throw new BusinessException(429, "RATE_LIMITED", "请求过于频繁", Math.toIntExact(retryAfter));

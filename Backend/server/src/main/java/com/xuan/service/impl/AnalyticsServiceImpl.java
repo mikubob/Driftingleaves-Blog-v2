@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.entity.BlogVisitor;
@@ -64,7 +65,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     public TrackingResultVO trackSite(String expectedSiteCode, PageViewCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "站点必须与接口所属端一致");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "站点必须与接口所属端一致");
         }
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         String userAgent = httpRequest.getHeader("User-Agent");
@@ -95,7 +96,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             String slug = path.substring(prefix.length());
             ArticleRow article = articleMapper.lockPublicArticleForTracking(slug, now());
             if (article == null) {
-                throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+                throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
             }
             if (!path.equals(publicSiteProperties.base("blog").getPath() + "/articles/" + article.getSlug())
                     || request.getArticleId() != null && !request.getArticleId().equals(article.getArticleId())) {
@@ -175,6 +176,6 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
      * 返回访问参数错误，不带客户端传入的路径或id。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, "VALIDATION_ERROR", "文章关联与访问路径不匹配");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文章关联与访问路径不匹配");
     }
 }

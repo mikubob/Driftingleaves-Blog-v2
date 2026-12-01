@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.exception.BusinessException;
@@ -123,7 +124,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private void requireKey(String key) {
         if (!KEYS.contains(key)) {
-            throw new BusinessException(404, "NOT_FOUND", "配置不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "配置不存在");
         }
     }
 
@@ -132,7 +133,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private BlogSiteConfig requireConfig(BlogSiteConfig row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "配置不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "配置不存在");
         }
         return row;
     }
@@ -143,7 +144,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     private Map<String, Object> policy(String key, Map<String, Object> value, int isPublic) {
         // 1. 限制单条配置 JSON 总大小不超过 16 KiB。
         if (jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > 16 * 1024) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "配置内容不能超过 16 KiB，请缩短后重试。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "配置内容不能超过 16 KiB，请缩短后重试。");
         }
 
         // 2. 按配置键校验白名单字段与类型，并按固定顺序组装有序 Map。
@@ -161,23 +162,23 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
                 String parsed = text("建站日期", date, 10, 10);
                 try {
                     if (!parsed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(parsed).getYear() < 1) {
-                        throw new BusinessException(400, "VALIDATION_ERROR", "建站日期无效，请选择有效日期，格式为年-月-日。");
+                        throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "建站日期无效，请选择有效日期，格式为年-月-日。");
                     }
                 } catch (DateTimeParseException exception) {
-                    throw new BusinessException(400, "VALIDATION_ERROR", "建站日期无效，请选择真实存在的日期。");
+                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "建站日期无效，请选择真实存在的日期。");
                 }
                 date = parsed;
             }
             result.put("startDate", date);
         } else {
             if (isPublic != 0) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "评论和留言配置不能公开，请关闭公开设置。");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "评论和留言配置不能公开，请关闭公开设置。");
             }
             if (!value.keySet().equals(Set.of("enabled", "reviewRequired"))) {
                 throw invalid();
             }
             if (!(value.get("enabled") instanceof Boolean) || !(value.get("reviewRequired") instanceof Boolean)) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "启用和审核设置必须为开启或关闭，请重新选择。");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "启用和审核设置必须为开启或关闭，请重新选择。");
             }
             result.put("enabled", value.get("enabled"));
             result.put("reviewRequired", value.get("reviewRequired"));
@@ -190,12 +191,12 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private String text(String name, Object value, int min, int max) {
         if (!(value instanceof String text)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", name + "必须填写文本，请重新输入。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, name + "必须填写文本，请重新输入。");
         }
         String clean = text.strip();
         int length = clean.codePointCount(0, clean.length());
         if (length < min || length > max) {
-            throw new BusinessException(400, "VALIDATION_ERROR", name + "应为 " + min + " 至 " + max + " 个字符。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, name + "应为 " + min + " 至 " + max + " 个字符。");
         }
         return clean;
     }
@@ -217,7 +218,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
                     .updateTime(row.getUpdateTime())
                     .build();
         } catch (JacksonException | BusinessException exception) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "站点配置不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "站点配置不可用");
         }
     }
 
@@ -245,6 +246,6 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      * 配置字段错误只返回通用提示，不回显可能误填的敏感值。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, "VALIDATION_ERROR", "配置项目不完整或包含不支持的设置，请刷新设置页面后重新填写。");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "配置项目不完整或包含不支持的设置，请刷新设置页面后重新填写。");
     }
 }

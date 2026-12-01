@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.exception.BusinessException;
@@ -81,10 +82,10 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         // 1. 校验展示链接格式，并锁定管理保护检查点以串行首次初始化。
         if (!UrlPolicy.valid(request.getAvatar()) || !UrlPolicy.valid(request.getWebsite()) || !UrlPolicy.valid(
                 request.getGithubUrl())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "展示地址须为外部HTTP(S)资源");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "展示地址须为外部HTTP(S)资源");
         }
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "管理保护角色未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理保护角色未初始化");
         }
         requireAdmin("update");
 
@@ -125,7 +126,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "site:ownerProfile:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 

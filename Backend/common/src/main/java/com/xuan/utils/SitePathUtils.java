@@ -1,6 +1,7 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.UrlPolicy;
 
@@ -58,6 +59,6 @@ public final class SitePathUtils {
      * 返回路径错误，不带可能含凭据的原始输入。
      */
     private static BusinessException invalid() {
-        return new BusinessException(400, "VALIDATION_ERROR", "访问路径或来源地址不符合要求");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "访问路径或来源地址不符合要求");
     }
 }

@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.OAuthAuthorizeDTO.Operation;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.OAuthFlow;
@@ -59,7 +60,7 @@ public class OAuthServiceImpl implements IOAuthService {
         // 1. 先确认平台配置齐全，才能发起授权。
         oauthProviderClient.requireEnabled(source);
         if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
-            throw new BusinessException(404, "NOT_FOUND", "第三方授权需要 HTTPS");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "第三方授权需要 HTTPS");
         }
         Long userId = null;
         String tokenHash = null;

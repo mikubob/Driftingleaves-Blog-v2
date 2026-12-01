@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.client.MailClient;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.dto.SubscriptionWriteDTO;
@@ -100,7 +101,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             }
             email = email.strip().toLowerCase(Locale.ROOT);
             if (!email.equals(request.getEmail())) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "订阅邮箱必须与当前登录账号邮箱一致");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "订阅邮箱必须与当前登录账号邮箱一致");
             }
             if (row != null && row.getStatus() == 1 && row.getEmail().equals(email)) {
                 return new Application(row, null);
@@ -313,7 +314,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         long actor = requireMember(null);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:rss:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -360,7 +361,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private BlogRssSubscription required(BlogRssSubscription row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "订阅不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "订阅不存在");
         }
         return row;
     }

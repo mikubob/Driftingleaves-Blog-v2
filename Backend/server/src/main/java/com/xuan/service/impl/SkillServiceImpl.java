@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.SkillCreateDTO;
@@ -128,7 +129,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     private void validate(SkillWriteDTO request) {
 
         if (!UrlPolicy.validIcon(request.getIcon())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "图标须为外部URL或注册图标键");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "图标须为外部URL或注册图标键");
         }
     }
 
@@ -161,7 +162,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, "admin:access");
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "cv:skill:" + operation))) {
-            throw new BusinessException(403, "FORBIDDEN", "当前账号没有管理全部记录的权限，请联系管理员授权。");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
     }
 
@@ -170,7 +171,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     private CvSkill requireItem(CvSkill row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "资料不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
         }
         return row;
     }

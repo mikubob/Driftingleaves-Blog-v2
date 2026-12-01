@@ -30,6 +30,44 @@
         ORDER BY create_time DESC, file_id DESC
     </select>
 
+    <!-- 按完整展示图片路径检查已保存的图片和富文本引用，包括非公开数据。 -->
+    <select id="hasDisplayImageReference" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM sys_user WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM site_owner_profile WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_friend_link WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM cv_experience WHERE REGEXP_LIKE(logo_url, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM cv_skill WHERE REGEXP_LIKE(icon, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM home_social_link WHERE REGEXP_LIKE(icon, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_music WHERE REGEXP_LIKE(cover_url, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_article WHERE REGEXP_LIKE(cover_url, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_article_content WHERE REGEXP_LIKE(markdown_content, #{pathPattern}, 'c')
+                OR REGEXP_LIKE(html_content, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_comment WHERE REGEXP_LIKE(content, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_message WHERE REGEXP_LIKE(content, #{pathPattern}, 'c')
+            UNION ALL SELECT 1 FROM blog_site_config
+                WHERE REGEXP_LIKE(CAST(config_value AS CHAR), #{pathPattern}, 'c')
+        )
+    </select>
+
+    <insert id="addPendingDeletion">
+        INSERT INTO blog_file_deletion (file_id, uploader_id, storage_type, bucket, object_key)
+        VALUES (#{fileId}, #{uploaderId}, #{storageType}, #{bucket}, #{objectKey})
+    </insert>
+
+    <select id="pendingDeletion" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, uploader_id, storage_type, bucket, object_key
+        FROM blog_file_deletion
+        WHERE file_id = #{id}
+        <if test="uploader != null">
+            AND uploader_id = #{uploader}
+        </if>
+    </select>
+
+    <delete id="removePendingDeletion">
+        DELETE FROM blog_file_deletion WHERE file_id = #{id}
+    </delete>
+
     <!-- 按上传者权限范围删除文件记录 -->
     <delete id="deleteScoped">
         DELETE FROM blog_file

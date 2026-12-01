@@ -5,7 +5,7 @@ WORKDIR /app
 # 创建非 root 运行用户，并提前准备上传目录与外部配置目录。
 RUN addgroup -S app \
     && adduser -S -G app app \
-    && mkdir -p /app/uploads /app/config \
+    && mkdir -p /app/uploads /app/config /app/logs \
     && chown -R app:app /app
 
 COPY --chown=app:app backend/DriftingLeaves.jar app.jar

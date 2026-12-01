@@ -1,5 +1,6 @@
 package com.xuan.policy;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.FileUrlPolicy;
 import com.xuan.policy.UrlPolicy;
@@ -107,6 +108,6 @@ public class ArticleAttachmentPolicy {
      * 返回附件地址错误，不带原 URL、存储路径或私密文件的存在信息。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, "VALIDATION_ERROR", "文章附件或封面地址无效，请先保存草稿，再通过当前文章上传并插入图片；外部封面请使用有效的 HTTP(S) 地址。");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文章附件或封面地址无效，请先保存草稿，再通过当前文章上传并插入图片；外部封面请使用有效的 HTTP(S) 地址。");
     }
 }

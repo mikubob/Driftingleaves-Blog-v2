@@ -1,5 +1,6 @@
 package com.xuan.policy;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -199,7 +200,7 @@ public class FileContentPolicy {
      * 内容校验失败不回显文件内容、名称或解析器异常。
      */
     public BusinessException invalid() {
-        return new BusinessException(400, "VALIDATION_ERROR", "文件内容无法识别，请确认文件未损坏且与扩展名一致，重新选择后上传。");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文件内容无法识别，请确认文件未损坏且与扩展名一致，重新选择后上传。");
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.xuan.interceptor;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
@@ -44,13 +45,13 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
             if (request.getURI().getRawQuery() != null || !"websocket".equalsIgnoreCase(headers.getUpgrade())
                     || !headers.getConnection().stream().anyMatch("upgrade"::equalsIgnoreCase)
                     || headers.containsHeader("Authorization") || headers.containsHeader("Sec-WebSocket-Protocol")) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "请使用约定的 WebSocket 握手");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请使用约定的 WebSocket 握手");
             }
             var servlet = ((ServletServerHttpRequest) request).getServletRequest();
             String site = servlet.getServletPath().split("/")[1];
             String origin = headers.getOrigin();
             if (!publicSiteProperties.origin(site).equals(origin)) {
-                throw new BusinessException(403, "FORBIDDEN", "在线统计来源不被允许");
+                throw new BusinessException(403, ErrorCode.FORBIDDEN, "在线统计来源不被允许");
             }
             String ip = IpUtils.clientIp(servlet, authProperties.getTrustedProxies());
             redisRateLimiter.hit(List.of(authProperties.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
@@ -61,7 +62,7 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
             reject(response, error);
             return false;
         } catch (RuntimeException error) {
-            reject(response, new BusinessException(503, "SERVICE_UNAVAILABLE", "在线连接暂不可用"));
+            reject(response, new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "在线连接暂不可用"));
             return false;
         }
     }

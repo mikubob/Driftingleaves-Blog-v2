@@ -1,6 +1,7 @@
 package com.xuan.location;
 
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.utils.IpUtils;
 import org.lionsoul.ip2region.service.Ip2Region;
@@ -71,9 +72,9 @@ public class IpLocationResolver implements AutoCloseable {
             return new GeoInfo(part(parts, 0), part(parts, 1), part(parts, 2));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "IP地域查询被中断");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "IP地域查询被中断");
         } catch (IOException | InetAddressException exception) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "IP地域查询暂不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "IP地域查询暂不可用");
         }
     }
 

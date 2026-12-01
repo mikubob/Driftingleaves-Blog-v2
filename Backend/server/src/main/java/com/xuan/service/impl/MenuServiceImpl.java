@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
@@ -192,7 +193,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private Map<Long, SysMenu> lockStructure(Long menuId) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
         }
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
         menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
@@ -241,28 +242,28 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         boolean button = "B".equals(menu.getMenuType());
         boolean directory = "D".equals(menu.getMenuType());
         if (button && (menu.getRouteName() != null || menu.getPath() != null || menu.getComponent() != null)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "按钮不能配置路由名称、路由路径或页面组件，请清空这些设置。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮不能配置路由名称、路由路径或页面组件，请清空这些设置。");
         }
         if (button && menu.getIsVisible() != 0) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "按钮不能显示在导航菜单中，请关闭显示设置。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮不能显示在导航菜单中，请关闭显示设置。");
         }
         if (!button && (menu.getRouteName() == null || menu.getPath() == null)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "目录和页面必须填写路由名称及路由路径。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "目录和页面必须填写路由名称及路由路径。");
         }
         if (!button && !COMPONENTS.contains(menu.getComponent() == null ? "" : menu.getComponent())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "页面组件无效，请从组件列表重新选择。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "页面组件无效，请从组件列表重新选择。");
         }
         if (!"M".equals(menu.getMenuType()) && menu.getKeepAlive() != 0) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "只有页面支持缓存，目录和按钮请关闭缓存设置。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "只有页面支持缓存，目录和按钮请关闭缓存设置。");
         }
         if (menu.getIcon() != null && !ICONS.contains(menu.getIcon())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "菜单图标无效，请从图标列表重新选择。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单图标无效，请从图标列表重新选择。");
         }
         if (directory && menu.getPermissionId() != null) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "目录不需要绑定权限，请清空权限设置。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "目录不需要绑定权限，请清空权限设置。");
         }
         if (!directory && (menu.getPermissionId() == null || permissionMapper.selectById(menu.getPermissionId()) == null)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "页面和按钮必须绑定有效权限，请重新选择权限。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "页面和按钮必须绑定有效权限，请重新选择权限。");
         }
         if (!button) {
             validatePath(menu.getPath());
@@ -280,13 +281,13 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         try {
             decoded = URI.create(path).getPath();
         } catch (IllegalArgumentException exception) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "路由路径格式无效，请填写以 / 开头的站内路径，例如 /articles。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "路由路径格式无效，请填写以 / 开头的站内路径，例如 /articles。");
         }
         for (String value : Arrays.asList(path, decoded)) {
             if (value == null || !value.startsWith("/") || value.startsWith("//") || value.contains("..")
                     || value.contains("\\") || value.contains(":") || value.contains("?") || value.contains("#")
                     || value.chars().anyMatch(character -> character < 33 || character > 126)) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "路由路径须以 / 开头，只能使用英文字符，不能包含空格、查询参数、锚点或上级目录。");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "路由路径须以 / 开头，只能使用英文字符，不能包含空格、查询参数、锚点或上级目录。");
             }
         }
     }
@@ -303,18 +304,18 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         SysMenu node = menu;
         while (true) {
             if (!seen.add(node.getMenuId())) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "菜单不能自引用或移入后代");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单不能自引用或移入后代");
             }
             if (node.getParentId() == null) {
                 if ("B".equals(node.getMenuType())) {
-                    throw new BusinessException(400, "VALIDATION_ERROR", "按钮必须属于页面");
+                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮必须属于页面");
                 }
                 return;
             }
             SysMenu parent = nodes.get(node.getParentId());
             if (parent == null || !("B".equals(node.getMenuType())
                     ? "M".equals(parent.getMenuType()) : "D".equals(parent.getMenuType()))) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "父节点不存在或类型无效");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "父节点不存在或类型无效");
             }
             node = parent;
         }
@@ -362,7 +363,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private SysMenu requireMenu(SysMenu menu) {
         if (menu == null) {
-            throw new BusinessException(404, "NOT_FOUND", "菜单不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "菜单不存在");
         }
         return menu;
     }
@@ -430,7 +431,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
         }
         requireAdmin("sys:menu:delete");
         var sorted = BatchUtils.sorted(items);
@@ -471,7 +472,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "菜单结构检查点未初始化");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
         }
         requireAdmin("sys:menu:update");
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();

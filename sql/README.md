@@ -25,9 +25,10 @@ ALTER TABLE blog_visitor
 ## 文件与执行
 
 - [demo_data.sql](demo_data.sql)：V2 通用演示数据，含文章、评论/留言回复链、属地与设备、访客与浏览统计、友链、隐藏音乐、订阅和虚构日志；只补充缺失的演示记录，不覆盖已有数据。数量、初始化要求、导入方法和验证见 [DEMO_DATA.md](DEMO_DATA.md)。
-- [drifting_leaves_v2.sql](drifting_leaves_v2.sql)：30 张表、基础角色、指定的初始管理员、权限字典、后台菜单和站点配置；这是要求空库的初始化基线，不是增量迁移脚本。
+- [drifting_leaves_v2.sql](drifting_leaves_v2.sql)：空库初始化基线，包含业务表、待清理文件表、基础角色、初始管理员、权限字典、后台菜单和站点配置。
 - [migrations/20261128_phase4_indexes_and_relations.sql](migrations/20261128_phase4_indexes_and_relations.sql)：历史增量脚本，适用于尚无文章、评论和留言存量的旧版 V2 库。脚本新增 `blog_article_file` 关联表、为 `blog_comment` 与 `blog_message` 增加 `root_id` 列与会话树索引、为 `blog_article` 与 `blog_page_view` 补充复合索引。存在历史回复的早期库需要在隔离副本中准备并验证含会话根 ID 回填的升级方案。
 - [migrations/20261130_application_relations.sql](migrations/20261130_application_relations.sql)：在已完成 Phase 4 的存量库中移除由应用接管的外键。备份后暂停旧版本写入，执行成功后启动配套应用。业务行、回收时间、主键和唯一索引均保留。空库直接用当前基线。
+- [migrations/20261202_file_deletion.sql](migrations/20261202_file_deletion.sql)：现有 V2 库部署新版后端前执行。新增待删除对象表，用于按原文件 id 重试存储清理。新建空库直接导入基线。
 - [cv_demo_data.sql](cv_demo_data.sql)：已有 V2 表结构上的虚构简历演示数据，目标库为 `driftingleaves`，补充个人资料、社交链接、教育、工作、项目经历和技能；可重复执行，跳过已有个人资料、相同 URL 的社交链接、同类型同标题的经历及同名技能，不覆盖这些记录。
 
 在 MySQL 客户端执行（路径可按实际位置修改）：

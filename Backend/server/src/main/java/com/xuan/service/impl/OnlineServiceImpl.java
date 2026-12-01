@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.OnlineTicketCreateDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.OnlineBinding;
@@ -50,7 +51,7 @@ public class OnlineServiceImpl implements IOnlineService {
     public OnlineTicketVO issueForSite(String expectedSiteCode, OnlineTicketCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "站点必须与接口所属端一致");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "站点必须与接口所属端一致");
         }
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         return issue(request, origin, clientIp);
@@ -63,7 +64,7 @@ public class OnlineServiceImpl implements IOnlineService {
     public OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip) {
         // 1. 校验页面路径与所属站点来源是否匹配。
         if (request.getPagePath().contains("?") || request.getPagePath().contains("#")) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "在线路径不能包含查询参数或片段");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "在线路径不能包含查询参数或片段");
         }
         publicSiteProperties.requireSite(request.getSiteCode(), origin, SitePathUtils.path(request.getPagePath()));
 

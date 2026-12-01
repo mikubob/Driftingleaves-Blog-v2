@@ -1,6 +1,7 @@
 package com.xuan.client;
 
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.properties.AuthProperties;
@@ -64,7 +65,7 @@ public class JustAuthClient implements OAuthProviderClient {
     @Override
     public void requireEnabled(String source) {
         if (!enabledSources().contains(source)) {
-            throw new BusinessException(404, "NOT_FOUND", "平台不存在或未启用");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "平台不存在或未启用");
         }
     }
 

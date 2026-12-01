@@ -287,6 +287,15 @@ CREATE TABLE blog_file (
   ))
 ) ENGINE=InnoDB COMMENT='上传文件元数据；私有对象由服务端鉴权后签发地址';
 
+CREATE TABLE blog_file_deletion (
+  file_id BIGINT NOT NULL COMMENT '已删除的文件ID',
+  uploader_id BIGINT NOT NULL COMMENT '原上传者ID，用于重试时检查范围',
+  storage_type VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '存储类型',
+  bucket VARCHAR(255) NOT NULL COMMENT 'OSS Bucket，本地存储为空',
+  object_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '待清理的存储对象键',
+  PRIMARY KEY (file_id)
+) ENGINE=InnoDB COMMENT='待删除的存储对象';
+
 CREATE TABLE blog_article_file (
   article_id BIGINT NOT NULL COMMENT '文章ID，关联blog_article.article_id',
   file_id BIGINT NOT NULL COMMENT '文件ID，关联blog_file.file_id',

@@ -4064,7 +4064,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `file` | binary | 是 | 唯一文件字段，非空；PNG/JPEG≤10MiB、MP3/WAV/OGG/FLAC≤60MiB、UTF-8 LRC/TXT/JSON≤1MiB，不收路径/上传者 |
+| `file` | binary | 是 | 唯一文件字段，非空；PNG/JPEG/WebP≤10MiB、MP3/WAV/OGG/FLAC≤60MiB、UTF-8 LRC/TXT/JSON≤1MiB，不收路径/上传者 |
 | `usage` | string | 否 | 单个 multipart 文本字段，使用 [File 用途代码](#response-file)。省略时按文件类型填写 |
 
 #### 请求示例
@@ -4109,7 +4109,7 @@ Location: /api/v1/admin/files/42
 }
 ```
 
-单文件非空：PNG/JPEG≤10MiB、MP3/WAV/OGG/FLAC≤60MiB、UTF-8 LRC/TXT/JSON≤1MiB；multipart≤61MiB，内容识别与扩展名一致；存储和失败补偿见[文件开发约定](API_CONTRACT.md#file-consistency)。新上传默认启用服务端压缩：目标 500KiB、JPEG 起始质量 0.9、最长边 2560px；保留 PNG/JPEG 格式及 PNG 透明通道，仅采用更小的产物。sizeBytes 和内容响应长度对应实际存储字节，不保留压缩前副本；JPEG 可能有损，关闭压缩可保留原字节。目标大小不是硬上限，PNG 无损编码及 JPEG 最低质量 0.3 可能无法达到目标；压缩结果不更小时沿用原字节。每个请求按用户和可信 IP 共用每 60 秒 10 次窗口，仅计一次；超限 429/RATE_LIMITED 并返回 Retry-After。当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，旧对象不迁移，响应不返回直链。
+单文件非空。PNG/JPEG/WebP 图片≤10MiB，MP3/WAV/OGG/FLAC 音频≤60MiB，UTF-8 LRC/TXT/JSON 歌词≤1MiB，单次 multipart≤61MiB。扩展名须与服务端识别的真实内容一致。图片先校验尺寸和像素数（宽高各≤10000、总像素≤2500万），再解码校验。默认开启 app.image.compress，输出 WebP，目标 500KiB，最长边 2560px，起始质量 0.9，WebP/JPEG 最低质量 0.3。输出也可配置为 PNG 或 JPEG。换格式或缩放后可使用比原文件更大的结果。输入已是目标格式且未缩放时，只采用更小的结果。关闭压缩则保留原字节，sizeBytes、MIME 和响应长度按实际存储内容计算，历史文件不重写。 存储和失败恢复见[文件开发约定](API_CONTRACT.md#file-consistency)。每个请求按用户和可信 IP 共用每 60 秒 10 次窗口，仅计一次；超限 429/RATE_LIMITED 并返回 Retry-After。当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，旧对象不迁移，响应不返回直链。
 
 ---
 
@@ -4175,7 +4175,7 @@ Cache-Control: no-store
 | --- | --- |
 | 接口路径 | `POST /api/v1/admin/files/display-images` |
 | 访问要求 | 后台 `blog:file:upload`，与普通上传共用限流 |
-| 请求 | `multipart/form-data`，一个 `file`（非空 PNG/JPEG，最多 10 MiB），可选一个 `usage` 文本字段（图片用途，省略时为 `IMAGE`） |
+| 请求 | `multipart/form-data`，一个 `file`（非空 PNG/JPEG/WebP，最多 10 MiB），可选一个 `usage` 文本字段（图片用途，省略时为 `IMAGE`） |
 | 响应 | 201 Created，`data` 和 `Location` 为绝对 HTTP(S) 图片地址，使用 `app.sites.api-base-url` 生成 |
 
 上传成功即可匿名读取。后台用返回地址填入头像、Logo 或图标字段，保存表单后应用到对应页面。文件管理显示上传时保存的用途。部署时 `app.sites.api-base-url` 对应的反代须转发 `/api/v1/blog/display-images/`，使公开站点能加载图片。OSS 对象仍为私有。
@@ -6283,7 +6283,7 @@ Content-Type: application/json
 
 本接口是唯一的**逐项数据库事务**批量操作，不承诺所有文件共同回滚。请求结构和入口鉴权失败时使用普通错误 Result，尚未执行任何文件删除；开始处理后，按请求顺序逐项返回结果，不以首项错误掩盖后续状态。已完成的成功项不回滚，单项业务/存储失败后继续检查其余项；身份或权限失效后不再写入，剩余项分别记相应 401/403，仍保留每个请求 ID 的结果。
 
-逐项继承[既有业务规则](API_CONTRACT.md#model-12-8)的锁、引用检查和失败恢复：任何文章（含草稿、私密、回收站）仍引用时为 409/RESOURCE_IN_USE；不存在/SELF 范围外为 404；存储失败为 503 并保留元数据。对象已删除但数据库提交失败时仍可能暂留元数据，沿用单条重试清理规则，不声称恢复了文件对象。不要求版本，不输出物理路径、对象键或引用文章的敏感信息。
+逐项检查文件权限范围和站内引用。任何状态的文章、音乐或站内展示内容仍引用时返回 409/RESOURCE_IN_USE，不存在或范围外返回 404。元数据和审计提交后删除存储对象，清理失败返回 503，可按同一文件 id 重试。重试时发现新引用也返回 409，解除引用后可再次重试。不要求版本。见[文件一致性约定](API_CONTRACT.md#file-consistency)。
 
 ```http
 POST /api/v1/admin/files/batch-delete
@@ -6296,7 +6296,7 @@ Content-Type: application/json
 ```
 
 ```json
-{"code":"OK","msg":"成功","data":{"results":[{"id":"601","httpStatus":200,"code":"OK","msg":"成功"},{"id":"602","httpStatus":409,"code":"RESOURCE_IN_USE","msg":"文件仍被文章引用"}]},"errors":[]}
+{"code":"OK","msg":"成功","data":{"results":[{"id":"601","httpStatus":200,"code":"OK","msg":"成功"},{"id":"602","httpStatus":409,"code":"RESOURCE_IN_USE","msg":"文件仍被站内内容引用"}]},"errors":[]}
 ```
 
 请求超时或连接中断可能拿不到已完成项结果，先按原文件详情确认，不盲目重发全部 ID，也不能把重试时的 404 当成证明上次全部成功。
@@ -7060,7 +7060,7 @@ Content-Type: application/json
 | `LYRIC` | LRC、TXT 或 JSON 歌词文件 |
 | `ATTACHMENT` | 其他附件 |
 
-图片用途适用于 PNG/JPEG，`SONG` 适用于支持的音频，`LYRIC` 适用于支持的歌词。`ATTACHMENT` 保留给其他附件，当前接口只接收图片、音频和歌词。省略用途时按文件类型使用 `IMAGE`、`SONG`、`LYRIC` 或 `ATTACHMENT`。空值、未知代码或类型不匹配返回 `400/VALIDATION_ERROR`。
+图片用途适用于 PNG/JPEG/WebP，`SONG` 适用于支持的音频，`LYRIC` 适用于支持的歌词。`ATTACHMENT` 保留给其他附件，当前接口只接收图片、音频和歌词。省略用途时按文件类型使用 `IMAGE`、`SONG`、`LYRIC` 或 `ATTACHMENT`。空值、未知代码或类型不匹配返回 `400/VALIDATION_ERROR`。
 
 用途在上传时保存，此后变更引用也保留原用途。`publicImage`、原有读取权限和删除时的实际引用检查按各自规则执行。
 

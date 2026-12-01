@@ -2,6 +2,7 @@ package com.xuan.store;
 
 import com.xuan.cache.PublicCacheContext;
 import com.xuan.cache.PublicCacheSerializer;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -52,10 +54,12 @@ public class PublicCacheStore {
             redis.call('SET', KEYS[3], ARGV[2], 'PX', ARGV[3]); return 1
             """, Long.class);
     private static final DefaultRedisScript<Long> PROTECT = new DefaultRedisScript<>("""
-            for _, key in ipairs(KEYS) do
-                redis.call('ZREMRANGEBYSCORE', key, '-inf', ARGV[2])
-                redis.call('ZADD', key, ARGV[3], ARGV[1])
-                redis.call('PEXPIRE', key, ARGV[4])
+            for index = 1, #KEYS, 2 do
+                local writers = KEYS[index + 1]
+                redis.call('SET', KEYS[index], ARGV[1])
+                redis.call('ZREMRANGEBYSCORE', writers, '-inf', ARGV[2])
+                redis.call('ZADD', writers, ARGV[3], ARGV[1])
+                redis.call('PEXPIRE', writers, ARGV[4])
             end
             return 1
             """, Long.class);
@@ -157,7 +161,7 @@ public class PublicCacheStore {
     }
 
     /**
-     * 首次真正执行 INSERT/UPDATE/DELETE 前登记带超时时间的写保护令牌，SELECT FOR UPDATE 不会提前登记。
+     * 首次写入前切换缓存版本并登记令牌。即使提交后的切换失败，写入前的缓存也已经失效。
      */
     public void beforeMutation() {
         Set<String> domains = PublicCacheContext.evictions();
@@ -210,8 +214,13 @@ public class PublicCacheStore {
         long now = clock.millis();
         long expireAt = now + WRITER_TTL_MS;
         try {
-            Long result = stringRedisTemplate.execute(PROTECT, domains.stream().map(this::writersKey).toList(),
-                    write.token(), Long.toString(now), Long.toString(expireAt), Long.toString(WRITER_TTL_MS));
+            List<String> keys = new ArrayList<>();
+            for (String domain : domains) {
+                keys.add(prefix(domain) + "generation");
+                keys.add(writersKey(domain));
+            }
+            Long result = stringRedisTemplate.execute(PROTECT, keys, write.token(), Long.toString(now),
+                    Long.toString(expireAt), Long.toString(WRITER_TTL_MS));
             if (!Long.valueOf(1).equals(result)) {
                 throw new IllegalStateException("保护登记失败");
             }
@@ -263,6 +272,6 @@ public class PublicCacheStore {
      * 写保护登记或失效失败时阻止业务继续，对外不暴露 Redis 细节。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "公开缓存失效保护暂不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开缓存失效保护暂不可用");
     }
 }

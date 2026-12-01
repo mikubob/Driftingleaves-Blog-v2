@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.EscapeUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ErrorCode;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogSiteConfig;
@@ -63,7 +64,7 @@ public class FeedServiceImpl implements IFeedService {
         String base = publicSiteProperties.base("blog").toString();
         BlogSiteConfig config = siteConfigMapper.selectById("site");
         if (config == null || config.getIsPublic() != 1) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "公开站点配置不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开站点配置不可用");
         }
         JsonNode value = jsonMapper.readTree(config.getConfigValue());
         StringBuilder xml = new StringBuilder(XML).append(
@@ -133,7 +134,7 @@ public class FeedServiceImpl implements IFeedService {
 
         // 3. 单页或明确指定页码时返回具体 urlset，多页且未指定页码时返回 sitemapindex。
         if (wanted > pages.page) {
-            throw new BusinessException(404, "NOT_FOUND", "站点地图页不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "站点地图页不存在");
         }
         if (requested != null || pages.page == 1) {
             return OPEN + pages.body + CLOSE;
@@ -167,7 +168,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     private String articleHtml(BlogArticle row, BlogArticleContent content, String link) {
         if (content == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "文章正文不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "文章正文不可用");
         }
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? content.getHtmlContent()

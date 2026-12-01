@@ -86,6 +86,26 @@
         ORDER BY create_time, comment_id
     </select>
 
+    <!-- 查询目标评论的父链和回复分支，不读取同会话里的兄弟分支。 -->
+    <select id="publicReplyBranch" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+        WITH RECURSIVE ancestors (comment_id, parent_id) AS (
+            SELECT comment_id, parent_id FROM blog_comment WHERE comment_id = #{parentId} AND article_id = #{article}
+            UNION DISTINCT
+            SELECT c.comment_id, c.parent_id FROM blog_comment c JOIN ancestors a ON a.parent_id = c.comment_id
+            WHERE c.article_id = #{article} AND (c.comment_id = #{rootId} OR c.root_id = #{rootId})
+        ), descendants (comment_id) AS (
+            SELECT comment_id FROM blog_comment WHERE comment_id = #{parentId} AND article_id = #{article}
+            UNION DISTINCT
+            SELECT c.comment_id FROM blog_comment c JOIN descendants d ON c.parent_id = d.comment_id
+            WHERE c.article_id = #{article} AND c.root_id = #{rootId}
+        )
+        SELECT /*+ SET_VAR(cte_max_recursion_depth=4294967295) */
+            c.comment_id, c.article_id, c.user_id, c.parent_id, c.root_id, c.status, c.create_time
+        FROM blog_comment c
+        JOIN (SELECT comment_id FROM ancestors UNION SELECT comment_id FROM descendants) branch USING (comment_id)
+        ORDER BY c.create_time, c.comment_id
+    </select>
+
     <!-- 批量查询文章下多棵评论会话树（根节点及全部回复），供本人评论列表计算可见性 -->
     <select id="treeNodesByRoots" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
         SELECT comment_id, article_id, user_id, parent_id, root_id, status, create_time

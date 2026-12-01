@@ -4,6 +4,7 @@ import cn.dev33.satoken.exception.NotLoginException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
@@ -126,16 +127,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         String name = upload.getOriginalFilename();
         name = name == null ? "" : name.replaceAll("[/\\\\\\p{Cc}]", "").strip();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 255 || upload.isEmpty()) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "文件不能为空，文件名须为 1 至 255 个字符，请重新选择文件。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文件不能为空，文件名须为 1 至 255 个字符，请重新选择文件。");
         }
         String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         int limit = FileUtils.maxBytes(extension);
         if (name.lastIndexOf('.') < 0 || limit == 0) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "不支持此文件类型，请选择 PNG/JPEG 图片、MP3/WAV/OGG/FLAC 音频或 LRC/JSON/TXT 歌词。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "不支持此文件类型，请选择 PNG/JPEG 图片、MP3/WAV/OGG/FLAC 音频或 LRC/JSON/TXT 歌词。");
         }
         String mime = FileUtils.mimeType(extension);
         if (publicImage && !mime.startsWith("image/")) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "请选择 PNG 或 JPEG 图片。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请选择 PNG 或 JPEG 图片。");
         }
         if (upload.getSize() > limit) {
             throw tooLarge();
@@ -224,43 +225,54 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 删除文件，锁住文件后通过索引检查音乐与文章引用；先删除存储文件，再一起提交文件记录删除和成功日志。
+     * 删除无人引用的文件。事务提交前保存待清理信息，提交后删除存储对象。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = "delete", target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
     public void delete(long id) {
-        // 1. 锁住操作者和目标文件，复核删除权限与范围。
+        // 锁住操作者和目标文件，再检查删除权限和范围。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("delete");
         articleMapper.lockFile(id);
-        BlogFile row = requireFile(articleMapper.scopedFile(id, requireAdmin("delete")));
-
-        // 2. 检查音乐引用与 blog_article_file 关联表索引，仍被引用时拒绝删除。
-        if (musicMapper.hasFileReference(musicAttachmentPolicy.fileUrl(id))) {
-            throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被音乐引用");
-        }
-        if (fileMapper.hasArticleReference(id)) {
-            throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被文章引用");
-        }
-
-        // 3. 再次确认权限后先删存储对象，并登记未提交时的告警日志。
         Long scope = requireAdmin("delete");
+        BlogFile row = articleMapper.scopedFile(id, scope);
+        boolean retry = row == null;
+        if (retry) {
+            row = requireFile(fileMapper.pendingDeletion(id, scope));
+        }
+
+        // 重试时也要检查引用，防止删除等待清理期间被再次使用的图片。
+        if (musicMapper.hasFileReference(musicAttachmentPolicy.fileUrl(id)) || fileMapper.hasArticleReference(id)
+                || fileStore.isPublicImage(row)
+                && fileMapper.hasDisplayImageReference("/blog/display-images/" + id + "([^[:alnum:]_/%-]|$)")) {
+            throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被站内内容引用");
+        }
+        if (retry) {
+            deleteAfterCommit(row);
+            return;
+        }
+
+        // 文件记录和审计日志一起提交，提交后才删除对象。
+        scope = requireAdmin("delete");
         requireFile(articleMapper.scopedFile(id, scope));
-        fileStore.delete(row);
+        fileMapper.addPendingDeletion(row);
+        fileMapper.deleteScoped(id, scope);
+        deleteAfterCommit(row);
+    }
+
+    /** 提交后删除对象，失败时保留待删除记录，允许按同一文件id重试。 */
+    private void deleteAfterCommit(BlogFile file) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /**
-             * 文件已删除但数据库未提交时，记录清理失败，供后续重试。
-             */
+            /** 对象已删除后，在独立事务内清理待删除记录。 */
             @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED) {
-                    System.getLogger(getClass().getName()).log(System.Logger.Level.ERROR,
-                            "文件对象已删除但元数据未提交，可重试删除完成清理");
-                }
+            public void afterCommit() {
+                fileStore.delete(file);
+                TransactionTemplate cleanup = new TransactionTemplate(transactionManager);
+                cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                cleanup.executeWithoutResult(status -> fileMapper.removePendingDeletion(file.getFileId()));
             }
         });
-        fileMapper.deleteScoped(id, scope);
     }
 
     /**
@@ -402,14 +414,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 私密资源和不存在资源共用错误，避免透露其状态。
      */
     private BusinessException missing() {
-        return new BusinessException(404, "NOT_FOUND", "文件或引用内容不存在");
+        return new BusinessException(404, ErrorCode.NOT_FOUND, "文件或引用内容不存在");
     }
 
     /**
      * 存储故障让事务失败，不能返回空图片成功。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "文件存储暂不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "文件存储暂不可用");
     }
 
     /**

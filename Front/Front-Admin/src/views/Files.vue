@@ -165,12 +165,9 @@ async function upload(event) {
 }
 
 async function remove(row) {
-  const consequence = row.publicImage
-    ? '删除后，引用此公开图片的页面将无法显示图片。'
-    : '仍被文章（含回收站）或音乐（含隐藏曲目）引用的文件无法删除。'
   try {
     await ElMessageBox.confirm(
-      `删除文件「${row.originalName}」？${consequence}`,
+      `删除文件「${row.originalName}」？仍被站内内容引用的文件无法删除。`,
       '删除文件',
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )

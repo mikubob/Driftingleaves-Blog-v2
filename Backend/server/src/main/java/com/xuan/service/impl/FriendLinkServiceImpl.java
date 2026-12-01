@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.LinkApplicationDTO;
 import com.xuan.dto.LinkCreateDTO;
@@ -139,7 +140,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         int deleted = friendLinkMapper.deleteApplication(id, userId);
         sessionManager.requireActive(sessionManager.currentToken(), userId);
         if (deleted == 0) {
-            throw new BusinessException(404, "NOT_FOUND", "友链不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "友链不存在");
         }
     }
 
@@ -237,10 +238,10 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private void validateUrls(LinkApplicationDTO request) {
         if (!UrlPolicy.valid(request.getUrl())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "友链地址无效，请填写以 http:// 或 https:// 开头的外部地址。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "友链地址无效，请填写以 http:// 或 https:// 开头的外部地址。");
         }
         if (!UrlPolicy.valid(request.getAvatar())) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "友链头像地址无效，请填写以 http:// 或 https:// 开头的外部图片地址。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "友链头像地址无效，请填写以 http:// 或 https:// 开头的外部图片地址。");
         }
     }
 
@@ -269,7 +270,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private void requireAvailableApplicant(long applicantId, SysUser applicant) {
         if (applicant == null || applicant.getStatus() != 1) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "所选用户不存在或已禁用。");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "所选用户不存在或已禁用。");
         }
         if (friendLinkMapper.findApplication(applicantId) != null) {
             throw new BusinessException(409, "STATE_CONFLICT", "所选用户已有友链申请。");
@@ -300,7 +301,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private <T extends BlogFriendLink> T requireLink(T row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "友链不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "友链不存在");
         }
         return row;
     }

@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.ArticleCacheEvict;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.PublicCacheRead;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.AdminArticleQueryDTO;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.dto.ArticleWriteDTO;
@@ -198,7 +199,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         Map<Long, BlogCategory> categories = batchCategories(raw.getRecords());
         Map<Long, List<BlogTag>> tags = batchTags(raw.getRecords());
         return PageResult.from(raw.convert(row -> publicView(row, new ArticlePublicVO(),
-                categories.get(row.getCategoryId()), tags.getOrDefault(row.getArticleId(), List.of()))));
+                row.getCategoryId() == null ? null : categories.get(row.getCategoryId()),
+                tags.getOrDefault(row.getArticleId(), List.of()))));
     }
 
     /**
@@ -220,7 +222,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     public AuthorPublicVO publicAuthor(long userId) {
         AuthorPublicVO value = articleMapper.publicAuthor(userId, now());
         if (value == null) {
-            throw new BusinessException(404, "NOT_FOUND", "作者不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "作者不存在");
         }
         return value;
     }
@@ -243,7 +245,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         Map<Long, Long> commentCounts = batchCommentCounts(ids);
         return PageResult.from(raw.convert(row -> {
             ArticlePublicVO value = publicView(row, new ArticlePublicVO(),
-                    categories.get(row.getCategoryId()), tags.getOrDefault(row.getArticleId(), List.of()));
+                    row.getCategoryId() == null ? null : categories.get(row.getCategoryId()),
+                    tags.getOrDefault(row.getArticleId(), List.of()));
             value.setCommentCount(commentCounts.getOrDefault(row.getArticleId(), 0L));
             return LikedArticleVO.builder().likedAt(row.getLikedAt()).article(value).build();
         }));
@@ -342,7 +345,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         Map<Long, List<BlogTag>> tags = batchTags(raw.getRecords());
         Map<Long, Long> commentCounts = batchCommentCounts(ids);
         return PageResult.from(raw.convert(row -> adminView(row, new ArticleAdminVO(),
-                categories.get(row.getCategoryId()), tags.getOrDefault(row.getArticleId(), List.of()),
+                row.getCategoryId() == null ? null : categories.get(row.getCategoryId()),
+                tags.getOrDefault(row.getArticleId(), List.of()),
                 commentCounts.getOrDefault(row.getArticleId(), 0L))));
     }
 
@@ -424,7 +428,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         // 3. 拿齐锁后检查文件是否可引用，以及分类、标签是否仍然存在。
         validateFiles(next.fileIds(), locked.files());
         if (!categoryExists) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "分类不存在");
         }
         requireTags(locked.tags(), request.getTagIds());
 
@@ -564,7 +568,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         for (long id : new TreeSet<>(ids)) {
             BlogFile file = locked.get(id);
             if (file == null || articleMapper.scopedFile(id, "SELF".equals(scope) ? actor : null) == null) {
-                throw new BusinessException(400, "VALIDATION_ERROR", "引用文件不存在或不在文件权限范围内");
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "引用文件不存在或不在文件权限范围内");
             }
             fileStore.requireAvailable(file);
         }
@@ -578,7 +582,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     private void lockAssociations(Long category, List<Long> tags) {
         if (category != null && articleMapper.lockCategory(category) == null) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "分类不存在");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "分类不存在");
         }
         requireTags(tagService.lockExistingTagsForArticle(tags), tags);
     }
@@ -586,7 +590,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     /** 拒绝写入不存在的标签。 */
     private void requireTags(Set<Long> existingTags, List<Long> requestedTags) {
         if (!existingTags.containsAll(requestedTags)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "标签不存在");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "标签不存在");
         }
     }
 
@@ -601,7 +605,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         }
         if (!UrlPolicy.valid(
                 request.getOriginalUrl()) || (request.getArticleType() != 1 && request.getOriginalUrl() == null)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "转载和翻译必须提供合法原文URL");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "转载和翻译必须提供合法原文URL");
         }
     }
 
@@ -614,7 +618,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     private void requirePublishable(String markdown, int type, String original) {
         if (markdown.isBlank() || !UrlPolicy.valid(original) || (type != 1 && original == null)) {
-            throw new BusinessException(400, "VALIDATION_ERROR", "发布须提供非空白正文及有效原文来源");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "发布须提供非空白正文及有效原文来源");
         }
     }
 
@@ -670,7 +674,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     private ArticleRow requireArticle(ArticleRow row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
         }
         return row;
     }
@@ -695,7 +699,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     private BlogArticleContent content(long id) {
         BlogArticleContent value = articleMapper.content(id);
         if (value == null) {
-            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "文章正文暂不可用");
+            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "文章正文暂不可用");
         }
         return value;
     }
@@ -1056,7 +1060,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             articleMapper.clearFiles(articleId);
             articleMapper.clearViewArticle(articleId);
             if (articleMapper.deleteScoped(articleId, requireAdmin("purge")) != 1) {
-                throw new BusinessException(404, "NOT_FOUND", "文章不存在");
+                throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
             }
         }
     }

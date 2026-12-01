@@ -61,10 +61,14 @@ services:
       OAUTH_QQ_CLIENT_SECRET: "${OAUTH_QQ_CLIENT_SECRET:-}"
       OAUTH_QQ_REDIRECT_URI: "${OAUTH_QQ_REDIRECT_URI:-}"
       UPLOAD_ROOT: /app/uploads
+      LOGGING_FILE_NAME: /app/logs/backend.log
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAX_HISTORY: "15"
+      LOGGING_LOGBACK_ROLLINGPOLICY_FILE_NAME_PATTERN: /app/logs/backend.%d{yyyy-MM-dd}.%i.log.gz
       TZ: Asia/Shanghai
       JAVA_OPTS: -Xms512m -Xmx1024m
     volumes:
       - uploads:/app/uploads
+      - backend-logs:/app/logs
       # 外部生产配置目录（Spring Boot 自动加载 /app/config/application-prd.yml），不纳入 Git。
       - ./config:/app/config:ro
     deploy:
@@ -127,6 +131,7 @@ services:
 
 volumes:
   uploads:
+  backend-logs:
 
 networks:
   driftingleaves:

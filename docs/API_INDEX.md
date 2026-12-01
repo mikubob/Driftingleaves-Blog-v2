@@ -174,7 +174,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [上传普通附件](API_ADMIN.md#api-82) | `POST /api/v1/admin/files` |
 | [上传公开展示图片](API_ADMIN.md#display-image-upload) | `POST /api/v1/admin/files/display-images` |
 | [预览后台原文件](API_ADMIN.md#api-83) | `GET /api/v1/admin/files/{fileId}/content` |
-| [批量删除文件](API_ADMIN.md#batch-file-delete) | `POST /api/v1/admin/files/batch-delete` |
+| [批量删除未被引用的文件](API_ADMIN.md#batch-file-delete) | `POST /api/v1/admin/files/batch-delete` |
 
 ### 1.14 站长资料与社交链接
 

@@ -61,7 +61,7 @@ public interface IFileService extends IService<BlogFile> {
     FileContent displayImage(long id);
 
     /**
-     * 根据id删除文件，加锁后检查全部文章和音乐引用；无人引用才删除文件及数据库记录，文件删除失败时保留记录。
+     * 根据id删除无人引用的文件，先提交元数据删除，再清理存储对象；清理失败可按原id重试。
      */
     void delete(long id);
 

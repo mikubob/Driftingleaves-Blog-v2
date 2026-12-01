@@ -3,6 +3,7 @@ package com.xuan.security;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.stp.StpInterface;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
 import com.xuan.mapper.AuthorizationMapper;
@@ -147,7 +148,7 @@ public class AuthorizationProvider implements StpInterface {
             scope = "SELF";
         }
         if (scope == null) {
-            throw new BusinessException(403, "FORBIDDEN", "没有操作权限");
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有操作权限");
         }
         return scope;
     }

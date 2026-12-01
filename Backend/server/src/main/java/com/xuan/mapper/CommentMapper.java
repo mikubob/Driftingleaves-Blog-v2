@@ -19,6 +19,10 @@ import java.util.List;
 @Mapper
 public interface CommentMapper extends BaseMapper<BlogComment> {
 
+    /** 查询目标评论的祖先和回复分支，供公开回复分页检查可见性。 */
+    List<CommentNode> publicReplyBranch(@Param("article") long article, @Param("rootId") long rootId,
+            @Param("parentId") long parentId);
+
     /** 根据文章id和评论id删除评论，调用方先删除子回复。 */
     void deleteArticleComment(@Param("id") long articleId, @Param("comment") long commentId);
 

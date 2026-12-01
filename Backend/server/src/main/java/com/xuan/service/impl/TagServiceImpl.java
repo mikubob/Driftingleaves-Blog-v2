@@ -3,6 +3,7 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.dto.TagQueryDTO;
@@ -86,7 +87,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     public TagPublicDetailVO publicDetail(String slug) {
         TagPublicDetailVO value = tagMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
-            throw new BusinessException(404, "NOT_FOUND", "标签不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "标签不存在");
         }
         return value;
     }
@@ -193,7 +194,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     private BlogTag requireTag(BlogTag row) {
         if (row == null) {
-            throw new BusinessException(404, "NOT_FOUND", "标签不存在");
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "标签不存在");
         }
         return row;
     }

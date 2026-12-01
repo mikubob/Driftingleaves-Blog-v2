@@ -36,6 +36,9 @@ public class FileProperties {
             return false;
         }
         for (String value : publicOrigins) {
+            if (value == null) {
+                return false;
+            }
             try {
                 URI uri = URI.create(value);
                 if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
@@ -43,7 +46,7 @@ public class FileProperties {
                         || uri.getRawFragment() != null || !uri.getPath().isEmpty()) {
                     return false;
                 }
-            } catch (IllegalArgumentException | NullPointerException exception) {
+            } catch (IllegalArgumentException exception) {
                 return false;
             }
         }

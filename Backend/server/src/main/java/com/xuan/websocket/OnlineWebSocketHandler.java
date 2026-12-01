@@ -1,5 +1,6 @@
 package com.xuan.websocket;
 
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.OnlineBinding;
 import com.xuan.policy.OnlineIdentityPolicy;
@@ -365,7 +366,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         if (member.binding != null && now - member.lastSeen >= 75_000) {
             discard(member, new CloseStatus(4000, "心跳超时"));
             publish(null);
-            throw new BusinessException(400, "VALIDATION_ERROR", "心跳已超时");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "心跳已超时");
         }
     }
 
@@ -561,14 +562,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 返回协议错误，不回显客户端发送内容。
      */
     private BusinessException invalidMessage() {
-        return new BusinessException(400, "VALIDATION_ERROR", "在线消息不符合协议");
+        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "在线消息不符合协议");
     }
 
     /**
      * 返回依赖错误，不暴露连接或身份信息。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, "SERVICE_UNAVAILABLE", "在线连接暂不可用");
+        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "在线连接暂不可用");
     }
 
     /**

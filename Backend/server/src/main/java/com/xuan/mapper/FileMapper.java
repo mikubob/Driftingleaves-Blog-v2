@@ -44,6 +44,18 @@ public interface FileMapper extends BaseMapper<BlogFile> {
      */
     boolean hasArticleReference(@Param("fileId") long fileId);
 
+    /** 检查站内保存的公开展示图片地址，包括正文内嵌图片。 */
+    boolean hasDisplayImageReference(@Param("pathPattern") String pathPattern);
+
+    /** 记录已删除元数据的存储对象，允许物理删除失败后重试。 */
+    void addPendingDeletion(BlogFile file);
+
+    /** 按文件id和上传者范围查找待删除的存储对象。 */
+    BlogFile pendingDeletion(@Param("id") long id, @Param("uploader") Long uploader);
+
+    /** 清理已成功删除的存储对象记录。 */
+    void removePendingDeletion(@Param("id") long id);
+
     /**
      * 检查指定文章是否引用了指定文件，走 blog_article_file 主键查询。
      *
