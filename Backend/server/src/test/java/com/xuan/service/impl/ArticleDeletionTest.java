@@ -10,6 +10,7 @@ import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.policy.ArticleAttachmentPolicy;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ICommentService;
 import com.xuan.service.ITagService;
 import com.xuan.service.IUserService;
@@ -62,7 +63,7 @@ class ArticleDeletionTest {
     private final AuthorizationProvider authorizationProvider = mock(AuthorizationProvider.class);
     private final ArticleServiceImpl service = new ArticleServiceImpl(articleMapper, commentService, tagService,
             null, null, userMapper, userService, sessionManager, authorizationProvider,
-            mock(ArticleAttachmentPolicy.class), null, JsonMapper.builder().build());
+            mock(ArticleAttachmentPolicy.class), null, JsonMapper.builder().build(), mock(FileReferences.class));
 
     /** 准备有文章删除权限的操作者。 */
     @BeforeEach
@@ -168,10 +169,10 @@ class ArticleDeletionTest {
                 actualUserMapper, userService, sessionManager, authorizationProvider, json);
         CommentServiceImpl comments = new CommentServiceImpl(sessions.getMapper(CommentMapper.class),
                 null, actualArticleMapper, null, actualUserMapper, userService, sessionManager,
-                authorizationProvider, json, null, null, null);
+                authorizationProvider, json, null, null, null, database.fileReferences());
         ArticleServiceImpl tested = new ArticleServiceImpl(failingArticleMapper, comments, tags,
                 null, null, actualUserMapper, userService, sessionManager, authorizationProvider,
-                mock(ArticleAttachmentPolicy.class), null, json);
+                mock(ArticleAttachmentPolicy.class), null, json, database.fileReferences());
 
         List<Long> articleIds = jdbc.queryForList("""
                 SELECT article_id FROM blog_article
@@ -205,8 +206,8 @@ class ArticleDeletionTest {
                     VALUES (1, 'fixture.png', 'relations-test/fixture.png', 'image/png', 1)
                     """);
             jdbc.update("""
-                    INSERT INTO blog_article_file (article_id, file_id)
-                    SELECT ?, file_id FROM blog_file WHERE object_key = 'relations-test/fixture.png'
+                    INSERT INTO blog_file_reference (source_type, source_key, file_id)
+                    SELECT 'ARTICLE', ?, file_id FROM blog_file WHERE object_key = 'relations-test/fixture.png'
                     """, first);
             jdbc.update("""
                     INSERT INTO blog_page_view (article_id, site_code, page_path)
@@ -236,7 +237,7 @@ class ArticleDeletionTest {
         assertEquals(first, jdbc.queryForObject(
                 "SELECT article_id FROM blog_page_view WHERE page_path = '/articles/test-purge'", Long.class));
         assertEquals(1, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM blog_article_file WHERE article_id = ?", Integer.class, first));
+                "SELECT COUNT(*) FROM blog_file_reference WHERE source_type = 'ARTICLE' AND source_key = CAST(? AS CHAR)", Integer.class, first));
 
         // 3. 恢复真实写入后重试，确认文章关联已清理，文件和浏览明细仍保留。
         resumeArticleFileCleanup(failingArticleMapper, actualArticleMapper, second);
@@ -252,7 +253,7 @@ class ArticleDeletionTest {
         assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM blog_article_like WHERE article_id = ?", Integer.class, first));
         assertEquals(0, jdbc.queryForObject(
-                "SELECT COUNT(*) FROM blog_article_file WHERE article_id = ?", Integer.class, first));
+                "SELECT COUNT(*) FROM blog_file_reference WHERE source_type = 'ARTICLE' AND source_key = CAST(? AS CHAR)", Integer.class, first));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM blog_file WHERE object_key = 'relations-test/fixture.png'", Integer.class));
         assertNull(jdbc.queryForObject(

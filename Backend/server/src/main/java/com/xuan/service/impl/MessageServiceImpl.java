@@ -33,6 +33,7 @@ import com.xuan.policy.MessageVisibilityPolicy;
 import com.xuan.properties.AuthProperties;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IMessageService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -102,6 +103,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     private final CaptchaStore captchaStore;
     private final AuthProperties authProperties;
     private final ObjectProvider<IMessageService> self;
+    private final FileReferences fileReferences;
 
     /**
      * 校验算术验证码并发表留言，先在事务外核验验证码与客户端信息，再调用事务方法落库。
@@ -311,6 +313,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
 
         // 4. 保存后登记通知，只有事务提交且留言通过审核才发送。
         messageMapper.insert(row);
+        fileReferences.images("MESSAGE", row.getMessageId(), row.getContent());
         if (row.getStatus() == 1) {
             subscriptionNotifier.afterMessageApproved(row.getMessageId());
         }
@@ -487,6 +490,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
 
         // 3. 保存回复后登记提交后的通知，不在事务提交前发送邮件。
         messageMapper.insert(row);
+        fileReferences.images("MESSAGE", row.getMessageId(), row.getContent());
         subscriptionNotifier.afterMessageApproved(row.getMessageId());
         return privateView(required(messageMapper.scoped(row.getMessageId(), null)), actor);
     }
@@ -652,6 +656,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         }
         for (long target : ids.reversed()) {
             messageMapper.deleteById(target);
+            fileReferences.clear("MESSAGE", target);
         }
     }
 

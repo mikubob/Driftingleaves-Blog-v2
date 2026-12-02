@@ -38,6 +38,7 @@ import com.xuan.ratelimit.AuthRateLimiter;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
 import com.xuan.store.EmailCodeStore;
@@ -103,6 +104,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private final AuthRateLimiter authRateLimiter;
     private final AuthProperties authProperties;
     private final IpLocationResolver ipLocationResolver;
+    private final FileReferences fileReferences;
 
     /**
      * 分页查询用户，在同一个只读事务中读取用户和全部角色，只返回允许展示的资料，不直接返回数据库实体。
@@ -173,6 +175,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         } catch (DuplicateKeyException exception) {
             throw identityConflict(user, exception);
         }
+        fileReferences.images("USER", user.getUserId(), user.getAvatar());
         return adminView(userMapper.selectById(user.getUserId()));
     }
 
@@ -211,6 +214,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         } catch (DuplicateKeyException exception) {
             throw identityConflict(user, exception);
         }
+        fileReferences.images("USER", user.getUserId(), user.getAvatar());
 
         retireSubscriptionForEmailChange(user);
         return adminProfile(userMapper.selectById(userId));
@@ -340,6 +344,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             userMapper.clearPageViewUser(userId);
             userMapper.clearAuditUser(userId);
             userMapper.deleteById(userId);
+            fileReferences.clear("USER", userId);
         }
         // 3. 确认还有有效管理员，再撤销被删用户的会话。授权缓存等事务提交后再清理。
         requireRemainingAdmin();
@@ -691,6 +696,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         } catch (DuplicateKeyException exception) {
             throw identityConflict(user, exception);
         }
+        fileReferences.images("USER", user.getUserId(), user.getAvatar());
         if (request.hasEmail()) {
             retireSubscriptionForEmailChange(user);
         }
@@ -972,6 +978,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         } catch (DuplicateKeyException exception) {
             throw identityConflict(user, exception);
         }
+        fileReferences.images("USER", user.getUserId(), user.getAvatar());
 
         // 2. 只分配启用的 member，初始化不完整就让整个注册失败。
         if (userMapper.assignMember(user.getUserId()) != 1) {

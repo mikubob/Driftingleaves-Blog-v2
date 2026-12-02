@@ -296,12 +296,13 @@ CREATE TABLE blog_file_deletion (
   PRIMARY KEY (file_id)
 ) ENGINE=InnoDB COMMENT='待删除的存储对象';
 
-CREATE TABLE blog_article_file (
-  article_id BIGINT NOT NULL COMMENT '文章ID，关联blog_article.article_id',
-  file_id BIGINT NOT NULL COMMENT '文件ID，关联blog_file.file_id',
-  PRIMARY KEY (article_id, file_id),
-  KEY idx_article_file_file (file_id, article_id)
-) ENGINE=InnoDB COMMENT='文章正文与封面引用的站内文件；应用负责删除关联和检查文件引用';
+CREATE TABLE blog_file_reference (
+  source_type VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '引用来源',
+  source_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '来源记录的主键或配置键',
+  file_id BIGINT NOT NULL COMMENT '站内文件ID',
+  PRIMARY KEY (source_type, source_key, file_id),
+  KEY idx_file_reference_file (file_id, source_type, source_key)
+) ENGINE=InnoDB COMMENT='站内文件引用，随业务记录在同一事务内维护';
 
 CREATE TABLE blog_site_config (
   config_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '唯一配置键，如site、comment',

@@ -17,6 +17,7 @@ import com.xuan.model.ResourceVersion;
 import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IMusicService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -40,6 +41,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -58,6 +60,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private final MusicAttachmentPolicy musicAttachmentPolicy;
     private final FileStore fileStore;
     private final ArticleMapper articleMapper;
+    private final FileReferences fileReferences;
 
     /**
      * 查询公开音乐列表。
@@ -111,7 +114,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
-        lockFiles(request);
+        MusicFiles files = lockFiles(request);
         requireAdmin("create");
         validateFiles(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl(), request.getLyricType());
         requireAdmin("create");
@@ -119,6 +122,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         assign(row, request);
         row.setStatus(request.getStatus());
         musicMapper.insert(row);
+        fileReferences.replace("MUSIC", row.getMusicId(), files.attachments());
+        fileReferences.replace("MUSIC_IMAGE", row.getMusicId(), files.images());
         return profile(musicMapper.selectById(row.getMusicId()));
     }
 
@@ -133,7 +138,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
-        lockFiles(request);
+        MusicFiles files = lockFiles(request);
         BlogMusic row = musicMapper.lockById(id);
         requireAdmin("update");
         requireItem(row);
@@ -142,6 +147,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         requireAdmin("update");
         assign(row, request);
         musicMapper.replace(row);
+        fileReferences.replace("MUSIC", row.getMusicId(), files.attachments());
+        fileReferences.replace("MUSIC_IMAGE", row.getMusicId(), files.images());
         return profile(musicMapper.selectById(id));
     }
 
@@ -154,10 +161,11 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         request.setLyricUrl(musicAttachmentPolicy.normalizeUrl(request.getLyricUrl()));
     }
 
-    /**
-     * 新引用按 ID 升序加锁，始终早于音乐行锁，与文件删除共用锁。
-     */
-    private void lockFiles(MusicWriteDTO request) {
+    private record MusicFiles(Set<Long> attachments, Set<Long> images) {
+    }
+
+    /** 在锁曲目前，按文件id升序锁住媒体附件及封面中的展示图片。 */
+    private MusicFiles lockFiles(MusicWriteDTO request) {
         var ids = new TreeSet<Long>();
         for (String url : Arrays.asList(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl())) {
             Long id = musicAttachmentPolicy.fileId(url);
@@ -165,9 +173,11 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 ids.add(id);
             }
         }
-        for (long id : ids) {
-            articleMapper.lockFile(id);
-        }
+        var imageIds = FileReferences.imageIds(request.getCoverUrl());
+        Set<Long> allFiles = new TreeSet<>(ids);
+        allFiles.addAll(imageIds);
+        var locked = fileReferences.lockFiles(allFiles);
+        return new MusicFiles(ids, fileReferences.displayFiles(imageIds, locked));
     }
 
     /**
@@ -277,6 +287,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.musicMapper.deleteById(id);
+            fileReferences.clear("MUSIC", id);
+            fileReferences.clear("MUSIC_IMAGE", id);
         }
     }
 

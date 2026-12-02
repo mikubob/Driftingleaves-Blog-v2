@@ -433,34 +433,34 @@
     <!-- 查询文章引用的全部站内文件 ID，按文件 ID 升序排列 -->
     <select id="fileIds" resultType="long">
         SELECT file_id
-        FROM blog_article_file
-        WHERE article_id = #{id}
+        FROM blog_file_reference
+        WHERE source_type = 'ARTICLE' AND source_key = CAST(#{id} AS CHAR)
         ORDER BY file_id
     </select>
 
     <!-- 批量查询多篇文章引用的去重站内文件 ID，按文件 ID 升序排列 -->
     <select id="fileIdsByArticles" resultType="long">
         SELECT DISTINCT file_id
-        FROM blog_article_file
-        WHERE article_id IN
+        FROM blog_file_reference
+        WHERE source_type = 'ARTICLE' AND source_key IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">
-            #{id}
+            CAST(#{id} AS CHAR)
         </foreach>
         ORDER BY file_id
     </select>
 
     <!-- 清空文章的全部站内文件引用关联 -->
     <delete id="clearFiles">
-        DELETE FROM blog_article_file
-        WHERE article_id = #{id}
+        DELETE FROM blog_file_reference
+        WHERE source_type = 'ARTICLE' AND source_key = CAST(#{id} AS CHAR)
     </delete>
 
     <!-- 批量新增文章与站内文件的复合主键关联 -->
     <insert id="addFiles">
-        INSERT INTO blog_article_file (article_id, file_id)
+        INSERT INTO blog_file_reference (source_type, source_key, file_id)
         VALUES
         <foreach collection="files" item="file" separator=", ">
-            (#{id}, #{file})
+            ('ARTICLE', #{id}, #{file})
         </foreach>
     </insert>
 

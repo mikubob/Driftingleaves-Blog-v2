@@ -48,7 +48,7 @@ class RelationCleanupTest {
         UserServiceImpl service = new UserServiceImpl(users, null, null,
                 database.sessions().getMapper(AuthorizationMapper.class), mock(AuthorizationProvider.class),
                 mock(UserAuthCache.class), null, adminSession, null, JsonMapper.builder().build(),
-                null, null, null, null, null);
+                null, null, null, null, null, database.fileReferences());
 
         // 1. 为两个用户建立关联，并让其中一个用户被评论引用。
         long articleId = jdbc.queryForObject("SELECT article_id FROM blog_article WHERE slug = 'v2-demo-article-01'",
@@ -140,7 +140,7 @@ class RelationCleanupTest {
         ArticleAttachmentPolicy attachments = mock(ArticleAttachmentPolicy.class);
         when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
         ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
-                tags, null, null, users, writerIdentity, actor(1L), authorization, attachments, null, json);
+                tags, null, null, users, writerIdentity, actor(1L), authorization, attachments, null, json, database.fileReferences());
 
         jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");
         long tagId = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'relations-concurrent-tag'", Long.class);

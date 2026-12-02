@@ -11,6 +11,7 @@ import com.xuan.mapper.UserMapper;
 import com.xuan.model.ResourceVersion;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ISiteOwnerProfileService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -40,6 +41,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /**
      * 查询站长公开资料。
@@ -115,6 +117,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         } else {
             siteOwnerProfileMapper.replace(row);
         }
+        fileReferences.images("OWNER", 1L, row.getAvatar());
         return profile(siteOwnerProfileMapper.selectById(1L));
     }
 

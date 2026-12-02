@@ -37,11 +37,7 @@ docker-compose ps
 
 ### 已有 V2 库升级
 
-2026-12-02 只读核对时，后端连接 `mysql_8:3306/driftingleaves`，与部署目录的 `.env` 一致。库中有 30 张表，文章文件关联表已存在，仍有 33 个历史外键，尚无 `blog_file_deletion`。从这个版本升级时按以下顺序操作。
-
-1. 核对目标库、外键和索引，备份并暂停写入。查询和中断恢复步骤见[存量库迁移说明](../sql/README.md#存量库迁移与中断恢复)。
-2. 在该库执行[应用层关联迁移](../sql/migrations/20261130_application_relations.sql)，移除历史外键。确认剩余外键数为 0，文章文件关联表的主键及文件索引仍在。
-3. 执行[文件删除迁移](../sql/migrations/20261202_file_deletion.sql)，确认 `blog_file_deletion` 已建好，再启动新版后端。新版由 Service 检查引用、限制删除和清理关联。
+2026-12-02 只读核对时，现网 `mysql_8` 容器中的 `driftingleaves` 使用 MySQL 8.0.45，已有 `blog_article_file` 与 `blog_file_deletion`，历史外键已移除。从该结构升级时，按[存量库迁移说明](../sql/README.md#存量库迁移与中断恢复)备份并暂停写入，执行[统一文件引用迁移](../sql/migrations/20261202_file_references.sql)，核对回填结果后启动新版后端。
 
 ## 配置可信代理
 

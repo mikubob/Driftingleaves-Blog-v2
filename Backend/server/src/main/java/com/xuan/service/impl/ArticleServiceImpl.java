@@ -33,6 +33,7 @@ import com.xuan.policy.CommentVisibilityPolicy;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IArticleService;
 import com.xuan.service.ICommentService;
 import com.xuan.service.ITagService;
@@ -99,6 +100,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     private final ArticleAttachmentPolicy articleAttachmentPolicy;
     private final FileStore fileStore;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /** 保存文章前锁定的文件和标签。 */
     private record LockedRelations(Map<Long, BlogFile> files, Set<Long> tags) {
@@ -264,7 +266,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     public ArticlePublicDetailVO publicDetail(String slug) {
         LocalDateTime at = now();
         ArticleRow row = requireArticle(articleMapper.publicBySlug(slug, at, false));
-        // 附件合法性已在文章保存时校验并落库到 blog_article_file，详情读取不再重复解析全文。
+        // 附件合法性已在文章保存时校验并落库到 blog_file_reference，详情读取不再重复解析全文。
         String markdown = content(row.getArticleId()).getMarkdownContent();
         ArticlePublicDetailVO cached = self.getObject().cachedPublicDetail(row, markdown);
         ArticlePublicDetailVO value = BeanUtil.copyProperties(cached, ArticlePublicDetailVO.class);
@@ -378,7 +380,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         requireAdmin("create");
         validateWrite(request);
         References references = articleAttachmentPolicy.inspect(null, request.getMarkdownContent(), request.getCoverUrl());
-        lockAssociations(request.getCategoryId(), request.getTagIds());
+        Long categoryId = request.getCategoryId();
+        if (categoryId != null && articleMapper.lockCategory(categoryId) == null) {
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "分类不存在");
+        }
+        var images = fileReferences.lockImages(references.coverUrl(), request.getMarkdownContent(), references.html());
+        requireTags(tagService.lockExistingTagsForArticle(request.getTagIds()), request.getTagIds());
 
         // 2. 字典行也可能等待，拿齐锁后不能沿用等待前的 Token 和权限。
         requireAdmin("create");
@@ -391,7 +398,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .build();
         apply(article, request, references.coverUrl());
         articleMapper.insert(article);
-        saveContentAndRelations(article.getArticleId(), request, references.html(), references.fileIds());
+        saveContentAndRelations(article.getArticleId(), request, references.html(), references.fileIds(), images);
         return profile(articleMapper.scoped(article.getArticleId(), null, false));
     }
 
@@ -418,7 +425,11 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         requireArticle(articleMapper.scoped(id, scope, false));
         Long categoryId = request.getCategoryId();
         boolean categoryExists = categoryId == null || articleMapper.lockCategory(categoryId) != null;
-        LockedRelations locked = lockRelations(List.of(id), next.fileIds(), request.getTagIds());
+        var candidates = FileReferences.imageIds(next.coverUrl(), request.getMarkdownContent(), next.html());
+        Set<Long> allFiles = new TreeSet<>(next.fileIds());
+        allFiles.addAll(candidates);
+        LockedRelations locked = lockRelations(List.of(id), allFiles, request.getTagIds());
+        var images = fileReferences.displayFiles(candidates, locked.files());
         ArticleRow article = lockArticle(id, "update", revision, locked);
         requireNormal(article);
         if (article.getStatus() == 1) {
@@ -435,7 +446,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         // 4. 更新文章元数据与正文、标签及文件引用关联，返回最新详情与版本。
         apply(article, request, next.coverUrl());
         articleMapper.updateArticle(article, requireAdmin("update"));
-        saveContentAndRelations(id, request, next.html(), next.fileIds());
+        saveContentAndRelations(id, request, next.html(), next.fileIds(), images);
         return profile(articleMapper.scoped(id, null, false));
     }
 
@@ -523,10 +534,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         // 1. 合并已有和待写入的文件引用，按id升序锁文件，锁完再处理标签。
         Set<Long> fileIds = new TreeSet<>(articleMapper.fileIdsByArticles(articleIds));
         fileIds.addAll(addedFiles);
-        Map<Long, BlogFile> lockedFiles = new HashMap<>();
-        for (long fileId : fileIds) {
-            lockedFiles.put(fileId, articleMapper.lockFile(fileId));
-        }
+        Map<Long, BlogFile> lockedFiles = fileReferences.lockFiles(fileIds);
 
         // 2. 合并已有和待写入的标签，统一拿共享锁，防止保存期间标签被删。
         Set<Long> tagIds = new HashSet<>(articleMapper.tagIdsByArticles(articleIds));
@@ -572,19 +580,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             }
             fileStore.requireAvailable(file);
         }
-    }
-
-    /**
-     * 先锁分类，再锁标签，防止创建文章期间分类、标签被删除。
-     *
-     * @param category 分类可空，后台可引用隐藏分类
-     * @param tags 入口已确认数量、不重复及ID格式的完整集合
-     */
-    private void lockAssociations(Long category, List<Long> tags) {
-        if (category != null && articleMapper.lockCategory(category) == null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "分类不存在");
-        }
-        requireTags(tagService.lockExistingTagsForArticle(tags), tags);
     }
 
     /** 拒绝写入不存在的标签。 */
@@ -648,10 +643,13 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @param id 新建或已锁定文章ID
      * @param request 完整正文和标签集合，字典已锁定
      * @param html 服务端生成并清理后的公开 HTML
-     * @param fileIds 正文与封面引用的站内文件ID集合
+     * @param fileIds 文章上下文附件id
+     * @param images 公开展示图片id
      */
-    private void saveContentAndRelations(long id, ArticleWriteDTO request, String html, Set<Long> fileIds) {
+    private void saveContentAndRelations(long id, ArticleWriteDTO request, String html, Set<Long> fileIds,
+            Set<Long> images) {
         articleMapper.saveContent(id, request.getMarkdownContent(), html);
+        fileReferences.replace("ARTICLE_IMAGE", id, images);
 
         // 替换这篇文章的标签关联，空列表会清空旧关联。
         articleMapper.clearTags(id);
@@ -1058,6 +1056,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             articleMapper.clearTags(articleId);
             articleMapper.deleteLikes(articleId);
             articleMapper.clearFiles(articleId);
+            fileReferences.clear("ARTICLE_IMAGE", articleId);
             articleMapper.clearViewArticle(articleId);
             if (articleMapper.deleteScoped(articleId, requireAdmin("purge")) != 1) {
                 throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");

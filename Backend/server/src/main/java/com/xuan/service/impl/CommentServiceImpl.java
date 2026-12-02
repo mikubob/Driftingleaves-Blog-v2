@@ -31,6 +31,7 @@ import com.xuan.policy.DiscussionConfigPolicy;
 import com.xuan.properties.AuthProperties;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ICommentService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -94,6 +95,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private final IpLocationResolver ipLocationResolver;
     private final CaptchaStore captchaStore;
     private final AuthProperties authProperties;
+    private final FileReferences fileReferences;
 
     /**
      * 分页查询根评论或整组回复，在同一只读事务中检查文章和所属会话树。
@@ -274,6 +276,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         long actor = requireMember("blog:comment:create");
         userMapper.lockById(actor);
         BlogSiteConfig config = lockConfig();
+        var images = fileReferences.lockImages(request.getContent());
         articleMapper.scoped(article, null, true);
         requireMember("blog:comment:create");
         requirePublic(article);
@@ -326,6 +329,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                 && !(roles.contains("author") && current.getAuthorId() == actor);
         comment.setStatus(reviewRequired ? 0 : 1);
         commentMapper.insert(comment);
+        fileReferences.replace("COMMENT", comment.getCommentId(), images);
         return ownView(commentMapper.scoped(comment.getCommentId(), null, actor, false), new CommentOwnVO());
     }
 
@@ -593,6 +597,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         }
         for (long id : ids.reversed()) {
             commentMapper.deleteArticleComment(row.getArticleId(), id);
+            fileReferences.clear("COMMENT", id);
         }
     }
 
@@ -623,6 +628,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         while (!commentsWithoutReplies.isEmpty()) {
             long commentId = commentsWithoutReplies.remove();
             commentMapper.deleteArticleComment(articleId, commentId);
+            fileReferences.clear("COMMENT", commentId);
             deleted++;
             Long parentId = parentByCommentId.get(commentId);
             if (parentId != null && remainingReplies.merge(parentId, -1, Integer::sum) == 0) {

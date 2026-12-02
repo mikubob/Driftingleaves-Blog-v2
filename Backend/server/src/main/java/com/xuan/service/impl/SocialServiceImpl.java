@@ -16,6 +16,7 @@ import com.xuan.model.ResourceVersion;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ISocialService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -51,6 +52,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /**
      * 查询公开社交链接列表。
@@ -103,6 +105,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         assign(row, request);
         row.setStatus(request.getStatus());
         socialMapper.insert(row);
+        fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
         return profile(socialMapper.selectById(row.getSocialId()));
     }
 
@@ -119,6 +122,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
         socialMapper.replace(row);
+        fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
         return profile(socialMapper.selectById(id));
     }
 
@@ -203,6 +207,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.socialMapper.deleteById(id);
+            fileReferences.clear("SOCIAL", id);
         }
     }
 

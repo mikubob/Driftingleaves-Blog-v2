@@ -19,6 +19,7 @@ import com.xuan.model.LinkApplicationRow;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -68,6 +69,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final FileReferences fileReferences;
 
     /**
      * 获取展示中的友链，排序相同时按 ID 排，不返回后台状态和时间。
@@ -125,6 +127,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         row.setSortOrder(0);
         row.setStatus(0);
         friendLinkMapper.insertLink(row, userId, "APPLICATION");
+        fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
         friendLinkMapper.saveApplicationCount(userId, date, used + 1);
         return friendLinkMapper.selectById(row.getLinkId());
     }
@@ -142,6 +145,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         if (deleted == 0) {
             throw new BusinessException(404, ErrorCode.NOT_FOUND, "友链不存在");
         }
+        fileReferences.clear("LINK", id);
     }
 
     /**
@@ -186,6 +190,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         row.setSortOrder(request.getSortOrder());
         row.setStatus(request.getStatus());
         friendLinkMapper.insertLink(row, applicantId, "ADMIN");
+        fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
         return friendLinkMapper.selectById(row.getLinkId());
     }
 
@@ -208,6 +213,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         setSiteFields(row, request);
         row.setSortOrder(request.getSortOrder());
         friendLinkMapper.updateLink(row, applicantId);
+        fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
         BlogFriendLink updated = friendLinkMapper.selectById(id);
         return new LinkProfileVO<>(updated, revision(updated, applicantId));
     }
@@ -341,6 +347,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             friendLinkMapper.deleteById(id);
+            fileReferences.clear("LINK", id);
         }
     }
 

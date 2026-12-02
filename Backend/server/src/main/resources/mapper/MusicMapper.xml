@@ -47,37 +47,14 @@
         WHERE music_id = #{row.musicId}
     </update>
 
-    <!-- 检查是否存在任意状态曲目引用指定文件地址 -->
-    <select id="hasFileReference" resultType="boolean">
-        SELECT EXISTS (
-            SELECT 1
-            FROM blog_music
-            WHERE cover_url = #{url}
-               OR audio_url = #{url}
-               OR lyric_url = #{url}
-        )
-    </select>
-
-    <!-- 检查是否存在启用状态的公开曲目引用指定文件地址 -->
+    <!-- 按文件id查引用，再检查对应曲目是否公开 -->
     <select id="hasPublicFileReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
-            FROM blog_music
-            WHERE status = 1
-              AND (cover_url = #{url} OR audio_url = #{url} OR lyric_url = #{url})
+            FROM blog_file_reference r
+            JOIN blog_music m ON m.music_id = CAST(r.source_key AS UNSIGNED)
+            WHERE r.file_id = #{id} AND r.source_type = 'MUSIC' AND m.status = 1
         )
-    </select>
-
-    <!-- 加行锁查询一条引用指定文件地址的公开曲目 -->
-    <select id="lockPublicFileReference" resultType="com.xuan.entity.BlogMusic">
-        SELECT music_id, title, artist, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
-               sort_order, status, create_time, update_time
-        FROM blog_music
-        WHERE status = 1
-          AND (cover_url = #{url} OR audio_url = #{url} OR lyric_url = #{url})
-        ORDER BY music_id
-        LIMIT 1
-        FOR UPDATE
     </select>
 
     <!-- 更新音乐展示状态 -->

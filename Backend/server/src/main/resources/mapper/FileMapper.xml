@@ -30,25 +30,40 @@
         ORDER BY create_time DESC, file_id DESC
     </select>
 
-    <!-- 按完整展示图片路径检查已保存的图片和富文本引用，包括非公开数据。 -->
-    <select id="hasDisplayImageReference" resultType="boolean">
-        SELECT EXISTS (
-            SELECT 1 FROM sys_user WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM site_owner_profile WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_friend_link WHERE REGEXP_LIKE(avatar, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM cv_experience WHERE REGEXP_LIKE(logo_url, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM cv_skill WHERE REGEXP_LIKE(icon, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM home_social_link WHERE REGEXP_LIKE(icon, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_music WHERE REGEXP_LIKE(cover_url, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_article WHERE REGEXP_LIKE(cover_url, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_article_content WHERE REGEXP_LIKE(markdown_content, #{pathPattern}, 'c')
-                OR REGEXP_LIKE(html_content, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_comment WHERE REGEXP_LIKE(content, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_message WHERE REGEXP_LIKE(content, #{pathPattern}, 'c')
-            UNION ALL SELECT 1 FROM blog_site_config
-                WHERE REGEXP_LIKE(CAST(config_value AS CHAR), #{pathPattern}, 'c')
-        )
+    <sql id="lockFileIds">
+        WHERE file_id IN
+        <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
+        ORDER BY file_id
+        FOR UPDATE
+    </sql>
+
+    <select id="lockFiles" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
+               size_bytes, create_time
+        FROM blog_file
+        <include refid="lockFileIds"/>
     </select>
+
+    <select id="lockPendingFiles" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, storage_type, object_key
+        FROM blog_file_deletion
+        <include refid="lockFileIds"/>
+    </select>
+
+    <delete id="clearDeletedFileReferences">
+        DELETE FROM blog_file_reference WHERE file_id = #{id}
+    </delete>
+
+    <delete id="clearReferences">
+        DELETE FROM blog_file_reference WHERE source_type = #{type} AND source_key = #{key}
+    </delete>
+
+    <insert id="addReferences">
+        INSERT INTO blog_file_reference (source_type, source_key, file_id) VALUES
+        <foreach collection="ids" item="id" separator=", ">
+            (#{type}, #{key}, #{id})
+        </foreach>
+    </insert>
 
     <insert id="addPendingDeletion">
         INSERT INTO blog_file_deletion (file_id, uploader_id, storage_type, bucket, object_key)
@@ -62,6 +77,7 @@
         <if test="uploader != null">
             AND uploader_id = #{uploader}
         </if>
+        FOR UPDATE
     </select>
 
     <delete id="removePendingDeletion">
@@ -77,11 +93,11 @@
         </if>
     </delete>
 
-    <!-- 检查文件是否仍被任意文章引用，走 idx_article_file_file 索引 -->
-    <select id="hasArticleReference" resultType="boolean">
+    <!-- 按文件id检查站内引用 -->
+    <select id="hasReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
-            FROM blog_article_file
+            FROM blog_file_reference
             WHERE file_id = #{fileId}
         )
     </select>
@@ -90,8 +106,8 @@
     <select id="hasArticleFileReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
-            FROM blog_article_file
-            WHERE article_id = #{articleId}
+            FROM blog_file_reference
+            WHERE source_type = 'ARTICLE' AND source_key = CAST(#{articleId} AS CHAR)
               AND file_id = #{fileId}
         )
     </select>

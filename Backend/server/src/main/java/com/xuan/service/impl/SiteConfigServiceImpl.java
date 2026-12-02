@@ -9,6 +9,7 @@ import com.xuan.exception.BusinessException;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ISiteConfigService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -49,6 +50,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /**
      * SQL 同时限制 site 与公开标记，不会因为错误公开 comment 而暴露审核策略。
@@ -106,6 +108,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
         row.setDescription(request.getDescription());
         row.setIsPublic(request.getIsPublic());
         siteConfigMapper.updateConfig(row);
+        fileReferences.images("CONFIG", key, row.getConfigValue());
         return profile(siteConfigMapper.selectById(key));
     }
 

@@ -6,19 +6,7 @@
 
 初始化脚本已包含用户最近登录 IP/地域，以及评论和留言发布时的地域、系统和浏览器字段，不需要额外执行升级脚本。新评论和留言由服务端从可信请求 IP 查询省市，从 User-Agent 识别系统与浏览器；公开响应不返回完整 IP 和原始 UA，未知字段允许为空。
 
-### 已有数据库启用手动 IP 封禁
-
-新库直接使用初始化基线。已有库在部署新版后端前，在对应的 V2 数据库中执行一次以下变更。
-
-```sql
-ALTER TABLE blog_visitor
-  ADD COLUMN blocked_ip_address VARCHAR(45) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL
-    COMMENT '封禁时固定的IP；NULL表示没有IP封禁' AFTER blocked_until,
-  ADD KEY idx_visitor_blocked_ip (blocked_ip_address, blocked_until),
-  ADD CONSTRAINT ck_visitor_block_ip CHECK (is_blocked = 1 OR blocked_ip_address IS NULL);
-```
-
-旧的封禁标记仍只限制访问统计。部署后在访客管理里重新选择「封禁 IP」，才会拦截对应地址的公开站点 API。
+初始化基线与现网库均已有 `blog_visitor.blocked_ip_address`。在访客管理选择「封禁 IP」可以拦截对应地址的公开站点 API。
 
 用户 IP/地域在成功登录时更新，访客 IP/省市在采集时更新；访客和浏览明细保存完整 IP，仅后台相应权限可见。地域取离线库结果，无法识别时显示未知，回环地址显示本地。
 
@@ -26,9 +14,7 @@ ALTER TABLE blog_visitor
 
 - [demo_data.sql](demo_data.sql)：V2 通用演示数据，含文章、评论/留言回复链、属地与设备、访客与浏览统计、友链、隐藏音乐、订阅和虚构日志；只补充缺失的演示记录，不覆盖已有数据。数量、初始化要求、导入方法和验证见 [DEMO_DATA.md](DEMO_DATA.md)。
 - [drifting_leaves_v2.sql](drifting_leaves_v2.sql)：空库初始化基线，包含业务表、待清理文件表、基础角色、初始管理员、权限字典、后台菜单和站点配置。
-- [migrations/20261128_phase4_indexes_and_relations.sql](migrations/20261128_phase4_indexes_and_relations.sql)：历史增量脚本，适用于尚无文章、评论和留言存量的旧版 V2 库。脚本新增 `blog_article_file` 关联表、为 `blog_comment` 与 `blog_message` 增加 `root_id` 列与会话树索引、为 `blog_article` 与 `blog_page_view` 补充复合索引。存在历史回复的早期库需要在隔离副本中准备并验证含会话根 ID 回填的升级方案。
-- [migrations/20261130_application_relations.sql](migrations/20261130_application_relations.sql)：在已完成 Phase 4 的存量库中移除由应用接管的外键。备份后暂停旧版本写入，执行成功后启动配套应用。业务行、回收时间、主键和唯一索引均保留。空库直接用当前基线。
-- [migrations/20261202_file_deletion.sql](migrations/20261202_file_deletion.sql)：现有 V2 库部署新版后端前执行。新增待删除对象表，用于按原文件 id 重试存储清理。新建空库直接导入基线。
+- [统一文件引用迁移](migrations/20261202_file_references.sql) 适用于已移除历史外键、已有文章关联表和待删除文件表的现网 V2 结构。执行步骤见下文。直接导入含站内文件链接的业务数据时，也须在同一事务维护引用。
 - [cv_demo_data.sql](cv_demo_data.sql)：已有 V2 表结构上的虚构简历演示数据，目标库为 `driftingleaves`，补充个人资料、社交链接、教育、工作、项目经历和技能；可重复执行，跳过已有个人资料、相同 URL 的社交链接、同类型同标题的经历及同名技能，不覆盖这些记录。
 
 在 MySQL 客户端执行（路径可按实际位置修改）：
@@ -55,30 +41,25 @@ SOURCE D:/CodingFiles/Blog/DriftingLeavesV2/sql/cv_demo_data.sql;
 
 ### 存量库迁移与中断恢复
 
-1. 确认目标库已完成 Phase 4。停止所有应用实例、定时任务和其他写入方，备份该库的数据和结构，并确认备份可恢复。记录当前应用版本。用下列查询确认目标库名，将实际外键按表名、约束名及列与迁移脚本和原基线核对。标准结构应有 33 组不同的表名和外键名。复合外键会显示多行。确认 `blog_comment` 的普通索引 `fk_comment_root (root_id, article_id)` 与会话查询使用的 `idx_comment_root (article_id, root_id, create_time, comment_id)`。结构有差异时先查明原因，再决定能否应用标准脚本。
+1. 停止后端实例、定时任务及其他写入方，备份目标库并确认可恢复。用下列查询确认目标库中有 `blog_article_file` 和 `blog_file_deletion`，外键查询返回空。首次执行时，统一引用表及保留表应尚未创建。
 
    ```sql
    SELECT DATABASE();
-   SELECT k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION, k.COLUMN_NAME,
-          k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME,
-          r.DELETE_RULE, r.UPDATE_RULE
-   FROM information_schema.KEY_COLUMN_USAGE k
-   JOIN information_schema.REFERENTIAL_CONSTRAINTS r
-     ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
-    AND r.TABLE_NAME = k.TABLE_NAME
-    AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
-   WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME IS NOT NULL
-   ORDER BY k.TABLE_NAME, k.CONSTRAINT_NAME, k.ORDINAL_POSITION;
-   SHOW INDEX FROM blog_comment;
+   SELECT TABLE_NAME FROM information_schema.TABLES
+   WHERE TABLE_SCHEMA = DATABASE()
+     AND TABLE_NAME IN ('blog_article_file', 'blog_file_deletion', 'blog_file_reference',
+                        'blog_article_file_before_unification');
+   SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+   WHERE CONSTRAINT_SCHEMA = DATABASE();
    ```
 
-2. 执行迁移，遇错即停。各条 `ALTER TABLE` 分别提交。中断后保持停写，重新执行核对查询，并用 `SHOW CREATE TABLE` 检查出错表。查清失败原因后，从原脚本复制尚未完成的语句。对包含多个 `DROP FOREIGN KEY` 的语句，只保留当前仍存在且定义匹配的约束。只有根评论外键已移除且同名普通索引仍存在、列顺序符合预期时，才执行 `DROP INDEX fk_comment_root`。按原顺序继续，检查结果中无本次计划移除的外键与普通索引，且 `idx_comment_root` 仍在，再启动配套版本。
+2. 选择目标库并执行[统一文件引用迁移](migrations/20261202_file_references.sql)，客户端遇错即停。脚本回填后通过一条 `RENAME TABLE` 切换两张表，并输出各来源条数和新旧文章附件条数。核对结果后启动新版后端。
 
-3. 若无法确认现行结构、无法安全完成迁移，或需要退回旧版，按停写时保存的备份恢复迁移前的库，再启动与之配套的旧版后端。若迁移后已接受新写入，先保全这些写入并确认恢复点及数据补录方案。数据库和应用成对回退，旧版仍依赖外键清理关联。
+3. 如果在表切换前中断，保持停写并排除错误，再重跑脚本，回填会重新生成。如果已切换，检查 `blog_file_reference` 与 `blog_article_file_before_unification` 并核对条数。需要回退时，用对应备份恢复数据库与旧版后端。已接受的新写入先保全，再确认如何补录。
 
 ### 验证关联清理和迁移
 
-在单独的数据目录启动 MySQL 并禁用网络监听，Windows 命名管道取 `dl_relations_` 加 32 位小写十六进制随机值。将 Phase 4 后的旧基线导入该实例的 `relations_legacy` 库，导入本仓库的演示数据，再执行应用关联迁移。运行 `mvn -B -ntp -f Backend/pom.xml "-Drelations.test.mysql.pipe=管道名" verify`，测试通过该管道检查文章与用户删除、关联清理与历史保留，以及文章保存与标签删除的并发顺序。该测试会修改测试数据，每次用新实例运行。
+在单独的数据目录启动 MySQL 并禁用网络监听，Windows 命名管道取 `dl_relations_` 加 32 位小写十六进制随机值。将当前基线与演示数据导入该实例的 `relations_legacy` 库。运行 `mvn -B -ntp -f Backend/pom.xml "-Drelations.test.mysql.pipe=管道名" verify`，验证文件引用、关联清理及并发顺序。测试会修改测试数据，每次使用新的隔离库。
 
 ## 表与关系
 
@@ -89,7 +70,7 @@ SOURCE D:/CodingFiles/Blog/DriftingLeavesV2/sql/cv_demo_data.sql;
 | 角色 | `sys_role`、`sys_user_role` | 多角色、状态、内容数据范围 |
 | 接口权限 | `sys_permission`、`sys_role_permission` | 独立权限码及角色授权，接口可复用同一权限码 |
 | 后台菜单 | `sys_menu`、`sys_role_menu` | 目录、页面、按钮树及角色可访问节点 |
-| 文章 | `blog_article`、`blog_article_content`、`blog_article_file` | 元数据、正文一对一、文章引用站内文件关联；草稿/发布/下架、公开/私密、回收站 |
+| 文章 | `blog_article`、`blog_article_content`、`blog_file_reference` | 元数据、正文一对一、站内文件按业务来源关联；草稿/发布/下架、公开/私密、回收站 |
 | 分类标签 | `blog_category`、`blog_tag`、`blog_article_tag` | 一篇文章一个可选分类、多个标签 |
 | 互动 | `blog_comment`、`blog_article_like` | 登录评论、同文章回复、审核、每用户每文章一次点赞 |
 | 站点 | `blog_friend_link`、`blog_friend_link_quota`、`blog_file`、`blog_site_config` | 友链和申请额度、文件元数据、显式可公开的配置 |
@@ -122,8 +103,8 @@ erDiagram
     blog_article ||--o{ blog_article_like : likes
     sys_user ||--o{ blog_article_like : likes
     sys_user ||--o{ blog_file : uploads
-    blog_article ||--o{ blog_article_file : attaches
-    blog_file ||--o{ blog_article_file : linked
+    blog_article ||--o{ blog_file_reference : attaches
+    blog_file ||--o{ blog_file_reference : linked
 ```
 
 `blog_article_content.article_id` 与文章同 id。应用在同一事务中保存文章、正文和标签。

@@ -16,6 +16,7 @@ import com.xuan.model.ResourceVersion;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.ISkillService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -51,6 +52,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /**
      * 查询公开技能列表。
@@ -104,6 +106,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         assign(row, request);
         row.setStatus(request.getStatus());
         skillMapper.insert(row);
+        fileReferences.images("SKILL", row.getSkillId(), row.getIcon());
         return profile(skillMapper.selectById(row.getSkillId()));
     }
 
@@ -120,6 +123,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
         skillMapper.replace(row);
+        fileReferences.images("SKILL", row.getSkillId(), row.getIcon());
         return profile(skillMapper.selectById(id));
     }
 
@@ -201,6 +205,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.skillMapper.deleteById(id);
+            fileReferences.clear("SKILL", id);
         }
     }
 

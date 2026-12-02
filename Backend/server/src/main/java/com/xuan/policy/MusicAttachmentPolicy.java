@@ -63,13 +63,6 @@ public class MusicAttachmentPolicy {
     }
 
     /**
-     * 生成音乐文件读取地址，匿名读取时仍要检查曲目是否展示及是否引用该文件。
-     */
-    public String fileUrl(long id) {
-        return "/api/v1/blog/music/files/" + id + "/content";
-    }
-
-    /**
      * 返回附件地址错误，不带原 URL、存储路径或私密文件的存在信息。
      */
     private BusinessException invalid() {

@@ -41,29 +41,8 @@ public interface MusicMapper extends BaseMapper<BlogMusic> {
      */
     int replace(@Param("row") BlogMusic row);
 
-    /**
-     * 检查是否存在任意状态曲目引用指定文件地址
-     *
-     * @param url 文件访问地址
-     * @return 是否被引用
-     */
-    boolean hasFileReference(@Param("url") String url);
-
-    /**
-     * 检查是否存在启用状态的公开曲目引用指定文件地址，用于公开附件只读鉴权。
-     *
-     * @param url 文件访问地址
-     * @return 是否被公开曲目引用
-     */
-    boolean hasPublicFileReference(@Param("url") String url);
-
-    /**
-     * 加行锁查询一条引用指定文件地址的公开曲目
-     *
-     * @param url 文件访问地址
-     * @return 锁定的公开曲目，无匹配时返回 null
-     */
-    BlogMusic lockPublicFileReference(@Param("url") String url);
+    /** 检查文件是否被公开曲目使用。 */
+    boolean hasPublicFileReference(@Param("id") long id);
 
     /**
      * 更新音乐展示状态

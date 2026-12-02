@@ -16,7 +16,6 @@ import com.xuan.model.ArticleRow;
 import com.xuan.model.FileContent;
 import com.xuan.policy.FileContentPolicy;
 import com.xuan.policy.FileUploadUsagePolicy;
-import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.properties.ImageProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.PageResult;
@@ -77,7 +76,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final FileContentPolicy fileContentPolicy;
-    private final MusicAttachmentPolicy musicAttachmentPolicy;
     private final FileStore fileStore;
     private final ImageProperties imageProperties;
     private final PublicSiteProperties publicSiteProperties;
@@ -243,9 +241,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         }
 
         // 重试时也要检查引用，防止删除等待清理期间被再次使用的图片。
-        if (musicMapper.hasFileReference(musicAttachmentPolicy.fileUrl(id)) || fileMapper.hasArticleReference(id)
-                || fileStore.isPublicImage(row)
-                && fileMapper.hasDisplayImageReference("/blog/display-images/" + id + "([^[:alnum:]_/%-]|$)")) {
+        if (fileMapper.hasReference(id)) {
             throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被站内内容引用");
         }
         if (retry) {
@@ -270,7 +266,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 fileStore.delete(file);
                 TransactionTemplate cleanup = new TransactionTemplate(transactionManager);
                 cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                cleanup.executeWithoutResult(status -> fileMapper.removePendingDeletion(file.getFileId()));
+                cleanup.executeWithoutResult(status -> {
+                    fileMapper.removePendingDeletion(file.getFileId());
+                    fileMapper.clearDeletedFileReferences(file.getFileId());
+                });
             }
         });
     }
@@ -302,7 +301,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     public FileContent musicAttachment(long fileId) {
         BlogFile file = readOnly(() -> {
             BlogFile candidate = requireFile(articleMapper.scopedFile(fileId, null));
-            if (!musicMapper.hasPublicFileReference(musicAttachmentPolicy.fileUrl(fileId))) {
+            if (!musicMapper.hasPublicFileReference(fileId)) {
                 throw missing();
             }
             return candidate;

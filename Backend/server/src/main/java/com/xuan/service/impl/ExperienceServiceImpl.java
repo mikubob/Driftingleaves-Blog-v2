@@ -16,6 +16,7 @@ import com.xuan.model.ResourceVersion;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.FileReferences;
 import com.xuan.service.IExperienceService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -53,6 +54,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+    private final FileReferences fileReferences;
 
     /**
      * 查询公开经历列表。
@@ -110,6 +112,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         assign(row, request);
         row.setStatus(request.getStatus());
         experienceMapper.insert(row);
+        fileReferences.images("EXPERIENCE", row.getExperienceId(), row.getLogoUrl(), row.getContent());
         return profile(experienceMapper.selectById(row.getExperienceId()));
     }
 
@@ -126,6 +129,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         RevisionUtils.check(profile(row).getRevision(), revision);
         assign(row, request);
         experienceMapper.replace(row);
+        fileReferences.images("EXPERIENCE", row.getExperienceId(), row.getLogoUrl(), row.getContent());
         return profile(experienceMapper.selectById(id));
     }
 
@@ -213,6 +217,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.experienceMapper.deleteById(id);
+            fileReferences.clear("EXPERIENCE", id);
         }
     }
 

@@ -2,6 +2,10 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
+import com.xuan.mapper.FileMapper;
+import com.xuan.properties.AliOssProperties;
+import com.xuan.service.FileReferences;
+import com.xuan.store.FileStore;
 import org.apache.ibatis.session.LocalCacheScope;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -19,6 +23,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** 连接通过独立命名管道启动的 MySQL，并加载应用的 Mapper。 */
 record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions, TransactionTemplate transaction) {
+
+    FileReferences fileReferences() {
+        return new FileReferences(sessions.getMapper(FileMapper.class),
+                new FileStore(null, new AliOssProperties(), null));
+    }
 
     /** 使用导入演示数据并完成迁移的测试库。 */
     static RelationsMySqlTestDatabase connect() throws Exception {

@@ -7,6 +7,8 @@ import com.xuan.entity.BlogFile;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 文件数据访问接口
  */
@@ -36,16 +38,23 @@ public interface FileMapper extends BaseMapper<BlogFile> {
      */
     int deleteScoped(@Param("id") long id, @Param("uploader") Long uploader);
 
-    /**
-     * 检查文件是否仍被任意文章引用，走 blog_article_file 索引查询。
-     *
-     * @param fileId 文件 ID
-     * @return 是否存在文章引用
-     */
-    boolean hasArticleReference(@Param("fileId") long fileId);
+    /** 按id顺序锁定一批文件。 */
+    List<BlogFile> lockFiles(@Param("ids") List<Long> ids);
 
-    /** 检查站内保存的公开展示图片地址，包括正文内嵌图片。 */
-    boolean hasDisplayImageReference(@Param("pathPattern") String pathPattern);
+    /** 锁住等待存储清理的文件，用于检查展示图片。 */
+    List<BlogFile> lockPendingFiles(@Param("ids") List<Long> ids);
+
+    /** 清除物理删除成功前新登记的展示图片引用。 */
+    void clearDeletedFileReferences(@Param("id") long id);
+
+    /** 按文件id检查站内引用。 */
+    boolean hasReference(@Param("fileId") long fileId);
+
+    /** 清空指定业务记录的文件引用。 */
+    void clearReferences(@Param("type") String type, @Param("key") String key);
+
+    /** 批量记录同一来源的文件引用。 */
+    void addReferences(@Param("type") String type, @Param("key") String key, @Param("ids") List<Long> ids);
 
     /** 记录已删除元数据的存储对象，允许物理删除失败后重试。 */
     void addPendingDeletion(BlogFile file);
@@ -57,7 +66,7 @@ public interface FileMapper extends BaseMapper<BlogFile> {
     void removePendingDeletion(@Param("id") long id);
 
     /**
-     * 检查指定文章是否引用了指定文件，走 blog_article_file 主键查询。
+     * 检查指定文章是否引用了指定文件，走 blog_file_reference 主键查询。
      *
      * @param articleId 文章 ID
      * @param fileId 文件 ID
