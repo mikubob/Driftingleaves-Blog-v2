@@ -57,4 +57,10 @@ docker inspect --format '{{with index .NetworkSettings.Networks "driftingleaves"
 
 OSS 验收需执行一次上传、读取和删除，确认私有对象经本站接口可读，并清理本次测试文件。`InvalidAccessKeyId` 表示云端不认可当前 AccessKey，需在阿里云确认凭据有效，不能通过更改 Bucket ACL 或切换本地存储解决。
 
+管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 上游读取超时为 180 秒，给大文件写入 OSS 留出时间。文件列表 GET 共用第一个路径，也使用该读取超时。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 60 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。测试结束后删除该文件。
+
+```bash
+docker-compose exec nginx nginx -t && docker-compose exec nginx nginx -s reload
+```
+
 首次部署后，从浏览器验证四端的静态页面和各自的 `/api/v1/` 请求，再检查 Blog 登录和在线人数连接。

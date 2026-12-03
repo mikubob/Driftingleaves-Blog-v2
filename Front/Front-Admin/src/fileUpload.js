@@ -27,16 +27,16 @@ function prepareUpload(file, kind, usage) {
 }
 
 /** 上传普通附件。 */
-export async function uploadFile(file, kind, usage) {
+export async function uploadFile(file, kind, usage, onUploadProgress) {
   const { body, extension } = prepareUpload(file, kind, usage)
-  const { data } = await request('/admin/files', { method: 'POST', body })
+  const { data } = await request('/admin/files', { method: 'POST', body, onUploadProgress })
   return { file: data, extension }
 }
 
 /** 上传公开展示图片，返回可用于前台的地址。 */
-export async function uploadDisplayImage(file, usage) {
+export async function uploadDisplayImage(file, usage, onUploadProgress) {
   const { body } = prepareUpload(file, 'image', usage)
-  const { data } = await request('/admin/files/display-images', { method: 'POST', body })
+  const { data } = await request('/admin/files/display-images', { method: 'POST', body, onUploadProgress })
   if (typeof data !== 'string' || !/^https?:\/\//i.test(data)) {
     throw new Error('未收到可用的图片地址，请在文件管理中检查上传结果。')
   }

@@ -136,6 +136,43 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
   async function onRendered() {
     await nextTick()
     const root = renderer.value?.$el
+    // 快速反向切换时，从代码块当前显示的高度继续动画。
+    for (const details of root?.querySelectorAll('details.md-editor-code') || []) {
+      const summary = details.querySelector(':scope > summary')
+      if (!summary || summary.onclick) {
+        continue
+      }
+
+      let animation
+      let expanding
+      summary.onclick = event => {
+        if (event.defaultPrevented || event.target.closest('a, button, input, label, [role="button"]')) {
+          return
+        }
+
+        event.preventDefault()
+        const startHeight = details.offsetHeight
+        expanding = animation ? !expanding : !details.open
+        if (animation) {
+          animation.onfinish = null
+          animation.cancel()
+        }
+        details.open = true
+
+        const borderHeight = details.offsetHeight - details.clientHeight
+        const endHeight = expanding ? details.offsetHeight : summary.offsetHeight + borderHeight
+        animation = details.animate(
+          [{ height: `${startHeight}px` }, { height: `${endHeight}px` }],
+          { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'both' },
+        )
+        animation.onfinish = () => {
+          details.open = expanding
+          animation.cancel()
+          animation = undefined
+        }
+      }
+    }
+
     for (const copy of root?.querySelectorAll('.md-editor-copy-button') || []) {
       copy.setAttribute('role', 'button')
       copy.setAttribute('tabindex', '0')

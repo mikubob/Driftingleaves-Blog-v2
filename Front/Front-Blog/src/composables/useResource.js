@@ -4,6 +4,7 @@ import { onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 export function useResource(source, load) {
   const data = shallowRef(null)
   const error = ref('')
+  const errorStatus = ref(null)
   const loading = ref(false)
   let controller
 
@@ -13,6 +14,7 @@ export function useResource(source, load) {
     controller = current
     loading.value = true
     error.value = ''
+    errorStatus.value = null
     data.value = null
     try {
       const result = await load(current.signal)
@@ -22,6 +24,7 @@ export function useResource(source, load) {
     } catch (failure) {
       if (!current.signal.aborted) {
         error.value = failure.message
+        errorStatus.value = failure.status ?? null
       }
     } finally {
       if (!current.signal.aborted) {
@@ -32,5 +35,5 @@ export function useResource(source, load) {
 
   watch(source, reload, { immediate: true })
   onScopeDispose(() => controller?.abort())
-  return reactive({ data, error, loading, reload })
+  return reactive({ data, error, errorStatus, loading, reload })
 }

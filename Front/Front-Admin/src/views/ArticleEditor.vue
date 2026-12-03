@@ -37,6 +37,7 @@ import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '../
 import RequestError from '../components/RequestError.vue'
 import EmojiPicker from '../shared/EmojiPicker.vue'
 import ImagePreview from '../components/ImagePreview.vue'
+import FileUploadProgress from '../components/FileUploadProgress.vue'
 
 const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
@@ -85,7 +86,9 @@ const revision = ref('')
 const status = ref(0)
 const loading = ref(true)
 const saving = ref(false)
-const uploading = ref(false)
+const uploading = ref('')
+const uploadLabel = ref('')
+const uploadPercentage = ref(null)
 const error = ref('')
 const categories = ref([])
 const tags = ref([])
@@ -270,14 +273,22 @@ async function uploadImages(files, callback, cover = false) {
       return
     }
   }
-  uploading.value = true
+  uploading.value = cover ? 'cover' : 'body'
   try {
     const urls = []
-    for (const file of files) {
+    for (const [index, file] of files.entries()) {
+      uploadLabel.value = files.length > 1 ? `正文图片 ${index + 1}/${files.length}` : '正文图片'
+      uploadPercentage.value = null
       const body = new FormData()
       body.append('file', file)
       body.append('usage', cover ? 'ARTICLE_COVER' : 'ARTICLE_IMAGE')
-      const { data } = await request('/admin/files', { method: 'POST', body })
+      const { data } = await request('/admin/files', {
+        method: 'POST',
+        body,
+        onUploadProgress(percentage) {
+          uploadPercentage.value = percentage
+        },
+      })
       urls.push(`/api/v1/blog/articles/${id.value}/files/${data.fileId}/content`)
     }
     if (cover) {
@@ -289,7 +300,8 @@ async function uploadImages(files, callback, cover = false) {
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {
-    uploading.value = false
+    uploadPercentage.value = null
+    uploading.value = ''
   }
 }
 
@@ -380,7 +392,7 @@ onBeforeUnmount(() => {
         <el-button
           size="small"
           type="primary"
-          :disabled="!editable || uploading"
+          :disabled="!editable || !!uploading"
           :loading="saving"
           @click="save(false)"
         >
@@ -390,7 +402,7 @@ onBeforeUnmount(() => {
           v-if="can('blog:article:publish')"
           size="small"
           type="success"
-          :disabled="!editable || uploading"
+          :disabled="!editable || !!uploading"
           :loading="saving"
           @click="save(true)"
         >
@@ -425,6 +437,12 @@ onBeforeUnmount(() => {
             <el-option v-for="item in previewThemes" :key="item" :label="item" :value="item" />
           </el-select>
         </div>
+        <FileUploadProgress
+          v-if="uploading === 'body'"
+          class="editor-upload-progress"
+          :label="uploadLabel"
+          :percentage="uploadPercentage"
+        />
         <MdEditor
           ref="mdEditor"
           v-model="form.markdownContent"
@@ -514,7 +532,7 @@ onBeforeUnmount(() => {
             <el-upload
               :show-file-list="false"
               :http-request="({ file }) => uploadImages([file], null, true)"
-              :disabled="!editable || saving || uploading"
+              :disabled="!editable || saving || !!uploading"
               accept="image/png,image/jpeg,image/webp"
               class="cover-uploader"
             >
@@ -524,8 +542,9 @@ onBeforeUnmount(() => {
                 alt="文章封面预览"
                 class="cover-preview"
               />
-              <div v-else class="cover-placeholder">{{ uploading ? '上传中…' : '点击上传封面' }}</div>
+              <div v-else class="cover-placeholder">点击上传封面</div>
             </el-upload>
+            <FileUploadProgress v-if="uploading === 'cover'" label="封面" :percentage="uploadPercentage" />
             封面地址
             <el-input
               v-model="form.coverUrl"
@@ -675,6 +694,22 @@ onBeforeUnmount(() => {
 .editor-panel :deep(.md-editor-toolbar-wrapper) {
   border-bottom: 1px solid #e4e7ed;
   background: #fafafa;
+}
+
+.editor-upload-progress {
+  padding: 8px 12px;
+  background: var(--el-bg-color);
+}
+
+.editor-panel:has(:deep(.md-editor-fullscreen)) .editor-upload-progress {
+  position: fixed;
+  inset: auto 16px 36px;
+  z-index: 10001;
+  width: min(360px, calc(100% - 32px));
+  margin-inline: auto;
+  border-radius: 8px;
+  corner-shape: squircle;
+  box-shadow: var(--el-box-shadow-light);
 }
 
 /* 代码块头部不能遮挡离页确认弹窗。 */

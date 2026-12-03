@@ -65,10 +65,45 @@ function validateNumbers(value, key = '') {
   }
 }
 
+/** 发送上传表单，按浏览器报告的请求体字节数更新进度。 */
+function sendUpload(url, { method, headers, body, signal, onUploadProgress }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+
+    const xhr = new XMLHttpRequest()
+    xhr.upload.addEventListener('progress', ({ lengthComputable, loaded, total }) => {
+      if (lengthComputable && total > 0) {
+        onUploadProgress(Math.floor(loaded / total * 100))
+      }
+    })
+    xhr.open(method, url)
+    for (const [name, value] of headers) {
+      xhr.setRequestHeader(name, value)
+    }
+    xhr.addEventListener('load', () => {
+      resolve({
+        status: xhr.status,
+        ok: xhr.status >= 200 && xhr.status < 300,
+        headers: { get: (name) => xhr.getResponseHeader(name) },
+        json: () => JSON.parse(xhr.responseText),
+      })
+    })
+    xhr.addEventListener('error', () => reject(new TypeError('上传请求连接失败。')))
+    xhr.addEventListener('abort', () => reject(signal?.reason ?? new DOMException('上传已取消。', 'AbortError')))
+    const abort = () => xhr.abort()
+    xhr.addEventListener('loadend', () => signal?.removeEventListener('abort', abort))
+    xhr.send(body)
+    signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
 /** 发送后台请求，统一处理登录状态、Result 响应、版本和限流提示；失败后不自动重试。 */
 export async function request(path, {
   body, revision, captcha, expectedUserId = sessionUserId(), blob = false, rateLimitInForm = false,
-  fatalFailure = false, ...options
+  fatalFailure = false, onUploadProgress, ...options
 } = {}) {
   const headers = new Headers({ Accept: blob ? '*/*' : 'application/json' })
   setCaptchaHeaders(headers, captcha)
@@ -87,15 +122,20 @@ export async function request(path, {
   }
 
   const requestSessionVersion = sessionVersion
+  const url = `${apiRoot}${path}`
   let response
   try {
-    response = await fetch(`${apiRoot}${path}`, {
-      ...options,
-      headers,
-      body: body === undefined || multipart ? body : JSON.stringify(body),
-      cache: 'no-store',
-      credentials: 'same-origin',
-    })
+    if (multipart && onUploadProgress) {
+      response = await sendUpload(url, { ...options, headers, body, onUploadProgress })
+    } else {
+      response = await fetch(url, {
+        ...options,
+        headers,
+        body: body === undefined || multipart ? body : JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'same-origin',
+      })
+    }
   } catch (error) {
     if (error.name === 'AbortError') {
       throw error

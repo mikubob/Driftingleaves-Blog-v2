@@ -1,6 +1,7 @@
 <script setup>
 import ImagePreview from '../components/ImagePreview.vue'
 import FileUploadButton from '../components/FileUploadButton.vue'
+import FileUploadProgress from '../components/FileUploadProgress.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed, watch } from 'vue'
 import {
   ElButton,
@@ -52,6 +53,7 @@ const {
 const dialog = ref(false)
 const saving = ref(false)
 const uploading = ref('')
+const uploadPercentage = ref(null)
 const canUpload = computed(() => can('blog:file:upload') && can('blog:file:query'))
 const id = ref('')
 const revision = ref('')
@@ -76,7 +78,9 @@ async function upload(file, kind) {
   uploading.value = kind
   try {
     const usage = { image: 'MUSIC_COVER', audio: 'SONG', lyric: 'LYRIC' }[kind]
-    const result = await uploadFile(file, kind, usage)
+    const result = await uploadFile(file, kind, usage, (percentage) => {
+      uploadPercentage.value = percentage
+    })
     const field = { image: 'coverUrl', audio: 'audioUrl', lyric: 'lyricUrl' }[kind]
     form[field] = `/api/v1/blog/music/files/${result.file.fileId}/content`
     if (kind === 'lyric') {
@@ -86,6 +90,7 @@ async function upload(file, kind) {
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {
+    uploadPercentage.value = null
     uploading.value = ''
   }
 }
@@ -444,7 +449,7 @@ const batchActions = computed(() => {
       :show-close="!saving && !uploading"
       :close-on-press-escape="!saving && !uploading"
     >
-      <form class="edit-form" @submit.prevent="save" :aria-busy="saving || !!uploading">
+      <form class="edit-form" @submit.prevent="save" :aria-busy="saving">
         <label>
           曲目标题
           <el-input v-model="form.title" type="text" maxlength="200" required />
@@ -466,6 +471,7 @@ const batchActions = computed(() => {
             @select="upload($event, 'audio')"
           >上传音频</FileUploadButton>
         </div>
+        <FileUploadProgress v-if="uploading === 'audio'" label="音频" :percentage="uploadPercentage" />
         <div class="file-url-field">
           <div class="file-url-row">
             <label>
@@ -480,6 +486,7 @@ const batchActions = computed(() => {
               @select="upload($event, 'image')"
             >上传封面</FileUploadButton>
           </div>
+          <FileUploadProgress v-if="uploading === 'image'" label="封面" :percentage="uploadPercentage" />
           <ImagePreview :src="form.coverUrl" alt="音乐封面预览" />
         </div>
         <label>
@@ -504,6 +511,7 @@ const batchActions = computed(() => {
             @select="upload($event, 'lyric')"
           >上传歌词</FileUploadButton>
         </div>
+        <FileUploadProgress v-if="uploading === 'lyric'" label="歌词" :percentage="uploadPercentage" />
         <label>
           歌词格式
           <el-radio-group v-model="form.lyricType" :disabled="uploading === 'lyric'">

@@ -37,6 +37,7 @@ import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
+import FileUploadProgress from '../components/FileUploadProgress.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -46,6 +47,8 @@ const {
 )
 const input = ref(null)
 const busy = ref(false)
+const uploadName = ref('')
+const uploadPercentage = ref(null)
 const detailVisible = ref(false)
 const detailId = ref('')
 const detail = ref(null)
@@ -149,17 +152,22 @@ async function loadPreview() {
 async function upload(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
-  if (!file) {
+  if (!file || busy.value) {
     return
   }
   busy.value = true
+  uploadName.value = file.name
   try {
-    await uploadFile(file)
+    await uploadFile(file, undefined, undefined, (percentage) => {
+      uploadPercentage.value = percentage
+    })
     ElMessage.success('文件已上传')
     load(true)
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {
+    uploadName.value = ''
+    uploadPercentage.value = null
     busy.value = false
   }
 }
@@ -230,6 +238,12 @@ const batchActions = computed(() => {
         </el-tooltip>
       </div>
     </div>
+    <FileUploadProgress
+      v-if="uploadName"
+      class="files-upload-progress"
+      :label="uploadName"
+      :percentage="uploadPercentage"
+    />
     <el-card class="filter-card" shadow="never">
       <form class="filter-form" @submit.prevent="load(true)">
         <el-input
@@ -358,6 +372,10 @@ const batchActions = computed(() => {
 </template>
 
 <style scoped>
+.files-upload-progress {
+  margin-bottom: 16px;
+}
+
 .file-detail {
   overflow-wrap: anywhere;
 }

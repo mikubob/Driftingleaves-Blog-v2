@@ -48,6 +48,10 @@
   font: 12px/1.5 var(--blog-sans, system-ui, sans-serif);
 }
 
+.md-editor details.md-editor-code {
+  box-sizing: border-box;
+}
+
 .md-editor .md-editor-code > pre {
   margin: 0;
   color: inherit;
