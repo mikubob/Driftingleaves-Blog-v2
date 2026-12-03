@@ -5,6 +5,8 @@ import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.entity.SysMenu;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.MenuProfileVO;
@@ -16,6 +18,12 @@ import java.util.List;
  * 菜单业务接口，菜单全站共用，检查登录、后台入口和操作权限，菜单授权不能代替接口授权。
  */
 public interface IMenuService extends IService<SysMenu> {
+
+    /** 查询同一范围内的完整顺序和版本。 */
+    ResourceVersion<List<ManualOrderRow>> manualOrder(Long parentId);
+
+    /** 保存手动排序。 */
+    void saveManualOrder(Long parentId, List<String> orderedIds, String revision);
 
     /**
      * 查询完整后台菜单树，在同一个只读事务中读取，保留空目录、禁用菜单、隐藏菜单和按钮，每层按固定顺序排列。

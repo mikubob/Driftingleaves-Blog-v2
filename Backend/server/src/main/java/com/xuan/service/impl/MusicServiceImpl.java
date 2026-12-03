@@ -11,8 +11,10 @@ import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
+import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.mapper.UserMapper;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.result.PageResult;
@@ -20,6 +22,7 @@ import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.FileReferences;
 import com.xuan.service.IMusicService;
 import com.xuan.service.IUserService;
+import com.xuan.service.ManualOrderService;
 import com.xuan.session.SessionManager;
 import com.xuan.store.FileStore;
 import com.xuan.utils.BatchUtils;
@@ -50,6 +53,7 @@ import java.util.TreeSet;
 @Service
 @RequiredArgsConstructor
 public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implements IMusicService {
+    private final ManualOrderService manualOrderService;
 
     private final MusicMapper musicMapper;
     private final UserMapper userMapper;
@@ -343,4 +347,23 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         return BatchUtils.versions(items, versions);
     }
 
+    /** 查询完整排序。 */
+    @Override
+    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
+        requireAdmin("query");
+        requireAdmin("update");
+        return manualOrderService.snapshot(ManualOrderScope.MUSIC, null);
+    }
+
+    /** 保存排序，沿用现有写入权限、审计和缓存。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = "sort-order", target = "blog:music", permission = "blog:music:update")
+    @CacheEvict(cacheNames = "music", allEntries = true)
+    public void saveManualOrder(List<String> orderedIds, String revision) {
+        userMapper.lockById(sessionManager.currentUserId());
+        requireAdmin("update");
+        manualOrderService.save(ManualOrderScope.MUSIC, null, orderedIds, revision,
+                () -> requireAdmin("update"));
+    }
 }

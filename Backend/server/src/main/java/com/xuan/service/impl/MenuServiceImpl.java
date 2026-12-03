@@ -10,12 +10,16 @@ import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.entity.SysMenu;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
+import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.MenuMapper;
 import com.xuan.mapper.PermissionMapper;
 import com.xuan.mapper.UserMapper;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IMenuService;
 import com.xuan.service.IUserService;
+import com.xuan.service.ManualOrderService;
 import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -49,6 +53,7 @@ import java.util.TreeSet;
 @Service
 @RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements IMenuService {
+    private final ManualOrderService manualOrderService;
 
     /**
      * 这些键与 SQL 种子的前端注册约定一致，键存在不代表对应页面或业务已经实现。
@@ -509,4 +514,22 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         return BatchUtils.versions(items, versions);
     }
 
+    /** 查询完整排序。 */
+    @Override
+    public ResourceVersion<List<ManualOrderRow>> manualOrder(Long parentId) {
+        requireAdmin("sys:menu:query");
+        requireAdmin("sys:menu:update");
+        return manualOrderService.snapshot(ManualOrderScope.MENU, parentId);
+    }
+
+    /** 保存排序，沿用现有写入权限、审计和缓存。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = "sort-order", target = "sys:menu", permission = "sys:menu:update")
+    public void saveManualOrder(Long parentId, List<String> orderedIds, String revision) {
+        lockStructure(null);
+        requireAdmin("sys:menu:update");
+        manualOrderService.save(ManualOrderScope.MENU, parentId, orderedIds, revision,
+                () -> requireAdmin("sys:menu:update"));
+    }
 }

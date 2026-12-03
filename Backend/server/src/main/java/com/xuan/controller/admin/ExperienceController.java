@@ -7,7 +7,9 @@ import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.ExperienceCreateDTO;
 import com.xuan.dto.ExperienceQueryDTO;
 import com.xuan.dto.ExperienceWriteDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.CvExperience;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端简历经历接口
@@ -40,6 +43,26 @@ import java.net.URI;
 public class ExperienceController {
 
     private final IExperienceService experienceService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("cv:experience:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+        ResourceVersion<List<ManualOrderRow>> result = experienceService.manualOrder();
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("cv:experience:update")
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        experienceService.saveManualOrder(body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 分页查询经历列表

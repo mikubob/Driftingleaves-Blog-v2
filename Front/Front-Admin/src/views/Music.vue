@@ -38,6 +38,7 @@ import { useList } from '../composables/useList.js'
 import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
+import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
 import AdminIcon from '../components/AdminIcon.vue'
@@ -353,9 +354,17 @@ const batchActions = computed(() => {
     <el-card shadow="never">
       <div class="card-heading">
         <h2>音乐列表</h2>
-        <el-button text aria-label="刷新列表" @click="load()">
-          <AdminIcon name="refresh" />
-        </el-button>
+        <div class="heading-actions">
+          <ManualOrder
+            v-if="can('blog:music:update', true)"
+            resource="/admin/music"
+            :disabled="loading || !!error || batch?.busy"
+            @saved="load()"
+          />
+          <el-button text aria-label="刷新列表" @click="load()">
+            <AdminIcon name="refresh" />
+          </el-button>
+        </div>
       </div>
             <BatchActions
         ref="batch" resource="/admin/music" id-key="musicId"

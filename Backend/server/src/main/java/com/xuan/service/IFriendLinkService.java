@@ -8,6 +8,8 @@ import com.xuan.dto.LinkQueryDTO;
 import com.xuan.dto.LinkWriteDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogFriendLink;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.AdminLinkVO;
 import com.xuan.vo.BatchVersionsVO;
@@ -20,6 +22,12 @@ import java.util.List;
  * 友情链接业务接口，管理结果直接用于公开展示，写入和成功日志一起提交。
  */
 public interface IFriendLinkService extends IService<BlogFriendLink> {
+
+    /** 查询同一范围内的完整顺序和版本。 */
+    ResourceVersion<List<ManualOrderRow>> manualOrder();
+
+    /** 保存手动排序。 */
+    void saveManualOrder(List<String> orderedIds, String revision);
 
     /**
      * 查询公开友情链接列表，只查询展示中的友情链接，不返回后台状态。

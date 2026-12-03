@@ -46,6 +46,8 @@
 
 ### 0.3 并发校验与幂等
 
+[手动排序](API_ADMIN.md#manual-order)的 `X-Revision` 由排序范围及其有序的 id、排序值生成。保存时先锁定现有记录并复核权限与版本，再校验完整 id 集合。排序值与操作审计在同一事务中提交，相关公开缓存按原业务规则失效。菜单只调整同一父菜单下的节点。
+
 设计决定：文章及后台可变资源的**单条详情 GET** 返回业务并发版本 `X-Revision: "<opaque>"`；本人资料 GET 同样返回。需要 `If-Revision` 的写接口在基本信息和参数表中明确标注，请求原样携带该 X-Revision（含引号），只接受单个具体值，拒绝 `*`。这些写操作成功返回新 X-Revision；删除成功无需 X-Revision。列表不提供逐条 X-Revision，编辑前先取详情。统一的[批量接口](#batch-contract)改用 Body 的逐条 revision 及响应中的逐条新版本，不使用单一请求/响应版本头；版本算法和锁内校验不变。
 
 X-Revision 是本站自定义业务版本，不承担HTTP缓存校验；If-Revision也是自定义请求头。在服务端由当前业务可写字段及所属关联集合按固定顺序生成SHA-256摘要，不是新增 SQL 版本列。文章包括元数据（含status、publishTime、deletedAt）、Markdown 和排序后的 tagIds；用户包括资料/状态/roleIds；角色包括资料/permissionIds/menuIds；其他为对应详情的持久化业务字段。排除阅读/点赞/评论计数、lastLoginTime、createTime/updateTime、临时下载地址和会话信息；密码哈希不参与公开 X-Revision 或响应。先验证权限/范围，再在同一行锁事务内进行If-Revision、状态校验和写入；仅正文/关联集合变化也必须改变相应聚合 X-Revision。幂等无变化可保留 X-Revision。时间戳单独作版本可能同毫秒碰撞，不能替代此规则。

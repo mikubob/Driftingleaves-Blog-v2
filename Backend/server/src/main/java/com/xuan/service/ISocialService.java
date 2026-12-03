@@ -6,6 +6,7 @@ import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.SocialCreateDTO;
 import com.xuan.dto.SocialWriteDTO;
 import com.xuan.entity.HomeSocialLink;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.BatchVersionsVO;
@@ -17,6 +18,12 @@ import java.util.List;
  * 社交链接业务接口，公开展示和后台管理使用同一份资料。
  */
 public interface ISocialService extends IService<HomeSocialLink> {
+
+    /** 查询同一范围内的完整顺序和版本。 */
+    ResourceVersion<List<ManualOrderRow>> manualOrder();
+
+    /** 保存手动排序。 */
+    void saveManualOrder(List<String> orderedIds, String revision);
 
     /**
      * 查询公开社交链接列表，只返回展示中的记录和允许公开的字段。

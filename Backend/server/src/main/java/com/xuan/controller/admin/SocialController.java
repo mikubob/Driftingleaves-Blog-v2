@@ -5,9 +5,11 @@ import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.SocialCreateDTO;
 import com.xuan.dto.SocialWriteDTO;
 import com.xuan.entity.HomeSocialLink;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端社交链接接口
@@ -40,6 +43,26 @@ import java.net.URI;
 public class SocialController {
 
     private final ISocialService socialService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("home:social:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+        ResourceVersion<List<ManualOrderRow>> result = socialService.manualOrder();
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("home:social:update")
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        socialService.saveManualOrder(body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 分页查询社交链接列表

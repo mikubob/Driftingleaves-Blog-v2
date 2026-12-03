@@ -7,6 +7,8 @@ import com.xuan.dto.CategoryQueryDTO;
 import com.xuan.dto.CategoryUpdateDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogCategory;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CategoryProfileVO;
@@ -18,6 +20,12 @@ import java.util.List;
  * 分类业务接口，分类全站共用，SELF 也能操作全部分类，不按作者筛选。
  */
 public interface ICategoryService extends IService<BlogCategory> {
+
+    /** 查询同一范围内的完整顺序和版本。 */
+    ResourceVersion<List<ManualOrderRow>> manualOrder();
+
+    /** 保存手动排序。 */
+    void saveManualOrder(List<String> orderedIds, String revision);
 
     /**
      * 获取展示中的分类，只返回前台需要的资料。

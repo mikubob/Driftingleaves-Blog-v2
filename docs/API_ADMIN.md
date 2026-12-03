@@ -8,6 +8,28 @@
 
 共用接口见[图形验证码](API.md#captcha)和[未知路由上报](API.md#not-found-protection)。
 
+<a id="manual-order"></a>
+
+## 手动排序
+
+在下列资源路径追加 `/sort-order`。GET 查询完整顺序并返回 `X-Revision`，PUT 原样携带该版本作为 `If-Revision`，提交调整后的完整顺序。
+
+| 列表 | 资源路径 | 权限前缀 |
+| --- | --- | --- |
+| 菜单 | `/api/v1/admin/menus` | `sys:menu` |
+| 文章分类 | `/api/v1/admin/categories` | `blog:category` |
+| 友链 | `/api/v1/admin/links` | `blog:link` |
+| 音乐 | `/api/v1/admin/music` | `blog:music` |
+| 社交链接 | `/api/v1/admin/home/social-links` | `home:social` |
+| 简历经历 | `/api/v1/admin/cv/experiences` | `cv:experience` |
+| 简历技能 | `/api/v1/admin/cv/skills` | `cv:skill` |
+
+- 所有接口要求有效管理端会话和 `:update` 权限，GET 另外要求 `:query`。权限的数据范围与各资源原有查询和编辑规则一致。
+- 菜单接口可带 `parentId` 查询参数，使用十进制字符串。省略表示根菜单。GET 和 PUT 使用相同父菜单范围。其余资源按完整后台列表排序，包括隐藏记录。
+- GET 的 `data` 是按当前顺序排列的数组。每项包含字符串 `id`、名称 `label` 和整数 `sortOrder`。
+- PUT 请求体示例为 `{"ids":["42","12","17"]}`。每条记录必须属于该范围且恰好出现一次。成功返回 `OK`，`data` 为 `null`。顺序变化时，服务端按提交顺序写入从 0 开始的排序值，相关公开缓存随写入失效。
+- 参数无效返回 400，权限不足返回 403，缺少版本返回 428。排序范围的成员或顺序已变时返回 412，页面需重新加载后调整。
+
 <a id="admin-group-1"></a>
 
 ## 1.1 认证与第三方授权

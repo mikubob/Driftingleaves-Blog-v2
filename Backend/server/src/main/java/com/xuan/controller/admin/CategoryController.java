@@ -7,7 +7,10 @@ import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.CategoryCreateDTO;
 import com.xuan.dto.CategoryQueryDTO;
 import com.xuan.dto.CategoryUpdateDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.BlogCategory;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICategoryService;
@@ -29,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端文章分类接口
@@ -40,6 +44,26 @@ import java.net.URI;
 public class CategoryController {
 
     private final ICategoryService categoryService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("blog:category:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+        ResourceVersion<List<ManualOrderRow>> result = categoryService.manualOrder();
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("blog:category:update")
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        categoryService.saveManualOrder(body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 分页查询分类列表

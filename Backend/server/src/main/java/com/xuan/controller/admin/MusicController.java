@@ -5,9 +5,11 @@ import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端音乐接口
@@ -40,6 +43,26 @@ import java.net.URI;
 public class MusicController {
 
     private final IMusicService musicService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("blog:music:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+        ResourceVersion<List<ManualOrderRow>> result = musicService.manualOrder();
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("blog:music:update")
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        musicService.saveManualOrder(body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 分页查询音乐列表

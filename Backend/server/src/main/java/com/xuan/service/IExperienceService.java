@@ -6,6 +6,7 @@ import com.xuan.dto.ExperienceCreateDTO;
 import com.xuan.dto.ExperienceQueryDTO;
 import com.xuan.dto.ExperienceWriteDTO;
 import com.xuan.entity.CvExperience;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.BatchVersionsVO;
@@ -17,6 +18,12 @@ import java.util.List;
  * 经历业务接口，公开展示和后台管理使用同一份资料。
  */
 public interface IExperienceService extends IService<CvExperience> {
+
+    /** 查询同一范围内的完整顺序和版本。 */
+    ResourceVersion<List<ManualOrderRow>> manualOrder();
+
+    /** 保存手动排序。 */
+    void saveManualOrder(List<String> orderedIds, String revision);
 
     /**
      * 查询公开经历列表，只返回展示中的记录和允许公开的字段。

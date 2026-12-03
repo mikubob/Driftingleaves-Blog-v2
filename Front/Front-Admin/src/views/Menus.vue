@@ -34,11 +34,12 @@ import 'element-plus/es/components/table-column/style/css'
 import 'element-plus/es/components/tag/style/css'
 import { getOptions, request } from '../api.js'
 import { prepareBatch, syncRowStatus } from '../batch.js'
-import { can } from '../session.js'
+import { can, session } from '../session.js'
 import { flattenMenus, pageRegistry } from '../navigation.js'
 import { nullable } from '../form.js'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
+import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
 import AdminIcon from '../components/AdminIcon.vue'
@@ -273,6 +274,24 @@ onMounted(load)
 
 const batch = ref(null)
 const batchTable = ref(null)
+const manualOrder = ref(null)
+
+function sortSiblings(row) {
+  const parent = flattenMenus(rows.value).find((node) => node.menuId === row.parentId)
+  manualOrder.value?.open(row.parentId, parent?.menuName)
+}
+
+/** 保存后同步后台菜单树和当前账号的侧栏顺序。 */
+async function reloadSortedMenus() {
+  await Promise.all([
+    load(),
+    request('/admin/me/menus').then(({ data }) => {
+      if (Array.isArray(data)) {
+        session.menus = data
+      }
+    }).catch((failure) => ElMessage.error(failure.message)),
+  ])
+}
 const batchActions = computed(() => {
   const actions = []
   if (can('sys:menu:update')) {
@@ -311,7 +330,16 @@ const batchActions = computed(() => {
     <el-card shadow="never">
       <div class="card-heading">
         <h2>完整菜单树</h2>
-        <el-button text aria-label="刷新菜单" @click="load"><AdminIcon name="refresh" /></el-button>
+        <div class="heading-actions">
+          <ManualOrder
+            v-if="can('sys:menu:update')"
+            ref="manualOrder"
+            resource="/admin/menus"
+            :disabled="loading || !!error || batch?.busy"
+            @saved="reloadSortedMenus"
+          />
+          <el-button text aria-label="刷新菜单" @click="load"><AdminIcon name="refresh" /></el-button>
+        </div>
       </div>
             <BatchActions
         ref="batch" resource="/admin/menus" id-key="menuId"
@@ -349,7 +377,18 @@ const batchActions = computed(() => {
         <el-table-column label="组件键" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.component || '—' }}</template>
         </el-table-column>
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
+        <el-table-column prop="sortOrder" label="排序" width="80" align="center">
+          <template #default="{ row }">
+            <el-button
+              v-if="can('sys:menu:update')"
+              link
+              :disabled="loading || batch?.busy"
+              :aria-label="'调整 ' + row.menuName + ' 的同级顺序'"
+              @click="sortSiblings(row)"
+            >{{ row.sortOrder }}</el-button>
+            <span v-else>{{ row.sortOrder }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="显示" width="80">
           <template #default="{ row }">
             <el-tag :type="row.isVisible ? 'success' : 'info'" size="small">

@@ -7,7 +7,10 @@ import com.xuan.dto.LinkBatchStatusDTO;
 import com.xuan.dto.LinkCreateDTO;
 import com.xuan.dto.LinkQueryDTO;
 import com.xuan.dto.LinkWriteDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.BlogFriendLink;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端友情链接接口
@@ -42,6 +46,26 @@ import java.net.URI;
 public class FriendLinkController {
 
     private final IFriendLinkService friendLinkService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("blog:link:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+        ResourceVersion<List<ManualOrderRow>> result = friendLinkService.manualOrder();
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("blog:link:update")
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        friendLinkService.saveManualOrder(body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 分页查询友情链接列表

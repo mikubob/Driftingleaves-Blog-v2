@@ -10,8 +10,10 @@ import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.entity.CvSkill;
 import com.xuan.exception.BusinessException;
+import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.SkillMapper;
 import com.xuan.mapper.UserMapper;
+import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
@@ -19,6 +21,7 @@ import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.FileReferences;
 import com.xuan.service.ISkillService;
 import com.xuan.service.IUserService;
+import com.xuan.service.ManualOrderService;
 import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -46,6 +49,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implements ISkillService {
+    private final ManualOrderService manualOrderService;
     private final SkillMapper skillMapper;
     private final UserMapper userMapper;
     private final IUserService userService;
@@ -234,4 +238,23 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
         return BatchUtils.versions(items, versions);
     }
 
+    /** 查询完整排序。 */
+    @Override
+    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
+        requireAdmin("query");
+        requireAdmin("update");
+        return manualOrderService.snapshot(ManualOrderScope.SKILL, null);
+    }
+
+    /** 保存排序，沿用现有写入权限、审计和缓存。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = "sort-order", target = "cv:skill", permission = "cv:skill:update")
+    @CacheEvict(cacheNames = "skills", allEntries = true)
+    public void saveManualOrder(List<String> orderedIds, String revision) {
+        userMapper.lockById(sessionManager.currentUserId());
+        requireAdmin("update");
+        manualOrderService.save(ManualOrderScope.SKILL, null, orderedIds, revision,
+                () -> requireAdmin("update"));
+    }
 }

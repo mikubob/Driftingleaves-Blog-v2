@@ -4,8 +4,11 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
+import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.Result;
 import com.xuan.service.IMenuService;
 import com.xuan.utils.IdUtils;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -39,6 +43,27 @@ import java.util.List;
 public class MenuController {
 
     private final IMenuService menuService;
+
+    /** 查询排序列表和版本。 */
+    @GetMapping("/sort-order")
+    @SaCheckPermission("sys:menu:update")
+    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder(@RequestParam(required = false) String parentId) {
+        ResourceVersion<List<ManualOrderRow>> result = menuService.manualOrder(IdUtils.parse(parentId));
+        return ResponseEntity.ok()
+                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 保存本次调整后的完整顺序。 */
+    @PutMapping("/sort-order")
+    @SaCheckPermission("sys:menu:update")
+    public Result<Void> saveManualOrder(@RequestParam(required = false) String parentId,
+            @Valid @RequestBody ManualOrderDTO body,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        menuService.saveManualOrder(IdUtils.parse(parentId), body.ids(), revision);
+        return Result.ok(null);
+    }
+
 
     /**
      * 查询完整后台菜单树
