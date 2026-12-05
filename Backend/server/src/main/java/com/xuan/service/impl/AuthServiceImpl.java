@@ -73,13 +73,28 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public LoginSession login(LoginDTO body, WebSession side, HttpServletRequest request) {
+        return login(body, request, side.timeoutSeconds(), false);
+    }
+
+    /** 校验手机验证码，再按后台权限签发手机会话。 */
+    @Override
+    public LoginSession mobileLogin(LoginDTO body, HttpServletRequest request) {
+        return login(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
+    }
+
+    /** 按请求端消费验证码，账密校验和失败计数共用同一流程。 */
+    private LoginSession login(LoginDTO body, HttpServletRequest request, int timeoutSeconds, boolean mobile) {
         // 1. 先检查失败次数是否超限，再校验图形验证码。
         authRateLimiter.checkLogin(request, body.getUsername());
-        verifyCaptcha(request);
+        if (mobile) {
+            captchaStore.verifyMobile(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
+        } else {
+            verifyCaptcha(request);
+        }
 
         // 2. 校验凭据并签发会话，仅凭据错误才计入密码输错次数。
         try {
-            return userService.login(body, side.timeoutSeconds());
+            return userService.login(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
             if ("AUTH_FAILED".equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getUsername());

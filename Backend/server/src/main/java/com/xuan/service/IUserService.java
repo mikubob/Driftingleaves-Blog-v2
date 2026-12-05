@@ -17,6 +17,7 @@ import com.xuan.dto.UserRolesDTO;
 import com.xuan.entity.SysUser;
 import com.xuan.model.LoginSession;
 import com.xuan.result.PageResult;
+import com.xuan.session.SessionManager.MobileDevice;
 import com.xuan.vo.AdminUserProfileVO;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CapabilitiesVO;
@@ -43,6 +44,12 @@ public interface IUserService extends IService<SysUser> {
      * 根据id查询用户详情及版本，先检查后台入口和查询权限，再在同一个只读事务中读取资料和角色；用户不存在返回 404。
      */
     AdminUserProfileVO adminDetail(long userId);
+
+    /** 查询目标账号尚有效的手机会话。 */
+    List<MobileDevice> adminMobileDevices(long userId);
+
+    /** 撤销指定手机会话，未指定会话时撤销目标账号全部会话。 */
+    void adminRevokeSessions(long userId, String sessionId);
 
     /**
      * 创建带密码的用户，不分配默认角色，用户名或邮箱重复时全部回滚。
@@ -80,7 +87,7 @@ public interface IUserService extends IService<SysUser> {
     /**
      * 使用用户名和密码登录，先锁住用户再检查密码，按登录端指定的有效秒数生成独立 Token，并记录登录时间。
      */
-    LoginSession login(LoginDTO request, int timeoutSeconds);
+    LoginSession login(LoginDTO request, int timeoutSeconds, boolean mobile);
 
     /**
      * 注册和邮箱登录分别发送验证码，SMTP 接受后才返回成功。
@@ -148,6 +155,9 @@ public interface IUserService extends IService<SysUser> {
      * 检查当前登录用户，供拦截器和绑定等操作使用，不能只依赖登录时的账号状态。
      */
     long requireCurrent();
+
+    /** 锁内复核并撤销当前手机会话。 */
+    void logoutMobile();
 
     /**
      * 根据第三方身份查询已绑定用户，未绑定时要求先完成邮箱注册，不自动创建账号。

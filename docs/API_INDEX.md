@@ -1,16 +1,52 @@
-# 四端接口索引
+# 各端接口索引
 
 按端和业务查找完整路径。点击接口名称查看参数、响应和示例，通用鉴权与错误码见[通用协议](API.md)。
 
-[管理端](#index-admin) · [博客端](#index-blog) · [主页端](#index-home) · [简历端](#index-cv)
+[管理端](#index-admin) · [博客端](#index-blog) · [主页端](#index-home) · [简历端](#index-cv) · [手机后台](#index-mobile-admin)
 
 Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人设置路径，详见[路径与鉴权](API.md#路径与鉴权)。
 
 评论和留言创建时的管理员、作者免审条件及状态说明见[审核规则](API_BLOG.md#discussion-review)，根内容与回复使用同一规则。
 
-当前共 211 个 HTTP 路由、3 个 WebSocket 入口。同一路径的 authorId 扩展不重复计数。
+索引按 HTTP 方法和路径列出各端入口，另列 3 个 WebSocket 入口。同一路径的 authorId 扩展见对应接口。
 
 **38 个后台动作统一支持单条和批量操作**，每次提交 1..100 项；原有 26 项替换旧单条写路由，新增用户批量启用、禁用和删除 3 项及分类及其他资源批量状态切换 9 项。公共参数、版本、事务与逐项结果见[统一操作](API_ADMIN.md#admin-batch)，实现与验收规则见[开发约定](API_CONTRACT.md#batch-contract)。
+
+<a id="index-mobile-admin"></a>
+
+## [Android 手机后台](API_MOBILE_ADMIN.md)
+
+管理站 HTTPS 转发前缀为 `/api/v1/mobile-admin/`。已配套内部 APK 验证会话、摘要、审核、文章保存、上传及附件读取。[安卓内部包验证](../App-Android/README.md#内部签名包)
+
+| 接口 | 方法与完整路径 |
+| --- | --- |
+| [获取图形验证码](API_MOBILE_ADMIN.md#mobile-captcha) | `GET /api/v1/mobile-admin/auth/captcha` |
+| [用户名密码登录](API_MOBILE_ADMIN.md#mobile-login) | `POST /api/v1/mobile-admin/auth/login` |
+| [查询本人资料](API_MOBILE_ADMIN.md#mobile-me) | `GET /api/v1/mobile-admin/me` |
+| [查询本人有效角色与权限](API_MOBILE_ADMIN.md#mobile-capabilities) | `GET /api/v1/mobile-admin/me/capabilities` |
+| [查询本人可访问菜单树](API_MOBILE_ADMIN.md#mobile-menus) | `GET /api/v1/mobile-admin/me/menus` |
+| [查询工作台摘要](API_MOBILE_ADMIN.md#mobile-summary) | `GET /api/v1/mobile-admin/summary` |
+| [分页查询待审评论](API_MOBILE_ADMIN.md#mobile-review) | `GET /api/v1/mobile-admin/review/comments` |
+| [分页查询待审留言](API_MOBILE_ADMIN.md#mobile-review) | `GET /api/v1/mobile-admin/review/messages` |
+| [查询评论详情](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/comments/{id}` |
+| [查询评论对话](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/comments/{id}/conversation` |
+| [查询留言详情](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/messages/{id}` |
+| [查询留言对话](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/messages/{id}/conversation` |
+| [审核评论](API_MOBILE_ADMIN.md#mobile-review-write) | `PUT /api/v1/mobile-admin/review/comments/batch-review` |
+| [审核留言](API_MOBILE_ADMIN.md#mobile-review-write) | `PUT /api/v1/mobile-admin/review/messages/batch-review` |
+| [回复留言](API_MOBILE_ADMIN.md#mobile-review-reply) | `POST /api/v1/mobile-admin/review/messages/{id}/replies` |
+| [分页查询文章](API_MOBILE_ADMIN.md#mobile-articles) | `GET /api/v1/mobile-admin/articles` |
+| [读取文章详情](API_MOBILE_ADMIN.md#mobile-articles) | `GET /api/v1/mobile-admin/articles/{articleId}` |
+| [创建草稿](API_MOBILE_ADMIN.md#mobile-article-save) | `POST /api/v1/mobile-admin/articles` |
+| [保存文章](API_MOBILE_ADMIN.md#mobile-article-save) | `PUT /api/v1/mobile-admin/articles/{articleId}` |
+| [发布或下架文章](API_MOBILE_ADMIN.md#mobile-article-publish) | `PUT /api/v1/mobile-admin/articles/batch-status` |
+| [上传文章图片](API_MOBILE_ADMIN.md#mobile-article-images) | `POST /api/v1/mobile-admin/article-images` |
+| [读取文章附件](API_MOBILE_ADMIN.md#mobile-article-images) | `GET /api/v1/mobile-admin/articles/{articleId}/files/{fileId}/content` |
+| [查询分类选项](API_MOBILE_ADMIN.md#mobile-article-options) | `GET /api/v1/mobile-admin/categories` |
+| [查询标签选项](API_MOBILE_ADMIN.md#mobile-article-options) | `GET /api/v1/mobile-admin/tags` |
+| [退出当前设备](API_MOBILE_ADMIN.md#mobile-logout) | `POST /api/v1/mobile-admin/auth/logout` |
+
+工作台摘要与待审评论、留言两类队列保持同一统计口径。
 
 <a id="index-admin"></a>
 
@@ -66,6 +102,9 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | --- | --- |
 | [分页查询用户](API_ADMIN.md#api-16) | `GET /api/v1/admin/users` |
 | [查询用户详情](API_ADMIN.md#api-17) | `GET /api/v1/admin/users/{userId}` |
+| [查询用户的手机会话](API_ADMIN.md#admin-user-sessions) | `GET /api/v1/admin/users/{userId}/mobile-sessions` |
+| [撤销指定手机会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/mobile-sessions/{sessionId}` |
+| [撤销账号全部会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/sessions` |
 | [创建用户](API_ADMIN.md#api-18) | `POST /api/v1/admin/users` |
 | [修改用户资料](API_ADMIN.md#api-19) | `PUT /api/v1/admin/users/{userId}` |
 | [发送目标用户换绑验证码](API_ADMIN.md#admin-user-email-change-code) | `POST /api/v1/admin/users/{userId}/email-change-code` |

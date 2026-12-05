@@ -273,7 +273,7 @@ class ArticleDeletionTest {
         Configuration configuration = new Configuration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.setLocalCacheScope(LocalCacheScope.STATEMENT);
-        Resource[] resources = new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/*Mapper.xml");
+        Resource[] resources = new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*Mapper.xml");
         for (Resource resource : resources) {
             try (InputStream input = resource.getInputStream()) {
                 new XMLMapperBuilder(input, configuration, resource.getDescription(),

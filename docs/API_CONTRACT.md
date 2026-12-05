@@ -1,6 +1,6 @@
 # 接口开发约定
 
-本文保留接口实现需要的完整输入约束、状态、鉴权、事务与存储规则。日常调用请先阅读 [接口文档](API.md) 或 [接口索引](API_INDEX.md)。调用接口已按四端重组，共 211 个 HTTP 路由及 3 个 WebSocket 入口；本文技术章节保留原编号。2026-10-31新增的业务查询缓存与补充限流已接入，见[0.8](#cache-contract)；既有路由数本身不代表缓存验收。当前构建与部署配置见[项目说明](../README.md)与[Docker 部署](../DockerForDriftingLeaves/README.md)。
+本文保留接口实现需要的完整输入约束、状态、鉴权、事务与存储规则。日常调用请先阅读 [接口文档](API.md) 或 [接口索引](API_INDEX.md)。各端合计 213 个 HTTP 路由及 3 个 WebSocket 入口；本文技术章节保留原编号。2026-10-31新增的业务查询缓存与补充限流已接入，见[0.8](#cache-contract)；既有路由数本身不代表缓存验收。当前构建与部署配置见[项目说明](../README.md)与[Docker 部署](../DockerForDriftingLeaves/README.md)。
 
 - [通用协议与鉴权](#common)
 - [实时在线人数：票据、WebSocket 与已实现约定](#23-在线连接与统计身份)
@@ -18,7 +18,7 @@
 
 ### 0.1 路径、类型与输入
 
-- 根路径 `/api/v1`，其后先放端名 `/admin`、`/blog`、`/home` 或 `/cv`。认证与本人设置位于 `/admin/auth`、`/admin/me` 和 `/blog/auth`、`/blog/me`；公开统计与在线入口在 `/home/analytics`、`/blog/analytics`、`/cv/analytics` 及各端 `/ws/online`。精确路径见[四端索引](API_INDEX.md)，旧的无端名前缀入口不保留。
+- 根路径 `/api/v1`，其后先放所属端名。网页认证与本人设置位于 `/admin/auth`、`/admin/me` 和 `/blog/auth`、`/blog/me`，手机认证与本人资料位于 `/mobile-admin/auth` 和 `/mobile-admin/me`。公开统计与在线入口在 `/home/analytics`、`/blog/analytics`、`/cv/analytics` 及各端 `/ws/online`。精确路径见[接口索引](API_INDEX.md)。
 - HTTPS；JSON 请求/响应 `application/json; charset=UTF-8`，属性 camelCase。设计决定JSON请求体上限8MiB（正文另有解码后1MiB限制）。文件上传为 multipart，文件内容和 OAuth 回调例外见各节。无请求体标为 `—`，不得用 GET 改变业务状态（OAuth 回调和阅读计数按各节约定）。
 - `ID` 是十进制字符串，范围 `1..9223372036854775807`，拒绝 JSON 数字、负数、小数和前导零；所有主键、关联 ID 和 ID 数组均如此。非 ID 的 BIGINT 计数、字节数也用十进制字符串输出，避免精度丢失；分页统计同样见下表。
 - `Time` 是 UTC、毫秒精度的 RFC 3339 字符串，如 `2026-10-29T02:00:00.000Z`。应用、连接统一使用 UTC，DATETIME(3) 按 UTC 存取；前端再转本地时区。请求中的审计时间和发布时间均不可由客户端写入；仅查询条件及明确声明的简历日期、建站日期、访客封禁到期时间可输入。
@@ -67,7 +67,23 @@ Sa-Token 和 Redis 管理本站会话。Admin 与 Blog 通过各自 Origin 下�
 | expiresIn | number | 固定有效秒数，Blog 为 259200（3 天），Admin 为 604800（7 天） |
 | user | Me | 当前用户模型 |
 
-登录事务提交后通过 `Set-Cookie` 签发会话。Cookie 与 Redis 使用相同固定有效期，访问和刷新均不续期。会话值不进入 JSON、URL、日志、前端存储或 WebSocket 协议。刷新后重新读取本端 `/me` 与 `/me/capabilities`，Admin 还读取 `/me/menus` 并确认 `admin:access`。前端启动清理本端旧 localStorage 键，拒绝恢复旧 Bearer，用户需重新登录一次。
+网页登录事务提交后通过 `Set-Cookie` 签发会话。Cookie 与 Redis 使用相同固定有效期，访问和刷新均不续期。网页会话值不进入 JSON、URL、日志、前端存储或 WebSocket 协议。刷新后重新读取本端 `/me` 与 `/me/capabilities`，Admin 还读取 `/me/menus` 并确认 `admin:access`。前端启动清理本端旧 localStorage 键，拒绝恢复旧 Bearer，用户需重新登录一次。
+
+手机账密登录先消费专用 Redis 验证码，再复用用户行锁、账密和后台授权检查。Sa-Token 记录手机账密认证标记，事务回滚时按原有回调撤销新会话。事务提交后在 `Cache-Control: no-store` 的 JSON 中交付令牌。手机鉴权入口只从 `Authorization: Bearer` 选取手机格式的令牌，并检查手机认证标记、固定七天到期时间、账号状态与 `admin:access`。网页 Cookie 入口各自校验网页令牌格式。手机启动先读取本人，再并行读取同一账号的能力和菜单，复用有效角色、权限数据范围及菜单树筛选。手机读请求如提供 `X-Expected-User-Id` 则同步核对。手机退出用 `X-Expected-User-Id` 核对预期账号，使用目标账号行锁复核并撤销本次登录。路径和字段见[手机后台接口](API_MOBILE_ADMIN.md)。
+
+手机文章路由复用后台文章服务的权限范围和事务。创建草稿返回 ID、Location 和 X-Revision，后续对同一 ID 使用完整 PUT 和原样 If-Revision。手机端收到保存响应后保留提交期间的新输入。[手机文章保存](API_MOBILE_ADMIN.md#mobile-article-save)
+
+手机发布传逐项 `id/revision`，沿用网页的批量状态事务和审计。直接修改线上文章仍在文章锁内检查更新、发布各自的授权。`412` 后手机保留输入，只有在核对最新详情并确认合并后才提交该版本。[手机文章发布](API_MOBILE_ADMIN.md#mobile-article-publish)
+
+手机文章图片复用普通文件上传，按会话记上传者，引用由文章完整保存建立。读取附件沿用文章和文件的查询范围及引用检查。手机原生桥只向已配置 API 源发送 Bearer，附件响应禁止缓存，重定向不跟随。[手机文章图片](API_MOBILE_ADMIN.md#mobile-article-images)
+
+手机摘要按 UTC 日期统计浏览量，待审总数和提醒窗口在同一只读事务中查询。待审范围按查询与审核权限的交集确定，未授权字段显式返回 `null`。范围、计数与 ID 格式见[工作台摘要](API_MOBILE_ADMIN.md#mobile-summary)。
+
+手机待审列表沿用摘要的审核范围、记录条件和排序。只有查询权时返回查询范围并标记为只读。分页参数加入统一查询白名单，私密留言的正文在 SQL 中排除，响应仍带私密标记。[待审列表](API_MOBILE_ADMIN.md#mobile-review)
+
+手机审核详情、对话、审核和回复使用后台对应服务及数据范围校验。详情返回选中记录的 `X-Revision`，对话的分页参数也加入统一查询白名单。审核以逐项 `id/revision` 提交，拒绝单条 `If-Revision`，手机写入要求 `X-Expected-User-Id`。成功审计与状态写入在同一事务内，冲突后由操作者重新确认。[手机审核接口](API_MOBILE_ADMIN.md#mobile-review-detail)
+
+Web 管理员通过 `sys:user:update` 查询和撤销手机会话，设备目标由用户 ID 和会话摘要确定。撤销按既有管理员保护锁、升序用户锁、身份和权限复核顺序执行，沿用后台写入的来源、预期操作者和审计规则。账号级撤销覆盖手机和所有网页会话。会话状态独立于资料版本，撤销不使用 `If-Revision`，审计记录目标账号及指定设备时的会话摘要。路径和状态码见[用户会话管理](API_ADMIN.md#admin-user-sessions)。
 
 同源标签页共享 Cookie。登录、退出或安全操作撤销会话后，前端用不带身份信息的广播通知同端标签页重新核验。需要登录的写请求、有效会话的退出和 OAuth BIND 发起及兑换必须携带页面预期账号 `X-Expected-User-Id`。服务端在副作用前与 Cookie 认证的用户 ID 比较。受保护读取提供该头时也核对。缺失或不匹配返回 409/SESSION_ACCOUNT_CHANGED，不修改会话 Cookie，前端不重发原请求。博客讨论和统计等可选身份入口无该头时保持匿名，有该头时核验有效会话。显式登录及独立邮件退订票据使用各自的校验规则。
 

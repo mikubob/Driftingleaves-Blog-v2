@@ -11,15 +11,18 @@ import com.xuan.dto.UserRolesDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IUserService;
+import com.xuan.session.SessionManager.MobileDevice;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.AdminUserProfileVO;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.UserAdminVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 管理端用户接口
@@ -70,6 +74,30 @@ public class UserController {
         log.info("根据 ID 查询用户详情: userId={}", userId);
         AdminUserProfileVO profile = userService.adminDetail(IdUtils.parse(userId));
         return profileResponse(profile);
+    }
+
+    /** 查询目标账号尚有效的手机会话。 */
+    @GetMapping("/{userId}/mobile-sessions")
+    @SaCheckPermission("sys:user:update")
+    public Result<List<MobileDevice>> mobileSessions(@PathVariable String userId) {
+        return Result.ok(userService.adminMobileDevices(IdUtils.parse(userId)));
+    }
+
+    /** 撤销目标账号的指定手机会话。 */
+    @DeleteMapping("/{userId}/mobile-sessions/{sessionId}")
+    @SaCheckPermission("sys:user:update")
+    public Result<Void> revokeMobileSession(@PathVariable String userId,
+            @PathVariable @Pattern(regexp = "[a-f0-9]{64}") String sessionId) {
+        userService.adminRevokeSessions(IdUtils.parse(userId), sessionId);
+        return Result.ok(null);
+    }
+
+    /** 撤销目标账号在各端的全部会话。 */
+    @DeleteMapping("/{userId}/sessions")
+    @SaCheckPermission("sys:user:update")
+    public Result<Void> revokeSessions(@PathVariable String userId) {
+        userService.adminRevokeSessions(IdUtils.parse(userId), null);
+        return Result.ok(null);
     }
 
     /** 根据id向目标用户要绑定的新邮箱发送验证码。 */

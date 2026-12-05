@@ -1,0 +1,15 @@
+<resources>
+    <string name="review_widget_title">漂流叶待办</string>
+    <string name="review_widget_refresh">刷新</string>
+    <color name="widget_surface">#EBF5F7FA</color>
+    <color name="widget_tile">#D9FFFFFF</color>
+    <color name="widget_hairline">#1418181B</color>
+    <color name="widget_brand_bg">#18181B</color>
+    <color name="widget_brand_ink">#FFFFFF</color>
+    <color name="widget_ink">#18181B</color>
+    <color name="widget_secondary">#52525B</color>
+    <color name="widget_error">#C2413B</color>
+    <color name="widget_comment">#B45309</color>
+    <color name="widget_message">#0F766E</color>
+    <color name="widget_pv">#2563EB</color>
+</resources>

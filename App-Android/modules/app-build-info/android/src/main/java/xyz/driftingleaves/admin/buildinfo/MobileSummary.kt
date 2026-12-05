@@ -1,0 +1,153 @@
+package xyz.driftingleaves.admin.buildinfo
+
+import android.content.Context
+import android.util.AtomicFile
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+
+internal object MobileSummary {
+  private val counts = listOf("pendingCommentCount", "pendingMessageCount", "pageViewCount")
+  private val countPattern = Regex("0|[1-9][0-9]*")
+  private val requests = mutableMapOf<String, CountDownLatch>()
+
+  fun state(context: Context, generation: String? = null): JSONObject = synchronized(MobileCredentials) {
+    val account = MobileCredentials.load(context)
+    val session = account.session
+    if (session == null || (generation != null && generation != account.generation)) {
+      return@synchronized JSONObject().put("status", "signedOut")
+    }
+
+    val saved = read(context).takeIf {
+      it.optString("generation") == account.generation && it.optString("origin") == session.origin
+    } ?: JSONObject()
+    saved.put("generation", account.generation)
+      .put("origin", session.origin)
+      .put("showNumbers", showNumbers(context))
+      .put("reminders", ReviewReminders.settings(context))
+      .put("status", if (requests.containsKey(account.generation)) "refreshing" else saved.optString("status", "empty"))
+  }
+
+  fun refresh(context: Context, generation: String) {
+    // 1. 工作台、桌面和后台任务按账号合并并发刷新，只发送一次请求。
+    val session: Credential
+    val completion: CountDownLatch
+    val existing: CountDownLatch?
+    synchronized(MobileCredentials) {
+      val account = MobileCredentials.load(context)
+      if (account.generation != generation) return
+      session = account.session ?: return
+      existing = requests[generation]
+      completion = existing ?: CountDownLatch(1).also { requests[generation] = it }
+    }
+    if (existing != null) {
+      existing.await()
+      return
+    }
+
+    try {
+      synchronized(MobileCredentials) { ReviewWidget.updateAll(context) }
+      // 2. 在锁外请求并校验摘要，让退出和切换账号仍能进行。
+      val reply = request(session.origin, "/summary", credential = session)
+      val incoming = validate(reply, session)
+      synchronized(MobileCredentials) {
+        // 3. 在锁内复核账号，保存可用快照；仅对接受的新摘要检查提醒。
+        if (MobileCredentials.load(context).generation != generation) return
+        if (reply.status == 401 && reply.code == "UNAUTHENTICATED") {
+          MobileCredentials.replace(context, generation, null)
+          return
+        }
+
+        val previous = read(context).takeIf { it.optString("generation") == generation }
+        val previousTime = previous?.optString("asOf").orEmpty()
+        val next = when {
+          incoming != null && incoming.getString("asOf") >= previousTime ->
+            incoming.put("lastSuccessAt", utcTimestamp().format(Date())).put("status", "ready")
+          reply.status in listOf(401, 403, 409) -> JSONObject().put("status", "failed")
+          else -> (previous ?: JSONObject()).put("status", "failed")
+        }
+        next.put("origin", session.origin).put("generation", generation)
+        val file = file(context)
+        val stream = file.startWrite()
+        try {
+          stream.write(next.toString().toByteArray(Charsets.UTF_8))
+          file.finishWrite(stream)
+        } catch (error: IOException) {
+          file.failWrite(stream)
+          throw error
+        }
+        if (incoming != null && incoming.getString("asOf") >= previousTime) {
+          ReviewReminders.check(context, generation, session.origin, reply.data as JSONObject)
+        }
+      }
+    } finally {
+      // 4. 唤醒等待同次刷新的调用，统一更新桌面显示。
+      synchronized(MobileCredentials) {
+        requests.remove(generation)
+        completion.countDown()
+        ReviewWidget.updateAll(context)
+      }
+    }
+  }
+
+  fun accountChanged(context: Context) {
+    file(context).delete()
+    ReviewReminders.accountChanged(context)
+    ReviewWidget.updateAll(context)
+  }
+
+  fun setWidgetNumbers(context: Context, generation: String, show: Boolean) = synchronized(MobileCredentials) {
+    val account = MobileCredentials.load(context)
+    check(account.generation == generation && account.session != null) { "登录账号已变化" }
+    check(context.getSharedPreferences("review-widget", Context.MODE_PRIVATE)
+      .edit().putBoolean("showNumbers", show).commit()) { "未能保存桌面设置" }
+    ReviewWidget.updateAll(context)
+  }
+
+  private fun showNumbers(context: Context): Boolean =
+    context.getSharedPreferences("review-widget", Context.MODE_PRIVATE).getBoolean("showNumbers", true)
+
+  private fun validate(reply: ApiReply, session: Credential): JSONObject? {
+    if (reply.status != 200 || reply.code != "OK") return null
+    val data = reply.data as? JSONObject ?: return null
+    val asOf = data.optString("asOf")
+    val date = data.optString("statisticsDate")
+    val validDate = asOf.startsWith(date) && date.length == 10 && isUtcTimestamp(asOf)
+    if (data.optString("userId") != session.userId || !validDate) return null
+
+    val result = JSONObject().put("asOf", asOf).put("statisticsDate", date)
+    for (field in counts) {
+      if (!data.has(field)) return null
+      if (data.isNull(field)) continue
+      val count = data.opt(field) as? String ?: return null
+      if (!countPattern.matches(count)) return null
+      result.put(field, count)
+    }
+    return result
+  }
+
+  fun isUtcTimestamp(value: String): Boolean = value.length == 24 &&
+    runCatching { utcTimestamp().parse(value)?.let { utcTimestamp().format(it) } == value }.getOrDefault(false)
+
+  private fun utcTimestamp() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+    isLenient = false
+  }
+
+  private fun read(context: Context): JSONObject = try {
+    JSONObject(String(file(context).readFully(), Charsets.UTF_8))
+  } catch (_: FileNotFoundException) {
+    JSONObject()
+  } catch (_: JSONException) {
+    JSONObject()
+  }
+
+  private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "mobile-admin.summary"))
+}

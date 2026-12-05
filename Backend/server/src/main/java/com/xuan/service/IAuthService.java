@@ -41,6 +41,9 @@ public interface IAuthService {
      */
     LoginSession login(LoginDTO body, WebSession side, HttpServletRequest request);
 
+    /** 验证手机后台验证码和账密，成功后签发手机会话。 */
+    LoginSession mobileLogin(LoginDTO body, HttpServletRequest request);
+
     /**
      * 发送后台登录邮箱验证码
      *

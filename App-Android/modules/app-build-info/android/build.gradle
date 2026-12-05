@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+version = '1.0.0'
+
+android {
+  namespace 'xyz.driftingleaves.admin.buildinfo'
+  defaultConfig {
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+}
+
+dependencies {
+  implementation 'androidx.work:work-runtime:2.10.5'
+}

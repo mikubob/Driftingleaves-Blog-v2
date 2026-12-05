@@ -1,0 +1,54 @@
+gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        project.pluginManager.withPlugin(pluginId) {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                def driveRoot = project.rootProject.projectDir.toPath().root.toFile()
+
+                // 宿主的 CMakeLists.txt 由 React Native 稍后设置。
+                if (project.path == ':app') {
+                    def buildDirectory = project.findProperty('dlAndroidCmakeDir')
+                    android.externalNativeBuild.cmake.buildStagingDirectory =
+                        buildDirectory != null ? project.rootProject.file(buildDirectory) : new File(driveRoot, '.dl-cxx/a')
+                    android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=160')
+                    return
+                }
+
+                if (android.externalNativeBuild.cmake.path == null) {
+                    return
+                }
+
+                android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=160')
+                def shortDirs = [
+                    ':react-native-reanimated': 'r',
+                    ':react-native-worklets': 'w',
+                    ':react-native-gesture-handler': 'g',
+                    ':react-native-screens': 's',
+                ]
+                def shortName = shortDirs[project.path]
+                if (shortName != null) {
+                    // Release 模式的 CMake 目录名更长，使用同盘短目录彻底规避 Windows 260 字符限制。
+                    android.externalNativeBuild.cmake.buildStagingDirectory = new File(driveRoot, ".dl-cxx/${shortName}")
+                }
+            }
+        }
+    }
+
+    if (project.path == ':app') {
+        project.tasks.configureEach { task ->
+            if (task.name == 'generateAutolinkingNewArchitectureFiles') {
+                task.doLast {
+                    def cmakeFile = project.file('build/generated/autolinking/src/main/jni/Android-autolinking.cmake')
+                    if (cmakeFile.exists()) {
+                        def text = cmakeFile.getText('UTF-8')
+                            .replace('rngesturehandler_codegen_autolinked_build)', 'gh)')
+                            .replace('rnreanimated_autolinked_build)', 'ra)')
+                            .replace('safeareacontext_autolinked_build)', 'sa)')
+                            .replace('rnscreens_autolinked_build)', 'sc)')
+                            .replace('rnworklets_autolinked_build)', 'wk)')
+                        cmakeFile.setText(text, 'UTF-8')
+                    }
+                }
+            }
+        }
+    }
+}

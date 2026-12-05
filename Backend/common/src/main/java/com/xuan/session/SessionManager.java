@@ -13,6 +13,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -24,6 +29,9 @@ public class SessionManager {
 
     public static final int BLOG_TIMEOUT_SECONDS = 3 * 24 * 60 * 60;
     public static final int ADMIN_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+    public static final int MOBILE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+    public static final String MOBILE_PASSWORD = "MOBILE_ADMIN_PASSWORD";
+    private static final String MOBILE_TOKEN_PREFIX = "mobile-admin.";
 
     private final Clock clock;
 
@@ -32,7 +40,8 @@ public class SessionManager {
      */
     public String create(long userId, long authenticatedAt, String method, int timeoutSeconds) {
         // 1. 先生成本次 Token，后面签发或提交出错时才能找到它并清理。
-        String token = webTokenPrefix(timeoutSeconds) + TokenUtils.random();
+        String prefix = MOBILE_PASSWORD.equals(method) ? MOBILE_TOKEN_PREFIX : webTokenPrefix(timeoutSeconds);
+        String token = prefix + TokenUtils.random();
 
         // 2. 签发前先登记事务回调，数据库没提交就撤销本次会话。
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -89,7 +98,15 @@ public class SessionManager {
      * 检查 Token 是否符合当前端网页登录会话的格式。
      */
     public static boolean isWebToken(String token, int timeoutSeconds) {
-        String prefix = webTokenPrefix(timeoutSeconds);
+        return hasTokenPrefix(token, webTokenPrefix(timeoutSeconds));
+    }
+
+    /** 检查手机 Bearer 令牌格式。 */
+    public static boolean isMobileToken(String token) {
+        return hasTokenPrefix(token, MOBILE_TOKEN_PREFIX);
+    }
+
+    private static boolean hasTokenPrefix(String token, String prefix) {
         return token != null && token.startsWith(prefix)
                 && token.substring(prefix.length()).matches("[A-Za-z0-9_-]{43}");
     }
@@ -102,11 +119,44 @@ public class SessionManager {
      * 检查原 Token 是否有效，写事务必须在拿到用户锁后调用。
      */
     public void requireActive(String token, long userId) {
-        Object actual = StpUtil.getStpLogic().getLoginIdByToken(token);
-        if (actual == null || !actual.toString().equals(Long.toString(userId))
-                || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS))) {
+        if (!belongsToUser(token, userId)
+                || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS)
+                && mobileAuthenticatedAt(token) == null)) {
             throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
         }
+    }
+
+    /** 检查本次请求使用有效的手机后台认证。 */
+    public void requireMobileAuthentication() {
+        if (mobileAuthenticatedAt(currentToken()) == null) {
+            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+        }
+    }
+
+    /** 列出该用户仍有效的手机登录，只返回会话摘要和时间。 */
+    public List<MobileDevice> mobileDevices(long userId) {
+        List<MobileDevice> devices = new ArrayList<>();
+        for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
+            Instant authenticatedAt = mobileAuthenticatedAt(token);
+            if (authenticatedAt != null && belongsToUser(token, userId)) {
+                devices.add(new MobileDevice(TokenUtils.digest(token),
+                        LocalDateTime.ofInstant(authenticatedAt, ZoneOffset.UTC),
+                        LocalDateTime.ofInstant(authenticatedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS), ZoneOffset.UTC)));
+            }
+        }
+        return devices;
+    }
+
+    /** 在目标用户锁内撤销指定手机会话。 */
+    public void revokeMobileDevice(long userId, String sessionId) {
+        for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
+            if (isMobileToken(token) && TokenUtils.digest(token).equals(sessionId)
+                    && belongsToUser(token, userId) && mobileAuthenticatedAt(token) != null) {
+                StpUtil.logoutByTokenValue(token);
+                return;
+            }
+        }
+        throw new BusinessException(404, ErrorCode.NOT_FOUND, "手机会话不存在");
     }
 
     /**
@@ -181,11 +231,39 @@ public class SessionManager {
      * 退出当前登录，未传 Token 或 Token 已失效时也返回成功。
      */
     public void logout() {
-        // 只撤销当前端 Cookie 对应的会话，其他端和设备不受影响。
+        // 只撤销当前请求对应的会话。
         String token = currentToken();
         if (!StrUtil.nullToEmpty(token).isBlank()) {
             StpUtil.logoutByTokenValue(token);
         }
+    }
+
+    /** 核对原令牌是否仍属于该用户。 */
+    private boolean belongsToUser(String token, long userId) {
+        Object loginId = StpUtil.getStpLogic().getLoginIdByToken(token);
+        return loginId != null && Long.toString(userId).equals(loginId.toString());
+    }
+
+    /** 读取尚未超过固定有效期的手机认证时间。 */
+    private Instant mobileAuthenticatedAt(String token) {
+        if (!isMobileToken(token)) {
+            return null;
+        }
+        SaSession session = StpUtil.getStpLogic().getTokenSessionByToken(token, false);
+        if (session == null || !MOBILE_PASSWORD.equals(session.get("method"))
+                || !(session.get("authenticatedAt") instanceof Number value)) {
+            return null;
+        }
+        Instant authenticatedAt = Instant.ofEpochMilli(value.longValue());
+        Instant expiresAt = authenticatedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS);
+        if (!clock.instant().isBefore(expiresAt)) {
+            return null;
+        }
+        return authenticatedAt;
+    }
+
+    /** 手机设备会话的摘要和有效期。 */
+    public record MobileDevice(String sessionId, LocalDateTime authenticatedAt, LocalDateTime expiresAt) {
     }
 
 }

@@ -48,7 +48,7 @@ record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
         factory.setConfiguration(configuration);
         factory.setDataSource(dataSource);
-        factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/*Mapper.xml"));
+        factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*Mapper.xml"));
         SqlSessionTemplate sessions = new SqlSessionTemplate(factory.getObject());
 
         // 3. 使用与业务写入相同的 READ COMMITTED 隔离级别。

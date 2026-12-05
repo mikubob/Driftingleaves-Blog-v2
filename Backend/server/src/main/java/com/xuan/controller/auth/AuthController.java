@@ -14,6 +14,7 @@ import com.xuan.result.Result;
 import com.xuan.security.WebSession;
 import com.xuan.service.IAuthService;
 import com.xuan.vo.MeVO;
+import com.xuan.vo.MobileSessionVO;
 import com.xuan.vo.OAuthAuthorizeVO;
 import com.xuan.vo.OAuthLoginResultVO;
 import com.xuan.vo.ProviderVO;
@@ -84,6 +85,15 @@ public class AuthController {
         WebSession side = WebSession.forPath(request.getServletPath());
         LoginSession session = authService.login(body, side, request);
         return side.login(session);
+    }
+
+    /** 手机后台账密登录，事务提交后在响应体交付手机令牌。 */
+    @PostMapping("/mobile-admin/auth/login")
+    @RateLimit(value = "login-total", limit = 30)
+    public Result<MobileSessionVO> mobileLogin(@Valid @RequestBody LoginDTO body, HttpServletRequest request) {
+        LoginSession session = authService.mobileLogin(body, request);
+        SessionVO response = session.getResponse();
+        return Result.ok(new MobileSessionVO(session.getToken(), response.getExpiresIn(), response.getUser()));
     }
 
     /**

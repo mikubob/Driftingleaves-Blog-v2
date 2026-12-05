@@ -29,10 +29,11 @@ public class CaptchaServiceImpl implements ICaptchaService {
      * @return 图形验证码结果
      */
     @Override
-    public CaptchaVO createCaptcha() {
+    public CaptchaVO createCaptcha(boolean mobile) {
         var captcha = CaptchaUtils.create();
         String image = captcha.getImageBase64Data();
-        String captchaId = captchaStore.issue(captcha.getCode());
+        String code = captcha.getCode();
+        String captchaId = mobile ? captchaStore.issueMobile(code) : captchaStore.issue(code);
         return CaptchaVO.builder()
                 .captchaId(captchaId)
                 .imageBase64(image)

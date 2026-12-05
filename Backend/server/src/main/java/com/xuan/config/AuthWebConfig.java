@@ -58,6 +58,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
     private static final Set<String> PUBLIC = Set.of(
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "GET /admin/auth/captcha", "GET /blog/auth/captcha",
+            "GET /mobile-admin/auth/captcha", "POST /mobile-admin/auth/login",
             "POST /admin/auth/register", "POST /admin/auth/login", "POST /admin/auth/logout",
             "GET /admin/auth/oauth/providers", "POST /admin/auth/oauth/exchange",
             "POST /blog/auth/register", "POST /blog/auth/login", "POST /blog/auth/logout",
@@ -141,6 +142,10 @@ public class AuthWebConfig implements WebMvcConfigurer {
         // 2. 写请求核对同源 Origin/Referer；放行在线统计 WebSocket 握手。
         String path = request.getServletPath();
         String method = request.getMethod();
+        if (path.startsWith("/mobile-admin/")) {
+            guardMobile(request, method, path);
+            return;
+        }
         WebSession side = WebSession.forPath(path);
         String route = method + " " + path;
         boolean write = requiresOrigin(side, method, route);
@@ -201,6 +206,27 @@ public class AuthWebConfig implements WebMvcConfigurer {
         }
         if (isAdminBusinessPath(path)) {
             StpUtil.checkPermission("admin:access");
+        }
+    }
+
+    /** 手机后台只读取本端 Bearer，会话有效后检查后台入口和写入时的预期账号。 */
+    private void guardMobile(HttpServletRequest request, String method, String path) {
+        if (isPublic(method, path)) {
+            return;
+        }
+        List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
+        if (headers.size() == 1 && headers.getFirst().regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = headers.getFirst().substring(7);
+            if (SessionManager.isMobileToken(token)) {
+                StpUtil.getStpLogic().setTokenValueToStorage(token);
+            }
+        }
+        long userId = userService.requireCurrent();
+        sessionManager.requireMobileAuthentication();
+        StpUtil.checkPermission("admin:access");
+        String expectedUserId = request.getHeader(WebSession.EXPECTED_USER);
+        if (!("GET".equals(method) || "HEAD".equals(method)) || expectedUserId != null) {
+            WebSession.requireExpectedUser(expectedUserId, userId);
         }
     }
 

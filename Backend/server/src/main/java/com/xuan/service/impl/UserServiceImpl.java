@@ -41,6 +41,7 @@ import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.FileReferences;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
+import com.xuan.session.SessionManager.MobileDevice;
 import com.xuan.store.EmailCodeStore;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -144,6 +145,29 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
         }
         return adminProfile(user);
+    }
+
+    /** 查询目标账号尚有效的手机会话。 */
+    @Override
+    public List<MobileDevice> adminMobileDevices(long userId) {
+        requireAdmin("sys:user:update");
+        if (userMapper.selectById(userId) == null) {
+            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+        }
+        return sessionManager.mobileDevices(userId);
+    }
+
+    /** 锁住目标账号并复核权限后，按设备或账号撤销会话。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = "revoke-sessions", target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
+    public void adminRevokeSessions(long userId, String sessionId) {
+        lockAdminTarget(userId, "sys:user:update");
+        if (sessionId == null) {
+            sessionManager.revokeAll(userId);
+            return;
+        }
+        sessionManager.revokeMobileDevice(userId, sessionId);
     }
 
     /**
@@ -536,7 +560,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LoginSession login(LoginDTO request, int timeoutSeconds) {
+    public LoginSession login(LoginDTO request, int timeoutSeconds, boolean mobile) {
         // 1. 先锁用户再验凭据，避免旧密码验证通过后越过并发退出登录的时点又发 Token。
         SysUser user = userMapper.lockByUsername(request.getUsername());
 
@@ -549,9 +573,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 3. 凭据确认后再查账号启用状态，然后发会话、更新登录时间。
         enabled(user);
         String method = "PASSWORD";
-        if (timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS) {
+        if (mobile || timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS) {
             authorizationProvider.requireScope(user.getUserId(), "admin:access");
-            method = "ADMIN_PASSWORD";
+            method = mobile ? SessionManager.MOBILE_PASSWORD : "ADMIN_PASSWORD";
         }
         return createSession(user, clock.millis(), method, timeoutSeconds);
     }
@@ -629,6 +653,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         long userId = sessionManager.currentUserId();
         enabled(userMapper.selectById(userId));
         return userId;
+    }
+
+    /** 锁内复核手机会话，只退出本次登录。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void logoutMobile() {
+        SysUser user = lockCurrent();
+        authorizationProvider.requireScope(user.getUserId(), "admin:access");
+        sessionManager.logout();
     }
 
     /**

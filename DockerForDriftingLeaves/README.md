@@ -59,6 +59,8 @@ OSS 验收需执行一次上传、读取和删除，确认私有对象经本站�
 
 管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 上游读取超时为 180 秒，给大文件写入 OSS 留出时间。文件列表 GET 共用第一个路径，也使用该读取超时。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 60 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。测试结束后删除该文件。
 
+手机后台使用同一管理站 HTTPS 源。Nginx 将 `/api/v1/mobile-admin/` 下的原始路径转发到后端，手机图片上传入口 `/api/v1/mobile-admin/article-images` 的上游读取超时也是 180 秒。部署时使用支持[手机后台接口](../docs/API_MOBILE_ADMIN.md)的后端。
+
 ```bash
 docker-compose exec nginx nginx -t && docker-compose exec nginx nginx -s reload
 ```

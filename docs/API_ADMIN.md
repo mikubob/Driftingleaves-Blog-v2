@@ -1218,6 +1218,20 @@ X-Revision: "<current-revision>"
 
 用户批量操作见[批量启用](#batch-user-enable)、[批量禁用](#batch-user-disable)、[批量删除（含单个用户删除）](#batch-user-delete)，均支持 1..100 个显式目标。
 
+<a id="admin-user-sessions"></a>
+
+### 用户会话管理
+
+| 方法与完整路径 | 成功响应的 `data` |
+| --- | --- |
+| `GET /api/v1/admin/users/{userId}/mobile-sessions` | 有效手机会话数组，每项含 `sessionId`、`authenticatedAt` 和 `expiresAt`。无有效会话时为 `[]`。 |
+| `DELETE /api/v1/admin/users/{userId}/mobile-sessions/{sessionId}` | `null`。只撤销所选手机会话。 |
+| `DELETE /api/v1/admin/users/{userId}/sessions` | `null`。撤销目标账号的手机、管理端和博客会话，允许无会话的账号执行。 |
+
+三个入口要求 Web 管理端 Cookie、`admin:access` 和 `sys:user:update`。`userId` 为十进制字符串，`sessionId` 为 64 位小写十六进制会话摘要。时间字段为 UTC。请求无查询参数和请求体。响应使用 `Cache-Control: no-store`。
+
+两个删除操作都要求管理端来源和操作者的 `X-Expected-User-Id`，并写入 `revoke-sessions` 操作日志。会话变更独立于用户资料版本，无需 `If-Revision`。找不到目标账号，或指定会话已失效、属于其他账号时，返回 `404/NOT_FOUND`。操作者会话无效返回 `401/UNAUTHENTICATED`，权限不足或来源不符返回 `403/FORBIDDEN`，预期操作者缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`。其他错误见[通用错误码](API.md#errors)。
+
 <a id="api-16"></a>
 
 ### 1.4.1 分页查询用户

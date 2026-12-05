@@ -19,6 +19,7 @@ import java.util.List;
 public class CaptchaStore {
 
     public static final int EXPIRES_IN = 120;
+    private static final String MOBILE_PURPOSE = "mobile-admin:";
     private static final DefaultRedisScript<String> CONSUME = new DefaultRedisScript<>("""
             local code = redis.call('GET', KEYS[1])
             redis.call('DEL', KEYS[1])
@@ -39,6 +40,16 @@ public class CaptchaStore {
      */
     public void verify(String captchaId, String code) {
         verify(captchaId, code, "");
+    }
+
+    /** 保存手机后台图形验证码，与网页验证码分开。 */
+    public String issueMobile(String code) {
+        return issue(code, MOBILE_PURPOSE);
+    }
+
+    /** 一次性取出并校验手机后台图形验证码。 */
+    public void verifyMobile(String captchaId, String code) {
+        verify(captchaId, code, MOBILE_PURPOSE);
     }
 
     /**

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.mobile.MobileReviewMapper">
+
+    <!-- 按后台队列的范围和顺序查询待审标识及创建时间 -->
+    <select id="pendingCommentWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+        SELECT c.comment_id AS id, c.create_time
+        <include refid="com.xuan.mapper.CommentMapper.adminRows"/>
+        <include refid="pendingCommentFilter"/>
+        <include refid="com.xuan.mapper.CommentMapper.adminOrder"/>
+    </select>
+
+    <sql id="pendingCommentFilter">
+        <where>
+            c.status = 0
+            <include refid="com.xuan.mapper.CommentMapper.adminAuthor"/>
+        </where>
+    </sql>
+
+    <!-- 分页查询手机待审卡片，摘要与列表共用范围和顺序 -->
+    <select id="pendingCommentPage" resultType="com.xuan.vo.MobileReviewItemVO">
+        SELECT c.comment_id AS id, c.create_time, u.nickname, u.avatar,
+               LEFT(c.content, 180) AS preview, FALSE AS secret
+        <include refid="com.xuan.mapper.CommentMapper.adminRows"/>
+        <include refid="pendingCommentFilter"/>
+        <include refid="com.xuan.mapper.CommentMapper.adminOrder"/>
+    </select>
+
+    <!-- 按后台队列的范围和顺序查询待审标识及创建时间 -->
+    <select id="pendingMessageWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+        SELECT m.message_id AS id, m.create_time
+        <include refid="com.xuan.mapper.MessageMapper.adminRows"/>
+        <include refid="pendingMessageFilter"/>
+        <include refid="com.xuan.mapper.MessageMapper.adminOrder"/>
+    </select>
+
+    <sql id="pendingMessageFilter">
+        <where>
+            m.status = 0
+        </where>
+    </sql>
+
+    <!-- 分页查询手机待审卡片，摘要与列表共用范围和顺序 -->
+    <select id="pendingMessagePage" resultType="com.xuan.vo.MobileReviewItemVO">
+        SELECT m.message_id AS id, m.create_time, u.nickname, u.avatar,
+               CASE WHEN m.is_secret = 0 THEN LEFT(m.content, 180) END AS preview, m.is_secret AS secret
+        <include refid="com.xuan.mapper.MessageMapper.adminRows"/>
+        <include refid="pendingMessageFilter"/>
+        <include refid="com.xuan.mapper.MessageMapper.adminOrder"/>
+    </select>
+
+</mapper>

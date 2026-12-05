@@ -5,6 +5,7 @@ import com.xuan.result.Result;
 import com.xuan.service.ICaptchaService;
 import com.xuan.vo.ArithmeticCaptchaVO;
 import com.xuan.vo.CaptchaVO;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -27,11 +28,12 @@ public class CaptchaController {
      *
      * @return 图形验证码结果
      */
-    @GetMapping({"/admin/auth/captcha", "/blog/auth/captcha"})
+    @GetMapping({"/admin/auth/captcha", "/blog/auth/captcha", "/mobile-admin/auth/captcha"})
     @RateLimit(value = "captcha", limit = 30)
-    public ResponseEntity<Result<CaptchaVO>> create() {
+    public ResponseEntity<Result<CaptchaVO>> create(HttpServletRequest request) {
         log.info("生成登录图形验证码");
-        CaptchaVO captcha = captchaService.createCaptcha();
+        boolean mobile = "/mobile-admin/auth/captcha".equals(request.getServletPath());
+        CaptchaVO captcha = captchaService.createCaptcha(mobile);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(Result.ok(captcha));

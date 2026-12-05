@@ -129,7 +129,7 @@ public class OperationLogAspect {
                     "lyricUrl", "lyricType", "sortOrder")),
             Map.entry(MessageEditDTO.class, Set.of("content", "contentFormat", "notifyReply")));
     private static final Set<String> SCALAR_FIELDS = Set.of("id", "userId", "roleId", "permissionId", "menuId",
-            "status", "key", "until", "revision", "expected");
+            "status", "key", "until", "revision", "expected", "sessionId");
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
             "startDate", "enabled", "reviewRequired");
     private final OperationLogMapper operationLogMapper;

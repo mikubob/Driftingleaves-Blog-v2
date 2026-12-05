@@ -9,6 +9,7 @@ import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.MissingRequestValueException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -272,6 +274,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> mediaType() {
         return error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE, "请求媒体类型不支持");
+    }
+
+    /**
+     * 客户端中途断开连接时不再尝试写回响应，避免已设图片类型等场景触发二次序列化异常。
+     */
+    @ExceptionHandler({AsyncRequestNotUsableException.class, ClientAbortException.class})
+    public void clientAborted(Exception exception) {
+        Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+        log.debug("客户端已断开连接：类型={}，根因类型={}", exception.getClass().getName(), cause.getClass().getName());
     }
 
     /**

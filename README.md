@@ -1,6 +1,6 @@
 # DriftingLeavesV2
 
-项目包含 Spring Boot 后端和 Home、Blog、Cv、Admin 四个独立的 Vue 前端。
+项目包含 Spring Boot 后端、Home / Blog / Cv / Admin 四个独立 Vue 前端，以及独立的 Expo Android 管理端。
 
 新建空库使用 [初始化 SQL](sql/drifting_leaves_v2.sql) 导入表结构、权限和种子数据。已有 V2 数据库按 [数据库说明](sql/README.md) 执行适用的迁移。应用启动时不会自动建库或导入 SQL。
 
@@ -13,6 +13,7 @@
 | Blog | 5174 | [博客](Front/Front-Blog/README.md) |
 | Cv | 5175 | [简历](Front/Front-Cv/README.md) |
 | Admin | 5176 | [管理端](Front/Front-Admin/README.md) |
+| Android | — | [安卓管理端](App-Android/README.md)（Expo / React Native） |
 
 后端需要 JDK 21、Maven、MySQL 和 Redis。前端需要 Node.js `^22.18.0 || >=24.12.0`、pnpm `11.9.0`；在各前端目录运行 `pnpm install --frozen-lockfile`、`pnpm dev` 或 `pnpm build`。四端分别输出到各自的 `dist/`，开发代理配置不会打进部署产物。
 
@@ -25,6 +26,7 @@ Home、Blog、Cv、Admin 四端各自维护源码、资源、配置和依赖，�
 - [接口索引](docs/API_INDEX.md)：按端和业务查找接口。
 - [接口文档](docs/API.md)：四端文档入口、通用协议与错误码。
 - [接口开发约定](docs/API_CONTRACT.md)：鉴权、事务、并发与资源访问规则。
+- [移动端管理接口](docs/API_MOBILE_ADMIN.md)与[Android UI 与交互规范](docs/Android-UI.md)。
 - [后端编写与接口文档同步规范](docs/后端编写与接口文档同步规范.md)
 - [数据库说明](sql/README.md)与[演示数据](sql/DEMO_DATA.md)。
 - [Docker 部署](DockerForDriftingLeaves/README.md)。

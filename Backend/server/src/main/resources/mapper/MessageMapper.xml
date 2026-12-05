@@ -167,6 +167,15 @@
         ORDER BY m.create_time DESC, m.message_id DESC
     </select>
 
+    <sql id="adminRows">
+        FROM blog_message m
+        JOIN sys_user u ON u.user_id = m.user_id
+    </sql>
+
+    <sql id="adminOrder">
+        ORDER BY m.create_time DESC, m.message_id DESC
+    </sql>
+
     <!-- 分页查询后台留言及直接回复标记 -->
     <select id="adminPage" resultType="com.xuan.model.MessageRow">
         SELECT
@@ -178,8 +187,7 @@
                 FROM blog_message r
                 WHERE r.parent_id = m.message_id
             ) AS has_children
-        FROM blog_message m
-        JOIN sys_user u ON u.user_id = m.user_id
+        <include refid="adminRows"/>
         LEFT JOIN blog_message p ON p.message_id = m.parent_id
         LEFT JOIN sys_user ru ON ru.user_id = p.user_id
         <where>
@@ -193,7 +201,7 @@
                 </when>
             </choose>
         </where>
-        ORDER BY m.create_time DESC, m.message_id DESC
+        <include refid="adminOrder"/>
     </select>
 
     <!-- 更新留言审核状态，并在 SQL 中限制归属范围 -->

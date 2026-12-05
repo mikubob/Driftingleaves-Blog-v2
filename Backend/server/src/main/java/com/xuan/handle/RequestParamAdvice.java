@@ -42,7 +42,8 @@ public class RequestParamAdvice {
      */
     private static final Set<String> UPLOAD_ROUTES = Set.of(
             "POST /admin/files",
-            "POST /admin/files/display-images"
+            "POST /admin/files/display-images",
+            "POST /mobile-admin/article-images"
     );
 
     /**
@@ -79,6 +80,13 @@ public class RequestParamAdvice {
                     Set.of("state", "code", "error", "error_description", "iss")),
 
             // 评论与留言
+            Map.entry("GET /mobile-admin/review/comments", Set.of("page", "pageSize")),
+            Map.entry("GET /mobile-admin/articles", Set.of("page", "pageSize", "keyword", "status")),
+            Map.entry("GET /mobile-admin/categories", Set.of("page", "pageSize")),
+            Map.entry("GET /mobile-admin/tags", Set.of("page", "pageSize")),
+            Map.entry("GET /mobile-admin/review/messages", Set.of("page", "pageSize")),
+            Map.entry("GET /mobile-admin/review/comments/{id}/conversation", Set.of("page", "pageSize")),
+            Map.entry("GET /mobile-admin/review/messages/{id}/conversation", Set.of("page", "pageSize")),
             Map.entry("GET /blog/articles/{articleId}/comments", Set.of("page", "pageSize", "parentId")),
             Map.entry("GET /blog/me/comments", Set.of("page", "pageSize", "articleId", "status")),
             Map.entry("GET /admin/comments/{commentId}/conversation", Set.of("page", "pageSize")),
@@ -133,7 +141,9 @@ public class RequestParamAdvice {
         }
 
         // 2. 批量操作每条记录单独传版本，拒绝单条版本头和查询参数。
-        if (pattern.startsWith("/admin/") && pattern.contains("/batch-")) {
+        if ((pattern.startsWith("/admin/") || pattern.startsWith("/mobile-admin/review/")
+                || "/mobile-admin/articles/batch-status".equals(pattern))
+                && pattern.contains("/batch-")) {
             if (request.getHeader(HttpConstants.HEADER_IF_REVISION) != null || request.getQueryString() != null) {
                 throw new BusinessException(400, ErrorCode.VALIDATION_ERROR,
                         "批量操作信息无效，请刷新列表、重新选择记录后再操作。");

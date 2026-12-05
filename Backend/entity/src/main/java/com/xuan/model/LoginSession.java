@@ -10,7 +10,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 登录事务的内部结果模型，Token 只交给 HTTP 入口写入 Cookie，不在日志或字符串化时输出。
+ * 保存登录事务的内部结果，令牌只交给对应的登录入口，不在日志中输出。
  */
 @Data
 @Builder

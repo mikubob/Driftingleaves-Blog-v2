@@ -1,0 +1,112 @@
+import { useEffect } from 'react';
+import { Pressable, StyleSheet } from 'react-native';
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+
+import { useTheme } from '@/hooks/use-theme';
+
+type ElasticSwitchProps = {
+  value: boolean;
+  onValueChange: (next: boolean) => void;
+  disabled?: boolean;
+  accessibilityLabel: string;
+};
+
+const TRACK_WIDTH = 48;
+const TRACK_HEIGHT = 28;
+const KNOB_SIZE = 22;
+const TRAVEL = TRACK_WIDTH - KNOB_SIZE - 6;
+
+/** 弹性胶囊开关：切换时圆点横向拉成胶囊形，到位后回弹为标准正圆。 */
+export function ElasticSwitch({ value, onValueChange, disabled = false, accessibilityLabel }: ElasticSwitchProps) {
+  const colors = useTheme();
+  const progress = useSharedValue(value ? 1 : 0);
+  const scaleX = useSharedValue(1);
+  const scaleY = useSharedValue(1);
+
+  useEffect(() => {
+    progress.set(withTiming(value ? 1 : 0, { duration: 240, easing: Easing.out(Easing.cubic) }));
+  }, [progress, value]);
+
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.border, colors.success]),
+  }));
+
+  const knobStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: progress.value * TRAVEL },
+      { scaleX: scaleX.value },
+      { scaleY: scaleY.value },
+    ],
+  }));
+
+  function toggle() {
+    if (disabled) return;
+    scaleX.set(
+      withSequence(
+        withTiming(1.38, { duration: 110, easing: Easing.out(Easing.quad) }),
+        withTiming(0.94, { duration: 90, easing: Easing.inOut(Easing.quad) }),
+        withSpring(1, { damping: 14, stiffness: 320 }),
+      ),
+    );
+    scaleY.set(
+      withSequence(
+        withTiming(0.86, { duration: 110, easing: Easing.out(Easing.quad) }),
+        withTiming(1.04, { duration: 90, easing: Easing.inOut(Easing.quad) }),
+        withSpring(1, { damping: 14, stiffness: 320 }),
+      ),
+    );
+    onValueChange(!value);
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={toggle}
+      style={[styles.hitTarget, disabled && styles.disabled]}>
+      <Animated.View style={[styles.track, trackStyle]}>
+        <Animated.View style={[styles.knob, knobStyle]} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  hitTarget: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  disabled: {
+    opacity: 0.45,
+  },
+  track: {
+    width: TRACK_WIDTH,
+    height: TRACK_HEIGHT,
+    borderRadius: 999,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  knob: {
+    width: KNOB_SIZE,
+    height: KNOB_SIZE,
+    borderRadius: KNOB_SIZE / 2,
+    backgroundColor: '#ffffff',
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+});

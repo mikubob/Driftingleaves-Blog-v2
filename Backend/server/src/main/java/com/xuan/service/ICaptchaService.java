@@ -13,7 +13,7 @@ public interface ICaptchaService {
      *
      * @return 验证码标识、图片内容及有效期
      */
-    CaptchaVO createCaptcha();
+    CaptchaVO createCaptcha(boolean mobile);
 
     /**
      * 生成评论和留言算术验证码

@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["xyz.driftingleaves.admin.buildinfo.AppBuildInfoModule", "xyz.driftingleaves.admin.buildinfo.MobileSessionModule"]
+  }
+}

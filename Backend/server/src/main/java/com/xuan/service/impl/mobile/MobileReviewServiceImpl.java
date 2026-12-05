@@ -1,0 +1,58 @@
+package com.xuan.service.impl.mobile;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xuan.constant.ErrorCode;
+import com.xuan.exception.BusinessException;
+import com.xuan.mapper.mobile.MobileReviewMapper;
+import com.xuan.policy.MobileReviewScope;
+import com.xuan.result.PageResult;
+import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.IUserService;
+import com.xuan.service.mobile.IMobileReviewService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+
+/** 查询手机待审列表，列表与摘要共用审核权限规则。 */
+@Service
+@RequiredArgsConstructor
+public class MobileReviewServiceImpl implements IMobileReviewService {
+
+    private final IUserService userService;
+    private final AuthorizationProvider authorizationProvider;
+    private final MobileReviewMapper mobileReviewMapper;
+
+    /** 按有效的查询和审核范围分页读取待审评论。 */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public QueuePage comments(int page, int pageSize) {
+        long userId = userService.requireCurrent();
+        Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
+        String queryScope = scopes.get("blog:comment:query");
+        if (queryScope == null) {
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有评论查询权限");
+        }
+        String reviewScope = MobileReviewScope.comments(scopes);
+        String scope = reviewScope == null ? queryScope : reviewScope;
+        Long author = "SELF".equals(scope) ? userId : null;
+        var items = mobileReviewMapper.pendingCommentPage(new Page<>(page, pageSize), author);
+        return new QueuePage(scope, reviewScope != null, PageResult.from(items));
+    }
+
+    /** 分页读取待审留言，查询权限须覆盖全部留言。 */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public QueuePage messages(int page, int pageSize) {
+        long userId = userService.requireCurrent();
+        Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
+        if (!"ALL".equals(scopes.get("blog:message:query"))) {
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有留言查询权限");
+        }
+        boolean canReview = MobileReviewScope.canReviewMessages(scopes);
+        var items = mobileReviewMapper.pendingMessagePage(new Page<>(page, pageSize));
+        return new QueuePage("ALL", canReview, PageResult.from(items));
+    }
+}

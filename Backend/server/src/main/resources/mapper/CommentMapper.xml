@@ -189,6 +189,22 @@
         ORDER BY c.create_time DESC, c.comment_id DESC
     </select>
 
+    <sql id="adminRows">
+        FROM blog_comment c
+        JOIN blog_article a ON a.article_id = c.article_id
+        JOIN sys_user u ON u.user_id = c.user_id
+    </sql>
+
+    <sql id="adminOrder">
+        ORDER BY c.create_time DESC, c.comment_id DESC
+    </sql>
+
+    <sql id="adminAuthor">
+        <if test="author != null">
+            AND a.author_id = #{author}
+        </if>
+    </sql>
+
     <!-- 分页查询后台评论列表，支持按所属文章作者范围与父评论筛选 -->
     <select id="adminPage" resultType="com.xuan.model.CommentRow">
         SELECT
@@ -201,16 +217,12 @@
                 WHERE r.parent_id = c.comment_id
                   AND r.article_id = c.article_id
             ) AS has_children
-        FROM blog_comment c
-        JOIN blog_article a ON a.article_id = c.article_id
-        JOIN sys_user u ON u.user_id = c.user_id
+        <include refid="adminRows"/>
         LEFT JOIN blog_comment p ON p.comment_id = c.parent_id AND p.article_id = c.article_id
         LEFT JOIN sys_user ru ON ru.user_id = p.user_id
         <where>
             <include refid="pageFilters"/>
-            <if test="author != null">
-                AND a.author_id = #{author}
-            </if>
+            <include refid="adminAuthor"/>
             <choose>
                 <when test="parent != null and parent == 0">
                     AND c.parent_id IS NULL
@@ -220,7 +232,7 @@
                 </when>
             </choose>
         </where>
-        ORDER BY c.create_time DESC, c.comment_id DESC
+        <include refid="adminOrder"/>
     </select>
 
     <!-- 按权限范围查询单条评论，lock 为 true 时仅锁评论主表行 -->
