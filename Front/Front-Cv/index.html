@@ -7,7 +7,34 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>在线简历 · Drifting Leaves</title>
+    <script>
+      (() => {
+        let theme
+        try {
+          theme = localStorage.getItem('dl-cv-theme')
+        } catch {
+          // 禁用存储时按系统主题绘制首屏。
+        }
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        document.documentElement.dataset.theme = theme
+      })()
+    </script>
     <style>
+      :root {
+        color-scheme: light;
+        --cv-bg: #fafafa;
+        --cv-text: #1a1a1a;
+        background: var(--cv-bg);
+      }
+
+      [data-theme='dark'] {
+        color-scheme: dark;
+        --cv-bg: #111;
+        --cv-text: #e8e8e8;
+      }
+
       /* 首屏加载动画：脚本下载期间显示，#app 挂载内容后自动淡出。 */
       .boot-loader {
         position: fixed;
@@ -18,8 +45,8 @@
         align-items: center;
         justify-content: center;
         gap: 18px;
-        background: #fafafa;
-        color: #1a1a1a;
+        background: var(--cv-bg);
+        color: var(--cv-text);
         transition: opacity .45s ease, visibility 0s linear .45s;
       }
 
@@ -36,7 +63,7 @@
       .boot-loader-ring {
         width: 34px;
         height: 34px;
-        border: 2px solid rgb(0 0 0 / 10%);
+        border: 2px solid color-mix(in srgb, currentColor 12%, transparent);
         border-top-color: currentColor;
         border-radius: 50%;
         corner-shape: round;
@@ -57,18 +84,6 @@
       @keyframes boot-breathe {
         from { opacity: .35; }
         to { opacity: .8; }
-      }
-
-      @media (prefers-color-scheme: dark) {
-        .boot-loader {
-          background: #111;
-          color: #e8e8e8;
-        }
-
-        .boot-loader-ring {
-          border-color: rgb(255 255 255 / 12%);
-          border-top-color: currentColor;
-        }
       }
 
       @media print {

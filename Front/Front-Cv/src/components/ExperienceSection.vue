@@ -1,10 +1,11 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive } from 'vue'
+import BatchControls from './BatchControls.vue'
 import CvIcon from './CvIcon.vue'
 import { vReveal } from '../reveal.js'
 
 /** 同一时间线用于教育、工作和项目；正文仅接收后端清理后的 htmlContent。 */
-const props = defineProps({
+defineProps({
   id: { type: String, required: true },
   title: { type: String, required: true },
   icon: { type: String, required: true },
@@ -12,7 +13,7 @@ const props = defineProps({
   batchSize: { type: Number, required: true },
 })
 const failedLogos = reactive(new Set())
-const visibleCount = ref(props.batchSize)
+const visibleCount = defineModel('visibleCount', { type: Number, required: true })
 
 function formatDate(date) {
   if (date === null) {
@@ -28,7 +29,8 @@ function formatDate(date) {
     <ol :id="`${id}-list`" class="timeline">
       <li v-for="(item, index) in items" :key="item.experienceId" v-reveal class="timeline-item"
         :class="{ 'batch-hidden': index >= visibleCount }"
-        :style="{ '--reveal-index': index % batchSize }">
+        :style="{ '--reveal-index': index % batchSize }"
+        :tabindex="index >= batchSize ? -1 : undefined">
         <article class="experience-card">
           <div class="experience-heading">
             <img
@@ -56,9 +58,7 @@ function formatDate(date) {
         </article>
       </li>
     </ol>
-    <button v-if="items.length > visibleCount" type="button" class="more-button no-print"
-      :aria-controls="`${id}-list`" :aria-label="`展开更多${title}`" @click="visibleCount += batchSize">
-      展开更多
-    </button>
+    <BatchControls v-model="visibleCount" :list-id="`${id}-list`" :title="title"
+      :total="items.length" :batch-size="batchSize" />
   </section>
 </template>

@@ -3,7 +3,7 @@
  */
 
 const INTERACTIVE_SELECTOR =
-  '.icon-button, .contact-list li:has(a), .section-nav a, .error-message button, .more-button'
+  '.bar-button, .contact-list li:has(a), .section-nav a, .error-message button, .batch-button'
 const reboundHandlers = new WeakMap()
 let installed = false
 

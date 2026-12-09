@@ -30,13 +30,20 @@ function pageData(records) {
   return { page: 1, pageSize: 100, total: String(records.length), totalPages: '1', records }
 }
 
-async function openResume(t, { width = 1280, totals = [12, 11, 8, 12] } = {}) {
-  const page = await browser.newPage({ viewport: { width, height: 720 }, colorScheme: 'light' })
+async function openResume(t, { width = 1280, totals = [12, 11, 8, 12], colorScheme = 'light', blockStorage = false } = {}) {
+  const page = await browser.newPage({ viewport: { width, height: 720 }, colorScheme })
   t.after(() => page.close())
+  if (blockStorage) {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('Storage is blocked', 'SecurityError') },
+      })
+    })
+  }
   const experiences = totals.slice(0, 3).flatMap((total, experienceType) => Array.from({ length: total }, (_, index) => ({
     experienceId: String(experienceType * 100 + index + 1), experienceType, title: `经历 ${index + 1}`,
     subtitle: null, logoUrl: null, startDate: '2020-01-01', endDate: null, sortOrder: index,
-    htmlContent: experienceType === 0 && index === 0 ? htmlContent : '',
+    htmlContent: experienceType === 2 && index === 0 ? htmlContent : '',
   })))
   const skills = Array.from({ length: totals[3] }, (_, index) => ({
     skillId: String(index + 1), name: `技能 ${index + 1}`, description: null, icon: null, sortOrder: index,
@@ -60,37 +67,137 @@ async function openResume(t, { width = 1280, totals = [12, 11, 8, 12] } = {}) {
   return page
 }
 
-test('四个区块各自分批展开，打印展示全部条目', async (t) => {
+const groups = [
+  ['education', [5, 10, 12]], ['work', [5, 10, 11]],
+  ['projects', [3, 6, 8]], ['skills', [5, 10, 12]],
+]
+
+test('展开更多和收起按钮默认使用透明背景和边框', async (t) => {
   const page = await openResume(t)
-  const groups = [
-    ['education', [5, 10, 12]], ['work', [5, 10, 11]],
-    ['projects', [3, 6, 8]], ['skills', [5, 10, 12]],
-  ]
+  const projects = page.locator('#projects')
+  const more = projects.getByRole('button', { name: /^展开更多/ })
+  const collapse = projects.getByRole('button', { name: /^收起/ })
+  await more.press('Enter')
+  for (const button of [more, collapse]) {
+    const colors = await button.evaluate((element) => {
+      const { backgroundColor, borderColor } = getComputedStyle(element)
+      return { backgroundColor, borderColor }
+    })
+    assert.deepEqual(colors, { backgroundColor: 'rgba(0, 0, 0, 0)', borderColor: 'rgba(0, 0, 0, 0)' })
+  }
+})
+
+test('四个区块按各自数量分批展开并能单独收起', async (t) => {
+  const page = await openResume(t)
+  const collapseAll = page.getByRole('button', { name: '全部收起' })
+  assert.equal(await collapseAll.count(), 0)
+  for (const [id, counts] of groups) {
+    const items = page.locator(`#${id}-list > li:visible`)
+    const section = page.locator(`#${id}`)
+    const more = section.getByRole('button', { name: /^展开更多/ })
+    const collapse = section.getByRole('button', { name: /^收起/ })
+    assert.equal(await items.count(), counts[0], id)
+    assert.equal(await collapse.count(), 0, id)
+    await more.press('Enter')
+    assert.equal(await items.count(), counts[1], id)
+    assert.equal(await items.nth(counts[0]).evaluate((item) => item === document.activeElement), true, id)
+    assert.equal(await collapseAll.count(), 1)
+    await collapse.click()
+    assert.equal(await items.count(), counts[0], id)
+    assert.equal(await more.evaluate((button) => button === document.activeElement), true, id)
+    await more.click()
+    await more.click()
+    assert.equal(await items.count(), counts[2], id)
+    assert.equal(await more.count(), 0, id)
+    assert.equal(await items.last().locator('h3').textContent(), `${id === 'skills' ? '技能' : '经历'} ${counts.at(-1)}`)
+    await collapse.click()
+    assert.equal(await items.count(), counts[0], id)
+    assert.equal(await collapseAll.count(), 0)
+  }
+})
+
+test('全部收起适用于单个或多个区块，打印始终展示全部条目', async (t) => {
+  const page = await openResume(t)
+  const collapseAll = page.getByRole('button', { name: '全部收起' })
+  await page.locator('#education').getByRole('button', { name: /^展开更多/ }).click()
+  await collapseAll.click()
+  assert.equal(await page.locator('#education-list > li:visible').count(), 5)
+  assert.equal(await collapseAll.count(), 0)
+
+  for (const [id, counts] of groups) {
+    await page.locator(`#${id}`).getByRole('button', { name: /^展开更多/ }).click()
+    assert.equal(await page.locator(`#${id}-list > li:visible`).count(), counts[1], id)
+  }
+  await page.getByRole('button', { name: '切换深色主题' }).click()
   await page.emulateMedia({ media: 'print' })
-  assert.equal(await page.locator('.more-button:visible').count(), 0)
+  assert.equal(await page.locator('.resume-bar:visible, .batch-controls:visible').count(), 0)
   for (const [id, counts] of groups) {
     assert.equal(await page.locator(`#${id}-list > li:visible`).count(), counts.at(-1), id)
   }
-  await page.emulateMedia({ media: 'screen' })
-  for (const [id, counts] of groups) {
-    const items = page.locator(`#${id}-list > li:visible`)
-    const more = page.locator(`#${id} .more-button`)
-    assert.equal(await items.count(), counts[0], id)
-    for (const count of counts.slice(1)) {
-      await more.click()
-      assert.equal(await items.count(), count, id)
+  assert.equal(await page.locator('html').evaluate((root) => getComputedStyle(root).colorScheme), 'light')
+  const printedContent = await page.locator('#projects .experience-content').evaluate((element) => {
+    const { overflow, maxHeight, paddingRight } = getComputedStyle(element)
+    return {
+      overflow, maxHeight, paddingRight,
+      cardMaxHeight: getComputedStyle(element.closest('.experience-card')).maxHeight,
+      fullyExpanded: element.clientHeight > 520 && element.clientHeight === element.scrollHeight,
     }
-    assert.equal(await more.count(), 0, id)
-    assert.equal(await items.last().locator('h3').textContent(), `${id === 'skills' ? '技能' : '经历'} ${counts.at(-1)}`)
+  })
+  assert.deepEqual(printedContent, {
+    overflow: 'visible', maxHeight: 'none', paddingRight: '0px', cardMaxHeight: 'none', fullyExpanded: true,
+  })
+  await page.emulateMedia({ media: 'screen' })
+  await collapseAll.click()
+  assert.equal(await collapseAll.count(), 0)
+  for (const [id, counts] of groups) {
+    assert.equal(await page.locator(`#${id}-list > li:visible`).count(), counts[0], id)
   }
 })
 
 test('正好等于或低于上限的区块不显示展开按钮', async (t) => {
   const page = await openResume(t, { totals: [5, 4, 3, 1] })
-  assert.equal(await page.locator('.more-button').count(), 0)
+  assert.equal(await page.locator('.batch-controls, .collapse-all').count(), 0)
 })
 
-for (const width of [1280, 320]) {
+async function assertBarLayout(page, { stacked, sticky }) {
+  const layout = await page.locator('.resume-bar').evaluate((bar) => {
+    const nav = bar.querySelector('.section-nav')
+    const toolbar = bar.querySelector('.toolbar')
+    const rect = (element) => element.getBoundingClientRect().toJSON()
+    return {
+      width: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      bar: rect(bar),
+      nav: rect(nav),
+      toolbar: rect(toolbar),
+      controls: Array.from(bar.querySelectorAll('a, button'), rect),
+      heroBorder: getComputedStyle(document.querySelector('.hero')).borderBottomWidth,
+      navBorder: getComputedStyle(nav).borderBottomWidth,
+    }
+  })
+  const { bar, nav, toolbar, controls } = layout
+  assert.equal(layout.scrollWidth, layout.width)
+  assert.equal(layout.heroBorder, '0px')
+  assert.equal(layout.navBorder, '0px')
+  assert.ok(bar.left >= 0 && bar.right <= layout.width)
+  assert.equal(Math.abs(bar.top - 8) < 1, sticky)
+  if (stacked) {
+    assert.ok(nav.bottom < toolbar.top)
+  } else {
+    assert.ok(nav.right < toolbar.left)
+    assert.equal(nav.top, toolbar.top)
+  }
+  for (const [index, control] of controls.entries()) {
+    assert.ok(control.left >= bar.left && control.right <= bar.right)
+    assert.ok(control.top >= bar.top && control.bottom <= bar.bottom)
+    for (const other of controls.slice(index + 1)) {
+      assert.ok(control.right <= other.left || other.right <= control.left
+        || control.bottom <= other.top || other.bottom <= control.top)
+    }
+  }
+}
+
+for (const width of [1280, 375, 320]) {
   test(`${width}px 视口支持完整 Markdown 和吸顶锚点`, async (t) => {
     const page = await openResume(t, { width })
     const markdown = page.locator('.markdown-body')
@@ -105,26 +212,109 @@ for (const width of [1280, 320]) {
     assert.equal(await markdown.locator('blockquote p').textContent(), '引用')
     assert.equal(await markdown.locator('pre code').textContent(), `${code}\n`)
     assert.equal(await markdown.locator('td').textContent(), '值')
-    assert.ok(await markdown.evaluate((element) => element.clientHeight > 520 && element.scrollHeight === element.clientHeight))
+    const height = await markdown.evaluate((element) => {
+      const card = element.closest('.experience-card')
+      const shortCard = card.closest('li').nextElementSibling.querySelector('.experience-card')
+      element.scrollTop = element.scrollHeight
+      const scrollTop = element.scrollTop
+      element.scrollTop = 0
+      return {
+        limit: Math.min(innerHeight * 0.65, 520),
+        card: card.offsetHeight,
+        shortCard: shortCard.offsetHeight,
+        scrollTop,
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        overflowY: getComputedStyle(element).overflowY,
+      }
+    })
+    assert.ok(Math.abs(height.card - height.limit) < 1)
+    assert.ok(height.shortCard < height.limit)
+    assert.equal(height.overflowY, 'auto')
+    assert.ok(height.scrollHeight > height.clientHeight)
+    assert.ok(height.scrollTop > 0)
     assert.ok(await markdown.locator('pre').evaluate((element) => element.scrollWidth > element.clientWidth))
     assert.ok(await markdown.locator('td').evaluate((element) => getComputedStyle(element).borderTopWidth === '1px'))
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth))
+    const bar = page.locator('.resume-bar')
+    await bar.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+    await assertBarLayout(page, { stacked: width < 640, sticky: false })
 
     const themeButton = page.getByRole('button', { name: '切换深色主题' })
     await themeButton.click()
     assert.equal(await markdown.evaluate((element) => getComputedStyle(element).colorScheme), 'dark')
 
+    await page.locator('#projects').getByRole('button', { name: /^展开更多/ }).click()
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }))
     const nav = page.getByRole('navigation', { name: '简历章节' })
-    await page.waitForFunction(() => Math.abs(document.querySelector('.section-nav').getBoundingClientRect().top) < 1)
+    await page.waitForFunction(() => Math.abs(document.querySelector('.resume-bar').getBoundingClientRect().top - 8) < 1)
+    await page.getByRole('button', { name: '全部收起' }).click({ trial: true })
+    await assertBarLayout(page, { stacked: width < 640, sticky: true })
     assert.equal(await nav.getByRole('link').count(), 4)
-    await nav.getByRole('link', { name: '专业技能' }).click({ trial: true })
-    const link = nav.getByRole('link', { name: '教育经历' })
-    await link.click()
-    await page.waitForFunction(() => {
-      const navBottom = document.querySelector('.section-nav').getBoundingClientRect().bottom
-      const headingTop = document.querySelector('#education-title').getBoundingClientRect().top
-      return location.hash === '#education' && headingTop >= navBottom && headingTop < navBottom + 56
-    })
+    await page.getByRole('button', { name: '打印 / 导出 PDF' }).click({ trial: true })
+    for (const [id] of groups) {
+      await nav.locator(`a[href="#${id}"]`).click()
+      await page.waitForFunction((id) => {
+        const barBottom = document.querySelector('.resume-bar').getBoundingClientRect().bottom
+        const sectionTop = document.getElementById(id).getBoundingClientRect().top
+        const headingTop = document.getElementById(`${id}-title`).getBoundingClientRect().top
+        const atPageEnd = Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2
+        return location.hash === `#${id}` && headingTop >= barBottom && headingTop < innerHeight
+          && (Math.abs(sectionTop - barBottom - 16) < 2 || (atPageEnd && sectionTop > barBottom + 16))
+      }, id)
+    }
   })
 }
+
+async function assertTheme(page, theme) {
+  await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, theme)
+  await page.getByRole('button', { name: theme === 'dark' ? '切换浅色主题' : '切换深色主题' }).waitFor()
+}
+
+async function assertThemeOnReload(page, theme, background) {
+  const mainScript = '**/src/main.js'
+  const { promise: appMayLoad, resolve: allowApp } = Promise.withResolvers()
+  await page.route(mainScript, async (route) => {
+    await appMayLoad
+    await route.continue()
+  }, { times: 1 })
+  try {
+    await page.reload({ waitUntil: 'commit' })
+    const loader = page.locator('.boot-loader')
+    await loader.waitFor()
+    assert.equal(await page.locator('#app').textContent(), '')
+    assert.equal(await page.locator('html').getAttribute('data-theme'), theme)
+    assert.equal(await loader.evaluate((element) => getComputedStyle(element).backgroundColor), background)
+  } finally {
+    allowApp()
+  }
+  await assertTheme(page, theme)
+}
+
+test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题和首屏加载背景', async (t) => {
+  const page = await openResume(t, { colorScheme: 'dark' })
+  await assertTheme(page, 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await assertTheme(page, 'light')
+  await page.getByRole('button', { name: '切换深色主题' }).click()
+  await assertThemeOnReload(page, 'dark', 'rgb(17, 17, 17)')
+
+  await page.getByRole('button', { name: '切换浅色主题' }).click()
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await assertThemeOnReload(page, 'light', 'rgb(250, 250, 250)')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.evaluate(() => {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      document.documentElement.dataset.testSystemChanged = 'true'
+    }, { once: true })
+  })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.waitForFunction(() => document.documentElement.dataset.testSystemChanged === 'true')
+  await assertTheme(page, 'light')
+})
+
+test('禁用存储时按系统绘制首屏，仍可在当前页面切换主题', async (t) => {
+  const page = await openResume(t, { colorScheme: 'dark', blockStorage: true })
+  await assertThemeOnReload(page, 'dark', 'rgb(17, 17, 17)')
+  await page.getByRole('button', { name: '切换浅色主题' }).click()
+  await assertTheme(page, 'light')
+})

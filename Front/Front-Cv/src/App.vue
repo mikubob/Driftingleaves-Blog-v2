@@ -5,6 +5,7 @@ import { createPageView, getFingerprint } from './tracking.js'
 import RequestFailure from './shared/RequestFailure.vue'
 import { setRequestFailureHandler } from './shared/requestFailure.mjs'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import BatchControls from './components/BatchControls.vue'
 import CvIcon from './components/CvIcon.vue'
 import ExperienceSection from './components/ExperienceSection.vue'
 import { vReveal } from './reveal.js'
@@ -25,20 +26,32 @@ const resources = reactive({
 const loaders = { profile: getProfile, socials: getSocialLinks, experiences: getExperiences, skills: getSkills }
 const labels = { profile: '个人资料', socials: '社交链接', experiences: '简历经历', skills: '专业技能' }
 const controller = new AbortController()
-const theme = reactive({ dark: false })
+const themeStorageKey = 'dl-cv-theme'
 const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
+let preferredTheme
+try {
+  const savedTheme = localStorage.getItem(themeStorageKey)
+  if (savedTheme === 'light' || savedTheme === 'dark') {
+    preferredTheme = savedTheme
+  }
+} catch {
+  // 浏览器禁用存储时仍允许本页切换。
+}
+const theme = ref(preferredTheme ?? (colorScheme.matches ? 'dark' : 'light'))
+const themeButton = ref(null)
 const failedAvatar = ref('')
 const failedSocialIcons = reactive(new Set())
 const failedSkillIcons = reactive(new Set())
-const skillBatchSize = 5
-const visibleSkillCount = ref(skillBatchSize)
+const batchSizes = { education: 5, work: 5, projects: 3, skills: 5 }
+const visibleCounts = ref({ ...batchSizes })
+const hasExpandedSections = computed(() => Object.keys(batchSizes).some((id) => visibleCounts.value[id] > batchSizes[id]))
 const isImageIcon = (icon) => /^https?:/i.test(icon || '')
 const isMailto = (url) => /^mailto:/i.test(url || '')
 
 const experienceGroups = computed(() => [
-  { id: 'education', title: '教育经历', icon: 'education', type: 0, batchSize: 5 },
-  { id: 'work', title: '实习 & 工作经历', icon: 'work', type: 1, batchSize: 5 },
-  { id: 'projects', title: '项目经历', icon: 'project', type: 2, batchSize: 3 },
+  { id: 'education', title: '教育经历', icon: 'education', type: 0 },
+  { id: 'work', title: '实习 & 工作经历', icon: 'work', type: 1 },
+  { id: 'projects', title: '项目经历', icon: 'project', type: 2 },
 ].map((group) => ({
   ...group,
   items: resources.experiences.data.filter((item) => item.experienceType === group.type),
@@ -69,13 +82,30 @@ async function loadResource(name) {
   }
 }
 
-function applyTheme(dark) {
-  theme.dark = dark
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+function applyTheme(value) {
+  theme.value = value
+  document.documentElement.dataset.theme = value
+}
+
+function toggleTheme() {
+  preferredTheme = theme.value === 'dark' ? 'light' : 'dark'
+  applyTheme(preferredTheme)
+  try {
+    localStorage.setItem(themeStorageKey, preferredTheme)
+  } catch {
+    // 写入失败时仍保留本页偏好。
+  }
 }
 
 function followSystemTheme(event) {
-  applyTheme(event.matches)
+  if (!preferredTheme) {
+    applyTheme(event.matches ? 'dark' : 'light')
+  }
+}
+
+function collapseAll() {
+  visibleCounts.value = { ...batchSizes }
+  themeButton.value.focus({ preventScroll: true })
 }
 
 function printResume() {
@@ -83,7 +113,7 @@ function printResume() {
 }
 
 onMounted(async () => {
-  applyTheme(colorScheme.matches)
+  applyTheme(theme.value)
   colorScheme.addEventListener('change', followSystemTheme)
   await Promise.all(Object.keys(loaders).map(loadResource))
   if (controller.signal.aborted) {
@@ -122,16 +152,27 @@ onBeforeUnmount(() => setRequestFailureHandler())
   <RequestFailure v-if="requestFailure" :error="requestFailure" />
   <div v-else>
     <a class="skip-link no-print" href="#resume">跳至简历内容</a>
-    <div class="toolbar no-print" role="toolbar" aria-label="简历工具">
-      <button type="button" class="icon-button" :aria-label="theme.dark ? '切换浅色主题' : '切换深色主题'"
-        :title="theme.dark ? '切换浅色主题' : '切换深色主题'" @click="applyTheme(!theme.dark)">
-        <CvIcon :name="theme.dark ? 'sun' : 'moon'" />
-      </button>
-      <button type="button" class="icon-button" aria-label="打印 / 导出 PDF" title="打印 / 导出 PDF"
-        :disabled="!canPrint" @click="printResume"><CvIcon name="print" /></button>
-    </div>
 
     <main id="resume" class="cv-page" tabindex="-1">
+      <div class="resume-bar no-print">
+        <nav v-if="experienceGroups.length || resources.skills.data.length" class="section-nav" aria-label="简历章节">
+          <a v-for="group in experienceGroups" :key="group.id" :href="`#${group.id}`">{{ group.title }}</a>
+          <a v-if="resources.skills.data.length" href="#skills">专业技能</a>
+        </nav>
+        <div class="toolbar" role="group" aria-label="简历工具">
+          <button v-if="hasExpandedSections" type="button" class="bar-button collapse-all" @click="collapseAll">
+            <CvIcon name="collapse" />全部收起
+          </button>
+          <button ref="themeButton" type="button" class="bar-button icon-button"
+            :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+            :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+            <CvIcon :name="theme === 'dark' ? 'sun' : 'moon'" />
+          </button>
+          <button type="button" class="bar-button icon-button" aria-label="打印 / 导出 PDF" title="打印 / 导出 PDF"
+            :disabled="!canPrint" @click="printResume"><CvIcon name="print" /></button>
+        </div>
+      </div>
+
       <header class="hero">
         <p class="eyebrow">CURRICULUM VITAE</p>
         <template v-if="resources.profile.data">
@@ -194,11 +235,6 @@ onBeforeUnmount(() => setRequestFailureHandler())
         </div>
       </header>
 
-      <nav v-if="experienceGroups.length || resources.skills.data.length" class="section-nav no-print" aria-label="简历章节">
-        <a v-for="group in experienceGroups" :key="group.id" :href="`#${group.id}`">{{ group.title }}</a>
-        <a v-if="resources.skills.data.length" href="#skills">专业技能</a>
-      </nav>
-
       <div class="resource-status" aria-live="polite">
         <template v-for="(resource, name) in resources" :key="name">
           <!-- 加载进度由骨架屏展示，这里只给读屏软件播报。 -->
@@ -227,7 +263,8 @@ onBeforeUnmount(() => setRequestFailureHandler())
       </div>
 
       <ExperienceSection v-for="group in experienceGroups" :id="group.id" :key="group.id"
-        :title="group.title" :icon="group.icon" :items="group.items" :batch-size="group.batchSize" />
+        v-model:visible-count="visibleCounts[group.id]"
+        :title="group.title" :icon="group.icon" :items="group.items" :batch-size="batchSizes[group.id]" />
       <p v-if="!resources.experiences.loading && !resources.experiences.error && !resources.experiences.data.length"
         v-reveal class="empty-message">暂无公开的教育、工作或项目经历。</p>
 
@@ -235,8 +272,9 @@ onBeforeUnmount(() => setRequestFailureHandler())
         <h2 id="skills-title" v-reveal class="section-title"><CvIcon name="code" />专业技能</h2>
         <ul v-if="resources.skills.data.length" id="skills-list" class="skill-list">
           <li v-for="(skill, index) in resources.skills.data" :key="skill.skillId" v-reveal class="skill-row"
-            :class="{ 'batch-hidden': index >= visibleSkillCount }"
-            :style="{ '--reveal-index': index % skillBatchSize }">
+            :class="{ 'batch-hidden': index >= visibleCounts.skills }"
+            :style="{ '--reveal-index': index % batchSizes.skills }"
+            :tabindex="index >= batchSizes.skills ? -1 : undefined">
             <img
               v-if="isImageIcon(skill.icon) && !failedSkillIcons.has(skill.icon)"
               :src="skill.icon"
@@ -261,10 +299,8 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </li>
         </ul>
         <p v-else-if="!resources.skills.error" v-reveal class="empty-message">暂无公开的技能。</p>
-        <button v-if="resources.skills.data.length > visibleSkillCount" type="button" class="more-button no-print"
-          aria-controls="skills-list" aria-label="展开更多专业技能" @click="visibleSkillCount += skillBatchSize">
-          展开更多
-        </button>
+        <BatchControls v-model="visibleCounts.skills" list-id="skills-list" title="专业技能"
+          :total="resources.skills.data.length" :batch-size="batchSizes.skills" />
       </section>
 
       <footer v-reveal class="page-footer"><span>Drifting Leaves</span><span>在线简历</span></footer>
