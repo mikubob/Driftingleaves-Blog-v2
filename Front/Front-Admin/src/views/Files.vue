@@ -38,6 +38,7 @@ import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 import FileUploadProgress from '../components/FileUploadProgress.vue'
+import ImagePreview from '../components/ImagePreview.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -354,9 +355,11 @@ const batchActions = computed(() => {
         <div class="card-heading preview-heading"><h2>文件预览</h2></div>
         <RequestError v-if="previewError" :message="previewError" @retry="loadPreview" />
         <p v-else-if="previewLoading" role="status">正在加载预览…</p>
-        <img
+        <ImagePreview
           v-else-if="previewUrl && detail.mimeType.startsWith('image/')"
-          :src="previewUrl" :alt="detail.originalName" class="file-preview"
+          :object-url="previewUrl"
+          :alt="detail.originalName"
+          class="file-preview"
         />
         <audio
           v-else-if="detailVisible && detail.mimeType.startsWith('audio/')"
@@ -385,9 +388,15 @@ const batchActions = computed(() => {
 }
 
 .file-preview {
-  display: block;
+  width: fit-content;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.file-preview :deep(img) {
   max-height: 45vh;
-  object-fit: contain;
 }
 
 audio {

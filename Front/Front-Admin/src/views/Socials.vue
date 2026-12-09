@@ -2,6 +2,7 @@
 import { ChatDotRound } from '@element-plus/icons-vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
+import { imagePreviewSource } from '../shared/imagePreviewSource.mjs'
 import { onMounted, reactive, ref, computed } from 'vue'
 import {
   ElButton,
@@ -240,7 +241,7 @@ const batchActions = computed(() => {
         <el-table-column label="图标" width="110" align="center">
           <template #default="{ row }">
             <ImagePreview
-              v-if="/^(?:https?:\/\/|\/api\/v1\/(?:admin|blog\/music)\/)/i.test(row.icon?.trim() || '')"
+              v-if="imagePreviewSource(row.icon)"
               :src="row.icon"
               :alt="row.name"
               compact

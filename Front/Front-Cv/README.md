@@ -37,13 +37,15 @@ pnpm preview
 | `GET /api/v1/cv/experiences?page=1&pageSize=100` | 全部公开教育、工作和项目经历 |
 | `GET /api/v1/cv/skills?page=1&pageSize=100` | 全部公开技能 |
 
-经历和技能按 `totalPages` 继续获取后续页，保留后端顺序；ID、分页统计保持十进制字符串。个人邮箱仅使用 `publicEmail`。经历正文仅展示后端清理的 `htmlContent`，不本地解析 Markdown。图标 URL 仅允许 HTTP(S)，图标键只解析本地白名单；未知图标键回落为链接图标。
+经历和技能按 `totalPages` 继续获取后续页，保留后端顺序；ID、分页统计保持十进制字符串。个人邮箱仅使用 `publicEmail`。经历正文使用 GitHub Markdown 排版展示后端清理的 `htmlContent`，不本地解析 Markdown。图标 URL 仅允许 HTTP(S)，图标键只解析本地白名单；未知图标键回落为链接图标。
 
-各数据区独立呈现加载、错误与重试；没有公开数据时显示空状态，不填充示例履历。全部请求成功且有简历内容时启用打印，避免把失败的部分当成完整简历导出。本端只读取公开内容，不需要登录或保存 Token。
+各数据区独立呈现加载、错误与重试；没有公开数据时显示空状态，不填充示例履历。教育、工作和技能每批展示 5 条，项目每批展示 3 条。全部请求成功且有简历内容时启用打印，输出全部条目。本端只读取公开内容，不需要登录或保存 Token。
 
 ## 构建检查
 
 使用 `pnpm build` 检查生产构建。
+
+安装 Chrome 后运行 `pnpm test`，用本地模拟响应检查 Markdown 排版、导航、分批展开和打印。使用 Microsoft Edge 时，可先在 PowerShell 执行 `$env:CV_TEST_BROWSER = 'msedge'`。
 
 ## 服务器异常与限流
 

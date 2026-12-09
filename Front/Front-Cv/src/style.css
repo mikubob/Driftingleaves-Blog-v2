@@ -91,6 +91,7 @@ svg {
 }
 
 .cv-page {
+  --section-nav-height: 49px;
   max-width: 760px;
   margin: 0 auto;
   padding: 56px 28px 24px;
@@ -170,7 +171,7 @@ svg {
   }
 }
 
-h1 {
+.hero h1 {
   margin: 0;
   font-size: 32px;
   font-weight: 800;
@@ -271,21 +272,34 @@ h1 {
 }
 
 .section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
-  gap: 8px 24px;
-  margin-bottom: 36px;
+  gap: 4px 24px;
+  min-height: var(--section-nav-height);
+  margin-bottom: 32px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cv-border);
+  background: var(--cv-bg);
+  background: color-mix(in srgb, var(--cv-bg) 90%, transparent);
+  backdrop-filter: blur(12px);
   color: var(--cv-muted);
   font-size: 12px;
 }
 
 .section-nav a {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
   overflow: hidden;
-  padding: 3px 10px;
+  padding: 0 8px;
   border-radius: 999px;
   text-decoration: none;
+  white-space: nowrap;
   transition: color .2s, background-color .2s, transform .16s cubic-bezier(.2, .8, .2, 1);
 }
 
@@ -301,6 +315,7 @@ h1 {
 
 .resume-section {
   margin: 0 0 38px;
+  scroll-margin-top: var(--section-nav-height);
 }
 
 .section-title {
@@ -340,11 +355,10 @@ h1 {
   position: relative;
   min-width: 0;
   max-width: 100%;
-  margin-bottom: 22px;
 }
 
-.timeline-item:last-child {
-  margin-bottom: 0;
+.timeline-item + .timeline-item {
+  margin-top: 24px;
 }
 
 .timeline-item::before {
@@ -370,9 +384,6 @@ h1 {
 .experience-card,
 .skill-row {
   max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
   border: 1px solid var(--cv-border);
   border-radius: 10px;
   background: var(--cv-card);
@@ -381,9 +392,6 @@ h1 {
 }
 
 .experience-card {
-  display: flex;
-  flex-direction: column;
-  max-height: min(65vh, 520px);
   padding: 18px 22px;
 }
 
@@ -436,79 +444,18 @@ h1 {
   white-space: nowrap;
 }
 
-.experience-content {
-  flex: 1;
-  min-height: 0;
+/* GitHub 排版的颜色跟随页面明暗，代码块和表格保留各自的横向滚动。 */
+.experience-content.markdown-body {
+  --fgColor-default: var(--cv-text);
+  --fgColor-muted: var(--cv-muted);
+  --fgColor-accent: light-dark(#0969da, #4493f8);
+  --bgColor-default: var(--cv-card);
+  --bgColor-muted: var(--cv-hover);
+  --bgColor-neutral-muted: var(--cv-hover);
+  --borderColor-default: var(--cv-border);
+  --borderColor-muted: var(--cv-border);
+  color-scheme: inherit;
   margin-top: 12px;
-  padding-right: 4px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  color: var(--cv-muted);
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-.experience-card:hover .experience-content,
-.experience-card:focus-within .experience-content {
-  scrollbar-color: var(--cv-dot) transparent;
-}
-
-.experience-content::-webkit-scrollbar {
-  width: 6px;
-}
-
-.experience-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.experience-content::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 999px;
-}
-
-.experience-card:hover .experience-content::-webkit-scrollbar-thumb,
-.experience-card:focus-within .experience-content::-webkit-scrollbar-thumb {
-  background: var(--cv-dot);
-}
-
-.experience-content > :first-child {
-  margin-top: 0;
-}
-
-.experience-content > :last-child {
-  margin-bottom: 0;
-}
-
-.experience-content ul,
-.experience-content ol {
-  padding-left: 22px;
-}
-
-.experience-content img {
-  max-width: 100%;
-  height: auto;
-}
-
-.experience-content pre,
-.experience-content table {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.experience-content pre {
-  padding: 12px;
-  border-radius: 6px;
-  background: var(--cv-hover);
-  font-size: 12px;
-}
-
-.experience-content blockquote {
-  margin-left: 0;
-  padding-left: 14px;
-  border-left: 2px solid var(--cv-line);
 }
 
 .skill-list {
@@ -524,6 +471,13 @@ h1 {
   align-items: flex-start;
   gap: 14px;
   padding: 15px 18px;
+}
+
+/* 屏幕分批显示，打印时仍输出完整简历。 */
+@media screen {
+  .batch-hidden {
+    display: none;
+  }
 }
 
 .skill-logo {
@@ -674,7 +628,8 @@ h1 {
   margin: 0 0 10px;
 }
 
-.error-message button {
+.error-message button,
+.more-button {
   position: relative;
   overflow: hidden;
   padding: 6px 12px;
@@ -685,20 +640,32 @@ h1 {
   transition: background-color .18s, border-color .18s, transform .16s cubic-bezier(.2, .8, .2, 1);
 }
 
-.error-message button:hover {
+.error-message button:hover,
+.more-button:hover {
   background: var(--cv-hover);
   border-color: var(--cv-dot);
 }
 
 .error-message button:active,
-.error-message button.is-pressing {
+.error-message button.is-pressing,
+.more-button:active,
+.more-button.is-pressing {
   transform: scale(.96);
+}
+
+.more-button {
+  display: block;
+  margin: 16px auto 0;
+  padding: 4px 16px;
+  border-radius: 8px;
+  font-size: 13px;
 }
 
 .icon-button.is-rebounding,
 .contact-list li.is-rebounding,
 .section-nav a.is-rebounding,
-.error-message button.is-rebounding {
+.error-message button.is-rebounding,
+.more-button.is-rebounding {
   animation: dl-press-rebound .34s cubic-bezier(.22, 1, .36, 1) forwards;
 }
 
@@ -849,6 +816,13 @@ h1 {
   to { background-position: 0 50%; }
 }
 
+@media (max-width: 960px) {
+  .section-nav {
+    gap: 4px 8px;
+    padding-right: 112px;
+  }
+}
+
 @media (max-width: 600px) {
   .cv-page {
     padding: 80px 18px 24px;
@@ -859,16 +833,12 @@ h1 {
     right: 16px;
   }
 
-  h1 {
+  .hero h1 {
     font-size: 28px;
   }
 
   .section-title {
     font-size: 20px;
-  }
-
-  .section-nav {
-    gap: 10px 16px;
   }
 
   .timeline {
@@ -894,6 +864,20 @@ h1 {
   }
 }
 
+@media (max-width: 480px) {
+  .cv-page {
+    --section-nav-height: 85px;
+  }
+
+  .section-nav {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    align-content: center;
+    column-gap: 4px;
+    padding-right: 96px;
+  }
+}
+
 /* 苹果式连续曲率圆角（Squircle），不支持的浏览器自动回退普通圆角。 */
 @supports (corner-shape: squircle) {
   *,
@@ -906,8 +890,7 @@ h1 {
   .avatar,
   .skeleton-avatar,
   .timeline-item::before,
-  .boot-loader-ring,
-  .experience-content::-webkit-scrollbar-thumb {
+  .boot-loader-ring {
     corner-shape: round;
   }
 
@@ -987,12 +970,6 @@ h1 {
     break-inside: avoid;
   }
 
-  .experience-content {
-    overflow: visible;
-    max-height: none;
-    padding-right: 0;
-  }
-
   .experience-content pre,
   .experience-content table {
     overflow: visible;
@@ -1004,8 +981,10 @@ h1 {
     width: 100%;
   }
 
-  .experience-content pre {
+  .experience-content pre,
+  .experience-content pre > code {
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   @page {

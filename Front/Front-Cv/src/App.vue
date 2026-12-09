@@ -30,13 +30,15 @@ const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
 const failedAvatar = ref('')
 const failedSocialIcons = reactive(new Set())
 const failedSkillIcons = reactive(new Set())
+const skillBatchSize = 5
+const visibleSkillCount = ref(skillBatchSize)
 const isImageIcon = (icon) => /^https?:/i.test(icon || '')
 const isMailto = (url) => /^mailto:/i.test(url || '')
 
 const experienceGroups = computed(() => [
-  { id: 'education', title: '教育经历', icon: 'education', type: 0 },
-  { id: 'work', title: '实习 & 工作经历', icon: 'work', type: 1 },
-  { id: 'projects', title: '项目经历', icon: 'project', type: 2 },
+  { id: 'education', title: '教育经历', icon: 'education', type: 0, batchSize: 5 },
+  { id: 'work', title: '实习 & 工作经历', icon: 'work', type: 1, batchSize: 5 },
+  { id: 'projects', title: '项目经历', icon: 'project', type: 2, batchSize: 3 },
 ].map((group) => ({
   ...group,
   items: resources.experiences.data.filter((item) => item.experienceType === group.type),
@@ -225,15 +227,16 @@ onBeforeUnmount(() => setRequestFailureHandler())
       </div>
 
       <ExperienceSection v-for="group in experienceGroups" :id="group.id" :key="group.id"
-        :title="group.title" :icon="group.icon" :items="group.items" />
+        :title="group.title" :icon="group.icon" :items="group.items" :batch-size="group.batchSize" />
       <p v-if="!resources.experiences.loading && !resources.experiences.error && !resources.experiences.data.length"
         v-reveal class="empty-message">暂无公开的教育、工作或项目经历。</p>
 
       <section id="skills" class="resume-section" aria-labelledby="skills-title">
         <h2 id="skills-title" v-reveal class="section-title"><CvIcon name="code" />专业技能</h2>
-        <ul v-if="resources.skills.data.length" class="skill-list">
+        <ul v-if="resources.skills.data.length" id="skills-list" class="skill-list">
           <li v-for="(skill, index) in resources.skills.data" :key="skill.skillId" v-reveal class="skill-row"
-            :style="{ '--reveal-index': Math.min(index, 6) }">
+            :class="{ 'batch-hidden': index >= visibleSkillCount }"
+            :style="{ '--reveal-index': index % skillBatchSize }">
             <img
               v-if="isImageIcon(skill.icon) && !failedSkillIcons.has(skill.icon)"
               :src="skill.icon"
@@ -258,6 +261,10 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </li>
         </ul>
         <p v-else-if="!resources.skills.error" v-reveal class="empty-message">暂无公开的技能。</p>
+        <button v-if="resources.skills.data.length > visibleSkillCount" type="button" class="more-button no-print"
+          aria-controls="skills-list" aria-label="展开更多专业技能" @click="visibleSkillCount += skillBatchSize">
+          展开更多
+        </button>
       </section>
 
       <footer v-reveal class="page-footer"><span>Drifting Leaves</span><span>在线简历</span></footer>

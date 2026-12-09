@@ -1,16 +1,18 @@
 <script setup>
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import CvIcon from './CvIcon.vue'
 import { vReveal } from '../reveal.js'
 
 /** 同一时间线用于教育、工作和项目；正文仅接收后端清理后的 htmlContent。 */
-defineProps({
+const props = defineProps({
   id: { type: String, required: true },
   title: { type: String, required: true },
   icon: { type: String, required: true },
   items: { type: Array, required: true },
+  batchSize: { type: Number, required: true },
 })
 const failedLogos = reactive(new Set())
+const visibleCount = ref(props.batchSize)
 
 function formatDate(date) {
   if (date === null) {
@@ -23,9 +25,10 @@ function formatDate(date) {
 <template>
   <section :id="id" class="resume-section" :aria-labelledby="`${id}-title`">
     <h2 :id="`${id}-title`" v-reveal class="section-title"><CvIcon :name="icon" />{{ title }}</h2>
-    <ol class="timeline">
+    <ol :id="`${id}-list`" class="timeline">
       <li v-for="(item, index) in items" :key="item.experienceId" v-reveal class="timeline-item"
-        :style="{ '--reveal-index': Math.min(index, 6) }">
+        :class="{ 'batch-hidden': index >= visibleCount }"
+        :style="{ '--reveal-index': index % batchSize }">
         <article class="experience-card">
           <div class="experience-heading">
             <img
@@ -49,9 +52,13 @@ function formatDate(date) {
             </p>
           </div>
           <!-- htmlContent 的安全清理由后端完成，普通文本不走 HTML 渲染。 -->
-          <div v-if="item.htmlContent" class="experience-content" v-html="item.htmlContent"></div>
+          <div v-if="item.htmlContent" class="experience-content markdown-body" v-html="item.htmlContent"></div>
         </article>
       </li>
     </ol>
+    <button v-if="items.length > visibleCount" type="button" class="more-button no-print"
+      :aria-controls="`${id}-list`" :aria-label="`展开更多${title}`" @click="visibleCount += batchSize">
+      展开更多
+    </button>
   </section>
 </template>

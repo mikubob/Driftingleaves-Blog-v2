@@ -7,7 +7,7 @@ import { fileAccept } from '../fileUpload.js'
 import FileUploadProgress from './FileUploadProgress.vue'
 import ImagePreview from './ImagePreview.vue'
 
-/** 编辑图片地址并选择图片，上传和大图预览由调用方处理。 */
+/** 编辑图片地址、预览大图并选择图片，调用方负责上传。 */
 defineProps({
   label: { type: String, required: true },
   type: { type: String, default: 'url' },
@@ -18,11 +18,12 @@ defineProps({
   uploading: Boolean,
   percentage: { type: Number, default: null },
   previewSrc: { type: String, default: undefined },
-  previewable: Boolean,
+  isAvatar: Boolean,
 })
 const url = defineModel({ type: String, required: true })
-const emit = defineEmits(['select', 'preview'])
+const emit = defineEmits(['select'])
 const input = ref(null)
+const previewOpen = ref(false)
 
 function chooseFile() {
   input.value?.click()
@@ -32,11 +33,10 @@ function select(event) {
   const file = event.target.files[0]
   event.target.value = ''
   if (file) {
+    previewOpen.value = false
     emit('select', file)
   }
 }
-
-defineExpose({ chooseFile })
 </script>
 
 <template>
@@ -51,23 +51,21 @@ defineExpose({ chooseFile })
       @change="select"
     />
     <div class="image-upload-row">
-      <div class="image-upload-preview" :class="{ 'is-avatar': previewable }">
+      <div class="image-upload-preview" :class="{ 'is-avatar': isAvatar }">
         <ImagePreview
+          v-model:open="previewOpen"
           :src="previewSrc ?? url"
           :alt="label + '预览'"
-          :allow-relative="previewable"
+          :image-name="isAvatar ? '头像' : '图片'"
+          :can-replace="canUpload && !disabled"
+          :replace-disabled="uploadDisabled"
+          :uploading="uploading"
           class="image-upload-thumb"
           compact
+          @replace="chooseFile"
         >
           <component :is="fallbackIcon" class="image-upload-placeholder" aria-hidden="true" />
         </ImagePreview>
-        <button
-          v-if="previewable"
-          type="button"
-          class="image-upload-open"
-          aria-label="查看头像"
-          @click="emit('preview')"
-        />
         <button
           v-if="canUpload"
           type="button"
@@ -134,17 +132,9 @@ defineExpose({ chooseFile })
   height: 24px;
 }
 
-.image-upload-open {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  background: transparent;
-}
-
-.image-upload-open:hover {
-  border-color: var(--el-color-primary);
+.image-upload-thumb :deep(.image-preview-trigger:hover:not(:disabled, :focus-visible)) {
+  outline: 1px solid var(--el-color-primary);
+  outline-offset: -1px;
 }
 
 .image-upload-camera {
@@ -185,7 +175,6 @@ defineExpose({ chooseFile })
 
 @supports (corner-shape: squircle) {
   .image-upload-preview .image-upload-thumb,
-  .image-upload-open,
   .image-upload-camera {
     corner-shape: squircle;
   }

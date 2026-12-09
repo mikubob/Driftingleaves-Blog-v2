@@ -1,36 +1,37 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { getImage } from '../api.js'
-import { adminArticleUrl } from '../editorPreview.mjs'
+import { imagePreviewSource } from '../shared/imagePreviewSource.mjs'
+import ImageLightbox from './ImageLightbox.vue'
 
-/** 预览外链图片和后台附件，切换地址或卸载时释放临时地址。 */
+/** 预览外链图片和后台附件，调用方提供的 objectUrl 由调用方释放。 */
 const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '图片预览' },
   compact: { type: Boolean, default: false },
-  allowRelative: Boolean,
+  allowRelative: { type: Boolean, default: true },
+  objectUrl: { type: String, default: '' },
+  imageName: { type: String, default: '图片' },
+  canReplace: Boolean,
+  replaceDisabled: Boolean,
+  uploading: Boolean,
 })
+const emit = defineEmits(['replace'])
 const imageUrl = ref('')
 const error = ref('')
-const source = computed(() => {
-  const value = (props.src || '').trim()
-  const path = adminArticleUrl(value).replace(
-    /^(?:https?:\/\/[^/]+)?\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/,
-    '/api/v1/admin/files/$1/content',
-  )
-  if (/^\/api\/v1\/admin\/(?:files\/[1-9]\d*|articles\/[1-9]\d*\/files\/[1-9]\d*)\/content$/.test(path)) {
-    return path
-  }
-  return /^https?:\/\//i.test(value) || (props.allowRelative && value.startsWith('/')) ? value : ''
-})
+const loaded = ref(false)
+const open = defineModel('open', { type: Boolean, default: false })
+const source = computed(() => props.objectUrl || imagePreviewSource(props.src, props.allowRelative))
 
 watch(source, async (value, previous, onCleanup) => {
+  open.value = false
+  loaded.value = false
   imageUrl.value = ''
   error.value = ''
   if (!value) {
     return
   }
-  if (!value.startsWith('/api/v1/admin/')) {
+  if (!/^\/api\/v1\/admin\/(?:files|articles)\//.test(value)) {
     imageUrl.value = value
     return
   }
@@ -58,20 +59,45 @@ watch(source, async (value, previous, onCleanup) => {
     }
   }
 }, { immediate: true })
+
+function onImageError() {
+  open.value = false
+  loaded.value = false
+  error.value = '图片加载失败，请检查地址或访问权限。'
+}
 </script>
 
 <template>
   <span v-if="source || $slots.default" :class="['image-preview', { 'is-compact': compact }]">
-    <img
+    <button
       v-if="imageUrl && !error"
-      :src="imageUrl"
-      :alt="alt"
-      @error="error = '图片加载失败，请检查地址或访问权限。'"
-    />
+      :key="imageUrl"
+      type="button"
+      class="image-preview-trigger"
+      :aria-label="`查看大图：${alt}`"
+      aria-haspopup="dialog"
+      :disabled="!loaded"
+      @click="open = true"
+    >
+      <img :src="imageUrl" :alt="alt" @load="loaded = true" @error="onImageError" />
+    </button>
     <span v-else-if="source" role="status" :aria-label="error || '图片加载中…'" :title="error || '图片加载中…'">
       {{ compact ? (error ? '!' : '…') : error || '图片加载中…' }}
     </span>
     <slot v-else />
+    <Teleport v-if="open" to="body">
+      <ImageLightbox
+        :src="imageUrl"
+        :alt="alt"
+        :image-name="imageName"
+        :can-replace="canReplace"
+        :replace-disabled="replaceDisabled"
+        :uploading="uploading"
+        @close="open = false"
+        @replace="emit('replace')"
+        @image-error="onImageError"
+      />
+    </Teleport>
   </span>
 </template>
 
@@ -102,7 +128,29 @@ watch(source, async (value, previous, onCleanup) => {
   border-radius: 6px;
 }
 
-.image-preview img {
+.image-preview-trigger {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.image-preview-trigger:not(:disabled) {
+  cursor: zoom-in;
+}
+
+.image-preview-trigger:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+
+.image-preview-trigger img {
   display: block;
   max-width: 100%;
   max-height: 100%;
