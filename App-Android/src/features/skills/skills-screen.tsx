@@ -439,8 +439,8 @@ export default function SkillsScreen() {
   const selectionActions: SelectionAction[] = [
     ...(canUpdate
       ? [
-          { key: 'show', label: '展示', variant: 'secondary' as const, onPress: () => void runBatchStatus(selectedIds, 1) },
-          { key: 'hide', label: '隐藏', variant: 'secondary' as const, onPress: () => void runBatchStatus(selectedIds, 0) },
+          { key: 'show', label: '展示', variant: 'success' as const, onPress: () => void runBatchStatus(selectedIds, 1) },
+          { key: 'hide', label: '隐藏', variant: 'warning' as const, onPress: () => void runBatchStatus(selectedIds, 0) },
         ]
       : []),
     ...(canDelete
@@ -662,7 +662,7 @@ export default function SkillsScreen() {
                 {canUpdate ? (
                   <ActionButton
                     label={detailData.skill.status === 1 ? '设为隐藏' : '设为展示'}
-                    variant="secondary"
+                    variant={detailData.skill.status === 1 ? 'warning' : 'success'}
                     onPress={() =>
                       void runBatchStatus([detailData.skill.skillId], detailData.skill.status === 1 ? 0 : 1)
                     }
@@ -850,7 +850,7 @@ export default function SkillsScreen() {
 const styles = StyleSheet.create({
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBtn: { width: 38, height: 38, borderRadius: Radii.control, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 48, height: 48, borderRadius: Radii.control, alignItems: 'center', justifyContent: 'center' },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -869,7 +869,7 @@ const styles = StyleSheet.create({
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   centerBox: { paddingVertical: 28, alignItems: 'center' },
   detailBody: { gap: 12, paddingBottom: 16 },
-  detailActions: { gap: 8, marginTop: 6 },
+  detailActions: { gap: 8, marginTop: 8 },
   form: { gap: 14, paddingBottom: 16 },
   field: { gap: 6 },
   labelActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

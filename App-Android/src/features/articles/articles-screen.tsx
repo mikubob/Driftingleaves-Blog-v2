@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -355,7 +356,7 @@ export default function ArticlesScreen() {
               {
                 key: 'restore',
                 label: '恢复',
-                variant: 'primary' as const,
+                variant: 'success' as const,
                 onPress: () => setConfirmAction({ kind: 'restore', ids: [...selectedIds] }),
               },
             ]
@@ -377,13 +378,13 @@ export default function ArticlesScreen() {
               {
                 key: 'publish',
                 label: '发布',
-                variant: 'primary' as const,
+                variant: 'success' as const,
                 onPress: () => setConfirmAction({ kind: 'publish', ids: [...selectedIds] }),
               },
               {
                 key: 'unpublish',
                 label: '下架',
-                variant: 'secondary' as const,
+                variant: 'warning' as const,
                 onPress: () => {
                   const hasDraft = selectedIds.some((id) => rows.find((row) => row.articleId === id)?.status === 0);
                   if (hasDraft) {
@@ -399,7 +400,8 @@ export default function ArticlesScreen() {
           ? [
               {
                 key: 'recycle',
-                label: '移入回收站',
+                label: '回收站',
+                accessibilityLabel: '移入回收站',
                 variant: 'danger' as const,
                 onPress: () => setConfirmAction({ kind: 'recycle', ids: [...selectedIds] }),
               },
@@ -681,9 +683,10 @@ export default function ArticlesScreen() {
               </View>
 
               {detailData.data.deletedAt ? (
-                <View style={styles.detailActions}>
+                <ActionRow style={styles.detailActions}>
                   {canOperateArticle('blog:article:restore', detailData.data.authorId) && (
                     <ActionButton
+                      variant="success"
                       label="恢复文章"
                       disabled={detailBusy}
                       onPress={() => setConfirmAction({ kind: 'restore', ids: [detailData.data.articleId] })}
@@ -700,9 +703,9 @@ export default function ArticlesScreen() {
                       style={styles.detailButton}
                     />
                   )}
-                </View>
+                </ActionRow>
               ) : (
-                <View style={styles.detailActions}>
+                <ActionRow style={styles.detailActions}>
                   {canOperateArticle('blog:article:update', detailData.data.authorId) &&
                     (detailData.data.status !== 1 || canOperateArticle('blog:article:publish', detailData.data.authorId)) && (
                     <ActionButton
@@ -720,7 +723,7 @@ export default function ArticlesScreen() {
                   {canOperateArticle('blog:article:publish', detailData.data.authorId) && detailData.data.status !== 1 && (
                     <ActionButton
                       label="发布"
-                      variant="secondary"
+                      variant="success"
                       disabled={detailBusy}
                       onPress={() => setConfirmAction({ kind: 'publish', ids: [detailData.data.articleId] })}
                       style={styles.detailButton}
@@ -729,7 +732,7 @@ export default function ArticlesScreen() {
                   {canOperateArticle('blog:article:publish', detailData.data.authorId) && detailData.data.status === 1 && (
                     <ActionButton
                       label="下架"
-                      variant="secondary"
+                      variant="warning"
                       disabled={detailBusy}
                       onPress={() => setConfirmAction({ kind: 'unpublish', ids: [detailData.data.articleId] })}
                       style={styles.detailButton}
@@ -737,14 +740,15 @@ export default function ArticlesScreen() {
                   )}
                   {canOperateArticle('blog:article:delete', detailData.data.authorId) && (
                     <ActionButton
-                      label="移入回收站"
+                      label="回收站"
+                      accessibilityLabel="移入回收站"
                       variant="danger"
                       disabled={detailBusy}
                       onPress={() => setConfirmAction({ kind: 'recycle', ids: [detailData.data.articleId] })}
                       style={styles.detailButton}
                     />
                   )}
-                </View>
+                </ActionRow>
               )}
             </View>
           ) : null}
@@ -804,7 +808,7 @@ export default function ArticlesScreen() {
                       : `确认永久删除选中的 ${confirmAction.ids.length} 篇文章？此操作不可撤销，文章正文、标签关联、评论、点赞与附件引用将一并清理。`}
             </ThemedText>
           </View>
-          <View style={styles.detailActions}>
+          <ActionRow style={styles.detailActions}>
             <ActionButton
               label="取消"
               variant="secondary"
@@ -825,7 +829,7 @@ export default function ArticlesScreen() {
               }
               variant={
                 confirmAction.kind === 'publish' || confirmAction.kind === 'restore'
-                  ? 'primary'
+                  ? 'success'
                   : confirmAction.kind === 'unpublish'
                     ? 'warning'
                     : 'danger'
@@ -833,7 +837,7 @@ export default function ArticlesScreen() {
               onPress={() => void executeConfirmedAction()}
               style={styles.detailButton}
             />
-          </View>
+          </ActionRow>
         </BottomSheet>
       )}
 
@@ -850,8 +854,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   createButton: {
-    minHeight: 44,
-    paddingHorizontal: 14,
+    minHeight: 48,
+    paddingHorizontal: 12,
   },
   searchRow: {
     flexDirection: 'row',
@@ -944,14 +948,12 @@ const styles = StyleSheet.create({
     height: 260,
   },
   detailActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     paddingTop: 4,
   },
   detailButton: {
     flexGrow: 1,
-    minHeight: 46,
+    minHeight: 48,
   },
   warnBox: {
     borderRadius: Radii.control,

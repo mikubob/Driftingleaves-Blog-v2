@@ -1,4 +1,5 @@
 <script setup>
+import { ChatDotRound } from '@element-plus/icons-vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
@@ -297,6 +298,7 @@ const batchActions = computed(() => {
         </label>
         <DisplayImageField
           usage="ICON"
+          :fallback-icon="ChatDotRound"
           v-model="form.icon"
           v-model:uploading="uploading"
           label="图标键或图片地址"

@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -498,13 +499,13 @@ export default function LinksScreen() {
           {
             key: 'approve',
             label: '设为展示',
-            variant: 'primary' as const,
+            variant: 'success' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 1),
           },
           {
             key: 'reject',
             label: '驳回/下架',
-            variant: 'secondary' as const,
+            variant: 'warning' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 2),
           },
         ]
@@ -751,7 +752,7 @@ export default function LinksScreen() {
                 />
               </DetailCard>
 
-              <View style={styles.sheetActionsWrap}>
+              <ActionRow style={styles.sheetActionsWrap}>
                 {canUpdate && (
                   <ActionButton
                     label="编辑资料/绑定"
@@ -771,7 +772,7 @@ export default function LinksScreen() {
                 {canUpdate && detailData.link.status !== 1 && (
                   <ActionButton
                     label="通过并展示"
-                    variant="secondary"
+                    variant="success"
                     disabled={batchBusy}
                     onPress={() => void executeBatchStatus([detailData.link.linkId], 1)}
                     style={styles.sheetBtn}
@@ -780,7 +781,7 @@ export default function LinksScreen() {
                 {canUpdate && detailData.link.status !== 2 && (
                   <ActionButton
                     label="驳回/下架"
-                    variant="secondary"
+                    variant="warning"
                     disabled={batchBusy}
                     onPress={() => void executeBatchStatus([detailData.link.linkId], 2)}
                     style={styles.sheetBtn}
@@ -795,7 +796,7 @@ export default function LinksScreen() {
                     style={styles.sheetBtn}
                   />
                 )}
-              </View>
+              </ActionRow>
             </View>
           ) : null}
         </BottomSheet>
@@ -996,11 +997,11 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   compactButton: {
-    minHeight: 40,
-    paddingHorizontal: 10,
+    minHeight: 48,
+    paddingHorizontal: 12,
   },
   searchRow: {
     flexDirection: 'row',
@@ -1086,17 +1087,15 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   sheetActionsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginTop: 4,
   },
   sheetBtn: {
     flexGrow: 1,
-    minHeight: 44,
+    minHeight: 48,
   },
 });

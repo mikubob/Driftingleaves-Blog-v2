@@ -147,8 +147,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     minHeight: 48,
     minWidth: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: Radii.control,
     flexDirection: 'row',
     alignItems: 'center',
@@ -158,6 +158,7 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontSize: 15,
     lineHeight: 20,
+    includeFontPadding: false,
     fontWeight: '600',
     textAlign: 'center',
     flexShrink: 1,

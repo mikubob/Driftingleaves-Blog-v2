@@ -98,18 +98,19 @@ const styles = StyleSheet.create({
     minWidth: 48,
     borderRadius: Radii.control,
     borderWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
   buttonWithText: {
     paddingHorizontal: 12,
   },
   textLabel: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 20,
+    includeFontPadding: false,
     fontWeight: '600',
   },
   countLabel: {

@@ -437,13 +437,13 @@ function QueueScreen({
           {
             key: 'approve',
             label: '通过',
-            variant: 'primary' as const,
+            variant: 'success' as const,
             onPress: () => void executeBatchReview(1),
           },
           {
             key: 'reject',
             label: '驳回',
-            variant: 'secondary' as const,
+            variant: 'warning' as const,
             onPress: () => setConfirmBatch('reject'),
           },
         ]
@@ -743,7 +743,7 @@ function QueueScreen({
           <View
             style={[
               styles.warnBox,
-              { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
+              { backgroundColor: colors.commentSoft, borderColor: colors.commentBorder },
             ]}>
             <ThemedText type="small" themeColor="danger">
               {confirmBatch === 'reject'
@@ -760,7 +760,7 @@ function QueueScreen({
             />
             <ActionButton
               label={confirmBatch === 'reject' ? '确认驳回' : '确认删除分支'}
-              variant="danger"
+              variant={confirmBatch === 'reject' ? 'warning' : 'danger'}
               onPress={() => (confirmBatch === 'reject' ? void executeBatchReview(2) : void executeBatchDelete())}
               style={styles.sheetBtn}
             />
@@ -770,7 +770,7 @@ function QueueScreen({
 
       {confirmQuickRejectId && (
         <BottomSheet title="驳回确认" compact close={() => setConfirmQuickRejectId(null)}>
-          <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
+          <View style={[styles.warnBox, { backgroundColor: colors.commentSoft, borderColor: colors.commentBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认驳回该记录？若包含子回复，其下所有回复都会从公开页面隐藏，子回复原有审核状态保留。
             </ThemedText>
@@ -784,7 +784,7 @@ function QueueScreen({
             />
             <ActionButton
               label="确认驳回"
-              variant="danger"
+              variant="warning"
               onPress={() => void executeQuickReview(confirmQuickRejectId, 2)}
               style={styles.sheetBtn}
             />
@@ -878,15 +878,15 @@ function SwipeReviewRow({
               }}
               style={[
                 styles.swipeActionBtn,
-                { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
+                { backgroundColor: colors.commentSoft, borderColor: colors.commentBorder },
               ]}>
               <SymbolView
                 name={{ ios: 'xmark', android: 'close' }}
                 size={18}
-                tintColor={colors.danger}
+                tintColor={colors.comment}
                 accessible={false}
               />
-              <ThemedText type="caption" themeColor="danger" style={styles.swipeActionText}>
+              <ThemedText type="caption" themeColor="comment" style={styles.swipeActionText}>
                 驳回
               </ThemedText>
             </PressableScale>
@@ -1158,7 +1158,7 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   sheetBtn: {
@@ -1167,7 +1167,7 @@ const styles = StyleSheet.create({
   swipeActions: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 6,
+    gap: 8,
     paddingLeft: 8,
   },
   swipeActionBtn: {

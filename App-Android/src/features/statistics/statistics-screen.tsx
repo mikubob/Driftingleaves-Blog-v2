@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -363,10 +364,10 @@ export default function StatisticsScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             UTC 统计区间 · 单次最多 10 年
           </ThemedText>
-          <View style={styles.quickBtns}>
+          <ActionRow style={styles.quickBtns}>
             <ActionButton label="近 7 天" variant="secondary" onPress={() => applyQuickRange(7)} />
             <ActionButton label="近 30 天" variant="secondary" onPress={() => applyQuickRange(30)} />
-          </View>
+          </ActionRow>
         </View>
         <View style={styles.dateInputs}>
           <ActionButton
@@ -863,8 +864,8 @@ export default function StatisticsScreen() {
 const styles = StyleSheet.create({
   backBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
   filterCard: { borderRadius: Radii.card, borderWidth: 1, padding: 14, gap: 10 },
-  quickRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  quickBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickRow: { gap: 8 },
+  quickBtns: { gap: 8 },
   dateInputs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dateButton: { flex: 1, minWidth: 0, paddingHorizontal: 6 },
   panel: { borderRadius: Radii.card, borderWidth: 1, padding: 14, gap: 12 },

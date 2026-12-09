@@ -14,6 +14,8 @@
 
 后端在仓库根目录执行 `mvn -B -ntp -f Backend/pom.xml verify` 构建；打包时已自动排除本地 `application-*.yml`，JAR 不包含生产凭据。四个前端分别执行 `pnpm install --frozen-lockfile` 和 `pnpm build`。Home、CV 使用同源反代时，构建环境里的 `VITE_API_ORIGIN` 留空。上传部署目录时带上有效的 `SSL/` 证书和私钥。
 
+在线人数更新时先部署后端，再发布 Home、Blog、CV 的构建产物。默认 HTTPS 站点共用 `driftingleaves.xyz` 域的在线统计 Cookie。更换域名时，在三站构建环境中将 `VITE_ONLINE_COOKIE_DOMAIN` 设为三个页面主机共用的父域名，同时让后端的 `HOME_BASE_URL`、`BLOG_BASE_URL`、`CV_BASE_URL` 匹配实际页面地址。该 Cookie 独立于博客登录会话。
+
 ## 首次启动
 
 现有 `driftingleaves` 网络应包含 `mysql_8` 和 `redis_7`。后端容器以非 root 用户 `app` 和 `prd` 环境运行，连接的 V2 数据库须事先准备。用 [V2 SQL 基线](../sql/drifting_leaves_v2.sql) 初始化时，先确认目标为空库，库名和生产配置的 `DB_URL` 一致。

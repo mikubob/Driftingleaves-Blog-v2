@@ -8,6 +8,7 @@ const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '图片预览' },
   compact: { type: Boolean, default: false },
+  allowRelative: Boolean,
 })
 const imageUrl = ref('')
 const error = ref('')
@@ -20,7 +21,7 @@ const source = computed(() => {
   if (/^\/api\/v1\/admin\/(?:files\/[1-9]\d*|articles\/[1-9]\d*\/files\/[1-9]\d*)\/content$/.test(path)) {
     return path
   }
-  return /^https?:\/\//i.test(value) ? value : ''
+  return /^https?:\/\//i.test(value) || (props.allowRelative && value.startsWith('/')) ? value : ''
 })
 
 watch(source, async (value, previous, onCleanup) => {
@@ -60,16 +61,17 @@ watch(source, async (value, previous, onCleanup) => {
 </script>
 
 <template>
-  <span v-if="source" :class="['image-preview', { 'is-compact': compact }]">
+  <span v-if="source || $slots.default" :class="['image-preview', { 'is-compact': compact }]">
     <img
       v-if="imageUrl && !error"
       :src="imageUrl"
       :alt="alt"
       @error="error = '图片加载失败，请检查地址或访问权限。'"
     />
-    <span v-else role="status" :aria-label="error || '图片加载中…'" :title="error || '图片加载中…'">
+    <span v-else-if="source" role="status" :aria-label="error || '图片加载中…'" :title="error || '图片加载中…'">
       {{ compact ? (error ? '!' : '…') : error || '图片加载中…' }}
     </span>
+    <slot v-else />
   </span>
 </template>
 

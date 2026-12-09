@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -562,13 +563,13 @@ export default function MusicScreen() {
           {
             key: 'show',
             label: '展示',
-            variant: 'primary' as const,
+            variant: 'success' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 1),
           },
           {
             key: 'hide',
             label: '隐藏',
-            variant: 'secondary' as const,
+            variant: 'warning' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 0),
           },
         ]
@@ -798,7 +799,7 @@ export default function MusicScreen() {
                 loading={audioBusyKey === `detail:${detailData.music.musicId}`}
                 onPress={() => void toggleAudition(`detail:${detailData.music.musicId}`, detailData.music.audioUrl)}
               />
-              <View style={styles.sheetActionsWrap}>
+              <ActionRow style={styles.sheetActionsWrap}>
                 {canUpdate && (
                   <ActionButton
                     label="编辑"
@@ -809,7 +810,7 @@ export default function MusicScreen() {
                 {canUpdate && (
                   <ActionButton
                     label={detailData.music.status === 1 ? '设为隐藏' : '设为展示'}
-                    variant="secondary"
+                    variant={detailData.music.status === 1 ? 'warning' : 'success'}
                     disabled={batchBusy}
                     onPress={() =>
                       void executeBatchStatus([detailData.music.musicId], detailData.music.status === 1 ? 0 : 1)
@@ -826,7 +827,7 @@ export default function MusicScreen() {
                     style={styles.sheetBtn}
                   />
                 )}
-              </View>
+              </ActionRow>
             </View>
           ) : null}
         </BottomSheet>
@@ -1109,11 +1110,11 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   compactButton: {
-    minHeight: 40,
-    paddingHorizontal: 10,
+    minHeight: 48,
+    paddingHorizontal: 12,
   },
   searchRow: {
     flexDirection: 'row',
@@ -1219,17 +1220,15 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   sheetActionsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginTop: 4,
   },
   sheetBtn: {
     flexGrow: 1,
-    minHeight: 44,
+    minHeight: 48,
   },
 });

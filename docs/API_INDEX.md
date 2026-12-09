@@ -486,7 +486,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
-| [申请一次性在线票据](API_BLOG.md#api-160) | `POST /api/v1/blog/analytics/online/tickets` |
+| [申请一次性在线票据（支持跨站浏览器去重）](API_BLOG.md#api-160) | `POST /api/v1/blog/analytics/online/tickets` |
 | [加入原生 WebSocket 并接收快照](API_BLOG.md#online-websocket) | `WebSocket /api/v1/blog/ws/online` |
 
 ### 2.20 公开展示图片
@@ -528,7 +528,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
-| [申请一次性在线票据](API_HOME.md#home-api-160) | `POST /api/v1/home/analytics/online/tickets` |
+| [申请一次性在线票据（支持跨站浏览器去重）](API_HOME.md#home-api-160) | `POST /api/v1/home/analytics/online/tickets` |
 | [加入原生 WebSocket 并接收快照](API_HOME.md#home-online-websocket) | `WebSocket /api/v1/home/ws/online` |
 
 <a id="index-cv"></a>
@@ -565,5 +565,5 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
-| [申请一次性在线票据](API_CV.md#cv-api-160) | `POST /api/v1/cv/analytics/online/tickets` |
+| [申请一次性在线票据（支持跨站浏览器去重）](API_CV.md#cv-api-160) | `POST /api/v1/cv/analytics/online/tickets` |
 | [加入原生 WebSocket 并接收快照](API_CV.md#cv-online-websocket) | `WebSocket /api/v1/cv/ws/online` |

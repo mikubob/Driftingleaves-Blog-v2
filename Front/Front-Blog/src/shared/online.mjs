@@ -26,6 +26,31 @@ function snapshot(data) {
   return data
 }
 
+/** 读取三站共用的在线浏览器标识，首次建连时按需写入 Cookie。 */
+function getOnlineBrowserId(browser, create = false) {
+  const pattern = /(?:^|;\s*)dl-online-browser=([a-f0-9]{32})(?:;|$)/
+  try {
+    const current = browser.document.cookie.match(pattern)?.[1]
+    if (current || !create) {
+      return current
+    }
+
+    const { hostname, protocol } = browser.location
+    const domain = (import.meta.env?.VITE_ONLINE_COOKIE_DOMAIN || 'driftingleaves.xyz')
+      .trim().toLowerCase().replace(/^\./, '')
+    const secure = protocol === 'https:'
+    const shareDomain = secure && (hostname === domain || hostname.endsWith(`.${domain}`))
+    const bytes = browser.crypto.getRandomValues(new Uint8Array(16))
+    const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+    browser.document.cookie = `dl-online-browser=${id}; Path=/; Max-Age=31536000; SameSite=Lax`
+      + (shareDomain ? `; Domain=${domain}` : '') + (secure ? '; Secure' : '')
+    return browser.document.cookie.match(pattern)?.[1]
+  } catch {
+    // Cookie 不可用时沿用站内访客标识。
+    return undefined
+  }
+}
+
 /** 创建在线统计连接，每个布局只创建一次；切换身份、离线或卸载后忽略旧异步结果。 */
 export function createOnlineConnection({ apiRoot, requestTicket, payload, onState = () => {},
   onSessionInvalid = () => {}, browser = window }) {
@@ -97,7 +122,8 @@ export function createOnlineConnection({ apiRoot, requestTicket, payload, onStat
       }
     }, 10000)
     try {
-      const body = payload()
+      const browserId = getOnlineBrowserId(browser, true)
+      const body = { ...payload(), browserId }
       const data = await requestTicket(body, controller.signal)
       if (!isCurrent()) {
         return
@@ -146,6 +172,11 @@ export function createOnlineConnection({ apiRoot, requestTicket, payload, onStat
               joinTimer = undefined
               heartbeatTimer = browser.setInterval(() => {
                 if (!isCurrent() || pongTimer !== undefined) {
+                  return
+                }
+                // 三站首次同时打开时可能先后写入 Cookie，发现值变化后用最终值重连。
+                if (getOnlineBrowserId(browser) !== browserId) {
+                  restart()
                   return
                 }
                 try {

@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -601,13 +602,18 @@ function CategoriesContent() {
   const hasActiveFilter = statusFilter !== null || keyword.length > 0;
   const allVisibleSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.categoryId));
 
+  let confirmationVariant: 'danger' | 'success' | 'warning' = 'danger';
+  if (confirmDialog?.kind === 'status') {
+    confirmationVariant = confirmDialog.status === 1 ? 'success' : 'warning';
+  }
+
   const batchActions: SelectionAction[] = [];
   if (canUpdate) {
     batchActions.push(
       {
         key: 'show',
-        label: '批量展示',
-        variant: 'secondary',
+        label: '展示',
+        variant: 'success',
         onPress: () =>
           setConfirmDialog({
             kind: 'status',
@@ -618,8 +624,8 @@ function CategoriesContent() {
       },
       {
         key: 'hide',
-        label: '批量隐藏',
-        variant: 'secondary',
+        label: '隐藏',
+        variant: 'warning',
         onPress: () =>
           setConfirmDialog({
             kind: 'status',
@@ -633,7 +639,7 @@ function CategoriesContent() {
   if (canDelete) {
     batchActions.push({
       key: 'delete',
-      label: '批量删除',
+      label: '删除',
       variant: 'danger',
       onPress: () =>
         setConfirmDialog({
@@ -923,7 +929,7 @@ function CategoriesContent() {
               </DetailCard>
 
               {(canUpdate || canDelete) && (
-                <View style={styles.detailActions}>
+                <ActionRow style={styles.detailActions}>
                   {canUpdate && (
                     <ActionButton
                       label="编辑"
@@ -934,7 +940,7 @@ function CategoriesContent() {
                   {canUpdate && (
                     <ActionButton
                       label={detailData.category.status === 1 ? '隐藏' : '展示'}
-                      variant="secondary"
+                      variant={detailData.category.status === 1 ? 'warning' : 'success'}
                       onPress={() =>
                         setConfirmDialog({
                           kind: 'status',
@@ -960,7 +966,7 @@ function CategoriesContent() {
                       style={styles.detailBtn}
                     />
                   )}
-                </View>
+                </ActionRow>
               )}
             </View>
           )}
@@ -980,7 +986,7 @@ function CategoriesContent() {
               <ThemedText type="caption" themeColor="textSecondary">
                 你的当前输入已保留。可重新读取最新记录版本后继续保存，或改用服务器最新内容。
               </ThemedText>
-              <View style={styles.conflictActions}>
+              <ActionRow style={styles.conflictActions}>
                 <ActionButton
                   label={reloadingConflict ? '读取中…' : '重读最新并保留输入'}
                   variant="secondary"
@@ -995,7 +1001,7 @@ function CategoriesContent() {
                   onPress={() => void reloadConflictDetail(true)}
                   style={styles.conflictBtn}
                 />
-              </View>
+              </ActionRow>
             </View>
           )}
 
@@ -1163,7 +1169,7 @@ function CategoriesContent() {
             />
             <ActionButton
               label={busyAction ? '处理中…' : confirmDialog.kind === 'delete' ? '确认删除' : '确认'}
-              variant={confirmDialog.kind === 'delete' ? 'danger' : 'primary'}
+              variant={confirmationVariant}
               disabled={busyAction}
               onPress={() => void executeConfirmedAction()}
               style={styles.formBtn}
@@ -1205,17 +1211,20 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     paddingRight: 4,
   },
   headerPrimaryChip: {
-    minHeight: 36,
-    paddingHorizontal: 14,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerChipText: {
+    lineHeight: 20,
+    includeFontPadding: false,
     fontWeight: '600',
   },
   content: {
@@ -1323,13 +1332,11 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   detailActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
   },
   detailBtn: {
     flexGrow: 1,
-    minWidth: 92,
+    minWidth: 48,
   },
   conflictBox: {
     borderRadius: Radii.card,
@@ -1338,8 +1345,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   conflictActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     paddingTop: 2,
   },

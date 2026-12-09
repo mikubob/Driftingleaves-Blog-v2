@@ -89,6 +89,7 @@ public class OnlineServiceImpl implements IOnlineService {
                 .siteCode(request.getSiteCode())
                 .origin(origin)
                 .fingerprint(request.getFingerprint())
+                .browserId(request.getBrowserId())
                 .userId(userId)
                 .tokenHash(tokenHash)
                 .expiresAt(expiresAt)

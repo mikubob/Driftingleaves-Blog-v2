@@ -17,6 +17,8 @@
 
 后端需要 JDK 21、Maven、MySQL 和 Redis。前端需要 Node.js `^22.18.0 || >=24.12.0`、pnpm `11.9.0`；在各前端目录运行 `pnpm install --frozen-lockfile`、`pnpm dev` 或 `pnpm build`。四端分别输出到各自的 `dist/`，开发代理配置不会打进部署产物。
 
+本地验证三站在线人数时，请用同一浏览器分别打开 `http://127.0.0.1:5173`、`http://127.0.0.1:5174` 和 `http://127.0.0.1:5175`。同一主机名下的三个端口共用在线统计 Cookie。若改用 `localhost`，三个前端地址及后端站点来源配置应统一使用 `localhost`。
+
 首次克隆后，先将 [后端基础配置示例](Backend/config/application.yml.example) 复制为 `Backend/server/src/main/resources/application.yml` 再构建。示例包含接口前缀、会话和数据库映射等必要公共设置，不含凭据；本机连接和站点参数另行配置到被 Git 忽略的环境文件。生产部署配置见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。
 
 Home、Blog、Cv、Admin 四端各自维护源码、资源、配置和依赖，可分别作为独立项目复制、安装、构建和部署。跨端不共享源码目录，也不引用兄弟工程。

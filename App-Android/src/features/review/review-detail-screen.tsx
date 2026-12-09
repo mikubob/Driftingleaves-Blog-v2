@@ -473,14 +473,14 @@ function Conversation({
               <>
                 <ActionButton
                   label="驳回"
-                  variant="secondary"
+                  variant="warning"
                   disabled={busy || detail.selected.status === 2}
                   onPress={() => (hasChildren ? setConfirmReject(true) : void review(2))}
                   style={styles.actionButton}
                 />
                 <ActionButton
                   label="通过"
-                  variant="primary"
+                  variant="success"
                   disabled={busy || detail.selected.status === 1}
                   onPress={() => void review(1)}
                   style={styles.actionButton}
@@ -511,7 +511,7 @@ function Conversation({
             />
             <ActionButton
               label="确认驳回"
-              variant="danger"
+              variant="warning"
               onPress={() => void review(2)}
               style={styles.actionButton}
             />

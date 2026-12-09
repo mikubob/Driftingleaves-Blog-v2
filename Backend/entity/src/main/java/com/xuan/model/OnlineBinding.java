@@ -29,6 +29,9 @@ public class OnlineBinding implements Serializable {
     // 访客指纹标识
     private String fingerprint;
 
+    // 三站共用的在线浏览器标识
+    private String browserId;
+
     // 登录用户ID
     private Long userId;
 
@@ -39,9 +42,12 @@ public class OnlineBinding implements Serializable {
     private long expiresAt;
 
     /**
-     * 分隔符不能出现在已校验的站点、Origin 和统计标识里。
+     * 获取在线去重键。没有共享标识时，按站点和来源区分访客。
      */
     public String browserKey() {
+        if (browserId != null) {
+            return browserId;
+        }
         return siteCode + "\n" + origin + "\n" + fingerprint;
     }
 }

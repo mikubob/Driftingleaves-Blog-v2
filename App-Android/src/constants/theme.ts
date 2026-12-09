@@ -28,7 +28,7 @@ export const Colors = {
     hairline: 'rgba(24,24,27,0.08)',
     info: '#2563eb',
     infoSoft: '#edf3ff',
-    success: '#258552',
+    success: '#247e4e',
     successSoft: '#eaf7f0',
     successBorder: '#b7e1c6',
     danger: '#c2413b',

@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
@@ -59,9 +60,9 @@ export function Panel({ children }: { children: ReactNode }) {
   );
 }
 
-/** 系统管理通用横向换行操作按钮组容器。 */
+/** 等宽展示系统管理操作。 */
 export function Actions({ children }: { children: ReactNode }) {
-  return <View style={styles.actions}>{children}</View>;
+  return <ActionRow>{children}</ActionRow>;
 }
 
 /** 根据字段定义渲染文本输入框或单选选项组。 */
@@ -287,7 +288,6 @@ export function EmailVerification({
 
 const styles = StyleSheet.create({
   panel: { borderWidth: 1, borderRadius: Radii.card, padding: 14, gap: 10 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   field: { gap: 6 },
   input: { borderWidth: 1, borderRadius: Radii.control, paddingHorizontal: 13, paddingVertical: 11, minHeight: 48, fontSize: 14.5 },
   multilineInput: { minHeight: 88, textAlignVertical: 'top' },

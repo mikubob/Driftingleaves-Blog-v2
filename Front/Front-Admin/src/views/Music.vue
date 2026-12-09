@@ -1,5 +1,7 @@
 <script setup>
+import { Headset } from '@element-plus/icons-vue'
 import ImagePreview from '../components/ImagePreview.vue'
+import ImageUploadField from '../components/ImageUploadField.vue'
 import FileUploadButton from '../components/FileUploadButton.vue'
 import FileUploadProgress from '../components/FileUploadProgress.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed, watch } from 'vue'
@@ -472,23 +474,17 @@ const batchActions = computed(() => {
           >上传音频</FileUploadButton>
         </div>
         <FileUploadProgress v-if="uploading === 'audio'" label="音频" :percentage="uploadPercentage" />
-        <div class="file-url-field">
-          <div class="file-url-row">
-            <label>
-              封面地址
-              <el-input v-model="form.coverUrl" maxlength="2048" :disabled="uploading === 'image'" />
-            </label>
-            <FileUploadButton
-              v-if="canUpload"
-              kind="image"
-              :disabled="saving || !!uploading"
-              :loading="uploading === 'image'"
-              @select="upload($event, 'image')"
-            >上传封面</FileUploadButton>
-          </div>
-          <FileUploadProgress v-if="uploading === 'image'" label="封面" :percentage="uploadPercentage" />
-          <ImagePreview :src="form.coverUrl" alt="音乐封面预览" />
-        </div>
+        <ImageUploadField
+          v-model="form.coverUrl"
+          label="封面地址"
+          type="text"
+          :fallback-icon="Headset"
+          :can-upload="canUpload"
+          :upload-disabled="saving || !!uploading"
+          :uploading="uploading === 'image'"
+          :percentage="uploadPercentage"
+          @select="upload($event, 'image')"
+        />
         <label>
           时长（秒，留空为未知）
           <el-input-number

@@ -198,14 +198,27 @@ defineExpose({ select, selectable, busy, execute })
 }
 .batch-toolbar .el-button + .el-button { margin-left: 0; }
 .batch-toolbar .el-button {
-  min-height: 44px;
-  padding: 8px 12px;
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
   background-color: var(--el-bg-color);
 }
 .batch-toolbar .el-button:not(.is-disabled):hover {
   background-color: var(--el-button-hover-bg-color);
 }
-.batch-count { color: var(--el-text-color-regular); font-size: 13px; white-space: nowrap; }
+.batch-toolbar :deep(.el-button > span) { gap: 4px; }
+.batch-toolbar :deep(.el-button .el-icon) { font-size: 16px; }
+.batch-toolbar :deep(.el-button .el-icon + span) { margin-left: 4px; }
+/* 触屏保留足够的点击高度。 */
+@media (pointer: coarse) {
+  .batch-toolbar .el-button {
+    height: 44px;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+}
+.batch-count { color: var(--el-text-color-regular); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .batch-actions > .el-alert { margin-bottom: 16px; }
 .batch-failures { margin: 4px 0; padding-left: 18px; overflow-wrap: anywhere; }
 </style>

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { Picture } from '@element-plus/icons-vue'
 import {
   ElAlert,
   ElButton,
@@ -13,7 +14,6 @@ import {
   ElRadioGroup,
   ElSelect,
   ElSwitch,
-  ElUpload,
 } from 'element-plus'
 import 'element-plus/es/components/alert/style/css'
 import 'element-plus/es/components/button/style/css'
@@ -26,7 +26,6 @@ import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/upload/style/css'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { getImage, getOptions, isId, request } from '../api.js'
@@ -36,7 +35,7 @@ import { adminArticleUrl, editorImageUrl } from '../editorPreview.mjs'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '../shared/useMarkdownPreview.js'
 import RequestError from '../components/RequestError.vue'
 import EmojiPicker from '../shared/EmojiPicker.vue'
-import ImagePreview from '../components/ImagePreview.vue'
+import ImageUploadField from '../components/ImageUploadField.vue'
 import FileUploadProgress from '../components/FileUploadProgress.vue'
 
 const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
@@ -538,31 +537,19 @@ onBeforeUnmount(() => {
               />
             </el-select>
           </label>
-          <label>
-            封面图
-            <el-upload
-              :show-file-list="false"
-              :http-request="({ file }) => uploadImages([file], null, true)"
-              :disabled="!editable || saving || !!uploading"
-              accept="image/png,image/jpeg,image/webp"
-              class="cover-uploader"
-            >
-              <ImagePreview
-                v-if="form.coverUrl.trim()"
-                :src="editorImageUrl(form.coverUrl.trim(), id)"
-                alt="文章封面预览"
-                class="cover-preview"
-              />
-              <div v-else class="cover-placeholder">点击上传封面</div>
-            </el-upload>
-            <FileUploadProgress v-if="uploading === 'cover'" label="封面" :percentage="uploadPercentage" />
-            封面地址
-            <el-input
-              v-model="form.coverUrl"
-              maxlength="2048"
-              :disabled="!editable"
-            />
-          </label>
+          <ImageUploadField
+            v-model="form.coverUrl"
+            label="封面地址"
+            type="text"
+            :fallback-icon="Picture"
+            :preview-src="editorImageUrl(form.coverUrl.trim(), id)"
+            :disabled="!editable"
+            :upload-disabled="saving || !!uploading"
+            :uploading="uploading === 'cover'"
+            :percentage="uploadPercentage"
+            can-upload
+            @select="uploadImages([$event], null, true)"
+          />
           <label>
             文章类型
             <el-radio-group
@@ -760,33 +747,6 @@ onBeforeUnmount(() => {
 
 .aside-mobile-head {
   display: none;
-}
-
-.cover-uploader,
-.cover-uploader :deep(.el-upload) {
-  width: 100%;
-}
-
-.cover-preview {
-  width: 100%;
-  height: 128px;
-}
-
-.cover-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 78px;
-  border: 1px dashed #d3d6db;
-  border-radius: 6px;
-  color: var(--admin-text-3);
-  cursor: pointer;
-}
-
-.cover-placeholder:hover {
-  border-color: #303133;
-  color: #303133;
 }
 
 @media (max-width: 1024px) {

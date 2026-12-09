@@ -205,7 +205,7 @@ GET /api/v1/blog/auth/captcha
 | `PUT /blog/me/rss-subscription` 申请/重发 | 共用60秒5次；IP、用户 | 已实现 |
 | `POST /blog/me/rss-subscription/confirm` | 60秒10次；IP、用户，限流在消费票据之前 | 已实现 |
 | `POST /blog/rss-subscriptions/unsubscribe` | 60秒30次/IP，跨票据累计；保持有效票据退订幂等 | 已实现 |
-| `POST /{blog,home,cv}/analytics/online/tickets` | 60秒120次/可信IP、30次/已验证浏览器统计键 | 已实现，两个维度各累计一次 |
+| `POST /{blog,home,cv}/analytics/online/tickets` | 60秒120次/可信IP、30次/在线浏览器键 | 已实现，浏览器键优先使用三站共用的 `browserId` |
 | WebSocket `GET /{blog,home,cv}/ws/online` Upgrade | 60秒120次/可信IP；每连接业务消息60秒30条 | 已实现；超限握手429与Retry-After，消息超限1008关闭 |
 | `POST /{blog,home,cv}/analytics/page-views` | 60秒60次/IP、30次/fingerprint；博客提供预期账号且会话有效时另限60次/用户；home/blog/cv共用窗口 | 已实现，在行锁、地域解析和写入前按独立 IP、fingerprint、可选用户原子累计 |
 | 公开内容GET公共窗口 | 60秒120次/IP；覆盖 `/blog/articles`、文章详情、归档、热门榜、分类/标签列表与详情、作者列表与详情、评论列表、留言列表、友链、配置、音乐、统计、RSS、站点地图，以及三端各自的 `/profile`、`/social-links`、`/configs` 和简历的 `/cv/experiences`、`/cv/skills` | 已实现，所有这些入口共享，冷/热缓存同样计数 |
@@ -414,7 +414,7 @@ SPA 未知路由未必请求后端，Blog 与 Admin 在每次成功进入兜底�
 
 ### 23. 实时在线人数
 
-Home、Blog、Cv 建立在线连接参与全站合计，只有 Blog 的“站点统计”卡片展示三项人数。Admin 不参与。首期仅单后端实例，在线成员不写 MySQL，不改变 PV/UV 或文章阅读数。完整去重、消息和生命周期约定见[在线连接与统计身份](API_CONTRACT.md#23-在线连接与统计身份)。
+Home、Blog、Cv 建立在线连接参与全站合计，同一浏览器通过共享 `browserId` 去重。Blog 的“站点统计”卡片展示三项人数。在线人数由单后端实例维护，与 PV/UV 及文章阅读数独立。完整去重、消息和生命周期约定见[在线连接与统计身份](API_CONTRACT.md#23-在线连接与统计身份)。
 
 <a id="models"></a>
 

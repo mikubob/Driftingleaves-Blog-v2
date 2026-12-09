@@ -789,7 +789,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   compactButton: {
-    minHeight: 40,
+    minHeight: 48,
     paddingHorizontal: 12,
   },
   searchRow: {
@@ -903,7 +903,7 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   sheetBtn: {

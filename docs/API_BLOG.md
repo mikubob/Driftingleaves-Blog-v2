@@ -3152,10 +3152,10 @@ IP/UA、viewTime和userId由服务端读取；不接受visitorId、用户ID、�
 | 接口 | `POST /api/v1/blog/analytics/online/tickets` |
 | 身份 | 公开。提供预期账号时校验有效博客会话，否则按匿名处理 |
 | 成功 | HTTP 201，`Cache-Control: no-store`，无版本头 |
-| 请求体 | `fingerprint`：ASCII `[A-Za-z0-9-]{16,150}`；`siteCode`：固定为 `blog`；`pagePath`：S(2048)站内路径，不能包含查询/fragment |
+| 请求体 | `fingerprint`：ASCII `[A-Za-z0-9-]{16,150}`；`siteCode`：固定为 `blog`；`pagePath`：S(2048)站内路径，不能包含查询或片段；`browserId`：可选，32位小写十六进制，用于三站在线去重 |
 | 来源 | 按[同源来源规则](API.md#路径与鉴权)核对 Origin，缺失时从 Referer 提取来源，再匹配 `app.sites` 的站点与最长路径前缀 |
-| 参数 | 三个 Body 字段均必填；拒绝查询参数、未知/重复字段和类型错误 |
-| 限流 | 60秒每可信IP120次、每站点/Origin/fingerprint统计键30次；429带Retry-After |
+| 参数 | `fingerprint`、`siteCode`、`pagePath` 必填；拒绝查询参数、未知或重复字段及类型错误 |
+| 限流 | 60秒每可信IP120次、每在线浏览器键30次；429带Retry-After |
 
 ```http
 POST /api/v1/blog/analytics/online/tickets
@@ -3164,7 +3164,7 @@ Cookie: __Host-dl-blog-session=<opaque>
 X-Expected-User-Id: 12
 Content-Type: application/json
 
-{"fingerprint":"d681988a-cbd0-4ef6-bdec-f84bfa234e16","siteCode":"blog","pagePath":"/"}
+{"fingerprint":"d681988a-cbd0-4ef6-bdec-f84bfa234e16","siteCode":"blog","pagePath":"/","browserId":"542c96f9a18c40e9b06e33c422d7b044"}
 ```
 
 浏览器在博客同源 HTTP 请求中自动携带有效 Cookie；匿名请求也可领取票据。
@@ -3193,7 +3193,7 @@ Content-Type: application/json
 {"type":"online.count","code":"OK","msg":"成功","data":{"onlineCount":"8","userCount":"3","guestCount":"5","serverTime":"2026-11-01T02:00:00.000Z"},"errors":[]}
 ```
 
-三项人数均为非负、无前导零的十进制字符串。登录账号按本站 userId 去重；匿名按已经核验的站点、Origin、fingerprint 去重，同键存在有效登录连接时不重复计访客。`onlineCount=userCount+guestCount`。不返回用户、IP、连接清单或凭据。
+三项人数均为非负、无前导零的十进制字符串。登录账号按 userId 去重，访客优先按三站共用的 `browserId` 去重，缺失时按站点、Origin 和 `fingerprint` 去重。浏览器键有有效登录连接时只计登录用户，该浏览器的匿名连接在其最后一个登录连接移除后恢复计为访客。`onlineCount=userCount+guestCount`。不返回用户、IP、连接清单或凭据。
 
 客户端每25秒发送 `{"type":"ping"}`，服务端单发 `{"type":"pong","code":"OK","msg":"成功","data":null,"errors":[]}`。10秒等不到pong则关闭旧连接并重签票据；服务端75秒未收到合法心跳即过期，每5秒回收。每25秒重查原登录会话与账号，正常依赖条件下撤销最晚约30秒移除；不会因认证超过300秒误踢，也不续期Token。
 

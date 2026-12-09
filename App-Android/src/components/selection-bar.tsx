@@ -1,6 +1,7 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import { Platform, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 
+import { ActionRow } from '@/components/action-row';
 import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { Radii, type ThemePalette } from '@/constants/theme';
@@ -29,6 +30,7 @@ const actionIcons: Record<string, { ios: SFSymbol; android: AndroidSymbol }> = {
 export type SelectionAction = {
   key: string;
   label: string;
+  accessibilityLabel?: string;
   variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'success';
   disabled?: boolean;
   onPress: () => void;
@@ -95,11 +97,11 @@ export function SelectionBar({
   const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
   const overLimit = selectedCount > maxSelection;
   const actionColors = {
-    primary: { text: colors.textSecondary, border: colors.border },
-    secondary: { text: colors.textSecondary, border: colors.border },
-    danger: { text: colors.danger, border: colors.dangerBorder },
-    warning: { text: colors.comment, border: colors.commentBorder },
-    success: { text: colors.success, border: colors.successBorder },
+    primary: { text: colors.textSecondary, border: colors.border, background: colors.surface },
+    secondary: { text: colors.textSecondary, border: colors.border, background: colors.surface },
+    danger: { text: colors.danger, border: colors.dangerBorder, background: colors.dangerSoft },
+    warning: { text: colors.comment, border: colors.commentBorder, background: colors.commentSoft },
+    success: { text: colors.success, border: colors.successBorder, background: colors.successSoft },
   };
 
   return (
@@ -152,32 +154,37 @@ export function SelectionBar({
       </View>
 
       {actions.length > 0 && (
-        <View style={styles.actionRow}>
+        <ActionRow>
           {actions.map((action) => (
             <PressableScale
               key={action.key}
               accessibilityRole="button"
-              accessibilityLabel={action.label}
+              accessibilityLabel={action.accessibilityLabel ?? action.label}
               accessibilityState={{ disabled: busy || selectedCount === 0 || overLimit || action.disabled }}
               disabled={busy || selectedCount === 0 || overLimit || action.disabled}
+              dimWhenDisabled={false}
               onPress={action.onPress}
               style={[
                 styles.actionButton,
-                { backgroundColor: colors.surface, borderColor: actionColors[action.variant ?? 'primary'].border },
+                {
+                  backgroundColor: actionColors[action.variant ?? 'primary'].background,
+                  borderColor: actionColors[action.variant ?? 'primary'].border,
+                  opacity: busy || selectedCount === 0 || overLimit || action.disabled ? 0.65 : 1,
+                },
               ]}>
               <SymbolView
                 name={{ ...actionIcons[action.key], web: actionIcons[action.key].android }}
                 size={20}
-                style={{ width: symbolBox, height: symbolBox }}
+                style={{ width: symbolBox, height: symbolBox, flexShrink: 0 }}
                 tintColor={actionColors[action.variant ?? 'primary'].text}
                 accessible={false}
               />
-              <ThemedText type="smallBold" style={{ color: actionColors[action.variant ?? 'primary'].text, flexShrink: 1 }}>
+              <ThemedText type="smallBold" style={[styles.actionLabel, { color: actionColors[action.variant ?? 'primary'].text }]}>
                 {action.label}
               </ThemedText>
             </PressableScale>
           ))}
-        </View>
+        </ActionRow>
       )}
     </View>
   );
@@ -185,7 +192,7 @@ export function SelectionBar({
 
 const styles = StyleSheet.create({
   bar: {
-    gap: 10,
+    gap: 12,
   },
   topRow: {
     flexDirection: 'row',
@@ -197,13 +204,14 @@ const styles = StyleSheet.create({
   countWrap: {
     flex: 1,
     minWidth: 100,
-    gap: 2,
+    gap: 4,
   },
   countText: {
     fontSize: 14,
     fontVariant: ['tabular-nums'],
   },
   topControls: {
+    marginLeft: 'auto',
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
@@ -212,30 +220,39 @@ const styles = StyleSheet.create({
   textButton: {
     minHeight: 48,
     minWidth: 48,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    paddingVertical: 8,
     justifyContent: 'center',
     borderWidth: 1,
     borderRadius: Radii.control,
   },
   textButtonLabel: {
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlign: 'center',
     fontWeight: '600',
   },
-  actionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   actionButton: {
+    flexGrow: 1,
+    maxWidth: '100%',
     minHeight: 48,
     minWidth: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingHorizontal: 6,
     paddingVertical: 8,
     borderRadius: Radii.control,
     borderWidth: 1,
+  },
+  actionLabel: {
+    fontSize: 13,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   checkbox: {
     width: 20,

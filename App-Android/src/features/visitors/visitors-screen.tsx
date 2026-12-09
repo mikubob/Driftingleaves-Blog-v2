@@ -382,7 +382,7 @@ export default function VisitorsScreen() {
           {
             key: 'block',
             label: '封禁 IP',
-            variant: 'secondary' as const,
+            variant: 'warning' as const,
             onPress: () =>
               openBlockModal(
                 [...selectedIds],
@@ -396,7 +396,7 @@ export default function VisitorsScreen() {
           {
             key: 'unblock',
             label: '解封',
-            variant: 'secondary' as const,
+            variant: 'success' as const,
             onPress: () => {
               setUnblockHint(`解除已选中的 ${selectedIds.length} 条访客封禁？同 IP 的其他封禁记录仍然有效。`);
               setConfirmUnblockIds([...selectedIds]);
@@ -661,7 +661,7 @@ export default function VisitorsScreen() {
                   {canBlock && visitorBlockTarget(detailData.visitor) ? (
                     <ActionButton
                       label="封禁该 IP（阻止访问）"
-                      variant="secondary"
+                      variant="warning"
                       onPress={() =>
                         openBlockModal(
                           [detailData.visitor.visitorId],
@@ -673,6 +673,7 @@ export default function VisitorsScreen() {
                   ) : null}
                   {canUnblock && isVisitorBlocked(detailData.visitor) ? (
                     <ActionButton
+                      variant="success"
                       label="解除封禁"
                       onPress={() => {
                         const targetIp = detailData.visitor.blockedIpAddress;
@@ -780,7 +781,7 @@ export default function VisitorsScreen() {
             ) : null}
             <ActionButton
               label={busy ? '提交中…' : `确认封禁（${blockModalIds.length} 条）`}
-              variant="danger"
+              variant="warning"
               onPress={() => void executeBlock()}
               disabled={busy}
             />
@@ -800,6 +801,7 @@ export default function VisitorsScreen() {
               {unblockHint}
             </ThemedText>
             <ActionButton
+              variant="success"
               label={busy ? '处理中…' : `确认解封（${confirmUnblockIds.length} 条）`}
               onPress={() => void executeUnblock(confirmUnblockIds)}
               disabled={busy}

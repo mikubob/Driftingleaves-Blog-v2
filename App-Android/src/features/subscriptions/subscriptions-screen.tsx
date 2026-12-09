@@ -1,3 +1,4 @@
+import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -307,14 +308,14 @@ export default function SubscriptionsScreen() {
       ? [
           {
             key: 'subscribe',
-            label: '设为已订阅',
-            variant: 'primary' as const,
+            label: '标为订阅',
+            variant: 'success' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 1),
           },
           {
             key: 'unsubscribe',
-            label: '设为已退订',
-            variant: 'secondary' as const,
+            label: '标为退订',
+            variant: 'warning' as const,
             onPress: () => void executeBatchStatus([...selectedIds], 2),
           },
         ]
@@ -558,9 +559,10 @@ export default function SubscriptionsScreen() {
                   mono
                 />
               </DetailCard>
-              <View style={styles.sheetActionsWrap}>
+              <ActionRow style={styles.sheetActionsWrap}>
                 {canUpdate && detailData.subscription.status === 2 && Boolean(detailData.subscription.verifiedAt) && (
                   <ActionButton
+                    variant="success"
                     label="设为已订阅"
                     disabled={batchBusy}
                     onPress={() => void executeBatchStatus([detailData.subscription.subscriptionId], 1)}
@@ -570,7 +572,7 @@ export default function SubscriptionsScreen() {
                 {canUpdate && detailData.subscription.status !== 2 && (
                   <ActionButton
                     label="设为已退订"
-                    variant="secondary"
+                    variant="warning"
                     disabled={batchBusy}
                     onPress={() => void executeBatchStatus([detailData.subscription.subscriptionId], 2)}
                     style={styles.sheetBtn}
@@ -585,7 +587,7 @@ export default function SubscriptionsScreen() {
                     style={styles.sheetBtn}
                   />
                 )}
-              </View>
+              </ActionRow>
             </View>
           ) : null}
         </BottomSheet>
@@ -699,17 +701,15 @@ const styles = StyleSheet.create({
   },
   sheetActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   sheetActionsWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginTop: 4,
   },
   sheetBtn: {
     flexGrow: 1,
-    minHeight: 44,
+    minHeight: 48,
   },
 });
