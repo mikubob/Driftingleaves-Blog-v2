@@ -32,6 +32,8 @@ public class RequestParamAdvice {
             "HEAD /blog/me/link-application",
             "DELETE /blog/me/oauth-bindings/{source}",
             "DELETE /admin/me/oauth-bindings/{source}",
+            "DELETE /admin/users/{userId}/mobile-sessions/{sessionId}",
+            "DELETE /admin/users/{userId}/sessions",
             "DELETE /blog/me/link-application/{linkId}",
             "DELETE /blog/me/messages/{id}",
             "DELETE /blog/me/rss-subscription"
@@ -61,6 +63,8 @@ public class RequestParamAdvice {
             // 系统管理与文章分类标签
             Map.entry("GET /admin/users", Set.of("page", "pageSize", "keyword", "status", "roleId")),
             Map.entry("GET /admin/roles", Set.of("page", "pageSize", "keyword", "status")),
+            Map.entry("GET /admin/menus/sort-order", Set.of("parentId")),
+            Map.entry("PUT /admin/menus/sort-order", Set.of("parentId")),
             Map.entry("GET /admin/categories", Set.of("page", "pageSize", "keyword", "status")),
             Map.entry("GET /admin/permissions", Set.of("page", "pageSize", "keyword", "module", "status")),
             Map.entry("GET /admin/articles", Set.of("page", "pageSize", "keyword", "categoryId", "tagId",

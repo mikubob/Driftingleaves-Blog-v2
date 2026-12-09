@@ -1,0 +1,107 @@
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import 'element-plus/es/components/message/style/css'
+import { request } from '../api.js'
+
+/** 从同源弹窗接收并兑换绑定票据，整个流程固定发起时看到的账号。 */
+export function useOAuthBinding(expectedUserId, onBound) {
+  const bindingBusy = ref(false)
+  let popup = null
+  let popupTimer
+  let openerUserId
+
+  /** 清理弹窗定时检查并重置绑定状态。 */
+  function clearPopup() {
+    clearInterval(popupTimer)
+    popupTimer = undefined
+    popup = null
+    openerUserId = undefined
+    bindingBusy.value = false
+  }
+
+  /** 发起指定平台的第三方账号绑定并在弹窗中打开授权页。 */
+  async function bind(provider) {
+    if (bindingBusy.value) {
+      return
+    }
+    // 1. 先在点击事件内创建窗口，避免异步授权请求被浏览器拦截弹窗。
+    popup = window.open('about:blank', 'drifting-leaves-bind', 'popup,width=640,height=760')
+    if (!popup) {
+      ElMessage.warning('请允许弹出授权窗口后重试。')
+      return
+    }
+    bindingBusy.value = true
+    try {
+      // 2. 请求授权地址并校验协议，锁定发起时对应的后台账号。
+      openerUserId = expectedUserId()
+      const { data } = await request(`/admin/auth/oauth/${encodeURIComponent(provider.source)}/authorize`, {
+        method: 'POST',
+        body: { operation: 'BIND' },
+        expectedUserId: openerUserId,
+      })
+      const url = new URL(data.authorizationUrl)
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        throw new Error('授权地址无效。')
+      }
+
+      // 3. 跳转授权页并轮询弹窗关闭状态。
+      popup.location.replace(url.href)
+      popupTimer = setInterval(() => {
+        if (!popup || popup.closed) {
+          clearPopup()
+        }
+      }, 1000)
+    } catch (failure) {
+      popup?.close()
+      clearPopup()
+      ElMessage.error(failure.message)
+    }
+  }
+
+  /** 接收同源授权弹窗回传的票据并完成绑定兑换。 */
+  async function receiveBinding(event) {
+    // 1. 校验消息来源、弹窗引用与票据格式，忽略无关消息。
+    if (
+      event.origin !== location.origin ||
+      !popup ||
+      event.source !== popup ||
+      !bindingBusy.value ||
+      event.data?.type !== 'drifting-leaves-oauth' ||
+      typeof event.data.ticket !== 'string' ||
+      !event.data.ticket ||
+      event.data.ticket.length > 512
+    ) {
+      return
+    }
+
+    // 2. 关闭弹窗并按原发起账号兑换票据，成功后通知调用方刷新。
+    const userId = openerUserId
+    popup.close()
+    clearPopup()
+    bindingBusy.value = true
+    try {
+      const { data } = await request('/admin/auth/oauth/exchange', {
+        method: 'POST',
+        body: { ticket: event.data.ticket },
+        expectedUserId: userId,
+      })
+      if (data.operation !== 'BIND') {
+        throw new Error('授权结果与绑定流程不匹配。')
+      }
+      await onBound(data.binding?.source, userId)
+    } catch (failure) {
+      ElMessage.error(failure.message)
+    } finally {
+      bindingBusy.value = false
+    }
+  }
+
+  onMounted(() => window.addEventListener('message', receiveBinding))
+  onBeforeUnmount(() => {
+    window.removeEventListener('message', receiveBinding)
+    popup?.close()
+    clearPopup()
+  })
+
+  return { bind, bindingBusy }
+}

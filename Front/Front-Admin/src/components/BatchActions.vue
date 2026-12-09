@@ -12,6 +12,15 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import { prepareBatch } from '../batch.js'
 import { request } from '../api.js'
+import { Check, Close, Delete, Hide, View, RefreshLeft, Upload, Download, Lock, Unlock, Clock, Bell, BellFilled, Select } from '@element-plus/icons-vue'
+
+const actionIcons = {
+  通过: Check, 驳回: Close, 删除: Delete, 永久删除: Delete,
+  展示: View, 隐藏: Hide, 启用: Check, 禁用: Close,
+  发布: Upload, 下架: Download, 回收: Delete, 恢复: RefreshLeft,
+  清理: Delete, 设为待审: Clock, '封禁 IP': Lock, 解封: Unlock,
+  订阅: Bell, 激活: Bell, 退订: BellFilled,
+}
 
 const BatchBlockDialog = defineAsyncComponent(() => import('./BatchBlockDialog.vue'))
 
@@ -156,10 +165,12 @@ defineExpose({ select, selectable, busy, execute })
         :key="action.path + action.label"
         :type="action.danger ? 'danger' : (action.type || 'primary')"
         plain
+        :icon="actionIcons[action.label.replace(/^批量/, '')] || Select"
+        :aria-label="action.label"
         :disabled="blocked || !selected.length"
         @click="choose(action)"
-      >{{ action.label }}</el-button>
-      <el-button v-if="selected.length" plain :disabled="blocked" @click="clear">取消选择</el-button>
+      >{{ action.label.replace(/^批量/, '') }}</el-button>
+      <el-button v-if="selected.length" plain :icon="Close" :disabled="blocked" @click="clear">取消选择</el-button>
     </div>
     <el-alert v-if="failures.length" type="warning" title="部分文件未删除" :closable="false" show-icon>
       <ul class="batch-failures">
@@ -182,10 +193,18 @@ defineExpose({ select, selectable, busy, execute })
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 16px;
 }
 .batch-toolbar .el-button + .el-button { margin-left: 0; }
+.batch-toolbar .el-button {
+  min-height: 44px;
+  padding: 8px 12px;
+  background-color: var(--el-bg-color);
+}
+.batch-toolbar .el-button:not(.is-disabled):hover {
+  background-color: var(--el-button-hover-bg-color);
+}
 .batch-count { color: var(--el-text-color-regular); font-size: 13px; white-space: nowrap; }
 .batch-actions > .el-alert { margin-bottom: 16px; }
 .batch-failures { margin: 4px 0; padding-left: 18px; overflow-wrap: anywhere; }

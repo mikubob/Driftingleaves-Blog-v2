@@ -14,7 +14,7 @@ const tones: Record<
   private: ['privateText', 'privateSoft', 'privateBorder'],
   danger: ['danger', 'dangerSoft', 'dangerBorder'],
   info: ['info', 'infoSoft', 'hairline'],
-  solid: ['textOnPrimary', 'text', 'text'],
+  solid: ['actionText', 'action', 'action'],
 };
 
 export type BadgeTone = keyof typeof tones;

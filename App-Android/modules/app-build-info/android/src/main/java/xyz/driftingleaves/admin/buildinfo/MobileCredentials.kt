@@ -15,15 +15,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
 
+/** 单条已登录账号的站点、用户 ID 与会话令牌。 */
 internal data class Credential(val origin: String, val userId: String, val token: String)
 
+/** 当前进程内的账号代次及对应会话凭据。 */
 internal data class CredentialState(val generation: String, val session: Credential?)
 
-// 前台和后台在同一进程使用同一份凭据，换号时先写入磁盘再更新代次。
+/** 管理加密保存的手机端登录凭据；前台和后台共用同一份状态，换号时先落盘再更新代次。 */
 internal object MobileCredentials {
   private const val keyAlias = "mobile-admin.session"
   private var state: CredentialState? = null
 
+  /** 读取当前凭据；若已保存凭据的站点与目标站点不一致，则清空旧会话。 */
   @Synchronized
   fun load(context: Context, origin: String): CredentialState {
     val current = load(context)
@@ -33,6 +36,7 @@ internal object MobileCredentials {
     return current
   }
 
+  /** 从内存或本地加密文件加载当前凭据状态。 */
   @Synchronized
   fun load(context: Context): CredentialState {
     state?.let { return it }
@@ -58,6 +62,7 @@ internal object MobileCredentials {
     return restored.also { state = it }
   }
 
+  /** 按预期代次原子替换或清空登录凭据，同时清理旧账号的授权与摘要状态。 */
   @Synchronized
   fun replace(context: Context, expectedGeneration: String, session: Credential?): CredentialState? {
     // 1. 只替换调用方持有的会话代次，避免覆盖刚登录的账号。
@@ -73,10 +78,12 @@ internal object MobileCredentials {
     }
     // 3. 切换代次，并立即清理属于旧账号的摘要与提醒。
     state = next
+    BrowserAuthorization.clear(context)
     MobileSummary.accountChanged(context)
     return next
   }
 
+  /** 使用 AndroidKeyStore AES-GCM 密钥加密并原子写入凭据文件。 */
   private fun save(context: Context, state: CredentialState, session: Credential) {
     val payload = JSONObject().put("origin", session.origin).put("generation", state.generation)
       .put("userId", session.userId).put("token", session.token)
@@ -96,6 +103,7 @@ internal object MobileCredentials {
 
   private fun file(context: Context) = AtomicFile(File(context.noBackupFilesDir, "mobile-admin.session"))
 
+  /** 删除本地凭据文件并确认磁盘上不再残留。 */
   private fun clear(file: AtomicFile) {
     file.delete()
     try {
@@ -105,6 +113,7 @@ internal object MobileCredentials {
     }
   }
 
+  /** 获取或首次生成用于加密凭据的 AndroidKeyStore 对称密钥。 */
   private fun key(): SecretKey {
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     val existing = store.getKey(keyAlias, null) as? SecretKey

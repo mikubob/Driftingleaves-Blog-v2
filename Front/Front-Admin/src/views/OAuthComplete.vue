@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import { request } from '../api.js'
 import { firstPage, registerMenuRoutes } from '../router.js'
 import { acceptSession } from '../session.js'
+import { mobileAuthorizationPath, readMobileAuthorization } from '../mobile-authorization.js'
 
 const router = useRouter()
 const message = ref('正在完成授权…')
@@ -46,7 +47,7 @@ onMounted(async () => {
     }
     await acceptSession(data.session)
     registerMenuRoutes()
-    await router.replace(firstPage())
+    await router.replace(readMobileAuthorization() ? mobileAuthorizationPath : firstPage())
   } catch (failure) {
     failed.value = true
     message.value = failure.message

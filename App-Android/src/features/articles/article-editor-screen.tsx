@@ -1,8 +1,9 @@
-import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  ActivityIndicator,
+  BackHandler,
+  findNodeHandle,
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
@@ -29,13 +30,16 @@ import { ThemedText } from '@/components/themed-text';
 import { ToastPill } from '@/components/toast-pill';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { useUploadProgress } from '@/hooks/use-upload-progress';
+import { FileUploadProgress } from '@/components/file-upload-progress';
+import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { useSession } from '@/session/session';
 
 import { ArticleConflict } from './article-conflict';
-import { ArticlePreview } from './article-preview';
+import { ArticlePreview, readBodySelection } from './article-preview';
 import { ArticleSettings } from './article-settings';
 import { ArticleSheet } from './article-sheet';
+import { applyWritingTool, writingTools, type BodyEdit } from './article-writing';
 
 const emptyFields: ArticleFields = {
   title: '',
@@ -55,6 +59,7 @@ const emptyFields: ArticleFields = {
 type SavedArticle = { data: ArticleDetail; revision: string };
 type ImageSelection = { uri: string; cover: boolean };
 
+/** 从文章详情中提取可编辑的表单字段。 */
 function editableFields(article: ArticleDetail): ArticleFields {
   const {
     title,
@@ -86,6 +91,7 @@ function editableFields(article: ArticleDetail): ArticleFields {
   };
 }
 
+/** 文章编辑路由壳：会话或文章 ID 变化时通过 key 重建编辑器实例。 */
 export default function ArticleEditorRoute() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { state } = useSession();
@@ -93,9 +99,11 @@ export default function ArticleEditorRoute() {
   return <ArticleEditor key={`${state.account.generation}:${id ?? 'new'}`} id={id} />;
 }
 
+/** 文章编辑器主体：支持新建草稿、编辑保存、并发冲突合并、插图上传、原生预览与发布。 */
 function ArticleEditor({ id }: { id?: string }) {
   const colors = useTheme();
   const isDark = useColorScheme() === 'dark';
+  const focused = useIsFocused();
   const { state, restore } = useSession();
   const account = state.phase === 'ready' ? state.account : undefined;
   const generation = account?.generation;
@@ -116,11 +124,21 @@ function ArticleEditor({ id }: { id?: string }) {
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [conflict, setConflict] = useState<SavedArticle>();
   const [showConflict, setShowConflict] = useState(false);
-  const [imageTarget, setImageTarget] = useState(false);
+  const [conflictPublish, setConflictPublish] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const { progress, trackUpload } = useUploadProgress();
   const [failedImage, setFailedImage] = useState<ImageSelection>();
   const [localImages, setLocalImages] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState(false);
+  const bodyInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const writingScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollOffset = useRef(0);
+  const beforePreview = useRef({ offset: 0, start: 0, end: 0, bodyFocused: false });
+  const selection = useRef({ start: 0, end: 0 });
+  const [pendingSelection, setPendingSelection] = useState<{ start: number; end: number }>();
+  const [history, setHistory] = useState<{ undo: BodyEdit[]; redo: BodyEdit[] }>({ undo: [], redo: [] });
+  const toolRunning = useRef(false);
+  const bodyText = useRef('');
   const [leave, setLeave] = useState<(() => void) | null>(null);
   const [allowLeave, setAllowLeave] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
@@ -133,21 +151,35 @@ function ArticleEditor({ id }: { id?: string }) {
   });
   const updateScope = account?.capabilities.dataScopes['blog:article:update'];
   const publishScope = account?.capabilities.dataScopes['blog:article:publish'];
+  const canUpdateThis = existing
+    ? updateScope === 'ALL' || (updateScope === 'SELF' && existing.authorId === account?.user.userId)
+    : false;
+  const canPublishThis = existing
+    ? publishScope === 'ALL' || (publishScope === 'SELF' && existing.authorId === account?.user.userId)
+    : publishScope === 'ALL' || publishScope === 'SELF';
   const editable = existing
-    ? !existing.deletedAt &&
-      (updateScope === 'ALL' || (updateScope === 'SELF' && existing.authorId === account?.user.userId))
+    ? !existing.deletedAt && canUpdateThis && (!online || canPublishThis)
     : !id && !!permissions?.includes('blog:article:create');
   const canPublish =
     !online &&
     !existing?.deletedAt &&
-    (publishScope === 'ALL' ||
-      (publishScope === 'SELF' && (!existing || existing.authorId === account?.user.userId))) &&
+    canPublishThis &&
     (!!existing || editable);
-  const canUpload = editable && !!existing && !!permissions?.includes('blog:file:upload');
+  const canUpload = editable && !!permissions?.includes('blog:file:upload');
+  const canUploadCover = canUpload && (!!existing || updateScope === 'ALL' || updateScope === 'SELF');
+  const coverFileId = fields.coverUrl?.match(/^\/api\/v1\/blog\/articles\/\d+\/files\/(\d+)\/content$/)?.[1];
+  const resolvedCoverPreview = coverFileId && localImages[coverFileId]
+    ? localImages[coverFileId]
+    : fields.coverUrl
+      ? fields.coverUrl.startsWith('/')
+        ? `${apiBaseUrl}${fields.coverUrl}`
+        : fields.coverUrl
+      : undefined;
   const localOnlyImages = Object.fromEntries(
-    Object.entries(localImages).filter(
-      ([target]) => savedFields.coverUrl !== target && !savedFields.markdownContent.includes(`](${target})`),
-    ),
+    Object.entries(localImages).filter(([fileId]) => {
+      const target = `/api/v1/blog/articles/${existing?.articleId}/files/${fileId}/content`;
+      return savedFields.coverUrl !== target && !savedFields.markdownContent.includes(`](${target})`);
+    }),
   );
 
   const handleSessionError = useCallback(
@@ -156,6 +188,10 @@ function ArticleEditor({ id }: { id?: string }) {
     },
     [restore],
   );
+
+  useLayoutEffect(() => {
+    bodyText.current = fields.markdownContent;
+  }, [fields.markdownContent]);
 
   useEffect(() => {
     if (!id || !generation) return;
@@ -200,25 +236,127 @@ function ArticleEditor({ id }: { id?: string }) {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    if (!pendingSelection) return;
+    const frame = requestAnimationFrame(() => setPendingSelection(undefined));
+    return () => cancelAnimationFrame(frame);
+  }, [pendingSelection]);
+
+  /** 退出预览模式，并在下一帧恢复编辑前的焦点、光标选区与滚动位置。 */
+  const closePreview = useCallback(() => {
+    const { offset, start, end, bodyFocused } = beforePreview.current;
+    setPreview(false);
+    requestAnimationFrame(() => {
+      if (bodyFocused) bodyInput.current?.focus();
+      bodyInput.current?.setSelection(start, end);
+      writingScroll.current?.scrollTo({ y: offset, animated: false });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!preview || !focused) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      closePreview();
+      return true;
+    });
+    return () => back.remove();
+  }, [closePreview, focused, preview]);
+
+  /** 局部更新文章表单字段，并在非建稿未决状态下清除旧提示。 */
   function update(changes: Partial<ArticleFields>) {
     setFields((current) => ({ ...current, ...changes }));
     if (!createUncertain) setNotice(undefined);
   }
 
-  async function selectImage(cover: boolean, retry?: ImageSelection) {
-    if (!generation || !existing || !canUpload || inFlight.current) return;
+  /** 同步正文输入并清空写作工具的撤销重做栈。 */
+  function changeBody(body: string) {
+    bodyText.current = body;
+    setHistory({ undo: [], redo: [] });
+    update({ markdownContent: body });
+  }
+
+  /** 执行 Markdown 写作工具或撤销/重做操作，基于原生选区更新正文与光标位置。 */
+  async function write(tool: (typeof writingTools)[number][0] | 'undo' | 'redo') {
+    const tag = findNodeHandle(bodyInput.current);
+    if (tag == null || toolRunning.current) return;
+    toolRunning.current = true;
+    try {
+      // 1. 读取原生输入框正文与选区，输入法组合态或正文未同步时中止。
+      const native = await readBodySelection(tag);
+      if (!native || native.composing || native.body !== bodyText.current) {
+        setNotice({ text: '请完成当前输入后再使用编辑工具', error: true });
+        return;
+      }
+      const range = native.start >= 0 && native.end >= 0 ? native : selection.current;
+      const current = {
+        body: native.body,
+        start: Math.min(range.start, range.end, native.body.length),
+        end: Math.min(Math.max(range.start, range.end), native.body.length),
+      };
+
+      // 2. 执行撤销/重做或应用写作工具，并维护历史栈。
+      let result: BodyEdit;
+      if (tool === 'undo' || tool === 'redo') {
+        const entries = history[tool];
+        const entry = entries.at(-1);
+        if (!entry) return;
+        const opposite = tool === 'undo' ? 'redo' : 'undo';
+        result = entry;
+        setHistory({ ...history, [tool]: entries.slice(0, -1), [opposite]: [...history[opposite], current] });
+      } else {
+        result = applyWritingTool(current, tool);
+        setHistory({ undo: [...history.undo.slice(-29), current], redo: [] });
+      }
+
+      // 3. 回写正文内容并恢复焦点与目标选区。
+      bodyText.current = result.body;
+      bodyInput.current?.focus();
+      setPendingSelection({ start: result.start, end: result.end });
+      update({ markdownContent: result.body });
+    } catch {
+      setNotice({ text: '暂时无法读取正文选区', error: true });
+    } finally {
+      toolRunning.current = false;
+    }
+  }
+
+  /** 切换编辑与预览模式，进入预览前暂存滚动位置、选区与焦点状态。 */
+  function togglePreview(mode: boolean) {
+    if (mode === preview) return;
+    if (!mode) {
+      closePreview();
+      return;
+    }
+    beforePreview.current = {
+      offset: scrollOffset.current,
+      ...selection.current,
+      bodyFocused: bodyInput.current?.isFocused() ?? false,
+    };
+    Keyboard.dismiss();
+    setPreview(true);
+  }
+
+  /** 选择并上传文章插图或封面，成功后写入表单并记录本地预览映射。 */
+  async function selectImage(cover: boolean, retry?: ImageSelection, articleId = existing?.articleId) {
+    if (!generation || !articleId || !canUpload || inFlight.current) return;
     inFlight.current = true;
     setUploading(true);
     let selection = retry;
     try {
+      // 1. 选择本地图片或沿用失败重试时的图片 URI。
       const uri = retry?.uri ?? (await pickArticleImage(generation));
       if (!uri) return;
       selection = { uri, cover };
       setFailedImage(undefined);
       setNotice(undefined);
-      const fileId = await uploadArticleImage(generation, uri, cover);
-      const path = `/api/v1/blog/articles/${existing.articleId}/files/${fileId}/content`;
-      setLocalImages((current) => ({ ...current, [path]: uri }));
+
+      // 2. 上传图片并写入封面地址或追加到正文末尾。
+      const fileId = await trackUpload(cover ? '文章封面' : '文章图片', (onProgress) =>
+        uploadArticleImage(generation, uri, cover, onProgress),
+      );
+      const path = `/api/v1/blog/articles/${articleId}/files/${fileId}/content`;
+      setLocalImages((current) => ({ ...current, [fileId]: uri }));
+      if (!cover) setHistory({ undo: [], redo: [] });
       setFields((current) =>
         cover
           ? { ...current, coverUrl: path }
@@ -229,6 +367,7 @@ function ArticleEditor({ id }: { id?: string }) {
       );
       setNotice({ text: cover ? '封面已上传，文章尚未保存' : '图片已插入，正文尚未保存' });
     } catch (error) {
+      // 3. 上传失败时保留可重试信息（图片格式或大小不合法除外）。
       handleSessionError(error);
       const invalid = error instanceof SessionError && error.code === 'INVALID_ARTICLE_IMAGE';
       setFailedImage(invalid ? undefined : selection);
@@ -244,6 +383,7 @@ function ArticleEditor({ id }: { id?: string }) {
     }
   }
 
+  /** 读取服务器最新文章版本并打开冲突合并抽屉，保留当前编辑输入。 */
   async function openConflict(articleId: string) {
     if (!generation) return;
     setRefreshRequired(true);
@@ -258,6 +398,7 @@ function ArticleEditor({ id }: { id?: string }) {
     }
   }
 
+  /** 保存草稿或发布文章，内置并发防重、版本冲突处理及发布结果回读核对。 */
   async function save(publish = false, resolution?: { base: SavedArticle; fields: ArticleFields }) {
     // 1. 先处理并发提交和版本冲突。创建结果未确认时先去列表核对，避免重复建稿。
     if (!generation || createUncertain || inFlight.current || (!editable && !(publish && canPublish && !dirty))) {
@@ -305,6 +446,7 @@ function ArticleEditor({ id }: { id?: string }) {
     let confirmed = resolution?.base ?? saved;
     let publishing = false;
     if (resolution) {
+      setHistory({ undo: [], redo: [] });
       setFields(submitted);
       setSaved(resolution.base);
       setSavedFields(editableFields(resolution.base.data));
@@ -359,14 +501,33 @@ function ArticleEditor({ id }: { id?: string }) {
         const revision = await publishArticle(generation, confirmed.data.articleId, confirmed.revision);
         setSaved({ revision, data: { ...confirmed.data, status: 1 } });
         setRetryPublish(false);
+        try {
+          const latest = await readArticle(generation, confirmed.data.articleId);
+          if (latest.revision !== revision) {
+            setConflict(latest);
+            setRefreshRequired(true);
+            Keyboard.dismiss();
+            setShowConflict(true);
+            setNotice({ text: '文章已发布，详情有更新，请核对当前输入', error: true });
+            return;
+          }
+          setSaved(latest);
+          setSavedFields(editableFields(latest.data));
+        } catch (error) {
+          handleSessionError(error);
+          setNotice({ text: '文章已发布，最新详情暂时无法读取', error: true });
+          return;
+        }
       }
       setNotice({
         text: publish ? '文章已发布' : confirmed.data.status === 1 ? '线上文章已更新' : '草稿已保存',
       });
+      return confirmed;
     } catch (error) {
       handleSessionError(error);
       if (publishing) setRetryPublish(true);
       if (confirmed && error instanceof SessionError && error.status === 412) {
+        setConflictPublish(publish);
         await openConflict(confirmed.data.articleId);
       } else if (publishing) {
         const detail =
@@ -396,6 +557,22 @@ function ArticleEditor({ id }: { id?: string }) {
     }
   }
 
+  const markdownBytes = (() => {
+    let bytes = 0;
+    for (const ch of fields.markdownContent) {
+      const cp = ch.codePointAt(0) ?? 0;
+      bytes += cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4;
+    }
+    return bytes;
+  })();
+  const sizeLabel =
+    markdownBytes > 0
+      ? markdownBytes >= 1024 * 1024
+        ? ` · ${(markdownBytes / (1024 * 1024)).toFixed(2)} MB`
+        : markdownBytes >= 1024
+          ? ` · ${(markdownBytes / 1024).toFixed(1)} KB`
+          : ` · ${markdownBytes} B`
+      : '';
   const statusText =
     (online
       ? '线上文章'
@@ -403,7 +580,9 @@ function ArticleEditor({ id }: { id?: string }) {
         ? `已下架 #${existing.articleId}`
         : existing
           ? `草稿 #${existing.articleId}`
-          : '新建草稿') + (dirty ? ' · 未保存' : existing ? ' · 已同步' : '');
+          : '新建草稿') +
+    (dirty ? ' · 未保存' : existing ? ' · 已同步' : '') +
+    sizeLabel;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.page, { backgroundColor: colors.background }]}>
@@ -412,6 +591,10 @@ function ArticleEditor({ id }: { id?: string }) {
           accessibilityRole="button"
           accessibilityLabel="返回"
           onPress={() => {
+            if (preview) {
+              closePreview();
+              return;
+            }
             if (router.canGoBack()) router.back();
             else router.replace('/articles');
           }}
@@ -484,11 +667,6 @@ function ArticleEditor({ id }: { id?: string }) {
                 {statusText}
               </ThemedText>
             </View>
-            {saved?.revision && (
-              <ThemedText type="code" themeColor="textMuted" numberOfLines={1} style={styles.revText}>
-                {saved.revision}
-              </ThemedText>
-            )}
           </View>
 
           <View
@@ -507,18 +685,15 @@ function ArticleEditor({ id }: { id?: string }) {
                     accessibilityState={{ selected: active }}
                     pressedScale={0.95}
                     reboundScale={1.02}
-                    onPress={() => {
-                      if (mode) Keyboard.dismiss();
-                      setPreview(mode);
-                    }}
+                    onPress={() => togglePreview(mode)}
                     style={[
                       styles.toolChip,
-                      active && { backgroundColor: colors.text },
+                      active && { backgroundColor: colors.infoSoft },
                     ]}>
                     <ThemedText
                       style={[
                         styles.toolChipText,
-                        { color: active ? colors.textOnPrimary : colors.textSecondary },
+                        { color: active ? colors.info : colors.textSecondary },
                       ]}>
                       {mode ? '预览' : '编辑'}
                     </ThemedText>
@@ -528,7 +703,7 @@ function ArticleEditor({ id }: { id?: string }) {
             </View>
 
             <View style={styles.toolGroup}>
-              {canUpload && (
+              {canUpload && existing && (
                 <PressableScale
                   accessibilityRole="button"
                   disabled={saving || uploading}
@@ -536,7 +711,7 @@ function ArticleEditor({ id }: { id?: string }) {
                   reboundScale={1.02}
                   onPress={() => {
                     Keyboard.dismiss();
-                    setImageTarget(true);
+                    void selectImage(false);
                   }}
                   style={[styles.toolChip, { backgroundColor: colors.backgroundElement }]}>
                   <SymbolView
@@ -568,26 +743,17 @@ function ArticleEditor({ id }: { id?: string }) {
             </View>
           </View>
 
-          {uploading && (
+          {progress && (
             <View
               style={[
                 styles.uploadBar,
                 { backgroundColor: colors.surface, borderColor: colors.hairline },
-              ]}
-              accessibilityLiveRegion="polite">
-              <View style={styles.uploadRow}>
-                <ActivityIndicator size="small" color={colors.text} />
-                <ThemedText type="caption" themeColor="textSecondary">
-                  正在处理图片
-                </ThemedText>
-              </View>
-              <View style={[styles.uploadTrack, { backgroundColor: colors.backgroundElement }]}>
-                <View style={[styles.uploadFill, { backgroundColor: colors.text }]} />
-              </View>
+              ]}>
+              <FileUploadProgress progress={progress} />
             </View>
           )}
 
-          {failedImage && canUpload && !uploading && (
+          {failedImage && canUpload && !uploading && (!settings || !failedImage.cover) && (
             <View style={styles.retryUploadWrap}>
               <ActionButton
                 label="重试上传"
@@ -599,75 +765,105 @@ function ArticleEditor({ id }: { id?: string }) {
             </View>
           )}
 
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
+          {editable && !preview && (
+            <ScrollView
+              horizontal
+              keyboardShouldPersistTaps="always"
+              style={styles.writingTools}
+              contentContainerStyle={styles.toolGroup}
+              showsHorizontalScrollIndicator={false}>
+              {([...writingTools, ['undo', '撤销'], ['redo', '重做']] as const).map(([tool, label]) => {
+                const disabled = uploading ||
+                  (tool === 'undo' && !history.undo.length) || (tool === 'redo' && !history.redo.length);
+                return (
+                  <PressableScale
+                    key={tool}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled }}
+                    disabled={disabled}
+                    onPress={() => void write(tool)}
+                    style={styles.toolChip}>
+                    <ThemedText themeColor={disabled ? 'textMuted' : 'text'} style={styles.toolChipText}>
+                      {label}
+                    </ThemedText>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          <View
             style={[
               styles.paper,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
               cardShadow(isDark),
-              preview && styles.hidden,
-            ]}
-            contentContainerStyle={styles.writing}>
-            <TextInput
-              accessibilityLabel="文章标题"
-              placeholder="文章标题"
-              placeholderTextColor={colors.textMuted}
-              editable={editable}
-              maxLength={200}
-              multiline
-              scrollEnabled={false}
-              value={fields.title}
-              onChangeText={(title) => update({ title })}
-              style={[styles.titleInput, { color: colors.text }]}
-            />
-            <View style={[styles.slugRow, { borderBottomColor: colors.hairline }]}>
-              <ThemedText type="code" themeColor="textMuted">
-                /
-              </ThemedText>
+            ]}>
+            <ScrollView
+              ref={writingScroll}
+              keyboardShouldPersistTaps="handled"
+              importantForAccessibility={preview ? 'no-hide-descendants' : 'auto'}
+              pointerEvents={preview ? 'none' : 'auto'}
+              onScroll={(event) => { scrollOffset.current = event.nativeEvent.contentOffset.y; }}
+              scrollEventThrottle={16}
+              contentContainerStyle={styles.writing}>
               <TextInput
-                accessibilityLabel="Slug"
-                placeholder="url-slug"
+                accessibilityLabel="文章标题"
+                placeholder="文章标题"
                 placeholderTextColor={colors.textMuted}
                 editable={editable}
                 maxLength={200}
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={fields.slug}
-                onChangeText={(slug) => update({ slug })}
-                style={[styles.slugInput, { color: colors.textSecondary }]}
+                multiline
+                scrollEnabled={false}
+                value={fields.title}
+                onChangeText={(title) => update({ title })}
+                style={[styles.titleInput, { color: colors.text }]}
               />
-            </View>
-            <TextInput
-              accessibilityLabel="Markdown 正文"
-              placeholder="开始用 Markdown 写作…"
-              placeholderTextColor={colors.textMuted}
-              editable={editable}
-              multiline
-              scrollEnabled={false}
-              value={fields.markdownContent}
-              onChangeText={(markdownContent) => update({ markdownContent })}
-              style={[styles.bodyInput, { color: colors.text }]}
-            />
-          </ScrollView>
+              <View style={[styles.slugRow, { borderBottomColor: colors.hairline }]}>
+                <ThemedText type="code" themeColor="textMuted">
+                  /
+                </ThemedText>
+                <TextInput
+                  accessibilityLabel="Slug"
+                  placeholder="url-slug"
+                  placeholderTextColor={colors.textMuted}
+                  editable={editable}
+                  maxLength={200}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={fields.slug}
+                  onChangeText={(slug) => update({ slug })}
+                  style={[styles.slugInput, { color: colors.textSecondary }]}
+                />
+              </View>
+              <TextInput
+                ref={bodyInput}
+                accessibilityLabel="Markdown 正文"
+                placeholder="开始用 Markdown 写作…"
+                placeholderTextColor={colors.textMuted}
+                editable={editable}
+                multiline
+                scrollEnabled={false}
+                value={fields.markdownContent}
+                selection={pendingSelection}
+                onSelectionChange={(event) => { selection.current = event.nativeEvent.selection; }}
+                onChangeText={changeBody}
+                style={[styles.bodyInput, { color: colors.text }]}
+              />
+            </ScrollView>
 
-          {preview && generation && (
-            <ScrollView
-              style={[
-                styles.paper,
-                { backgroundColor: colors.surface, borderColor: colors.hairline },
-                cardShadow(isDark),
-              ]}
-              contentContainerStyle={styles.writing}>
-              <ThemedText style={styles.previewTitle}>{fields.title || '未填写标题'}</ThemedText>
+            {focused && preview && generation && (
               <ArticlePreview
+                style={[styles.preview, { backgroundColor: colors.surface }]}
+                title={fields.title}
                 body={fields.markdownContent}
                 articleId={existing?.articleId}
                 generation={generation}
                 localImages={localOnlyImages}
-                onError={handleSessionError}
+                dark={isDark}
+                onSessionError={() => void restore()}
               />
-            </ScrollView>
-          )}
+            )}
+          </View>
 
           {(editable || canPublish) && (
             <SafeAreaView
@@ -720,6 +916,23 @@ function ArticleEditor({ id }: { id?: string }) {
           editable={editable}
           queryCategories={!!permissions?.includes('blog:category:query')}
           queryTags={!!permissions?.includes('blog:tag:query')}
+          coverPreview={resolvedCoverPreview}
+          uploadProgress={progress}
+          coverUpload={canUploadCover ? {
+            saving,
+            uploading,
+            label: existing ? '上传封面' : '保存草稿并上传',
+            disabled: createUncertain,
+            onPress: async () => {
+              Keyboard.dismiss();
+              const article = saved ?? await save();
+              if (article) {
+                await selectImage(true, undefined, article.data.articleId);
+              }
+            },
+            retry: failedImage?.cover ? () => void selectImage(true, failedImage) : undefined,
+            notice,
+          } : undefined}
           onError={handleSessionError}
           update={update}
           close={() => setSettings(false)}
@@ -750,27 +963,6 @@ function ArticleEditor({ id }: { id?: string }) {
               style={styles.footerButton}
             />
           </View>
-        </ArticleSheet>
-      )}
-
-      {imageTarget && (
-        <ArticleSheet title="插图" compact close={() => setImageTarget(false)}>
-          <ActionButton
-            label="插入正文"
-            variant="primary"
-            onPress={() => {
-              setImageTarget(false);
-              void selectImage(false);
-            }}
-          />
-          <ActionButton
-            label="设为封面"
-            variant="secondary"
-            onPress={() => {
-              setImageTarget(false);
-              void selectImage(true);
-            }}
-          />
         </ArticleSheet>
       )}
 
@@ -821,29 +1013,51 @@ function ArticleEditor({ id }: { id?: string }) {
           latest={editableFields(conflict.data)}
           online={conflict.data.status === 1}
           banner={notice?.error ? notice.text : undefined}
-          close={() => setShowConflict(false)}
-          confirm={(merged) => {
+          close={() => {
             setShowConflict(false);
-            void save(false, { base: conflict, fields: merged });
+            setConflictPublish(false);
+          }}
+          confirm={(merged) => {
+            const shouldPublish = conflictPublish;
+            setShowConflict(false);
+            setConflictPublish(false);
+            void save(shouldPublish, { base: conflict, fields: merged });
           }}
         />
       )}
 
       {leave && !allowLeave && (
-        <ArticleSheet title="放弃未保存的修改？" compact close={() => setLeave(null)}>
+        <ArticleSheet title="放弃未保存的修改？" compact dismissDisabled={saving} close={() => setLeave(null)}>
           <ThemedText type="small" themeColor="textSecondary">
             离开后，本次未保存的输入会丢失。
           </ThemedText>
+          {editable && !online && !createUncertain && (
+            <ActionButton
+              label={saving ? '正在保存…' : '保存草稿并离开'}
+              loading={saving}
+              disabled={saving}
+              onPress={async () => {
+                const ok = await save();
+                if (ok) {
+                  setAllowLeave(true);
+                } else {
+                  setLeave(null);
+                }
+              }}
+            />
+          )}
           <View style={styles.sheetRow}>
             <ActionButton
               label="继续编辑"
               variant="secondary"
+              disabled={saving}
               onPress={() => setLeave(null)}
               style={styles.footerButton}
             />
             <ActionButton
               label="放弃修改"
               variant="danger"
+              disabled={saving}
               onPress={() => setAllowLeave(true)}
               style={styles.footerButton}
             />
@@ -927,10 +1141,6 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 99,
   },
-  revText: {
-    maxWidth: 140,
-    fontSize: 11,
-  },
   toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -970,21 +1180,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 8,
   },
-  uploadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  uploadTrack: {
-    height: 4,
-    borderRadius: 99,
-    overflow: 'hidden',
-  },
-  uploadFill: {
-    width: '62%',
-    height: '100%',
-    borderRadius: 99,
-  },
   retryUploadWrap: {
     marginHorizontal: 16,
     marginBottom: 10,
@@ -1003,6 +1198,11 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 10,
   },
+  writingTools: {
+    flexGrow: 0,
+    marginHorizontal: 16,
+    marginBottom: 6,
+  },
   titleInput: {
     minHeight: 48,
     fontSize: 22,
@@ -1011,13 +1211,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     textAlignVertical: 'top',
     padding: 0,
-  },
-  previewTitle: {
-    fontSize: 22,
-    lineHeight: 30,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    marginBottom: 6,
   },
   slugRow: {
     flexDirection: 'row',
@@ -1042,8 +1235,14 @@ const styles = StyleSheet.create({
     padding: 0,
     paddingTop: 4,
   },
-  hidden: {
-    display: 'none',
+  preview: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: Radii.card,
+    overflow: 'hidden',
   },
   footer: {
     flexDirection: 'row',

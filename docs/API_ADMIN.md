@@ -8,6 +8,8 @@
 
 共用接口见[图形验证码](API.md#captcha)和[未知路由上报](API.md#not-found-protection)。
 
+本端部分业务路由支持手机 Bearer。已登记的方法、路径、预期账号校验及旧 APK 兼容见[接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
+
 <a id="manual-order"></a>
 
 ## 手动排序
@@ -1228,9 +1230,9 @@ X-Revision: "<current-revision>"
 | `DELETE /api/v1/admin/users/{userId}/mobile-sessions/{sessionId}` | `null`。只撤销所选手机会话。 |
 | `DELETE /api/v1/admin/users/{userId}/sessions` | `null`。撤销目标账号的手机、管理端和博客会话，允许无会话的账号执行。 |
 
-三个入口要求 Web 管理端 Cookie、`admin:access` 和 `sys:user:update`。`userId` 为十进制字符串，`sessionId` 为 64 位小写十六进制会话摘要。时间字段为 UTC。请求无查询参数和请求体。响应使用 `Cache-Control: no-store`。
+三个入口接受管理端 Cookie 或已登记的手机 Bearer，并要求 `admin:access` 和 `sys:user:update`。`userId` 为十进制字符串，`sessionId` 为 64 位小写十六进制会话摘要。时间字段为 UTC。请求无查询参数和请求体。响应使用 `Cache-Control: no-store`。
 
-两个删除操作都要求管理端来源和操作者的 `X-Expected-User-Id`，并写入 `revoke-sessions` 操作日志。会话变更独立于用户资料版本，无需 `If-Revision`。找不到目标账号，或指定会话已失效、属于其他账号时，返回 `404/NOT_FOUND`。操作者会话无效返回 `401/UNAUTHENTICATED`，权限不足或来源不符返回 `403/FORBIDDEN`，预期操作者缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`。其他错误见[通用错误码](API.md#errors)。
+两个删除操作都要求操作者的 `X-Expected-User-Id`，网页请求还须校验管理端来源。删除写入 `revoke-sessions` 操作日志。会话变更独立于用户资料版本，无需 `If-Revision`。找不到目标账号，或指定会话已失效、属于其他账号时，返回 `404/NOT_FOUND`。操作者会话无效返回 `401/UNAUTHENTICATED`，权限不足或来源不符返回 `403/FORBIDDEN`，预期操作者缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`。其他错误见[通用错误码](API.md#errors)。
 
 <a id="api-16"></a>
 
@@ -5684,7 +5686,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `siteCode` | string | 否 | 可选home/blog/cv，缺失统计全部站点 |
 
 #### 请求示例
@@ -5733,7 +5735,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `siteCode` | string | 否 | 可选home/blog/cv，缺失统计全部站点 |
 
 #### 请求示例
@@ -5775,7 +5777,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `siteCode` | string | 否 | 可选home/blog/cv，缺失统计全部站点 |
 
 #### 请求示例
@@ -5825,7 +5827,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `siteCode` | string | 否 | 可选home/blog/cv，缺失统计全部站点 |
 
 #### 请求示例
@@ -5867,7 +5869,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `limit` | integer | 否 | 默认10，1..100 |
 
 #### 请求示例
@@ -5899,6 +5901,8 @@ Cookie: __Host-dl-admin-session=<opaque>
 
 ---
 
+<a id="admin-statistics-referers"></a>
+
 ### 1.20.6 查询访问来源排行
 
 #### 基本信息
@@ -5915,7 +5919,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 | 参数名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `begin` | date | 否 | 可选；与end同时出现；UTC日期含下界 |
-| `end` | date | 否 | 可选；UTC日期含当日，最多367天，end不得早于begin |
+| `end` | date | 否 | 可选；UTC日期含当日，最多10年（end须早于begin加10年），end不得早于begin |
 | `siteCode` | string | 否 | 可选：`home` / `blog` / `cv` |
 | `limit` | integer | 否 | 默认10，1..100 |
 
@@ -7264,9 +7268,10 @@ Content-Type: application/json
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `date` | date | UTC自然日，区间内逐日补零 |
-| `pageViewCount` | string | 该日浏览明细条数 |
-| `visitorCount` | string | 该日不同非NULL visitorId数 |
+| `date` | date | UTC统计周期起始日，缺失周期补零 |
+| `granularity` | string | day/month/year；区间最多367天按日，超过367天且不足3年按月，3年至10年按年；首尾周期仅含所选日期 |
+| `pageViewCount` | string | 该周期浏览明细条数 |
+| `visitorCount` | string | 该周期不同非NULL visitorId数 |
 
 <a id="response-visitortrend"></a>
 
@@ -7274,8 +7279,9 @@ Content-Type: application/json
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `date` | date | UTC自然日 |
-| `newVisitorCount` | string | 当天首次访问的访客数 |
+| `date` | date | UTC统计周期起始日 |
+| `granularity` | string | day/month/year；粒度选择与ViewTrend一致 |
+| `newVisitorCount` | string | 该周期首次访问的访客数 |
 | `cumulativeNewVisitorCount` | string | 仅所选区间内从begin累计的新访客数；不是全历史总量 |
 
 <a id="response-provincemetric"></a>

@@ -1,12 +1,15 @@
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { readArticleOptions, type ArticleCategory, type ArticleFields, type ArticleTag } from '@/api/article';
 import { ElasticSwitch } from '@/components/elastic-switch';
+import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { UploadProgress } from '@/hooks/use-upload-progress';
 
 import { ArticleSheet } from './article-sheet';
 
@@ -18,6 +21,17 @@ type Props = {
   editable: boolean;
   queryCategories: boolean;
   queryTags: boolean;
+  coverPreview?: string;
+  uploadProgress: UploadProgress | null;
+  coverUpload?: {
+    saving: boolean;
+    uploading: boolean;
+    label: string;
+    disabled: boolean;
+    onPress: () => Promise<void>;
+    retry?: () => void;
+    notice?: { text: string; error?: boolean };
+  };
   onError: (error: unknown) => void;
   update: (fields: Partial<ArticleFields>) => void;
   close: () => void;
@@ -31,6 +45,9 @@ export function ArticleSettings({
   editable,
   queryCategories,
   queryTags,
+  coverPreview,
+  uploadProgress,
+  coverUpload,
   onError,
   update,
   close,
@@ -83,7 +100,7 @@ export function ArticleSettings({
           accessibilityLabel={label}
           placeholder={`输入${label}`}
           placeholderTextColor={colors.textMuted}
-          editable={editable}
+          editable={editable && (key !== 'coverUrl' || !(coverUpload?.saving || coverUpload?.uploading))}
           multiline={multiline}
           autoCapitalize="none"
           autoCorrect={false}
@@ -97,7 +114,7 @@ export function ArticleSettings({
             multiline && styles.multilineInput,
             {
               backgroundColor: colors.surface,
-              borderColor: focusedField === key ? colors.text : colors.border,
+              borderColor: focusedField === key ? colors.info : colors.border,
               color: colors.text,
             },
           ]}
@@ -120,11 +137,11 @@ export function ArticleSettings({
         style={[
           styles.option,
           {
-            backgroundColor: selected ? colors.text : colors.surface,
-            borderColor: selected ? colors.text : colors.border,
+            backgroundColor: selected ? colors.infoSoft : colors.surface,
+            borderColor: selected ? colors.info : colors.border,
           },
         ]}>
-        <ThemedText style={[styles.optionText, { color: selected ? colors.textOnPrimary : colors.text }]}>
+        <ThemedText style={[styles.optionText, { color: selected ? colors.info : colors.text }]}>
           {label}
         </ThemedText>
       </PressableScale>
@@ -133,6 +150,39 @@ export function ArticleSettings({
 
   return (
     <ArticleSheet title="文章设置" close={close}>
+      {(coverPreview || coverUpload || uploadProgress) && (
+        <View style={[styles.coverPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <ThemedText type="smallBold">文章封面</ThemedText>
+          {coverPreview && (
+            <Image
+              source={{ uri: coverPreview }}
+              contentFit="cover"
+              accessible
+              accessibilityLabel="文章封面预览"
+              style={styles.coverPreview}
+            />
+          )}
+          {coverUpload && (
+            <ActionButton
+              label={coverUpload.saving ? '正在保存草稿…' : coverUpload.uploading ? '正在上传…' : coverUpload.label}
+              variant="secondary"
+              loading={coverUpload.saving || coverUpload.uploading}
+              disabled={coverUpload.disabled}
+              onPress={() => void coverUpload.onPress()}
+            />
+          )}
+          <FileUploadProgress progress={uploadProgress} />
+          {coverUpload?.retry && !coverUpload.uploading && (
+            <ActionButton label="重试上传" variant="ghost" disabled={coverUpload.saving} onPress={coverUpload.retry} />
+          )}
+          {coverUpload?.notice && (
+            <ThemedText type="caption" themeColor={coverUpload.notice.error ? 'danger' : 'success'} accessibilityLiveRegion="polite">
+              {coverUpload.notice.text}
+            </ThemedText>
+          )}
+        </View>
+      )}
+      {textField('封面链接', 'coverUrl', 2048)}
       {optionsError && (
         <ActionButton
           label="选项加载失败，重试"
@@ -219,7 +269,6 @@ export function ArticleSettings({
       </View>
 
       {fields.articleType !== 1 && textField('原文链接', 'originalUrl', 2048)}
-      {textField('封面链接', 'coverUrl', 2048)}
       {textField('摘要', 'summary', 500)}
 
       <View
@@ -254,6 +303,17 @@ export function ArticleSettings({
 }
 
 const styles = StyleSheet.create({
+  coverPanel: {
+    gap: 10,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.card,
+  },
+  coverPreview: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: Radii.card - 12,
+  },
   group: {
     gap: 8,
   },

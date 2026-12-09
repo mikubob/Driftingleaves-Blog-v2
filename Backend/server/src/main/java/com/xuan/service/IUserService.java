@@ -102,7 +102,7 @@ public interface IUserService extends IService<SysUser> {
     /**
      * 按当前绑定邮箱锁用户，消费对应登录端的邮件验证码，后台还检查入口权限。
      */
-    LoginSession loginEmail(EmailLoginDTO request, int timeoutSeconds);
+    LoginSession loginEmail(EmailLoginDTO request, int timeoutSeconds, boolean mobile);
 
     /**
      * 查询当前用户资料，在用户锁内读取资料和全部角色，并一起计算版本。

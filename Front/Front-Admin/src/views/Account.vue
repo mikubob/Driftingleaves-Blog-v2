@@ -12,6 +12,7 @@ import 'element-plus/es/components/message-box/style/css'
 import { request } from '../api.js'
 import { session, sessionRevoked } from '../session.js'
 import { nullable, validatePassword } from '../form.js'
+import { useOAuthBinding } from '../shared/useOAuthBinding.js'
 import RequestError from '../components/RequestError.vue'
 
 const loading = ref(false)
@@ -21,11 +22,12 @@ const error = ref('')
 const revision = ref('')
 const bindings = ref([])
 const providers = ref([])
-const bindingBusy = ref(false)
+const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async () => {
+  ElMessage.success('第三方账号已绑定')
+  bindings.value = (await request('/admin/me/oauth-bindings')).data
+})
 const form = reactive({ nickname: '', email: '', emailCode: '', avatar: '', intro: '' })
 const password = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
-let popup = null
-let popupTimer
 
 async function load() {
   loading.value = true
@@ -119,79 +121,6 @@ async function changePassword(clear = false) {
   }
 }
 
-function clearPopup() {
-  clearInterval(popupTimer)
-  popupTimer = undefined
-  popup = null
-  bindingBusy.value = false
-}
-
-async function bind(provider) {
-  if (bindingBusy.value) {
-    return
-  }
-  // 先在点击事件内创建窗口，避免异步授权请求被浏览器拦截弹窗。
-  popup = window.open('about:blank', 'drifting-leaves-bind', 'popup,width=640,height=760')
-  if (!popup) {
-    ElMessage.warning('请允许弹出授权窗口后重试。')
-    return
-  }
-  bindingBusy.value = true
-  try {
-    const { data } = await request(`/admin/auth/oauth/${encodeURIComponent(provider.source)}/authorize`, {
-      method: 'POST',
-      body: { operation: 'BIND' },
-    })
-    const url = new URL(data.authorizationUrl)
-    if (!['http:', 'https:'].includes(url.protocol)) {
-      throw new Error('授权地址无效。')
-    }
-    popup.location.replace(url.href)
-    popupTimer = setInterval(() => {
-      if (!popup || popup.closed) {
-        clearPopup()
-      }
-    }, 1000)
-  } catch (failure) {
-    popup?.close()
-    clearPopup()
-    ElMessage.error(failure.message)
-  }
-}
-
-async function receiveBinding(event) {
-  if (
-    event.origin !== location.origin ||
-    !popup ||
-    event.source !== popup ||
-    !bindingBusy.value ||
-    event.data?.type !== 'drifting-leaves-oauth' ||
-    typeof event.data.ticket !== 'string' ||
-    !event.data.ticket ||
-    event.data.ticket.length > 512
-  ) {
-    return
-  }
-  popup.close()
-  clearPopup()
-  bindingBusy.value = true
-  try {
-    const { data } = await request('/admin/auth/oauth/exchange', {
-      method: 'POST',
-      body: { ticket: event.data.ticket },
-    })
-    if (data.operation !== 'BIND') {
-      throw new Error('授权结果与绑定流程不匹配。')
-    }
-    ElMessage.success('第三方账号已绑定')
-    bindings.value = (await request('/admin/me/oauth-bindings')).data
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  } finally {
-    bindingBusy.value = false
-  }
-}
-
 async function unbind(source) {
   try {
     await ElMessageBox.confirm(
@@ -214,14 +143,8 @@ async function unbind(source) {
   }
 }
 
-onMounted(() => {
-  load()
-  window.addEventListener('message', receiveBinding)
-})
+onMounted(load)
 onBeforeUnmount(() => {
-  window.removeEventListener('message', receiveBinding)
-  popup?.close()
-  clearPopup()
   Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })
 })
 </script>

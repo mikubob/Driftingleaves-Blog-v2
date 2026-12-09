@@ -5,8 +5,17 @@ AGENT.md
 # 后端构建与前端依赖/产物。
 **/target/
 **/node_modules/
+**/.expo/
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/coverage/
+*.apk
+*.apk.idsig
+*.aab
+*.tsbuildinfo
+*.hprof
 /Front/**/dist/
-/Front/**/coverage/
 
 # 本地秘密与环境覆盖，允许提交不含秘密的示例。
 .env

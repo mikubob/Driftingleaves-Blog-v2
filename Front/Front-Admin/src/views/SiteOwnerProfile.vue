@@ -1,11 +1,12 @@
 <script setup>
 import DisplayImageField from '../components/DisplayImageField.vue'
 import { onMounted, reactive, ref } from 'vue'
-import { ElButton, ElCard, ElInput, ElMessage } from 'element-plus'
+import { ElButton, ElCard, ElInput, ElMessage, ElTooltip } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/tooltip/style/css'
 import { request } from '../api.js'
 import { can } from '../session.js'
 import { nullable } from '../form.js'
@@ -87,16 +88,22 @@ onMounted(load)
 <template>
   <section v-loading="loading">
     <div class="page-header">
-      <div>
+      <div class="title-with-tip">
         <h1>站长资料</h1>
+        <el-tooltip content="填写的资料将公开显示在首页、博客侧栏和简历页" placement="right">
+          <button type="button" class="inline-info-btn" aria-label="站长资料展示范围说明">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+          </button>
+        </el-tooltip>
       </div>
     </div>
     <RequestError :message="error" @retry="load" />
     <el-card v-if="!error" shadow="never">
       <form class="edit-form" @submit.prevent="save">
-        <div class="form-section-heading">
-          <p class="muted-text">填写的资料将公开显示在首页、博客侧栏和简历页。</p>
-        </div>
         <div class="form-row">
           <label>
             公开昵称

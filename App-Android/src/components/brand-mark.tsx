@@ -1,6 +1,6 @@
 import { StyleSheet, Text, useColorScheme, View } from 'react-native';
 
-import { Fonts } from '@/constants/theme';
+import { Colors, Fonts } from '@/constants/theme';
 
 type BrandMarkProps = {
   size?: number;
@@ -24,7 +24,7 @@ export function BrandMark({ size = 48, invertInDark = true }: BrandMarkProps) {
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: inverted ? '#f4f4f5' : '#18181b',
+          backgroundColor: inverted ? Colors.dark.text : Colors.light.text,
         },
       ]}>
       <Text
@@ -33,7 +33,7 @@ export function BrandMark({ size = 48, invertInDark = true }: BrandMarkProps) {
           {
             fontSize: letterSize,
             lineHeight: Math.round(letterSize * 1.15),
-            color: inverted ? '#111113' : '#ffffff',
+            color: inverted ? Colors.dark.textOnPrimary : Colors.light.textOnPrimary,
           },
         ]}>
         D
@@ -45,7 +45,7 @@ export function BrandMark({ size = 48, invertInDark = true }: BrandMarkProps) {
             fontSize: arrowSize,
             top: Math.max(2, Math.round(size * 0.06)),
             right: Math.max(4, Math.round(size * 0.1)),
-            color: inverted ? '#71717a' : '#d4d4d8',
+            color: inverted ? Colors.dark.textMuted : Colors.dark.textSecondary,
           },
         ]}>
         ↗

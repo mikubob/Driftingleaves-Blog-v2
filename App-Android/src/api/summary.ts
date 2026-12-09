@@ -14,19 +14,33 @@ export type SummaryState = {
   pageViewCount?: string;
 };
 
+/** 读取本地摘要状态；传入 refresh=true 时触发原生端拉取最新摘要。 */
 export async function readSummary(generation: string, refresh = false): Promise<SummaryState> {
   const native = nativeSession();
   return JSON.parse(await (refresh ? native.refreshSummary(generation) : native.summaryState(generation)));
 }
 
+/** 切换桌面小组件是否展示待审及浏览量数字。 */
 export function setWidgetNumbers(generation: string, show: boolean) {
   return nativeSession().setWidgetNumbers(generation, show);
 }
 
+/** 查询桌面小组件的注册状态、固定能力及当前实例数量。 */
+export function readWidgetPlacement() {
+  return nativeSession().widgetPlacement();
+}
+
+/** 向系统桌面发起固定审核小组件的请求。 */
+export function requestWidgetPin() {
+  return nativeSession().requestWidgetPin();
+}
+
+/** 开启或关闭指定审核队列的后台提醒，返回最新摘要状态。 */
 export async function setReviewReminder(generation: string, queue: ReviewQueue, enabled: boolean): Promise<SummaryState> {
   return JSON.parse(await nativeSession().setReviewReminder(generation, queue, enabled));
 }
 
+/** 读取并消费由桌面小组件冷启动携带的跳转目标。 */
 export function takeColdWidgetTarget() {
   return nativeSession().takeColdWidgetTarget();
 }

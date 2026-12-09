@@ -3,6 +3,7 @@ import { apiRoot } from './api.js'
 import { reportNotFound } from './shared/notFound.mjs'
 import { allowedPages, pageRegistry } from './navigation.js'
 import { session } from './session.js'
+import { mobileAuthorizationPath, readMobileAuthorization } from './mobile-authorization.js'
 import RequestFailure from './shared/RequestFailure.vue'
 
 const router = createRouter({
@@ -10,6 +11,8 @@ const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/Login.vue') },
     { path: '/oauth/complete', component: () => import('./views/OAuthComplete.vue') },
+    { path: mobileAuthorizationPath, component: () => import('./views/MobileAuthorize.vue') },
+    { path: '/mobile/complete', component: () => import('./views/MobileComplete.vue') },
     {
       path: '/',
       name: 'admin',
@@ -87,14 +90,14 @@ export function firstPage() {
 }
 
 router.beforeEach((to) => {
-  if (to.path === '/oauth/complete') {
+  if (['/oauth/complete', mobileAuthorizationPath, '/mobile/complete'].includes(to.path)) {
     return true
   }
   if (!session.ready && to.name !== 'login') {
     return { name: 'login' }
   }
   if (session.ready && to.name === 'login') {
-    return firstPage()
+    return readMobileAuthorization() ? mobileAuthorizationPath : firstPage()
   }
   if (to.meta.permission) {
     const permitted = allowedPages(session.menus, session.capabilities).some(

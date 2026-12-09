@@ -36,6 +36,7 @@ import org.springframework.web.cors.DefaultCorsProcessor;
 import org.springframework.web.filter.CorsFilter;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,6 +60,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "GET /admin/auth/captcha", "GET /blog/auth/captcha",
             "GET /mobile-admin/auth/captcha", "POST /mobile-admin/auth/login",
+            "POST /mobile-admin/auth/email-code", "POST /mobile-admin/auth/email-login",
             "POST /admin/auth/register", "POST /admin/auth/login", "POST /admin/auth/logout",
             "GET /admin/auth/oauth/providers", "POST /admin/auth/oauth/exchange",
             "POST /blog/auth/register", "POST /blog/auth/login", "POST /blog/auth/logout",
@@ -79,6 +81,76 @@ public class AuthWebConfig implements WebMvcConfigurer {
     private static final Set<String> ANONYMOUS_WRITES = Set.of(
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "POST /blog/rss-subscriptions/unsubscribe");
+    // 使用 MVC 已匹配的路由模板，详情参数不能把其他方法或入口加入手机范围。
+    private static final Set<String> MOBILE_ADMIN_ROUTES = Set.of(
+            "GET /admin/me", "GET /admin/me/capabilities", "GET /admin/me/menus", "PATCH /admin/me/profile",
+            "GET /admin/comments", "GET /admin/comments/{commentId}", "GET /admin/comments/{commentId}/conversation",
+            "PUT /admin/comments/batch-review", "POST /admin/comments/batch-delete",
+            "GET /admin/messages", "GET /admin/messages/{id}", "GET /admin/messages/{id}/conversation",
+            "PUT /admin/messages/batch-review", "POST /admin/messages/batch-delete", "POST /admin/messages/{id}/replies",
+            "GET /admin/articles", "GET /admin/articles/{articleId}",
+            "POST /admin/articles", "PUT /admin/articles/{articleId}", "PUT /admin/articles/batch-status",
+            "POST /admin/articles/batch-recycle", "POST /admin/articles/batch-restore",
+            "POST /admin/articles/batch-permanent-delete",
+            "GET /admin/articles/{articleId}/files/{fileId}/content",
+            "GET /admin/categories", "GET /admin/categories/{categoryId}",
+            "POST /admin/categories", "PUT /admin/categories/{categoryId}",
+            "PUT /admin/categories/batch-status", "POST /admin/categories/batch-delete",
+            "GET /admin/categories/sort-order", "PUT /admin/categories/sort-order",
+            "GET /admin/tags", "GET /admin/tags/{tagId}",
+            "POST /admin/tags", "PUT /admin/tags/{tagId}", "POST /admin/tags/batch-delete",
+            "GET /admin/links", "GET /admin/links/{linkId}",
+            "POST /admin/links", "PUT /admin/links/{linkId}",
+            "PUT /admin/links/batch-status", "POST /admin/links/batch-delete",
+            "GET /admin/links/sort-order", "PUT /admin/links/sort-order",
+            "GET /admin/files", "GET /admin/files/{fileId}",
+            "POST /admin/files", "POST /admin/files/display-images",
+            "GET /admin/files/{fileId}/content", "POST /admin/files/batch-delete",
+            "GET /admin/music", "GET /admin/music/{id}",
+            "POST /admin/music", "PUT /admin/music/{id}",
+            "PUT /admin/music/batch-status", "POST /admin/music/batch-delete",
+            "GET /admin/music/sort-order", "PUT /admin/music/sort-order",
+            "GET /admin/rss-subscriptions", "GET /admin/rss-subscriptions/{id}",
+            "PUT /admin/rss-subscriptions/batch-status", "POST /admin/rss-subscriptions/batch-delete",
+            "GET /admin/configs", "GET /admin/configs/{configKey}", "PUT /admin/configs/{configKey}",
+            "GET /admin/home/profile", "PUT /admin/home/profile",
+            "GET /admin/home/social-links", "GET /admin/home/social-links/{id}",
+            "POST /admin/home/social-links", "PUT /admin/home/social-links/{id}",
+            "PUT /admin/home/social-links/batch-status", "POST /admin/home/social-links/batch-delete",
+            "GET /admin/home/social-links/sort-order", "PUT /admin/home/social-links/sort-order",
+            "GET /admin/cv/experiences", "GET /admin/cv/experiences/{id}",
+            "POST /admin/cv/experiences", "PUT /admin/cv/experiences/{id}",
+            "PUT /admin/cv/experiences/batch-status", "POST /admin/cv/experiences/batch-delete",
+            "GET /admin/cv/experiences/sort-order", "PUT /admin/cv/experiences/sort-order",
+            "GET /admin/cv/skills", "GET /admin/cv/skills/{id}",
+            "POST /admin/cv/skills", "PUT /admin/cv/skills/{id}",
+            "PUT /admin/cv/skills/batch-status", "POST /admin/cv/skills/batch-delete",
+            "GET /admin/cv/skills/sort-order", "PUT /admin/cv/skills/sort-order",
+            "GET /admin/statistics/overview", "GET /admin/statistics/page-views",
+            "GET /admin/statistics/visitors", "GET /admin/statistics/provinces",
+            "GET /admin/statistics/articles", "GET /admin/statistics/referers",
+            "GET /admin/visitors", "GET /admin/visitors/{id}",
+            "PUT /admin/visitors/batch-block", "PUT /admin/visitors/batch-unblock",
+            "POST /admin/visitors/batch-delete",
+            "GET /admin/page-views", "POST /admin/page-views/batch-delete",
+            "GET /admin/users", "GET /admin/users/{userId}",
+            "POST /admin/users", "PUT /admin/users/{userId}",
+            "POST /admin/users/{userId}/email-change-code", "PUT /admin/users/{userId}/roles",
+            "PUT /admin/users/batch-enable", "PUT /admin/users/batch-disable", "POST /admin/users/batch-delete",
+            "GET /admin/users/{userId}/mobile-sessions", "DELETE /admin/users/{userId}/mobile-sessions/{sessionId}",
+            "DELETE /admin/users/{userId}/sessions",
+            "GET /admin/roles", "GET /admin/roles/{roleId}",
+            "POST /admin/roles", "PUT /admin/roles/{roleId}", "PUT /admin/roles/{roleId}/grants",
+            "PUT /admin/roles/batch-status", "POST /admin/roles/batch-delete",
+            "GET /admin/permissions", "GET /admin/permissions/{permissionId}",
+            "POST /admin/permissions", "PUT /admin/permissions/{permissionId}",
+            "PUT /admin/permissions/batch-status", "POST /admin/permissions/batch-delete",
+            "GET /admin/menus", "GET /admin/menus/{menuId}", "POST /admin/menus", "PUT /admin/menus/{menuId}",
+            "GET /admin/menus/sort-order", "PUT /admin/menus/sort-order",
+            "PUT /admin/menus/batch-status", "POST /admin/menus/batch-delete",
+            "GET /admin/operation-logs", "GET /admin/operation-logs/{id}", "POST /admin/operation-logs/batch-delete",
+            "POST /admin/me/email-change-code", "PUT /admin/me/password", "DELETE /admin/me/password",
+            "GET /admin/me/oauth-bindings", "DELETE /admin/me/oauth-bindings/{source}");
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final OAuthProviderClient oauthProviderClient;
@@ -143,7 +215,18 @@ public class AuthWebConfig implements WebMvcConfigurer {
         String path = request.getServletPath();
         String method = request.getMethod();
         if (path.startsWith("/mobile-admin/")) {
-            guardMobile(request, method, path);
+            if (!isPublic(method, path)) {
+                guardMobile(request, method);
+            }
+            return;
+        }
+        if (path.startsWith("/admin/") && request.getHeader(HttpHeaders.AUTHORIZATION) != null
+                && MOBILE_ADMIN_ROUTES.contains(method + " "
+                        + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+            if (WebSession.hasLoginCookie(request)) {
+                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "不能同时使用网页和手机登录凭据");
+            }
+            guardMobile(request, method);
             return;
         }
         WebSession side = WebSession.forPath(path);
@@ -210,10 +293,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
     }
 
     /** 手机后台只读取本端 Bearer，会话有效后检查后台入口和写入时的预期账号。 */
-    private void guardMobile(HttpServletRequest request, String method, String path) {
-        if (isPublic(method, path)) {
-            return;
-        }
+    private void guardMobile(HttpServletRequest request, String method) {
         List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
         if (headers.size() == 1 && headers.getFirst().regionMatches(true, 0, "Bearer ", 0, 7)) {
             String token = headers.getFirst().substring(7);

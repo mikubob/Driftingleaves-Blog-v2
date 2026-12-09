@@ -27,12 +27,12 @@ public interface IStatisticsService {
     AdminStatisticsVO overview(StatisticsQueryDTO query);
 
     /**
-     * 查询每日浏览量，按 UTC 日期统计，没有访问的日期补零。
+     * 查询浏览趋势，按 UTC 日、月或年统计，没有访问的周期补零。
      */
     List<ViewTrendVO> viewTrend(StatisticsQueryDTO query);
 
     /**
-     * 查询每日新增及累计访客数，按首次访问日期统计，没有新增的日期补零，累计值从本次查询的 begin 开始计算。
+     * 查询新增及累计访客趋势，按首次访问时间统计，没有新增的周期补零，累计值从本次查询的 begin 开始计算。
      */
     List<VisitorTrendVO> visitorTrend(StatisticsQueryDTO query);
 

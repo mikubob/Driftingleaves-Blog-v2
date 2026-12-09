@@ -1,17 +1,48 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
+import { ResourceErrorCard } from '@/components/resource-state-view';
 import { RollingNumber } from '@/components/rolling-number';
 import { SkeletonBox } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
+import { ToolbarButton } from '@/components/toolbar-button';
 import { reviewQueues } from '@/constants/review-queues';
+import { CATEGORIES_HREF, managePageHref } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { canBrowseArticles, canBrowseReview, useSession } from '@/session/session';
+import type { PageComponentKey } from '@/session/navigation';
+import {
+  canBrowseArticles,
+  canBrowseReview,
+  canBrowseStatistics,
+  getVisibleMenuGroups,
+  useSession,
+} from '@/session/session';
+
+/** 按登记组件跳转对应入口：文章与审核复用已有页签，避免双入口双状态。 */
+function openManagementPage(component: PageComponentKey) {
+  if (component === 'content/article/index') {
+    router.navigate('/articles');
+    return;
+  }
+  if (component === 'content/comment/index') {
+    router.navigate({ pathname: '/review', params: { queue: 'comments' } });
+    return;
+  }
+  if (component === 'content/message/index') {
+    router.navigate({ pathname: '/review', params: { queue: 'messages' } });
+    return;
+  }
+  if (component === 'content/category/index') {
+    router.push(CATEGORIES_HREF);
+    return;
+  }
+  router.push(managePageHref(component));
+}
 
 /** 工作台首页：承接 Web 看板问候与语义色，聚焦待审入口、写作快捷与今日访问。 */
 export default function DashboardScreen() {
@@ -35,29 +66,22 @@ export default function DashboardScreen() {
   const syncedTime = summary?.lastSuccessAt ? `${summary.lastSuccessAt.slice(11, 19)} UTC` : undefined;
   const canCreateArticle =
     canBrowseArticles(account) && account.capabilities.permissionCodes.includes('blog:article:create');
+  const canViewStatistics = canBrowseStatistics(account);
+  const menuGroups = getVisibleMenuGroups(account);
+  const groupColors = {
+    content: { foreground: colors.info, background: colors.infoSoft },
+    site: { foreground: colors.message, background: colors.messageSoft },
+    statistics: { foreground: colors.comment, background: colors.commentSoft },
+    system: { foreground: colors.privateText, background: colors.privateSoft },
+  };
 
   const refreshButton = (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel="刷新摘要"
-      disabled={updating}
+    <ToolbarButton
+      icon="refresh"
+      label="刷新摘要"
+      loading={updating}
       onPress={() => void refreshSummary()}
-      style={[
-        styles.refreshButton,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
-        cardShadow(isDark),
-      ]}>
-      {updating ? (
-        <ActivityIndicator size="small" color={colors.text} />
-      ) : (
-        <SymbolView
-          name={{ ios: 'arrow.clockwise', android: 'refresh' }}
-          size={18}
-          tintColor={colors.text}
-          accessible={false}
-        />
-      )}
-    </PressableScale>
+    />
   );
 
   return (
@@ -94,6 +118,14 @@ export default function DashboardScreen() {
           )}
         </View>
       </View>
+
+      {failed && !updating && (
+        <ResourceErrorCard
+          message="摘要同步失败，请检查网络后重试"
+          retryLabel="重新同步"
+          onRetry={() => void refreshSummary()}
+        />
+      )}
 
       {pendingQueues.length > 0 && (
         <View style={styles.cards}>
@@ -136,7 +168,7 @@ export default function DashboardScreen() {
                   {count !== undefined ? (
                     <RollingNumber
                       value={count}
-                      themeColor={hasPending ? 'comment' : 'text'}
+                      themeColor={hasPending ? accent : 'text'}
                       style={styles.todoNumber}
                     />
                   ) : (
@@ -180,7 +212,12 @@ export default function DashboardScreen() {
               </ThemedText>
             )}
           </View>
-          <View
+          <PressableScale
+            accessibilityRole={canViewStatistics ? 'button' : undefined}
+            accessibilityLabel={canViewStatistics ? `今日浏览 ${summary.pageViewCount}，查看统计报表` : undefined}
+            disabled={!canViewStatistics}
+            dimWhenDisabled={false}
+            onPress={() => router.push('/statistics')}
             style={[
               styles.kpiCard,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
@@ -200,6 +237,70 @@ export default function DashboardScreen() {
               </ThemedText>
               <RollingNumber value={summary.pageViewCount} style={styles.kpiNumber} />
             </View>
+            {canViewStatistics && (
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                size={16}
+                tintColor={colors.textMuted}
+                accessible={false}
+              />
+            )}
+          </PressableScale>
+        </View>
+      )}
+
+      {menuGroups.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeading}>
+            <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">
+              全部管理
+            </ThemedText>
+          </View>
+          <View style={styles.groupList}>
+            {menuGroups.map((group) => (
+              <View key={group.key} style={styles.groupBlock}>
+                <ThemedText accessibilityRole="header" type="caption" themeColor="textSecondary" style={styles.groupLabel}>
+                  {group.title}
+                </ThemedText>
+                <View
+                  style={[
+                    styles.groupCard,
+                    { backgroundColor: colors.surface, borderColor: colors.hairline },
+                    cardShadow(isDark),
+                  ]}>
+                  {group.items.map((item, index) => (
+                    <View key={item.component}>
+                      {index > 0 && <View style={[styles.menuDivider, { backgroundColor: colors.hairline }]} />}
+                      <PressableScale
+                        accessibilityRole="button"
+                        accessibilityLabel={item.title}
+                        pressedScale={0.98}
+                        reboundScale={1}
+                        onPress={() => openManagementPage(item.component)}
+                        style={styles.menuRow}>
+                        <View style={[styles.menuIconWrap, { backgroundColor: groupColors[group.key].background }]}>
+                          <SymbolView
+                            name={item.entry.icon as SymbolViewProps['name']}
+                            size={16}
+                            tintColor={groupColors[group.key].foreground}
+                            accessible={false}
+                          />
+                        </View>
+                        <ThemedText style={styles.menuTitle}>
+                          {item.title}
+                        </ThemedText>
+                        <SymbolView
+                          name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                          size={15}
+                          tintColor={colors.textMuted}
+                          accessible={false}
+                        />
+                      </PressableScale>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ))}
           </View>
         </View>
       )}
@@ -211,14 +312,6 @@ const styles = StyleSheet.create({
   greeting: {
     flexGrow: 1,
     flexShrink: 1,
-  },
-  refreshButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   statusRow: {
     flexDirection: 'row',
@@ -243,7 +336,7 @@ const styles = StyleSheet.create({
     flexBasis: 150,
     flexGrow: 1,
     minHeight: 112,
-    padding: 15,
+    padding: 16,
     borderRadius: Radii.card,
     borderWidth: 1,
     justifyContent: 'space-between',
@@ -268,8 +361,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   todoNumber: {
+    fontFamily: Fonts.mono,
     fontSize: 28,
-    lineHeight: 33,
+    lineHeight: 34,
     fontWeight: '700',
     letterSpacing: -0.6,
   },
@@ -298,7 +392,7 @@ const styles = StyleSheet.create({
   kpiCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     padding: 16,
     borderRadius: Radii.card,
     borderWidth: 1,
@@ -308,9 +402,50 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   kpiNumber: {
-    fontSize: 25,
+    fontFamily: Fonts.mono,
+    fontSize: 24,
     lineHeight: 30,
     fontWeight: '700',
     letterSpacing: -0.5,
+  },
+  groupList: {
+    gap: 12,
+  },
+  groupBlock: {
+    gap: 6,
+  },
+  groupLabel: {
+    paddingHorizontal: 4,
+    fontWeight: '600',
+  },
+  groupCard: {
+    borderRadius: Radii.card,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 60,
+  },
+  menuRow: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  menuIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: Radii.inner,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    fontWeight: '500',
   },
 });

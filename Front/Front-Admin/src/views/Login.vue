@@ -14,6 +14,7 @@ import { useEmailCodeCooldown } from '../shared/useEmailCodeCooldown.js'
 import { acceptSession } from '../session.js'
 import { firstPage, registerMenuRoutes } from '../router.js'
 import { validatePassword } from '../form.js'
+import { mobileAuthorizationPath, readMobileAuthorization } from '../mobile-authorization.js'
 import { User, Lock, ArrowRight } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -86,7 +87,7 @@ async function login() {
     form.emailCode = ''
     await acceptSession(data)
     registerMenuRoutes()
-    await router.replace(firstPage())
+    await router.replace(readMobileAuthorization() ? mobileAuthorizationPath : firstPage())
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {

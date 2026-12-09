@@ -24,6 +24,9 @@ public class VisitorTrendVO implements Serializable {
     // 日期
     private LocalDate date;
 
+    // 统计粒度：day、month、year，日期为该周期的起始日。
+    private String granularity;
+
     // 新增访客数
     private String newVisitorCount;
 

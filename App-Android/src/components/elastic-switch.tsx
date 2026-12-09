@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, useColorScheme } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useTheme } from '@/hooks/use-theme';
+import { hapticSelection } from '@/lib/haptics';
 
 type ElasticSwitchProps = {
   value: boolean;
@@ -27,6 +28,7 @@ const TRAVEL = TRACK_WIDTH - KNOB_SIZE - 6;
 /** 弹性胶囊开关：切换时圆点横向拉成胶囊形，到位后回弹为标准正圆。 */
 export function ElasticSwitch({ value, onValueChange, disabled = false, accessibilityLabel }: ElasticSwitchProps) {
   const colors = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const progress = useSharedValue(value ? 1 : 0);
   const scaleX = useSharedValue(1);
   const scaleY = useSharedValue(1);
@@ -40,6 +42,9 @@ export function ElasticSwitch({ value, onValueChange, disabled = false, accessib
   }));
 
   const knobStyle = useAnimatedStyle(() => ({
+    backgroundColor: isDark
+      ? interpolateColor(progress.value, [0, 1], [colors.text, colors.textOnPrimary])
+      : colors.surface,
     transform: [
       { translateX: progress.value * TRAVEL },
       { scaleX: scaleX.value },
@@ -49,6 +54,7 @@ export function ElasticSwitch({ value, onValueChange, disabled = false, accessib
 
   function toggle() {
     if (disabled) return;
+    hapticSelection();
     scaleX.set(
       withSequence(
         withTiming(1.38, { duration: 110, easing: Easing.out(Easing.quad) }),
@@ -102,7 +108,6 @@ const styles = StyleSheet.create({
     width: KNOB_SIZE,
     height: KNOB_SIZE,
     borderRadius: KNOB_SIZE / 2,
-    backgroundColor: '#ffffff',
     shadowColor: '#000000',
     shadowOpacity: 0.18,
     shadowRadius: 4,

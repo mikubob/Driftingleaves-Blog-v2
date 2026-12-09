@@ -3438,7 +3438,7 @@ join 的票据和身份查询异步执行，五秒期限包含查询等待；查
 | `isSecret` | integer | 0公开 1悄悄话 |
 | `status` | integer | 0待审核 1通过 2驳回 |
 | `editedAt` | Time&#124;null | 最近作者编辑时间，未编辑为null |
-| `isOwn` | boolean | 按当前会话计算，匿名恒为false |
+| `isOwn` | boolean | 公开列表、本人列表及创建响应均使用此字段名。按当前会话计算，匿名恒为 false |
 | `createTime` | Time | 创建时间，UTC |
 | `updateTime` | Time | 最后更新时间，UTC |
 

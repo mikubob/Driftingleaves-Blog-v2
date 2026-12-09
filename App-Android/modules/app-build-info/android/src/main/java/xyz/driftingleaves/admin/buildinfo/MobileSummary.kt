@@ -13,11 +13,13 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 
+/** 管理工作台与桌面小组件共享的待审与浏览量摘要缓存及并发刷新。 */
 internal object MobileSummary {
   private val counts = listOf("pendingCommentCount", "pendingMessageCount", "pageViewCount")
   private val countPattern = Regex("0|[1-9][0-9]*")
   private val requests = mutableMapOf<String, CountDownLatch>()
 
+  /** 读取当前账号的摘要快照、刷新状态及桌面显示偏好。 */
   fun state(context: Context, generation: String? = null): JSONObject = synchronized(MobileCredentials) {
     val account = MobileCredentials.load(context)
     val session = account.session
@@ -30,11 +32,12 @@ internal object MobileSummary {
     } ?: JSONObject()
     saved.put("generation", account.generation)
       .put("origin", session.origin)
-      .put("showNumbers", showNumbers(context))
+      .put("showNumbers", widgetSettings(context).getBoolean(widgetNumbersKey(session), true))
       .put("reminders", ReviewReminders.settings(context))
       .put("status", if (requests.containsKey(account.generation)) "refreshing" else saved.optString("status", "empty"))
   }
 
+  /** 刷新指定账号代次的摘要数据，按账号合并并发请求并触发提醒检查与小组件更新。 */
   fun refresh(context: Context, generation: String) {
     // 1. 工作台、桌面和后台任务按账号合并并发刷新，只发送一次请求。
     val session: Credential
@@ -55,7 +58,7 @@ internal object MobileSummary {
     try {
       synchronized(MobileCredentials) { ReviewWidget.updateAll(context) }
       // 2. 在锁外请求并校验摘要，让退出和切换账号仍能进行。
-      val reply = request(session.origin, "/summary", credential = session)
+      val reply = request(session.origin, ApiNamespace.MOBILE_ADMIN, "/summary", credential = session)
       val incoming = validate(reply, session)
       synchronized(MobileCredentials) {
         // 3. 在锁内复核账号，保存可用快照；仅对接受的新摘要检查提醒。
@@ -97,23 +100,28 @@ internal object MobileSummary {
     }
   }
 
+  /** 账号切换或退出时清空旧摘要缓存并刷新桌面小组件。 */
   fun accountChanged(context: Context) {
     file(context).delete()
     ReviewReminders.accountChanged(context)
     ReviewWidget.updateAll(context)
   }
 
+  /** 更新当前账号是否在桌面小组件展示具体数字。 */
   fun setWidgetNumbers(context: Context, generation: String, show: Boolean) = synchronized(MobileCredentials) {
     val account = MobileCredentials.load(context)
-    check(account.generation == generation && account.session != null) { "登录账号已变化" }
-    check(context.getSharedPreferences("review-widget", Context.MODE_PRIVATE)
-      .edit().putBoolean("showNumbers", show).commit()) { "未能保存桌面设置" }
+    val session = account.session
+    check(account.generation == generation && session != null) { "登录账号已变化" }
+    check(widgetSettings(context).edit().putBoolean(widgetNumbersKey(session), show).commit()) { "未能保存桌面设置" }
     ReviewWidget.updateAll(context)
   }
 
-  private fun showNumbers(context: Context): Boolean =
-    context.getSharedPreferences("review-widget", Context.MODE_PRIVATE).getBoolean("showNumbers", true)
+  private fun widgetSettings(context: Context) = context.getSharedPreferences("review-widget", Context.MODE_PRIVATE)
 
+  /** 按站点和用户保存桌面数字设置，换号后读取当前账号的偏好。 */
+  private fun widgetNumbersKey(session: Credential) = "showNumbers.${session.origin}.${session.userId}"
+
+  /** 校验摘要接口响应的账号归属、UTC 时间格式与计数字段。 */
   private fun validate(reply: ApiReply, session: Credential): JSONObject? {
     if (reply.status != 200 || reply.code != "OK") return null
     val data = reply.data as? JSONObject ?: return null
@@ -133,6 +141,7 @@ internal object MobileSummary {
     return result
   }
 
+  /** 校验字符串是否为严格的 24 位 UTC ISO 毫秒时间戳。 */
   fun isUtcTimestamp(value: String): Boolean = value.length == 24 &&
     runCatching { utcTimestamp().parse(value)?.let { utcTimestamp().format(it) } == value }.getOrDefault(false)
 

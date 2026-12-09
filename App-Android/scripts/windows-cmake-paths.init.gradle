@@ -25,9 +25,15 @@ gradle.beforeProject { project ->
                     ':react-native-screens': 's',
                 ]
                 def shortName = shortDirs[project.path]
+                def buildDirectory = project.findProperty('dlAndroidCmakeDir')
+                if (buildDirectory != null && project.path == ':expo-modules-core') {
+                    shortName = 'e'
+                }
                 if (shortName != null) {
                     // Release 模式的 CMake 目录名更长，使用同盘短目录彻底规避 Windows 260 字符限制。
-                    android.externalNativeBuild.cmake.buildStagingDirectory = new File(driveRoot, ".dl-cxx/${shortName}")
+                    android.externalNativeBuild.cmake.buildStagingDirectory = buildDirectory != null
+                        ? new File(project.rootProject.file(buildDirectory), shortName)
+                        : new File(driveRoot, ".dl-cxx/${shortName}")
                 }
             }
         }

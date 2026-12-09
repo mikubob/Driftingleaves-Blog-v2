@@ -261,6 +261,7 @@ export async function request(path, {
     headers.set('If-Revision', revision)
   }
   const requestSessionVersion = sessionVersion
+  const method = options.method || 'GET'
   let response
   try {
     response = await fetch(`${apiRoot}${path}`, {
@@ -274,7 +275,7 @@ export async function request(path, {
     if (error.name === 'AbortError') {
       throw error
     }
-    throw reportRequestFailure(new Error('暂时无法连接服务器，请检查网络后重试。'), path)
+    throw reportRequestFailure(new Error('暂时无法连接服务器，请检查网络后重试。'), path, method)
   }
   if (response.status === 429) {
     const result = await response.json().catch(() => null)
@@ -286,7 +287,7 @@ export async function request(path, {
       ? `${prefix}，请等待 ${seconds} 秒后重试。`
       : `${prefix}，请稍后重试。`, 429, 'RATE_LIMITED')
     error.retryAfter = Number(seconds) || 60
-    throw rateLimitInForm ? error : reportRequestFailure(error, path)
+    throw rateLimitInForm ? error : reportRequestFailure(error, path, method)
   }
   let result
   try {
@@ -296,7 +297,7 @@ export async function request(path, {
       throw failure
     }
     const error = new Error(`服务器返回异常（HTTP ${response.status}）。`)
-    throw response.ok || response.status >= 500 ? reportRequestFailure(error, path) : error
+    throw response.ok || response.status >= 500 ? reportRequestFailure(error, path, method) : error
   }
   if (!response.ok || result?.code !== 'OK') {
     if (response.status === 401 && result?.code === 'UNAUTHENTICATED'
@@ -314,7 +315,7 @@ export async function request(path, {
       message = '缺少编辑版本，请重新加载详情后操作。'
     }
     const error = new ApiError(message, response.status, result?.code)
-    throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED' ? reportRequestFailure(error, path) : error
+    throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED' ? reportRequestFailure(error, path, method) : error
   }
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
@@ -326,7 +327,7 @@ export async function request(path, {
     validateArithmeticCaptcha(result.data)
   }
   validateFields(result.data)
-  validateData(path, result.data, options.method || 'GET')
+  validateData(path, result.data, method)
   return { data: result.data, revision: response.headers.get('X-Revision') }
 }
 

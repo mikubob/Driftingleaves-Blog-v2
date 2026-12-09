@@ -19,6 +19,7 @@ import Animated, {
 import { ThemedText } from '@/components/themed-text';
 import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { hapticLight, hapticMedium } from '@/lib/haptics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -81,7 +82,7 @@ export function PressableScale({
 type ActionButtonProps = {
   label: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'success' | 'ghost';
   disabled?: boolean;
   loading?: boolean;
   leading?: ReactNode;
@@ -105,21 +106,14 @@ export function ActionButton({
   const colors = useTheme();
   const isDisabled = disabled || loading;
 
-  const containerStyle: ViewStyle =
-    variant === 'primary'
-      ? { backgroundColor: colors.text, borderWidth: 0 }
-      : variant === 'secondary'
-        ? { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }
-        : variant === 'danger'
-          ? { backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerBorder }
-          : { backgroundColor: 'transparent', borderWidth: 0 };
-
-  const textColor =
-    variant === 'primary'
-      ? colors.textOnPrimary
-      : variant === 'danger'
-        ? colors.danger
-        : colors.text;
+  const appearance = {
+    primary: { text: colors.actionText, background: colors.action, border: colors.action },
+    secondary: { text: colors.info, background: colors.infoSoft, border: colors.hairline },
+    danger: { text: colors.danger, background: colors.dangerSoft, border: colors.dangerBorder },
+    warning: { text: colors.comment, background: colors.commentSoft, border: colors.commentBorder },
+    success: { text: colors.success, background: colors.successSoft, border: colors.successBorder },
+    ghost: { text: colors.textSecondary, background: 'transparent', border: 'transparent' },
+  }[variant];
 
   return (
     <PressableScale
@@ -127,10 +121,17 @@ export function ActionButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
-      onPress={onPress}
-      style={[styles.button, containerStyle, style]}>
-      {loading ? <ActivityIndicator size="small" color={textColor} /> : leading}
-      <ThemedText style={[styles.buttonLabel, { color: textColor }]} numberOfLines={2}>
+      onPress={() => {
+        if (variant === 'danger' || variant === 'warning') {
+          hapticMedium();
+        } else if (variant === 'primary' || variant === 'success') {
+          hapticLight();
+        }
+        onPress?.();
+      }}
+      style={[styles.button, { backgroundColor: appearance.background, borderColor: appearance.border }, style]}>
+      {loading ? <ActivityIndicator size="small" color={appearance.text} /> : leading}
+      <ThemedText style={[styles.buttonLabel, { color: appearance.text }]} numberOfLines={2}>
         {label}
       </ThemedText>
       {!loading && trailing}
@@ -143,6 +144,7 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   button: {
+    borderWidth: StyleSheet.hairlineWidth,
     minHeight: 48,
     minWidth: 48,
     paddingHorizontal: 14,

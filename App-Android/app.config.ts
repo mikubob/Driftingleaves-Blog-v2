@@ -5,18 +5,31 @@ import { AndroidConfig, withAndroidManifest, withDangerousMod } from 'expo/confi
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** 按构建变体（开发/内部/正式）生成 Expo Android 应用配置、App Links 与测试证书注入规则。 */
 export default function configureApp({ config }: ConfigContext) {
+  // 1. 解析构建变体与站点地址，内部包和正式包强制使用 HTTPS。
   const variant = process.env.DL_ANDROID_VARIANT?.trim() || 'development';
   const internal = variant === 'internal';
   const release = variant === 'release';
   const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || undefined;
   const fixtureCertificate = process.env.DL_ANDROID_FIXTURE_CERT;
+  const site = apiBaseUrl ? new URL(apiBaseUrl) : undefined;
   if ((internal || release) && (!apiBaseUrl || new URL(apiBaseUrl).protocol !== 'https:')) {
     throw new Error(`${release ? '正式包' : '内部包'}需要 HTTPS 站点地址`);
   }
 
+  // 2. 配置共享的 HTTPS 回调 intentFilter 与运行环境扩展字段。
   const appConfig = {
     ...config,
+    android: {
+      ...config.android,
+      intentFilters: site?.protocol === 'https:' ? [{
+        action: 'VIEW' as const,
+        autoVerify: true,
+        data: [{ scheme: 'https', host: site.hostname, path: '/mobile/complete' }],
+        category: ['BROWSABLE', 'DEFAULT'],
+      }] : config.android?.intentFilters,
+    },
     extra: {
       ...config.extra,
       environment: variant,
@@ -24,6 +37,7 @@ export default function configureApp({ config }: ConfigContext) {
     },
   };
 
+  // 3. 正式包返回正式包名与版本号，禁止注入本地测试证书。
   if (release) {
     if (fixtureCertificate) throw new Error('正式包禁止注入本地测试证书');
     const envCode = Number.parseInt(process.env.DL_ANDROID_VERSION_CODE ?? '', 10);
@@ -33,10 +47,11 @@ export default function configureApp({ config }: ConfigContext) {
       name: '漂流叶后台',
       slug: 'drifting-leaves-admin',
       scheme: 'driftingleaves-admin',
-      android: { ...config.android, package: 'xyz.driftingleaves.admin', versionCode },
+      android: { ...appConfig.android, package: 'xyz.driftingleaves.admin', versionCode },
     };
   }
 
+  // 4. 内部包按需配置独立包名及回环验收站点的信任锚证书。
   if (!internal && !fixtureCertificate) return appConfig;
   if (!internal || !apiBaseUrl) throw new Error('隔离证书仅用于内部包');
 
@@ -45,7 +60,7 @@ export default function configureApp({ config }: ConfigContext) {
     name: '漂流叶后台（内部）',
     slug: 'drifting-leaves-admin-internal',
     scheme: 'driftingleaves-admin-internal',
-    android: { ...config.android, package: 'xyz.driftingleaves.admin.internal', versionCode: 4 },
+    android: { ...appConfig.android, package: 'xyz.driftingleaves.admin.internal', versionCode: 4 },
   };
   if (!fixtureCertificate) return internalConfig;
   if (new URL(apiBaseUrl).hostname !== '127.0.0.1') {

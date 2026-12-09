@@ -86,11 +86,7 @@ public class AuthServiceImpl implements IAuthService {
     private LoginSession login(LoginDTO body, HttpServletRequest request, int timeoutSeconds, boolean mobile) {
         // 1. 先检查失败次数是否超限，再校验图形验证码。
         authRateLimiter.checkLogin(request, body.getUsername());
-        if (mobile) {
-            captchaStore.verifyMobile(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
-        } else {
-            verifyCaptcha(request);
-        }
+        verifyCaptcha(request, mobile);
 
         // 2. 校验凭据并签发会话，仅凭据错误才计入密码输错次数。
         try {
@@ -111,8 +107,19 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request) {
+        sendAdminEmailCode(body, request, false);
+    }
+
+    /** 发送手机后台登录邮箱验证码。 */
+    @Override
+    public void sendMobileEmailCode(AdminEmailCodeDTO body, HttpServletRequest request) {
+        sendAdminEmailCode(body, request, true);
+    }
+
+    /** 网页和手机共用后台邮箱发码规则，分别校验本端图形验证码。 */
+    private void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request, boolean mobile) {
         authRateLimiter.checkLogin(request, body.getEmail());
-        verifyCaptcha(request);
+        verifyCaptcha(request, mobile);
         authRateLimiter.email(request, body.getEmail());
 
         try {
@@ -148,11 +155,22 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public LoginSession emailLogin(EmailLoginDTO body, WebSession side, HttpServletRequest request) {
+        return emailLogin(body, request, side.timeoutSeconds(), false);
+    }
+
+    /** 校验手机邮箱登录凭据并签发手机会话。 */
+    @Override
+    public LoginSession mobileEmailLogin(EmailLoginDTO body, HttpServletRequest request) {
+        return emailLogin(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
+    }
+
+    /** 按端校验图形验证码，邮箱登录共用失败计数流程。 */
+    private LoginSession emailLogin(EmailLoginDTO body, HttpServletRequest request, int timeoutSeconds, boolean mobile) {
         authRateLimiter.checkLogin(request, body.getEmail());
-        verifyCaptcha(request);
+        verifyCaptcha(request, mobile);
 
         try {
-            return userService.loginEmail(body, side.timeoutSeconds());
+            return userService.loginEmail(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
             if ("AUTH_FAILED".equals(exception.getCode()) || "EMAIL_CODE_INVALID".equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
@@ -259,6 +277,14 @@ public class AuthServiceImpl implements IAuthService {
      *
      * @param request 当前 HTTP 请求
      */
+    private void verifyCaptcha(HttpServletRequest request, boolean mobile) {
+        if (mobile) {
+            captchaStore.verifyMobile(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
+            return;
+        }
+        verifyCaptcha(request);
+    }
+
     private void verifyCaptcha(HttpServletRequest request) {
         captchaStore.verify(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
     }

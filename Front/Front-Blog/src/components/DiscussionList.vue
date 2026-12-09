@@ -9,6 +9,7 @@ import { session, can } from '@/session.js'
 import { useResource } from '@/composables/useResource.js'
 import { formatDateTime } from '@/format.js'
 import ListPager from './ListPager.vue'
+import LoadFailure from './LoadFailure.vue'
 import ResourceState from './ResourceState.vue'
 import SafeHtml from './SafeHtml.vue'
 import DiscussionMeta from './DiscussionMeta.vue'
@@ -26,7 +27,7 @@ const emit = defineEmits(['reply', 'total', 'changed'])
 const route = useRoute()
 const page = ref(1)
 const expanded = ref([])
-const replyData = ref(null)
+const loadedPage = ref(null)
 const showAll = ref(false)
 const activeContext = ref(null)
 const highlightedId = ref('')
@@ -76,30 +77,44 @@ watch(() => [props.kind, props.articleId, props.parentId, session.user?.userId],
     page.value = 1
     expanded.value = []
   }
-  replyData.value = null
+  loadedPage.value = null
   showAll.value = false
   activeContext.value = null
+  error.value = ''
 }, { flush: 'sync' })
 
 const listing = useResource(
   () => [page.value, props.kind, props.articleId, props.parentId, session.user?.userId],
-  async (signal) => {
+  (signal) => {
     const path = isComment.value ? '/blog/articles/' + props.articleId + '/comments' : '/blog/messages'
-    const result = await getPage(path, { page: page.value, pageSize: 10, parentId: props.parentId }, signal)
-    if (props.parentId && !signal.aborted) {
-      const records = result.page === 1 ? result.records : [...replyData.value.records, ...result.records]
-      replyData.value = { ...result, records }
-    }
-    return result
+    return getPage(path, { page: page.value, pageSize: 10, parentId: props.parentId }, signal)
   },
 )
-const rows = computed(() => {
-  const data = props.parentId ? replyData.value : listing.data
-  return data?.records.map(discussionView) || []
+/** 同步最新一页数据，回复列表翻页时追加到已有记录末尾，根列表同时上报总数。 */
+watch(() => listing.data, (result) => {
+  if (!result) {
+    return
+  }
+  if (props.parentId && result.page > 1) {
+    loadedPage.value = { ...result, records: [...loadedPage.value.records, ...result.records] }
+    return
+  }
+  loadedPage.value = result
+  if (!props.parentId) {
+    emit('total', result.total)
+  }
 })
+const currentPage = computed(() => isComment.value && !props.parentId ? listing.data : loadedPage.value)
+const rows = computed(() => currentPage.value?.records.map(discussionView) || [])
 const visibleRows = computed(() => props.parentId && !showAll.value ? rows.value.slice(0, 3) : rows.value)
-const remaining = computed(() => BigInt(replyData.value?.total || '0') - BigInt(visibleRows.value.length))
-watch(() => listing.data?.total, (total) => emit('total', total || '0'))
+const remaining = computed(() => BigInt(loadedPage.value?.total || '0') - BigInt(visibleRows.value.length))
+/** 计算空列表文案，区分回复、文章评论与留言板。 */
+const emptyText = computed(() => {
+  if (props.parentId) {
+    return '暂时没有可见回复'
+  }
+  return isComment.value ? '暂时没有内容' : '暂无留言'
+})
 
 /** 在目标回复组中继续翻页，找到目标后展开并滚动高亮。 */
 watch(
@@ -110,7 +125,7 @@ watch(
     }
     const matched = list.some((item) => item.id === targetId)
     if (!matched) {
-      const replies = replyData.value
+      const replies = loadedPage.value
       if (props.parentId && props.parentId === route.query.rootParentId
         && replies && replies.page === page.value && BigInt(replies.page) < BigInt(replies.totalPages)) {
         page.value = replies.page + 1
@@ -152,7 +167,7 @@ function showMore() {
     showAll.value = true
     return
   }
-  page.value = replyData.value.page + 1
+  page.value = loadedPage.value.page + 1
 }
 
 async function doDelete(item) {
@@ -172,7 +187,15 @@ async function doDelete(item) {
     await request('/blog/me/' + props.kind + '/' + item.id, { method: 'DELETE' })
     if (props.parentId) {
       // 删除一条回复也会删除它的后代，整组重新查询，避免残留已删除的回复和计数。
+      loadedPage.value = null
+      showAll.value = false
+      activeContext.value = null
       emit('changed')
+      if (page.value === 1) {
+        await listing.reload()
+      } else {
+        page.value = 1
+      }
     } else {
       await listing.reload()
     }
@@ -262,8 +285,16 @@ async function doDelete(item) {
         </div>
       </div>
     </div>
-    <ResourceState :resource="listing" />
-    <p v-if="listing.data && !rows.length" class="empty-comment">{{ parentId ? '暂时没有可见回复' : '暂时没有内容' }}</p>
+    <LoadFailure
+      v-if="!isComment && listing.error"
+      :title="parentId ? '回复暂时无法加载' : '留言暂时无法加载'"
+      :description="listing.error"
+      @retry="listing.reload"
+    />
+    <ResourceState v-else :resource="listing" />
+    <p v-if="listing.data && !rows.length" class="empty-comment">
+      {{ emptyText }}
+    </p>
     <button
       v-if="parentId && remaining > 0 && !listing.error"
       class="replies-more"
@@ -271,7 +302,7 @@ async function doDelete(item) {
       :disabled="listing.loading"
       @click="showMore"
     >{{ showAll ? '加载更多回复' : '展开剩余 ' + remaining + ' 条回复' }}</button>
-    <ListPager v-if="!parentId && listing.data" :data="listing.data" @change="page = $event" />
+    <ListPager v-if="!parentId && currentPage" :data="currentPage" @change="page = $event" />
   </div>
 </template>
 <style scoped src="../assets/styles/discussion.scss"></style>

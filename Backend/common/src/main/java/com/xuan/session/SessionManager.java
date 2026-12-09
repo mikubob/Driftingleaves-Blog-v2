@@ -31,6 +31,10 @@ public class SessionManager {
     public static final int ADMIN_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
     public static final int MOBILE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
     public static final String MOBILE_PASSWORD = "MOBILE_ADMIN_PASSWORD";
+    public static final String MOBILE_EMAIL = "MOBILE_ADMIN_EMAIL";
+    // 已签发的浏览器登录会话继续沿用原到期时间。
+    private static final String MOBILE_BROWSER = "MOBILE_ADMIN_BROWSER";
+    private static final String MOBILE_BROWSER_OAUTH = "MOBILE_ADMIN_BROWSER_OAUTH";
     private static final String MOBILE_TOKEN_PREFIX = "mobile-admin.";
 
     private final Clock clock;
@@ -40,7 +44,8 @@ public class SessionManager {
      */
     public String create(long userId, long authenticatedAt, String method, int timeoutSeconds) {
         // 1. 先生成本次 Token，后面签发或提交出错时才能找到它并清理。
-        String prefix = MOBILE_PASSWORD.equals(method) ? MOBILE_TOKEN_PREFIX : webTokenPrefix(timeoutSeconds);
+        boolean mobile = isNativeMobileMethod(method);
+        String prefix = mobile ? MOBILE_TOKEN_PREFIX : webTokenPrefix(timeoutSeconds);
         String token = prefix + TokenUtils.random();
 
         // 2. 签发前先登记事务回调，数据库没提交就撤销本次会话。
@@ -121,14 +126,14 @@ public class SessionManager {
     public void requireActive(String token, long userId) {
         if (!belongsToUser(token, userId)
                 || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS)
-                && mobileAuthenticatedAt(token) == null)) {
+                && mobileIssuedAt(token) == null)) {
             throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
         }
     }
 
     /** 检查本次请求使用有效的手机后台认证。 */
     public void requireMobileAuthentication() {
-        if (mobileAuthenticatedAt(currentToken()) == null) {
+        if (mobileIssuedAt(currentToken()) == null) {
             throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
         }
     }
@@ -137,11 +142,11 @@ public class SessionManager {
     public List<MobileDevice> mobileDevices(long userId) {
         List<MobileDevice> devices = new ArrayList<>();
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
-            Instant authenticatedAt = mobileAuthenticatedAt(token);
-            if (authenticatedAt != null && belongsToUser(token, userId)) {
+            Instant issuedAt = mobileIssuedAt(token);
+            if (issuedAt != null && belongsToUser(token, userId)) {
                 devices.add(new MobileDevice(TokenUtils.digest(token),
-                        LocalDateTime.ofInstant(authenticatedAt, ZoneOffset.UTC),
-                        LocalDateTime.ofInstant(authenticatedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS), ZoneOffset.UTC)));
+                        LocalDateTime.ofInstant(issuedAt, ZoneOffset.UTC),
+                        LocalDateTime.ofInstant(issuedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS), ZoneOffset.UTC)));
             }
         }
         return devices;
@@ -151,7 +156,7 @@ public class SessionManager {
     public void revokeMobileDevice(long userId, String sessionId) {
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             if (isMobileToken(token) && TokenUtils.digest(token).equals(sessionId)
-                    && belongsToUser(token, userId) && mobileAuthenticatedAt(token) != null) {
+                    && belongsToUser(token, userId) && mobileIssuedAt(token) != null) {
                 StpUtil.logoutByTokenValue(token);
                 return;
             }
@@ -166,8 +171,9 @@ public class SessionManager {
         // 1. 先重查 Token 归属和会话，已退出或属于别人的 Token 都不能用。
         Object loginId = StpUtil.getStpLogic().getLoginIdByToken(token);
         SaSession session = loginId == null ? null : StpUtil.getStpLogic().getTokenSessionByToken(token, false);
+        boolean webToken = isWebToken(token, BLOG_TIMEOUT_SECONDS) || isWebToken(token, ADMIN_TIMEOUT_SECONDS);
         if (loginId == null || !Objects.equals(loginId.toString(), Long.toString(userId)) || session == null
-                || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS))) {
+                || (!webToken && mobileIssuedAt(token) == null)) {
             throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
         }
 
@@ -176,7 +182,8 @@ public class SessionManager {
         long at = value instanceof Number number ? number.longValue() : 0;
         long age = clock.millis() - at;
         Object method = session.get("method");
-        if (age < 0 || age > 300_000 || (requireOAuth && !"OAUTH".equals(method) && !"ADMIN_OAUTH".equals(method))) {
+        boolean oauth = "OAUTH".equals(method) || "ADMIN_OAUTH".equals(method) || MOBILE_BROWSER_OAUTH.equals(method);
+        if (age < 0 || age > 300_000 || (requireOAuth && !oauth)) {
             throw new BusinessException(403, "REAUTH_REQUIRED", "请在五分钟内重新认证");
         }
         return at;
@@ -244,22 +251,35 @@ public class SessionManager {
         return loginId != null && Long.toString(userId).equals(loginId.toString());
     }
 
-    /** 读取尚未超过固定有效期的手机认证时间。 */
-    private Instant mobileAuthenticatedAt(String token) {
+    /** 读取尚未超过固定有效期的手机签发时间，旧账密会话使用原认证时间。 */
+    private Instant mobileIssuedAt(String token) {
         if (!isMobileToken(token)) {
             return null;
         }
         SaSession session = StpUtil.getStpLogic().getTokenSessionByToken(token, false);
-        if (session == null || !MOBILE_PASSWORD.equals(session.get("method"))
-                || !(session.get("authenticatedAt") instanceof Number value)) {
+        if (session == null || !isMobileMethod(session.get("method"))) {
             return null;
         }
-        Instant authenticatedAt = Instant.ofEpochMilli(value.longValue());
-        Instant expiresAt = authenticatedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS);
+        String timestamp = isNativeMobileMethod(session.get("method")) ? "authenticatedAt" : "issuedAt";
+        if (!(session.get(timestamp) instanceof Number value)) {
+            return null;
+        }
+        Instant issuedAt = Instant.ofEpochMilli(value.longValue());
+        Instant expiresAt = issuedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS);
         if (!clock.instant().isBefore(expiresAt)) {
             return null;
         }
-        return authenticatedAt;
+        return issuedAt;
+    }
+
+    /** 判断登录方式是否属于手机后台会话。 */
+    private static boolean isMobileMethod(Object method) {
+        return isNativeMobileMethod(method) || MOBILE_BROWSER.equals(method) || MOBILE_BROWSER_OAUTH.equals(method);
+    }
+
+    /** 判断登录方式是否由手机原生表单签发。 */
+    private static boolean isNativeMobileMethod(Object method) {
+        return MOBILE_PASSWORD.equals(method) || MOBILE_EMAIL.equals(method);
     }
 
     /** 手机设备会话的摘要和有效期。 */

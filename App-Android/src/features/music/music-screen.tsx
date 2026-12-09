@@ -1,0 +1,1235 @@
+import { router, useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+
+import {
+  downloadAdminFile,
+  pickAdminFile,
+  playNativeAudio,
+  stopNativeAudio,
+  uploadAttachmentFile,
+  uploadDisplayImage,
+} from '@/api/file';
+import {
+  batchDeleteMusic,
+  batchUpdateMusicStatus,
+  createMusic,
+  extractMusicFileId,
+  musicFilePath,
+  prepareMusicBatchItems,
+  readMusicDetail,
+  readMusicList,
+  readMusicSortOrder,
+  saveMusicSortOrder,
+  updateMusic,
+  type LyricType,
+  type MusicItem,
+  type MusicStatus,
+} from '@/api/music';
+import { AdminBadge } from '@/components/admin-badge';
+import { AdminScreen } from '@/components/admin-screen';
+import { BottomSheet } from '@/components/bottom-sheet';
+import { DetailCard, DetailRow } from '@/components/detail-card';
+import { FilterDrawer, FilterOptionGroup } from '@/components/filter-drawer';
+import { ManualOrderSheet } from '@/components/manual-order-sheet';
+import { ActionButton, PressableScale } from '@/components/pressable-scale';
+import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
+import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
+import { ThemedText } from '@/components/themed-text';
+import { ToolbarButton } from '@/components/toolbar-button';
+import { ToastPill, type ToastTone } from '@/components/toast-pill';
+import { DASHBOARD_HREF } from '@/constants/routes';
+import { cardShadow, Radii } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useUploadProgress } from '@/hooks/use-upload-progress';
+import { FileUploadProgress } from '@/components/file-upload-progress';
+import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { canBrowseMusic, hasAllScope, hasPermission, useSession } from '@/session/session';
+
+/** 根据歌词文件名后缀推断歌词格式，默认回退为 lrc。 */
+function inferLyricType(name: string): LyricType {
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.json')) return 'json';
+  if (lower.endsWith('.txt')) return 'txt';
+  return 'lrc';
+}
+
+/** 音乐管理页面，提供曲目检索筛选、音频试听、新建编辑、文件上传、排序及批量操作。 */
+export default function MusicScreen() {
+  const colors = useTheme();
+  const isDark = useColorScheme() === 'dark';
+  const { state, restore } = useSession();
+  const account = state.phase === 'ready' && canBrowseMusic(state.account) ? state.account : undefined;
+  const generation = account?.generation;
+
+  const canCreate = !!account && hasAllScope(account, 'blog:music:create');
+  const canUpdate = !!account && hasAllScope(account, 'blog:music:update');
+  const canDelete = !!account && hasAllScope(account, 'blog:music:delete');
+  const canUpload =
+    !!account && hasPermission(account, 'blog:file:upload') && hasPermission(account, 'blog:file:query');
+
+  const [search, setSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [statusFilter, setStatusFilter] = useState<MusicStatus | null>(null);
+
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<MusicStatus | null>(null);
+
+  const [rows, setRows] = useState<MusicItem[]>([]);
+  const [total, setTotal] = useState('0');
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<ResourcePageError>();
+
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [orderOpen, setOrderOpen] = useState(false);
+
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [audioBusyKey, setAudioBusyKey] = useState<string | null>(null);
+
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailData, setDetailData] = useState<{ music: MusicItem; revision: string } | null>(null);
+
+  const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editRevision, setEditRevision] = useState<string | null>(null);
+  const [editInitialStatus, setEditInitialStatus] = useState<MusicStatus>(1);
+  const [titleInput, setTitleInput] = useState('');
+  const [artistInput, setArtistInput] = useState('');
+  const [durationInput, setDurationInput] = useState('');
+  const [coverInput, setCoverInput] = useState('');
+  const [audioInput, setAudioInput] = useState('');
+  const [lyricInput, setLyricInput] = useState('');
+  const [lyricTypeInput, setLyricTypeInput] = useState<LyricType | null>(null);
+  const [sortInput, setSortInput] = useState('0');
+  const [statusInput, setStatusInput] = useState<MusicStatus>(1);
+  const [uploadingField, setUploadingField] = useState<'audio' | 'lyric' | 'cover' | null>(null);
+  const { progress, trackUpload } = useUploadProgress();
+  const [formError, setFormError] = useState('');
+  const [formConflict, setFormConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
+
+  const requestNumber = useRef(0);
+  const detailRequest = useRef(0);
+  const paging = useRef(false);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 3800);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const canAnyBatch = canUpdate || canDelete;
+  const activeSelecting = canAnyBatch && selecting;
+
+  /** 按当前关键词与状态筛选条件分页加载音乐列表。 */
+  const load = useCallback(
+    async (nextPage: number, pullRefresh = false) => {
+      if (!generation || paging.current) return;
+      // 1. 锁定分页并发状态，首屏非下拉刷新时先清空旧列表。
+      paging.current = true;
+      const attempt = ++requestNumber.current;
+      setLoading(true);
+      if (pullRefresh) setRefreshing(true);
+      setError(undefined);
+      if (nextPage === 1 && !pullRefresh) {
+        setPage(0);
+        setTotalPages(0);
+        setRows([]);
+      }
+      try {
+        // 2. 请求音乐分页接口，仅在仍是最新请求时更新列表。
+        const result = await readMusicList(generation, {
+          page: nextPage,
+          pageSize: 20,
+          keyword: keyword || undefined,
+          status: statusFilter,
+        });
+        if (attempt !== requestNumber.current) return;
+        setRows((current) => (nextPage === 1 ? result.records : [...current, ...result.records]));
+        if (nextPage === 1) {
+          const loadedIds = new Set(result.records.map((row) => row.musicId));
+          setSelectedIds((current) => current.length ? current.filter((id) => loadedIds.has(id)) : current);
+        }
+        setTotal(result.total);
+        setPage(result.page);
+        setTotalPages(Number(result.totalPages));
+      } catch (failure) {
+        // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
+        if (attempt !== requestNumber.current) return;
+        if (isSessionEnded(failure)) void restore();
+        else setError({ message: sessionErrorText(failure, '音乐列表加载失败'), page: nextPage, pullRefresh });
+      } finally {
+        if (attempt === requestNumber.current) {
+          paging.current = false;
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [generation, keyword, restore, statusFilter],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void load(1);
+      return () => {
+        requestNumber.current += 1;
+        detailRequest.current += 1;
+        paging.current = false;
+        void stopNativeAudio();
+        setPlayingKey(null);
+      };
+    }, [load]),
+  );
+
+  /** 清空当前列表与多选状态，并使进行中的旧请求失效。 */
+  function clearResults() {
+    requestNumber.current += 1;
+    paging.current = false;
+    setRows([]);
+    setPage(0);
+    setTotalPages(0);
+    setError(undefined);
+    setLoading(true);
+    setSelectedIds([]);
+  }
+
+  /** 提交标题或歌手搜索词并触发列表重载。 */
+  function submitSearch() {
+    const text = search.trim();
+    if (text === keyword) return;
+    clearResults();
+    setKeyword(text);
+  }
+
+  /** 清空搜索输入并在存在已生效关键词时重置列表。 */
+  function clearSearch() {
+    setSearch('');
+    if (!keyword) return;
+    clearResults();
+    setKeyword('');
+  }
+
+  /** 打开筛选抽屉并同步当前生效的展示状态筛选。 */
+  function openFilterDrawer() {
+    setDraftStatus(statusFilter);
+    setFilterOpen(true);
+  }
+
+  /** 应用筛选抽屉中的展示状态条件并重新查询列表。 */
+  function applyFilter() {
+    setFilterOpen(false);
+    if (draftStatus === statusFilter) return;
+    clearResults();
+    setStatusFilter(draftStatus);
+  }
+
+  /** 重置搜索关键词与展示状态筛选。 */
+  function resetFilter() {
+    setFilterOpen(false);
+    setSearch('');
+    if (!keyword && statusFilter === null) return;
+    clearResults();
+    setKeyword('');
+    setStatusFilter(null);
+  }
+
+  /** 切换指定曲目的试听播放状态；站内音频会先通过后台流式下载再播放。 */
+  async function toggleAudition(key: string, audioUrl: string) {
+    if (!generation) return;
+    // 1. 正在播放同一标识时直接停止并复位。
+    if (playingKey === key) {
+      await stopNativeAudio();
+      setPlayingKey(null);
+      return;
+    }
+    setAudioBusyKey(key);
+    try {
+      // 2. 识别站内受控文件地址，必要时先下载到本地临时文件再调用原生播放器。
+      const localFileId = extractMusicFileId(audioUrl);
+      let source = audioUrl.trim();
+      if (localFileId) {
+        // 本站音频按后台原文件流式读取，保存前也可直接试听。
+        const downloaded = await downloadAdminFile(generation, localFileId);
+        source = downloaded.localUri;
+      }
+      const res = await playNativeAudio(source, generation);
+      if (res.playing) {
+        setPlayingKey(key);
+      } else {
+        setNotice({ text: '试听失败，请检查音频地址或文件格式', tone: 'error' });
+      }
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setNotice({ text: sessionErrorText(failure, '读取音频失败'), tone: 'error' });
+    } finally {
+      setAudioBusyKey(null);
+    }
+  }
+
+  /** 打开曲目详情抽屉并拉取最新详情与并发版本号。 */
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!generation) return;
+      // 1. 递增详情请求序号并重置旧详情状态。
+      const attempt = ++detailRequest.current;
+      setDetailId(id);
+      setDetailData(null);
+      setDetailError('');
+      setDetailLoading(true);
+      try {
+        // 2. 拉取曲目详情，忽略已过期的并发响应。
+        const result = await readMusicDetail(generation, id);
+        if (attempt !== detailRequest.current) return;
+        setDetailData(result);
+      } catch (failure) {
+        if (attempt !== detailRequest.current) return;
+        if (isSessionEnded(failure)) {
+          setDetailId(null);
+          void restore();
+        } else {
+          setDetailError(sessionErrorText(failure, '音乐详情加载失败'));
+        }
+      } finally {
+        if (attempt === detailRequest.current) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [generation, restore],
+  );
+
+  /** 打开新建曲目表单并初始化默认字段。 */
+  function openCreate() {
+    setEditorMode('create');
+    setEditId(null);
+    setEditRevision(null);
+    setTitleInput('');
+    setArtistInput('');
+    setDurationInput('');
+    setCoverInput('');
+    setAudioInput('');
+    setLyricInput('');
+    setLyricTypeInput(null);
+    setSortInput('0');
+    setStatusInput(1);
+    setEditInitialStatus(1);
+    setFormError('');
+    setFormConflict(false);
+  }
+
+  /** 根据曲目详情与版本号打开编辑表单。 */
+  function openEdit(music: MusicItem, revision: string) {
+    setDetailId(null);
+    setEditorMode('edit');
+    setEditId(music.musicId);
+    setEditRevision(revision);
+    setTitleInput(music.title);
+    setArtistInput(music.artist ?? '');
+    setDurationInput(music.durationSeconds != null ? String(music.durationSeconds) : '');
+    setCoverInput(music.coverUrl ?? '');
+    setAudioInput(music.audioUrl);
+    setLyricInput(music.lyricUrl ?? '');
+    setLyricTypeInput(music.lyricType);
+    setSortInput(String(music.sortOrder));
+    setStatusInput(music.status);
+    setEditInitialStatus(music.status);
+    setFormError('');
+    setFormConflict(false);
+  }
+
+  /** 按字段类型选择并上传曲目所需的封面、音频或歌词文件。 */
+  async function uploadField(field: 'audio' | 'lyric' | 'cover') {
+    if (!generation || !canUpload) return;
+    // 1. 按字段类型调起系统选择器，用户取消时直接返回。
+    const picked = await pickAdminFile(generation, field === 'cover' ? 'image' : field);
+    if (!picked) return;
+    // 2. 封面走公开展示图上传，音频与歌词走受控附件上传并回填对应表单项。
+    setUploadingField(field);
+    setFormError('');
+    try {
+      if (field === 'cover') {
+        const publicUrl = await trackUpload(picked.name, (onProgress) =>
+          uploadDisplayImage(generation, picked.uri, 'MUSIC_COVER', onProgress),
+        );
+        setCoverInput(publicUrl);
+        setNotice({ text: '封面已上传并回填表单，保存曲目后生效', tone: 'success' });
+      } else if (field === 'audio') {
+        const uploaded = await trackUpload(picked.name, (onProgress) =>
+          uploadAttachmentFile(generation, picked.uri, 'SONG', onProgress),
+        );
+        setAudioInput(musicFilePath(uploaded.fileId));
+        if (!titleInput.trim()) {
+          setTitleInput(uploaded.originalName.replace(/\.[^.]+$/, ''));
+        }
+        setNotice({ text: '音频已上传并回填表单，保存曲目后才会建立引用', tone: 'success' });
+      } else {
+        const uploaded = await trackUpload(picked.name, (onProgress) =>
+          uploadAttachmentFile(generation, picked.uri, 'LYRIC', onProgress),
+        );
+        setLyricInput(musicFilePath(uploaded.fileId));
+        setLyricTypeInput(inferLyricType(uploaded.originalName));
+        setNotice({ text: '歌词已上传并回填表单，保存曲目后才会建立引用', tone: 'success' });
+      }
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setFormError(sessionErrorText(failure, '文件上传失败'));
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  /** 发生 412 版本冲突后重新读取最新曲目版本号，保留当前表单输入。 */
+  async function reloadEditRevision() {
+    if (!generation || !editId) return;
+    setSaving(true);
+    try {
+      const latest = await readMusicDetail(generation, editId);
+      setEditRevision(latest.revision);
+      setEditInitialStatus(latest.music.status);
+      setFormConflict(false);
+      setFormError('');
+      setNotice({ text: `已读取最新曲目（${latest.music.title}），请核对后重新保存`, tone: 'warning' });
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setFormError(sessionErrorText(failure, '重读曲目失败'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** 校验并提交曲目的新建或编辑表单。 */
+  async function submitForm() {
+    if (!generation || !editorMode) return;
+    // 1. 整理并校验曲目标题、音频地址、时长与排序权重。
+    const title = titleInput.trim();
+    const artist = artistInput.trim() || null;
+    const durationRaw = durationInput.trim();
+    const durationSeconds = durationRaw ? Number(durationRaw) : null;
+    const coverUrl = coverInput.trim() || null;
+    const audioUrl = audioInput.trim();
+    const lyricUrl = lyricInput.trim() || null;
+    const lyricType = lyricUrl ? (lyricTypeInput ?? 'lrc') : null;
+    const sortOrder = Number(sortInput.trim() || '0');
+
+    if (!title || title.length > 200) {
+      setFormError('请输入 1～200 字的曲目标题');
+      return;
+    }
+    if (!audioUrl) {
+      setFormError('请上传音频文件或填写音频地址');
+      return;
+    }
+    if (
+      durationSeconds !== null &&
+      (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 4294967295)
+    ) {
+      setFormError('时长须为 0～4294967295 的整数秒');
+      return;
+    }
+    if (!Number.isInteger(sortOrder) || sortOrder < -2147483648 || sortOrder > 2147483647) {
+      setFormError('排序权重须为 32 位整数');
+      return;
+    }
+
+    // 2. 按模式调用创建或带版本号的更新接口，成功后刷新列表。
+    setSaving(true);
+    setFormError('');
+    setFormConflict(false);
+    try {
+      if (editorMode === 'create') {
+        await createMusic(generation, {
+          title,
+          artist,
+          durationSeconds,
+          coverUrl,
+          audioUrl,
+          lyricUrl,
+          lyricType,
+          sortOrder,
+          status: statusInput,
+        });
+        setEditorMode(null);
+        setNotice({ text: '已添加曲目并建立文件引用', tone: 'success' });
+      } else if (editId && editRevision) {
+        const updated = await updateMusic(generation, editId, editRevision, {
+          title,
+          artist,
+          durationSeconds,
+          coverUrl,
+          audioUrl,
+          lyricUrl,
+          lyricType,
+          sortOrder,
+        });
+        setEditRevision(updated.revision);
+        if (statusInput !== editInitialStatus) {
+          await batchUpdateMusicStatus(generation, [{ id: editId, revision: updated.revision }], statusInput);
+          setEditInitialStatus(statusInput);
+        }
+        setEditorMode(null);
+        setNotice({ text: '曲目已保存', tone: 'success' });
+      }
+      await load(1, true);
+    } catch (failure) {
+      // 3. 区分会话失效、412 并发冲突与普通保存错误。
+      if (isSessionEnded(failure)) {
+        setEditorMode(null);
+        void restore();
+      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
+        setFormConflict(true);
+        setFormError('该曲目已被其他人修改，请重读最新版本后再提交');
+      } else {
+        setFormError(sessionErrorText(failure, '保存曲目失败'));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** 批量更新指定曲目的展示状态，提交前先补齐每首曲目的最新版本号。 */
+  async function executeBatchStatus(ids: string[], targetStatus: MusicStatus) {
+    if (!generation || ids.length === 0) return;
+    const op = requestNumber.current;
+    setBatchBusy(true);
+    try {
+      // 1. 拉取待操作曲目的最新版本号并提交批量状态更新。
+      const items = await prepareMusicBatchItems(generation, ids, () => op !== requestNumber.current);
+      await batchUpdateMusicStatus(generation, items, targetStatus);
+      // 2. 清理多选态，按需刷新当前详情并重载列表。
+      setNotice({ text: targetStatus === 1 ? `已展示 ${ids.length} 首曲目` : `已隐藏 ${ids.length} 首曲目`, tone: 'success' });
+      setSelectedIds([]);
+      setSelecting(false);
+      if (detailId && ids.includes(detailId)) {
+        await openDetail(detailId);
+      }
+      await load(1, true);
+    } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (isSessionEnded(failure)) void restore();
+      else setNotice({ text: sessionErrorText(failure, '更新曲目状态失败'), tone: 'error' });
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  /** 执行确认后的曲目批量删除，并同步清理详情抽屉与多选状态。 */
+  async function executeDelete() {
+    if (!generation || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
+    const ids = confirmDeleteIds;
+    setConfirmDeleteIds(null);
+    const op = requestNumber.current;
+    setBatchBusy(true);
+    try {
+      // 1. 获取待删除曲目的最新版本号并执行批量删除。
+      const items = await prepareMusicBatchItems(generation, ids, () => op !== requestNumber.current);
+      await batchDeleteMusic(generation, items);
+      // 2. 提示结果、清理多选与已删除详情，再刷新列表。
+      setNotice({ text: `已删除 ${ids.length} 首曲目`, tone: 'warning' });
+      setSelectedIds([]);
+      setSelecting(false);
+      if (detailId && ids.includes(detailId)) {
+        setDetailId(null);
+        setDetailData(null);
+      }
+      await load(1, true);
+    } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (isSessionEnded(failure)) void restore();
+      else setNotice({ text: sessionErrorText(failure, '删除曲目失败'), tone: 'error' });
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  const allVisibleSelected = rows.length > 0 && rows.every((row) => selectedIds.includes(row.musicId));
+
+  const selectionActions: SelectionAction[] = [
+    ...(canUpdate
+      ? [
+          {
+            key: 'show',
+            label: '展示',
+            variant: 'primary' as const,
+            onPress: () => void executeBatchStatus([...selectedIds], 1),
+          },
+          {
+            key: 'hide',
+            label: '隐藏',
+            variant: 'secondary' as const,
+            onPress: () => void executeBatchStatus([...selectedIds], 0),
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            key: 'delete',
+            label: '删除',
+            variant: 'danger' as const,
+            onPress: () => setConfirmDeleteIds([...selectedIds]),
+          },
+        ]
+      : []),
+  ];
+
+  const activeFilterCount = statusFilter !== null ? 1 : 0;
+
+  if (!account) return null;
+
+  return (
+    <>
+    <AdminScreen
+      title="音乐管理"
+      leading={
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel="返回"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
+          style={styles.backButton}>
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
+        </PressableScale>
+      }
+      accessory={
+        <View style={styles.headerActions}>
+          {canUpdate && (
+            <ToolbarButton icon="sort" label="手动排序" onPress={() => setOrderOpen(true)} />
+          )}
+          {canAnyBatch && (
+            <ToolbarButton
+              icon={selecting ? 'close' : 'select'}
+              label={selecting ? '退出多选' : '多选'}
+              active={selecting}
+              onPress={() => {
+                setSelecting((flag) => !flag);
+                setSelectedIds([]);
+              }}
+            />
+          )}
+          {canCreate && <ActionButton label="新建" onPress={openCreate} style={styles.compactButton} />}
+        </View>
+      }
+      refreshing={refreshing}
+      onRefresh={() => void load(1, true)}>
+      <View style={styles.searchRow}>
+        <View
+          style={[
+            styles.searchBar,
+            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+            cardShadow(isDark),
+          ]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>
+            <SymbolView
+              name={{ ios: 'magnifyingglass', android: 'search' }}
+              size={17}
+              tintColor={searchFocused ? colors.text : colors.textMuted}
+              accessible={false}
+            />
+          </Pressable>
+          <TextInput
+            accessibilityLabel="搜索曲目"
+            placeholder="搜索标题或歌手"
+            placeholderTextColor={colors.textMuted}
+            maxLength={100}
+            returnKeyType="search"
+            value={search}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            onChangeText={setSearch}
+            onSubmitEditing={submitSearch}
+            style={[styles.searchInput, { color: colors.text }]}
+          />
+          {search.length > 0 && (
+            <Pressable accessibilityRole="button" accessibilityLabel="清除搜索" onPress={clearSearch} style={styles.clearIcon}>
+              <SymbolView name={{ ios: 'xmark.circle.fill', android: 'close' }} size={16} tintColor={colors.textMuted} accessible={false} />
+            </Pressable>
+          )}
+        </View>
+
+        <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={openFilterDrawer} />
+      </View>
+
+      {activeSelecting && (
+        <SelectionBar
+          selectedCount={selectedIds.length}
+          allVisibleSelected={allVisibleSelected}
+          busy={batchBusy}
+          onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.musicId))}
+          onExit={() => {
+            setSelecting(false);
+            setSelectedIds([]);
+          }}
+          actions={selectionActions}
+        />
+      )}
+
+      {!loading && rows.length > 0 && (
+        <ThemedText type="caption" themeColor="textMuted">
+          共 {total} 首曲目
+        </ThemedText>
+      )}
+
+      {loading && rows.length === 0 && <ResourceListSkeleton label="正在加载音乐" />}
+
+      <View style={styles.listStack}>
+        {rows.map((row) => {
+          const checked = selectedIds.includes(row.musicId);
+          const isPlaying = playingKey === row.musicId;
+          const isBusy = audioBusyKey === row.musicId;
+          return (
+            <PressableScale
+              key={row.musicId}
+              accessibilityRole="button"
+              accessibilityLabel={row.title}
+              accessibilityState={selecting ? { selected: checked } : undefined}
+              onPress={() =>
+                selecting
+                  ? setSelectedIds((cur) => (cur.includes(row.musicId) ? cur.filter((x) => x !== row.musicId) : [...cur, row.musicId]))
+                  : void openDetail(row.musicId)
+              }
+              onLongPress={() => {
+                if (!canAnyBatch) return;
+                setSelecting(true);
+                setSelectedIds((cur) => (cur.includes(row.musicId) ? cur : [...cur, row.musicId]));
+              }}
+              style={[
+                styles.card,
+                selectionCardStyle(colors, checked),
+                cardShadow(isDark),
+              ]}>
+              <View style={styles.rowBetween}>
+                <View style={styles.tagRow}>
+                  {selecting && <SelectionCheckbox selected={checked} />}
+                  <AdminBadge label={row.status === 1 ? '展示中' : '已隐藏'} tone={row.status === 1 ? 'success' : 'neutral'} dot />
+                  {row.lyricType && <AdminBadge label={row.lyricType.toUpperCase()} tone="neutral" />}
+                </View>
+                <PressableScale
+                  accessibilityRole="button"
+                  accessibilityLabel={isPlaying ? '停止试听' : '试听'}
+                  disabled={isBusy}
+                  onPress={() => void toggleAudition(row.musicId, row.audioUrl)}
+                  style={[styles.playPill, { backgroundColor: colors.backgroundElement }]}>
+                  <ThemedText type="caption" style={styles.playPillText}>
+                    {isBusy ? '加载中…' : isPlaying ? '停止' : '试听'}
+                  </ThemedText>
+                </PressableScale>
+              </View>
+              <ThemedText style={styles.itemTitle}>{row.title}</ThemedText>
+              <ThemedText type="caption" themeColor="textMuted">
+                {row.artist || '未知歌手'} · 排序 {row.sortOrder}
+                {row.durationSeconds != null ? ` · ${row.durationSeconds}s` : ''}
+              </ThemedText>
+            </PressableScale>
+          );
+        })}
+      </View>
+
+      {!loading && error ? <ResourceErrorCard message={error.message} onRetry={() => void load(error.page, error.pullRefresh)} /> : null}
+      {!loading && !error && rows.length === 0 && (
+        <ResourceEmptyCard icon={{ ios: 'music.note', android: 'music_note' }} title="暂无背景音乐" />
+      )}
+      {!loading && !error && page < totalPages && (
+        <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
+      )}
+
+      {filterOpen && (
+        <FilterDrawer title="筛选音乐" close={() => setFilterOpen(false)} onReset={resetFilter} onApply={applyFilter}>
+          <FilterOptionGroup
+            label="展示状态"
+            value={draftStatus}
+            onChange={setDraftStatus}
+            options={[
+              { label: '全部', value: null },
+              { label: '展示中', value: 1 },
+              { label: '已隐藏', value: 0 },
+            ]}
+          />
+        </FilterDrawer>
+      )}
+
+      {detailId && (
+        <BottomSheet
+          title="曲目详情"
+          close={() => {
+            setDetailId(null);
+            setDetailData(null);
+            setDetailError('');
+          }}>
+          {detailLoading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator color={colors.text} />
+            </View>
+          ) : detailError ? (
+            <ResourceErrorCard message={detailError} onRetry={() => void openDetail(detailId)} />
+          ) : detailData ? (
+            <View style={styles.detailStack}>
+              <DetailCard>
+                <DetailRow label="曲目名称" value={detailData.music.title} />
+                <DetailRow label="歌手" value={detailData.music.artist || '未知'} />
+                <DetailRow label="展示状态">
+                  <AdminBadge
+                    label={detailData.music.status === 1 ? '展示中' : '已隐藏'}
+                    tone={detailData.music.status === 1 ? 'success' : 'neutral'}
+                    dot
+                  />
+                </DetailRow>
+                <DetailRow label="曲目 ID" value={detailData.music.musicId} mono />
+                <DetailRow label="排序权重" value={detailData.music.sortOrder} mono />
+                <DetailRow label="时长" value={detailData.music.durationSeconds != null ? `${detailData.music.durationSeconds} 秒` : '未设置'} />
+                <DetailRow label="音频地址" value={detailData.music.audioUrl} mono />
+                <DetailRow label="歌词地址" value={detailData.music.lyricUrl || '无'} mono />
+                {!!detailData.music.lyricType && <DetailRow label="歌词格式" value={detailData.music.lyricType.toUpperCase()} />}
+              </DetailCard>
+              <ActionButton
+                label={playingKey === `detail:${detailData.music.musicId}` ? '停止试听' : '试听音频'}
+                variant={playingKey === `detail:${detailData.music.musicId}` ? 'danger' : 'secondary'}
+                loading={audioBusyKey === `detail:${detailData.music.musicId}`}
+                onPress={() => void toggleAudition(`detail:${detailData.music.musicId}`, detailData.music.audioUrl)}
+              />
+              <View style={styles.sheetActionsWrap}>
+                {canUpdate && (
+                  <ActionButton
+                    label="编辑"
+                    onPress={() => openEdit(detailData.music, detailData.revision)}
+                    style={styles.sheetBtn}
+                  />
+                )}
+                {canUpdate && (
+                  <ActionButton
+                    label={detailData.music.status === 1 ? '设为隐藏' : '设为展示'}
+                    variant="secondary"
+                    disabled={batchBusy}
+                    onPress={() =>
+                      void executeBatchStatus([detailData.music.musicId], detailData.music.status === 1 ? 0 : 1)
+                    }
+                    style={styles.sheetBtn}
+                  />
+                )}
+                {canDelete && (
+                  <ActionButton
+                    label="删除"
+                    variant="danger"
+                    disabled={batchBusy}
+                    onPress={() => setConfirmDeleteIds([detailData.music.musicId])}
+                    style={styles.sheetBtn}
+                  />
+                )}
+              </View>
+            </View>
+          ) : null}
+        </BottomSheet>
+      )}
+
+      {editorMode && (
+        <BottomSheet
+          title={editorMode === 'create' ? '新建曲目' : '编辑曲目'}
+          dismissDisabled={saving || !!uploadingField}
+          close={() => {
+            void stopNativeAudio();
+            setPlayingKey(null);
+            setEditorMode(null);
+          }}>
+          <View style={styles.formStack}>
+            <View style={styles.fieldGroup}>
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                曲目标题
+              </ThemedText>
+              <TextInput
+                accessibilityLabel="曲目标题"
+                placeholder="例如：晴天"
+                placeholderTextColor={colors.textMuted}
+                maxLength={200}
+                value={titleInput}
+                onChangeText={setTitleInput}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+            </View>
+            <View style={styles.fieldGroup}>
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                歌手（可选）
+              </ThemedText>
+              <TextInput
+                accessibilityLabel="歌手"
+                placeholder="例如：歌手名"
+                placeholderTextColor={colors.textMuted}
+                maxLength={200}
+                value={artistInput}
+                onChangeText={setArtistInput}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+            </View>
+            <View style={styles.fieldGroup}>
+              <View style={styles.rowBetween}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  音频地址
+                </ThemedText>
+                <View style={styles.inlineLinks}>
+                  {canUpload && (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel="上传音频"
+                      disabled={!!uploadingField}
+                      onPress={() => void uploadField('audio')}>
+                      <ThemedText type="caption" themeColor="text">
+                        {uploadingField === 'audio' ? '上传中…' : '上传音频'}
+                      </ThemedText>
+                    </PressableScale>
+                  )}
+                  {!!audioInput.trim() && (
+                    <PressableScale
+                      accessibilityRole="button"
+                      accessibilityLabel="试听表单音频"
+                      disabled={audioBusyKey === 'form'}
+                      onPress={() => void toggleAudition('form', audioInput)}>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        {playingKey === 'form' ? '停止试听' : '试听'}
+                      </ThemedText>
+                    </PressableScale>
+                  )}
+                </View>
+              </View>
+              <TextInput
+                accessibilityLabel="音频地址"
+                placeholder="/api/v1/blog/music/files/... 或 https://..."
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                maxLength={2048}
+                value={audioInput}
+                onChangeText={setAudioInput}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+              {uploadingField === 'audio' && <FileUploadProgress progress={progress} />}
+            </View>
+            <View style={styles.fieldGroup}>
+              <View style={styles.rowBetween}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  歌词地址（可选）
+                </ThemedText>
+                {canUpload && (
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel="上传歌词"
+                    disabled={!!uploadingField}
+                    onPress={() => void uploadField('lyric')}>
+                    <ThemedText type="caption" themeColor="text">
+                      {uploadingField === 'lyric' ? '上传中…' : '上传歌词'}
+                    </ThemedText>
+                  </PressableScale>
+                )}
+              </View>
+              <TextInput
+                accessibilityLabel="歌词地址"
+                placeholder="可上传或留空"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                maxLength={2048}
+                value={lyricInput}
+                onChangeText={(text) => {
+                  setLyricInput(text);
+                  if (!text.trim()) setLyricTypeInput(null);
+                  else if (!lyricTypeInput) setLyricTypeInput('lrc');
+                }}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+              {uploadingField === 'lyric' && <FileUploadProgress progress={progress} />}
+            </View>
+            {!!lyricInput.trim() && (
+              <FilterOptionGroup
+                label="歌词格式"
+                value={lyricTypeInput ?? 'lrc'}
+                onChange={setLyricTypeInput}
+                options={[
+                  { label: 'LRC', value: 'lrc' },
+                  { label: 'JSON', value: 'json' },
+                  { label: 'TXT', value: 'txt' },
+                ]}
+              />
+            )}
+            <View style={styles.fieldGroup}>
+              <View style={styles.rowBetween}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  封面图地址（可选）
+                </ThemedText>
+                {canUpload && (
+                  <PressableScale
+                    accessibilityRole="button"
+                    accessibilityLabel="上传封面"
+                    disabled={!!uploadingField}
+                    onPress={() => void uploadField('cover')}>
+                    <ThemedText type="caption" themeColor="text">
+                      {uploadingField === 'cover' ? '上传中…' : '上传公开封面'}
+                    </ThemedText>
+                  </PressableScale>
+                )}
+              </View>
+              <TextInput
+                accessibilityLabel="封面图地址"
+                placeholder="https://... 或留空"
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                maxLength={2048}
+                value={coverInput}
+                onChangeText={setCoverInput}
+                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+              {uploadingField === 'cover' && <FileUploadProgress progress={progress} />}
+            </View>
+            <View style={styles.rowPair}>
+              <View style={[styles.fieldGroup, styles.halfField]}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  时长（秒，可选）
+                </ThemedText>
+                <TextInput
+                  accessibilityLabel="时长秒数"
+                  placeholder="整数秒"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="number-pad"
+                  value={durationInput}
+                  onChangeText={setDurationInput}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                />
+              </View>
+              <View style={[styles.fieldGroup, styles.halfField]}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  排序权重
+                </ThemedText>
+                <TextInput
+                  accessibilityLabel="排序权重"
+                  keyboardType="numbers-and-punctuation"
+                  value={sortInput}
+                  onChangeText={setSortInput}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                />
+              </View>
+            </View>
+            <FilterOptionGroup
+              label={editorMode === 'create' ? '初始状态' : '展示状态'}
+              value={statusInput}
+              onChange={setStatusInput}
+              options={[
+                { label: '展示中', value: 1 },
+                { label: '已隐藏', value: 0 },
+              ]}
+            />
+            {!!formError && (
+              <ThemedText accessibilityRole="alert" type="small" themeColor="danger">
+                {formError}
+              </ThemedText>
+            )}
+            <View style={styles.sheetActions}>
+              {formConflict ? (
+                <ActionButton
+                  label="重读最新版本"
+                  variant="secondary"
+                  loading={saving}
+                  disabled={saving}
+                  onPress={() => void reloadEditRevision()}
+                  style={styles.sheetBtn}
+                />
+              ) : (
+                <ActionButton
+                  label="取消"
+                  variant="secondary"
+                  disabled={saving || !!uploadingField}
+                  onPress={() => {
+                    void stopNativeAudio();
+                    setPlayingKey(null);
+                    setEditorMode(null);
+                  }}
+                  style={styles.sheetBtn}
+                />
+              )}
+              <ActionButton
+                label="保存曲目"
+                loading={saving}
+                disabled={saving || !!uploadingField}
+                onPress={() => void submitForm()}
+                style={styles.sheetBtn}
+              />
+            </View>
+          </View>
+        </BottomSheet>
+      )}
+
+      {orderOpen && generation && (
+        <ManualOrderSheet
+          title="调整音乐顺序"
+          generation={generation}
+          loadOrder={readMusicSortOrder}
+          saveOrder={saveMusicSortOrder}
+          onSessionEnded={() => void restore()}
+          onSaved={() => {
+            setOrderOpen(false);
+            setNotice({ text: '音乐排序已保存', tone: 'success' });
+            void load(1, true);
+          }}
+          close={() => setOrderOpen(false)}
+        />
+      )}
+
+      {confirmDeleteIds && (
+        <BottomSheet title="删除曲目" compact close={() => setConfirmDeleteIds(null)}>
+          <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
+            <ThemedText type="small" themeColor="danger">
+              确认删除选中的 {confirmDeleteIds.length} 首曲目？删除后将解除对音频、歌词与封面的文件引用且不可恢复。
+            </ThemedText>
+          </View>
+          <View style={styles.sheetActions}>
+            <ActionButton label="取消" variant="secondary" onPress={() => setConfirmDeleteIds(null)} style={styles.sheetBtn} />
+            <ActionButton label="确认删除" variant="danger" onPress={() => void executeDelete()} style={styles.sheetBtn} />
+          </View>
+        </BottomSheet>
+      )}
+
+    </AdminScreen>
+    <ToastPill message={notice?.text} tone={notice?.tone} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  backButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  compactButton: {
+    minHeight: 40,
+    paddingHorizontal: 10,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  searchBar: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 2,
+  },
+  searchIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 44,
+    fontSize: 14.5,
+    paddingVertical: 0,
+  },
+  clearIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listStack: {
+    gap: 10,
+  },
+  card: {
+    borderRadius: Radii.card,
+    padding: 15,
+    gap: 8,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  tagRow: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  playPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  playPillText: {
+    fontWeight: '600',
+  },
+  itemTitle: {
+    fontSize: 15.5,
+    fontWeight: '600',
+  },
+  loadingBox: {
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  detailStack: {
+    gap: 12,
+  },
+  formStack: {
+    gap: 12,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  inlineLinks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rowPair: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  halfField: {
+    flex: 1,
+  },
+  input: {
+    minHeight: 44,
+    borderRadius: Radii.control,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontSize: 14.5,
+  },
+  warnBox: {
+    borderRadius: Radii.control,
+    borderWidth: 1,
+    padding: 12,
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  sheetActionsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  sheetBtn: {
+    flexGrow: 1,
+    minHeight: 44,
+  },
+});

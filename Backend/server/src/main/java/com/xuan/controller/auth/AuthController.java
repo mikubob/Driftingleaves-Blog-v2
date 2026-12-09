@@ -87,13 +87,36 @@ public class AuthController {
         return side.login(session);
     }
 
-    /** 手机后台账密登录，事务提交后在响应体交付手机令牌。 */
+    /** 手机后台账密登录。 */
     @PostMapping("/mobile-admin/auth/login")
     @RateLimit(value = "login-total", limit = 30)
-    public Result<MobileSessionVO> mobileLogin(@Valid @RequestBody LoginDTO body, HttpServletRequest request) {
-        LoginSession session = authService.mobileLogin(body, request);
+    public ResponseEntity<Result<MobileSessionVO>> mobileLogin(@Valid @RequestBody LoginDTO body,
+            HttpServletRequest request) {
+        return mobileSession(authService.mobileLogin(body, request));
+    }
+
+    /** 向手机后台账号绑定的邮箱发送登录验证码。 */
+    @PostMapping("/mobile-admin/auth/email-code")
+    @RateLimit(value = "login-total", limit = 30)
+    public Result<Void> mobileEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
+            HttpServletRequest request) {
+        authService.sendMobileEmailCode(body, request);
+        return Result.ok(null);
+    }
+
+    /** 校验邮箱验证码并签发手机后台会话。 */
+    @PostMapping("/mobile-admin/auth/email-login")
+    @RateLimit(value = "login-total", limit = 30)
+    public ResponseEntity<Result<MobileSessionVO>> mobileEmailLogin(@Valid @RequestBody EmailLoginDTO body,
+            HttpServletRequest request) {
+        return mobileSession(authService.mobileEmailLogin(body, request));
+    }
+
+    /** 返回手机令牌并禁止缓存。 */
+    private ResponseEntity<Result<MobileSessionVO>> mobileSession(LoginSession session) {
         SessionVO response = session.getResponse();
-        return Result.ok(new MobileSessionVO(session.getToken(), response.getExpiresIn(), response.getUser()));
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(Result.ok(new MobileSessionVO(session.getToken(), response.getExpiresIn(), response.getUser())));
     }
 
     /**

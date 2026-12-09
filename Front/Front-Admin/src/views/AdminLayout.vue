@@ -251,7 +251,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 12px 16px;
   color: #606266;
   font-size: 14px;
   font-weight: 500;
@@ -276,7 +276,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .nav-item .iconfont {
-  font-size: 18px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
@@ -326,28 +331,38 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .user-name {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  gap: 8px;
   font-size: 14px;
   color: #606266;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.user-name:hover {
+  background-color: #f5f7fa;
+  color: #303133;
 }
 
 .user-name .iconfont {
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .logout-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  height: 40px;
+  gap: 6px;
   background: none;
   border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 6px 12px;
   font-size: 13px;
   color: #606266;

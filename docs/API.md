@@ -12,7 +12,7 @@
 | [Blog 博客端](API_BLOG.md#client-blog) | `/api/v1/blog` | 登录、本人互动、公开博客与统计 | 62 |
 | [Home 主页端](API_HOME.md#client-home) | `/api/v1/home` | 主人资料、社交、配置与统计 | 5 |
 | [Cv 简历端](API_CV.md#client-cv) | `/api/v1/cv` | 主人资料、社交、简历、配置与统计 | 7 |
-| [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 手机会话、工作台、审核、留言回复、文章编辑及发布、附件上传及读取 | 25 |
+| [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 手机会话、工作台、审核、留言回复、文章编辑及发布、附件上传及读取 | 27 |
 
 [完整接口索引](API_INDEX.md) · [通用协议](#common) · [共享响应模型](#models) · [错误码](#errors) · [开发约定](API_CONTRACT.md)
 
@@ -34,7 +34,7 @@
 - Admin 和 Blog 的登录、注册、OAuth 和本人设置共用后端实现，调用时使用各自的 `/admin/auth`、`/admin/me` 或 `/blog/auth`、`/blog/me` 路径。邮箱验证码发送按端区分，Admin 只提交 `email`，Blog 还提交 `purpose`（`REGISTER` 或 `LOGIN`）。
 - 本站通过 Sa-Token 和 Redis 校验会话。Admin 与 Blog 通过同源 `/api/v1` 反代访问 API。生产使用不同 HTTPS 主机名，`dev` 可使用回环 HTTP。后台使用 `__Host-dl-admin-session`，固定 604800 秒（7 天）。博客使用 `__Host-dl-blog-session`，固定 259200 秒（3 天）。两个登录 Cookie 均为 host-only，设置 `HttpOnly; Secure; SameSite=Strict; Path=/`，省略 Domain，访问与刷新均不续期。
 - 网页账密、邮箱验证码登录及 OAuth LOGIN 成功时，事务提交后通过 `Set-Cookie` 签发对应端会话。会话 JSON 只含 `expiresIn` 和 `user`，OAuth 登录结果另带 `operation`。后台各登录方式均要求 `admin:access`；账密和邮箱登录还要求图形验证码。两端只读取各自的登录 Cookie，旧 Bearer 和旧会话值均无法恢复登录。新版前端启动时删除本端旧的 `dl-admin-session` 或 `dl-blog-session` localStorage 值，切换后需重新登录一次。
-- 手机后台使用独立的图形验证码，账密登录成功后从 JSON 的 `data.token` 接收固定七天的会话。手机本人和退出接口只读取本端 Bearer，退出需要 `X-Expected-User-Id`。请求和错误码见[手机后台接口](API_MOBILE_ADMIN.md)。
+- 手机后台使用独立的图形验证码，账密或邮箱验证码登录成功后从 JSON 的 `data.token` 接收固定七天的会话。手机本人和退出接口只读取本端 Bearer，退出需要 `X-Expected-User-Id`。请求和错误码见[手机后台接口](API_MOBILE_ADMIN.md)。
 - 刷新后以本端 `/me`、`/me/capabilities` 核验身份和权限，Admin 还读取 `/me/menus` 并确认 `admin:access`。预期的 401 按未登录处理。退出先撤销当前 Cookie 对应的会话，再用同名同属性、`Max-Age=0` 的 Cookie 清除浏览器值。退出幂等，撤销失败返回错误。普通 401 响应不清除 Cookie。
 - 页面已知登录账号时，用 `X-Expected-User-Id` 发送该页的十进制用户 ID。受保护写请求、有效会话的退出以及 OAuth BIND 发起和兑换要求该头，受保护读取提供该头时也会核对。后端用 Cookie 确定真实身份并执行权限检查。预期缺失或与实际账号不符时，受约束的请求返回 `409/SESSION_ACCOUNT_CHANGED`，不执行操作，也不修改 Cookie。页面重新核验身份，原请求不重试。
 - 博客讨论读取、访问采集和在线票据请求可匿名。省略该头时按匿名处理，即使浏览器已有另一标签页的登录 Cookie。提供该头时，必须带对应的有效会话。账密或邮箱登录、OAuth LOGIN 和独立的邮件退订票据不要求预期账号。
@@ -189,8 +189,8 @@ GET /api/v1/blog/auth/captcha
 | 业务及路径 | 操作窗口与默认阈值 | 实施状态 |
 | --- | --- | --- |
 | `GET /{admin,blog,mobile-admin}/auth/captcha`、`GET /blog/auth/math-captcha` | 四个入口共用60秒30次/可信IP | 已实现，生成图片或题目前限流 |
-| 网页及手机账密登录、网页邮箱登录及后台发送邮箱验证码 | 共用默认 60 秒 10 次的失败窗口，按可信 IP 和 IP + 归一化用户名或邮箱分别累计 | 凭据错误计入，邮箱登录的邮件验证码错误也计入。阈值可部署配置 |
-| 网页及手机账密登录、网页邮箱登录及后台发送邮箱验证码 | 共用 60 秒 30 次/可信 IP 的入口窗口 | 在图形验证码与凭据检查前计数，独立于失败窗口 |
+| 网页及手机账密登录、网页及手机邮箱登录、网页及手机后台邮箱发码 | 共用默认 60 秒 10 次的失败窗口，按可信 IP 和 IP + 归一化用户名或邮箱分别累计 | 凭据错误计入，邮箱登录的邮件验证码错误也计入。阈值可部署配置 |
+| 网页及手机账密登录、网页及手机邮箱登录、网页及手机后台邮箱发码 | 共用 60 秒 30 次/可信 IP 的入口窗口 | 在图形验证码与凭据检查前计数，独立于失败窗口 |
 | 注册、登录及换绑验证码发送 | 共用每邮箱 60 秒 1 次、每可信 IP 60 秒 5 次 | 公开入口通过图形验证码后计数，换绑入口通过身份和权限检查后计数 |
 | `POST /{admin,blog}/auth/register` | 60秒5次；IP、存在的浏览器标识；无标识按IP | 已实现，可部署配置 |
 | `POST /{admin,blog}/auth/oauth/{source}/authorize`（LOGIN） | 60秒3次，IP、浏览器标识分别计数；两端和各平台共享额度 | 仅发起登录计次；绑定、回调和兑换不占用此额度 |

@@ -46,20 +46,20 @@ public class StatisticsController {
     }
 
     /**
-     * 查询每日浏览量趋势
+     * 查询浏览量趋势
      *
      * @param query 日期查询参数
-     * @return 每日浏览量列表
+     * @return 浏览量趋势列表
      */
     @GetMapping("/page-views")
     public Result<List<ViewTrendVO>> views(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询每日浏览量趋势: {}", query);
+        log.info("查询浏览量趋势: {}", query);
         List<ViewTrendVO> trend = statisticsService.viewTrend(query);
         return Result.ok(trend);
     }
 
     /**
-     * 查询每日新增及累计访客趋势
+     * 查询新增及累计访客趋势
      *
      * @param query 日期查询参数
      * @return 访客趋势列表

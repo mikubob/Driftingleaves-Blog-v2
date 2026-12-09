@@ -15,12 +15,14 @@ import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+/** 提供底部页签栏实际高度，供滚动内容区底部留白避开遮挡。 */
 export const TabBarHeight = createContext(0);
 
 type AdminScreenProps = {
   title: string;
   /** 可选自定义大标题节点（例如工作台“你好，昵称.”灰色句点）。 */
   titleNode?: ReactNode;
+  leading?: ReactNode;
   accessory?: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -31,6 +33,7 @@ type AdminScreenProps = {
 export function AdminScreen({
   title,
   titleNode,
+  leading,
   accessory,
   refreshing = false,
   onRefresh,
@@ -38,7 +41,7 @@ export function AdminScreen({
 }: AdminScreenProps) {
   const colors = useTheme();
   const scheme = useColorScheme();
-  const { top } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const barHeight = use(TabBarHeight);
   const blurTarget = useRef<ComponentRef<typeof BlurTargetView>>(null);
   const scrollView = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
@@ -73,22 +76,25 @@ export function AdminScreen({
                 refreshing={refreshing}
                 onRefresh={onRefresh}
                 progressViewOffset={top}
-                tintColor={colors.text}
-                colors={[colors.text]}
+                tintColor={colors.info}
+                colors={[colors.info]}
                 progressBackgroundColor={colors.surface}
               />
             ) : undefined
           }
           contentContainerStyle={[
             styles.content,
-            { paddingTop: top + 12, paddingBottom: 20 + barHeight },
+            { paddingTop: top + 12, paddingBottom: 20 + Math.max(bottom, barHeight) },
           ]}>
           <View style={styles.heading}>
-            {titleNode ?? (
-              <ThemedText accessibilityRole="header" type="title" style={styles.title}>
-                {title}
-              </ThemedText>
-            )}
+            <View style={styles.headingLeft}>
+              {leading}
+              {titleNode ?? (
+                <ThemedText accessibilityRole="header" type="title" style={styles.title}>
+                  {title}
+                </ThemedText>
+              )}
+            </View>
             {accessory}
           </View>
           {children}
@@ -97,6 +103,8 @@ export function AdminScreen({
 
       <Animated.View
         pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
         style={[
           styles.floatingBar,
           { paddingTop: top, borderBottomColor: colors.hairline },
@@ -153,11 +161,18 @@ const styles = StyleSheet.create({
   heading: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
     paddingHorizontal: 2,
     paddingBottom: 2,
+  },
+  headingLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 160,
   },
   title: {
     flexGrow: 1,

@@ -1,0 +1,30 @@
+@import 'md-editor-v3/lib/style.css';
+@import './markdown-code.css';
+
+:root {
+  color-scheme: light;
+  font: 16px/1.65 system-ui, sans-serif;
+}
+:root.dark { color-scheme: dark; }
+body { margin: 0; padding: 16px; background: Canvas; color: CanvasText; }
+header h1 { margin: 0 0 8px; font-size: 1.4rem; }
+header { margin-bottom: 16px; }
+header label, summary, select, button { font: inherit; }
+select, button { min-height: 36px; }
+main.md-editor { width: 100%; height: auto; border: 0; background: transparent; }
+.md-editor-preview { overflow-wrap: anywhere; }
+.md-editor-preview :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 12px; }
+.md-editor-preview img { max-width: 100%; height: auto; }
+.md-editor-preview table { display: block; max-width: 100%; overflow-x: auto; }
+.md-editor-preview .md-editor-code-head { display: flex; justify-content: space-between; align-items: center; }
+.md-editor-preview pre { max-width: 100%; overflow-x: auto; }
+.outline-level-2 { margin-left: 1em; }
+.outline-level-3 { margin-left: 2em; }
+.outline-level-4 { margin-left: 3em; }
+
+/* smart-blue 深色标题采用与网页相同的高对比度颜色。 */
+.md-editor-dark div.smart-blue-theme {
+  --md-theme-heading-color: #86b7fe;
+  --md-theme-link-color: #86b7fe;
+}
+.md-editor-dark div.smart-blue-theme strong { color: #86b7fe; }

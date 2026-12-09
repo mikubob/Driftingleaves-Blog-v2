@@ -16,10 +16,12 @@ import org.springframework.stereotype.Component;
 import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 /**
  * 缓存后台统计报表查询结果，按是否历史区间区分 60 秒短缓存与 30 分钟长缓存。
@@ -45,74 +47,111 @@ public class AdminStatisticsCache {
     }
 
     /**
-     * 查询每日浏览量趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
+     * 查询日、月或年浏览量趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
      */
     @Caching(cacheable = {
             @Cacheable(
                     cacheManager = CacheNames.SIMPLE_CACHE_MANAGER,
                     cacheNames = CacheNames.ADMIN_STATS_HISTORY,
-                    key = "'viewTrend:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
+                    key = "'viewTrend:v2:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
                     condition = "#historical",
                     unless = "#result == null"
             ),
             @Cacheable(
                     cacheManager = CacheNames.SIMPLE_CACHE_MANAGER,
                     cacheNames = CacheNames.ADMIN_STATS,
-                    key = "'viewTrend:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
+                    key = "'viewTrend:v2:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
                     condition = "!#historical",
                     unless = "#result == null"
             )
     })
     public List<ViewTrendVO> viewTrend(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, boolean historical) {
+        TrendPeriod period = TrendPeriod.forRange(begin, end);
         Map<LocalDate, ViewTrendVO> rows = new HashMap<>();
-        statisticsMapper.viewTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
+        statisticsMapper.viewTrend(lower, upper, siteCode, period.value()).forEach(row -> rows.put(row.getDate(), row));
         List<ViewTrendVO> result = new ArrayList<>();
-        for (LocalDate day = begin; !day.isAfter(end); day = day.plusDays(1)) {
-            result.add(rows.getOrDefault(day, ViewTrendVO.builder()
+        for (LocalDate day = period.start(begin); !day.isAfter(end); day = period.next(day)) {
+            ViewTrendVO row = rows.getOrDefault(day, ViewTrendVO.builder()
                     .date(day)
                     .pageViewCount("0")
                     .visitorCount("0")
-                    .build()));
+                    .build());
+            row.setGranularity(period.value());
+            result.add(row);
         }
         return result;
     }
 
     /**
-     * 查询每日新增及累计访客趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
+     * 查询日、月或年新增及累计访客趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
      */
     @Caching(cacheable = {
             @Cacheable(
                     cacheManager = CacheNames.SIMPLE_CACHE_MANAGER,
                     cacheNames = CacheNames.ADMIN_STATS_HISTORY,
-                    key = "'visitorTrend:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
+                    key = "'visitorTrend:v2:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
                     condition = "#historical",
                     unless = "#result == null"
             ),
             @Cacheable(
                     cacheManager = CacheNames.SIMPLE_CACHE_MANAGER,
                     cacheNames = CacheNames.ADMIN_STATS,
-                    key = "'visitorTrend:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
+                    key = "'visitorTrend:v2:' + #begin + ':' + #end + ':' + (#siteCode == null ? '' : #siteCode)",
                     condition = "!#historical",
                     unless = "#result == null"
             )
     })
     public List<VisitorTrendVO> visitorTrend(LocalDate begin, LocalDate end, LocalDateTime lower,
             LocalDateTime upper, String siteCode, boolean historical) {
+        TrendPeriod period = TrendPeriod.forRange(begin, end);
         Map<LocalDate, VisitorTrendVO> rows = new HashMap<>();
-        statisticsMapper.visitorTrend(lower, upper, siteCode).forEach(row -> rows.put(row.getDate(), row));
+        statisticsMapper.visitorTrend(lower, upper, siteCode, period.value()).forEach(row -> rows.put(row.getDate(), row));
         List<VisitorTrendVO> result = new ArrayList<>();
         BigInteger cumulative = BigInteger.ZERO;
-        for (LocalDate day = begin; !day.isAfter(end); day = day.plusDays(1)) {
+        for (LocalDate day = period.start(begin); !day.isAfter(end); day = period.next(day)) {
             String count = rows.containsKey(day) ? rows.get(day).getNewVisitorCount() : "0";
             cumulative = cumulative.add(new BigInteger(count));
             result.add(VisitorTrendVO.builder()
                     .date(day)
+                    .granularity(period.value())
                     .newVisitorCount(count)
                     .cumulativeNewVisitorCount(cumulative.toString())
                     .build());
         }
         return result;
+    }
+
+    /** 选择趋势周期，短区间按日，三年内按月，更长区间按年。 */
+    private enum TrendPeriod {
+        DAY, MONTH, YEAR;
+
+        static TrendPeriod forRange(LocalDate begin, LocalDate end) {
+            if (ChronoUnit.DAYS.between(begin, end) <= 366) {
+                return DAY;
+            }
+            return end.plusDays(1).isBefore(begin.plusYears(3)) ? MONTH : YEAR;
+        }
+
+        String value() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        LocalDate start(LocalDate date) {
+            return switch (this) {
+                case DAY -> date;
+                case MONTH -> date.withDayOfMonth(1);
+                case YEAR -> date.withDayOfYear(1);
+            };
+        }
+
+        LocalDate next(LocalDate date) {
+            return switch (this) {
+                case DAY -> date.plusDays(1);
+                case MONTH -> date.plusMonths(1);
+                case YEAR -> date.plusYears(1);
+            };
+        }
     }
 
     /**

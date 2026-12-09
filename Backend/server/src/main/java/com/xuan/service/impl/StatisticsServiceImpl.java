@@ -31,7 +31,6 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -72,7 +71,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     }
 
     /**
-     * 查询每日浏览量。
+     * 查询日、月或年浏览量趋势。
      */
     @Override
     public List<ViewTrendVO> viewTrend(StatisticsQueryDTO query) {
@@ -84,7 +83,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     }
 
     /**
-     * 查询每日新增及累计访客数。
+     * 查询日、月或年新增及累计访客数。
      */
     @Override
     public List<VisitorTrendVO> visitorTrend(StatisticsQueryDTO query) {
@@ -161,7 +160,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     }
 
     /**
-     * 检查统计日期范围，起止日期必须一起传，最多 367 天；结束于 9999 年时不向数据库传入 10000 年。
+     * 检查统计日期范围，起止日期必须一起传，最多 10 年；结束于 9999 年时不向数据库传入 10000 年。
      */
     private Range range(StatisticsQueryDTO query) {
         try {
@@ -170,13 +169,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
             }
             LocalDate begin = query.getBegin() == null ? LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC) : date(query.getBegin());
             LocalDate end = query.getEnd() == null ? begin : date(query.getEnd());
-            if (end.isBefore(begin) || ChronoUnit.DAYS.between(begin, end) > 366) {
+            if (end.isBefore(begin) || !end.isBefore(begin.plusYears(10))) {
                 throw new IllegalArgumentException();
             }
             LocalDateTime upper = end.equals(LocalDate.of(9999, 12, 31)) ? null : end.plusDays(1).atStartOfDay();
             return new Range(begin, end, begin.atStartOfDay(), upper);
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "日期区间须成对且最多367天");
+            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "日期区间须成对且最多10年");
         }
     }
 

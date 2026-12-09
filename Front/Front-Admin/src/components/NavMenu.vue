@@ -29,7 +29,7 @@ const route = useRoute()
 
 <style scoped>
 .nav-group-title {
-  padding: 12px 20px 6px;
+  padding: 12px 16px 6px;
   color: var(--admin-text-3);
   font-size: 11px;
 }
@@ -38,7 +38,7 @@ const route = useRoute()
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 12px 16px;
   color: #606266;
   font-size: 14px;
   font-weight: 500;
@@ -60,7 +60,12 @@ const route = useRoute()
 
 .nav-item :deep(.iconfont),
 .nav-item :deep(.el-icon) {
-  font-size: 18px;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "xyz.driftingleaves.admin",
+      "sha256_cert_fingerprints": [
+        "C4:39:A1:50:9C:88:EA:B2:E6:C2:84:D4:BA:F3:CC:85:6D:48:C9:3F:F5:52:26:AE:72:3E:50:63:09:4E:D1:C0"
+      ]
+    }
+  }
+]

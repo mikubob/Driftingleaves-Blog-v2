@@ -15,6 +15,7 @@ import { recordPage } from '@/tracking.js'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
 import CaptchaField from '../../shared/CaptchaField.vue'
 import DiscussionList from '@/components/DiscussionList.vue'
+import LoadFailure from '@/components/LoadFailure.vue'
 import TableOfContents from '@/components/TableOfContents.vue'
 import EmojiPicker from '../../shared/EmojiPicker.vue'
 import RollingNumber from '@/components/RollingNumber.vue'
@@ -328,22 +329,13 @@ onUnmounted(() => {
         </aside>
       </div>
     </template>
-    <section v-else class="article-state" aria-labelledby="article-state-title">
-      <span class="article-state-icon" aria-hidden="true">
-        <i class="iconfont icon-guidang" />
-      </span>
-      <div role="status">
-        <h2 id="article-state-title">{{ articleUnavailable ? '文章不可用' : '文章加载失败' }}</h2>
-        <p>
-          {{ articleUnavailable ? '这篇文章可能已被删除或不再公开。' : resource.error }}
-        </p>
-      </div>
-      <router-link v-if="articleUnavailable" :to="{ name: 'home' }" class="article-state-action">
-        <i class="iconfont icon-arrow-left" aria-hidden="true" />
-        返回文章列表
-      </router-link>
-      <button v-else type="button" class="article-state-action" @click="resource.reload">重试</button>
-    </section>
+    <LoadFailure
+      v-else
+      :title="articleUnavailable ? '文章不可用' : '文章加载失败'"
+      :description="articleUnavailable ? '这篇文章可能已被删除或不再公开。' : resource.error"
+      :return-to="articleUnavailable ? { name: 'home' } : undefined"
+      @retry="resource.reload"
+    />
   </div>
 </template>
 
@@ -1099,79 +1091,6 @@ onUnmounted(() => {
   color: var(--blog-text3);
   font-size: 14px;
 }
-.article-state {
-  width: min(100% - 32px, 500px);
-  margin: clamp(20px, 4vh, 48px) auto 48px;
-  padding: clamp(24px, 6vw, 40px);
-  border: 1px solid var(--blog-border-light);
-  border-radius: 20px;
-  background: var(--blog-card);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 5%);
-  text-align: center;
-}
-
-.article-state-icon {
-  display: inline-grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--blog-hover);
-  color: var(--blog-text2);
-}
-
-.article-state-icon .iconfont {
-  font-size: 22px;
-}
-
-.article-state h2 {
-  margin: 16px 0 6px;
-  color: var(--blog-text);
-  font-size: clamp(22px, 4vw, 28px);
-  line-height: 1.35;
-}
-
-.article-state p {
-  margin: 0;
-  color: var(--blog-text2);
-  font-size: 14px;
-}
-
-.article-state-action {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 24px;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--blog-text);
-  color: var(--blog-card);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.2s, transform 0.2s;
-}
-
-.article-state-action:hover {
-  background: var(--blog-text2);
-}
-
-.article-state-action:active {
-  transform: scale(0.96);
-}
-
-@supports (corner-shape: squircle) {
-  .article-state,
-  .article-state-icon,
-  .article-state-action {
-    corner-shape: squircle;
-  }
-}
-
 @media (max-width: 960px) {
   .article-layout {
     flex-direction: column;

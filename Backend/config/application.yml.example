@@ -1,0 +1,152 @@
+# 主配置只保留公共设置；连接、站点和平台参数按 dev、test、prd 环境加载。
+server:
+  # 沿用老项目的5922端口，部署时可用SERVER_PORT覆盖。
+  port: ${SERVER_PORT:5922}
+  servlet:
+    # 所有业务接口统一加/api/v1，Controller里不再重复写。
+    context-path: /api/v1
+  # 关闭容器自动解释转发头，客户端IP统一交给IpUtils按可信代理链提取。
+  forward-headers-strategy: none
+  # 框架错误也不向客户端展开原始异常、堆栈或被拒绝的字段值。
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+spring:
+  profiles:
+    # 默认使用开发环境；部署时通过 SPRING_PROFILES_ACTIVE 或启动参数选择 test、prd。
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      # 音频最多60MiB，总请求多留1MiB；图片10MiB和歌词1MiB由文件业务分别限制。
+      max-file-size: 60MB
+      max-request-size: 61MB
+      # 上传内容直接落临时文件，避免把整张图片留在内存。
+      file-size-threshold: 0
+  threads:
+    virtual:
+      # HTTP处理使用Java 21虚拟线程，业务事务和锁检查仍同步执行。
+      enabled: true
+  main:
+    # 虚拟线程不会阻止JVM退出，这里保持应用进程运行。
+    keep-alive: true
+  application:
+    # 应用标识，用于区分日志中的服务名称。
+    name: drifting-leaves-v2
+  # 连接信息放在对应环境文件，含凭据的application配置不纳入Git。
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    druid:
+      # 沿用老项目的初始/最少5个连接、最多20个连接和60秒等待，等待时间单位为毫秒。
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      # 每条新连接固定到UTC，避免DATETIME随机器时区发生偏移。
+      connection-init-sqls:
+        - SET time_zone = '+00:00'
+      # JDBC隔离级别2表示READ COMMITTED，等到行锁后能读到最新已提交状态。
+      default-transaction-isolation: 2
+      # 空闲连接定期检查；借出和归还时不重复查询数据库。
+      validation-query: SELECT 1
+      validation-query-timeout: 2
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+      # 这里只使用连接池，不注册额外的监控页面和请求统计过滤器。
+      stat-view-servlet:
+        enabled: false
+      web-stat-filter:
+        enabled: false
+  data:
+    # 会话、限流和一次性票据共用Redis；不可用时不跳过安全检查。
+    redis:
+      # 建立连接和等待Redis命令各最多2秒。
+      connect-timeout: 2s
+      timeout: 2s
+  # STARTTLS和超时沿用老项目，账号与授权码放在本地环境文件。
+  mail:
+    # SMTP超时单位都是毫秒，沿用老项目的连接/读取/写入等待时间。
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 3000
+      mail.smtp.writetimeout: 5000
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+  sql:
+    init:
+      # 应用不自动建库、导入基线或迁移数据，数据库由受控流程准备。
+      mode: never
+mybatis-plus:
+  # 加载 mapper 目录及业务子目录中的 XML。
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    # 数据库的下划线列名映射到Java驼峰字段。
+    map-underscore-to-camel-case: true
+    # READ COMMITTED 下等锁后要真正重查数据库，不能复用同一 SqlSession 在锁前缓存的正文或权限。
+    local-cache-scope: STATEMENT
+  global-config:
+    # 启动时不打印MyBatis-Plus横幅。
+    banner: false
+# 网页会话由 MVC 按接口所属端读取 Cookie，再交给 Sa-Token 校验。
+sa-token:
+  # 保留 Redis 会话键名，迁移前的 Token 随原有效期到期。
+  token-name: Authorization
+  # 默认固定有效3天；登录业务按端覆盖，博客3天、管理端7天。
+  timeout: 259200
+  # 不另设空闲过期时间，也不因访问自动延长固定有效期。
+  active-timeout: -1
+  auto-renew: false
+  # 同一账号允许多端登录，各端每次登录生成独立Token。
+  is-concurrent: true
+  is-share: false
+  # 禁用 Sa-Token 的默认读取，避免跨端 Cookie 或旧 Header 回退。
+  is-read-body: false
+  is-read-header: false
+  is-read-cookie: false
+  # 登录 Cookie 由 HTTP 入口在业务提交后写入。
+  is-write-header: false
+  # 关闭Sa-Token自身日志和横幅，避免认证细节进入日志。
+  is-log: false
+  is-print: false
+  # 签发Token时创建对应Session，用来保存该次登录的认证时间和方式。
+  right-now-create-token-session: true
+app:
+  mail:
+    # 收件人看到的发件人显示名，发件地址仍使用各环境的 MAIL_FROM。
+    from-name: ${MAIL_FROM_NAME:DriftingLeaves}
+  image:
+    compress:
+      # 只处理新上传，保留 PNG/JPEG 格式；关闭后仍执行原有图片校验。
+      enabled: ${IMAGE_COMPRESS_ENABLED:true}
+      # 这是目标大小而非硬上限；PNG 无损编码，JPEG 最低质量 0.3。
+      max-size-kb: ${IMAGE_COMPRESS_MAX_SIZE_KB:500}
+      quality: ${IMAGE_COMPRESS_QUALITY:0.9}
+      # 超出最长边时等比缩小；仅采用更小的产物，绝不放大文件。
+      max-dimension: ${IMAGE_COMPRESS_MAX_DIMENSION:2560}
+      # 统一转码输出格式，默认 webp。
+      output-format: ${IMAGE_COMPRESS_OUTPUT_FORMAT:webp}
+  auth:
+    # BCrypt成本默认12；生产环境先测本机硬件耗时，再决定是否覆盖。
+    bcrypt-strength: ${BCRYPT_STRENGTH:12}
+    # 认证入口的Redis固定窗口限制；业务入口的注解限流仍按各自声明执行。
+    rate:
+      # 下列认证限制共用的窗口秒数，默认60秒。
+      window-seconds: ${AUTH_RATE_WINDOW_SECONDS:60}
+      # 窗口内失败登录默认最多10次，同时检查IP及IP与登录名组合。
+      login-failures: ${AUTH_RATE_LOGIN_FAILURES:10}
+      # 注册默认每窗口5次，分别按可信IP和存在的浏览器标识限制。
+      register: ${AUTH_RATE_REGISTER:5}
+      # OAuth默认每窗口20次，分别按可信IP和存在的浏览器标识限制。
+      oauth: ${AUTH_RATE_OAUTH:20}
+# 关掉会展开请求、回调查询和平台响应的调试日志，避免把秘密内容记下来。
+logging:
+  level:
+    # 保留Web警告，关闭会展开请求内容的调试输出。
+    org.springframework.web: WARN
+    # 沿用老项目的Mapper警告级别，不展开SQL调试信息。
+    com.xuan.mapper: WARN
+    # 第三方OAuth、HTTP客户端及OSS SDK不输出平台响应、票据或存储凭据。
+    me.zhyd.oauth: OFF
+    com.xkcoding.http: OFF
+    com.aliyun.oss: OFF

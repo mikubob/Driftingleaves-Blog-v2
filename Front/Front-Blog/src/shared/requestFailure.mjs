@@ -6,9 +6,13 @@ export function setRequestFailureHandler(handler = () => {}) {
 }
 
 /** 报告请求错误，认证限流和局部请求失败由当前界面提示。 */
-export function reportRequestFailure(error, path) {
+export function reportRequestFailure(error, path, method) {
   const route = path.split('?')[0]
   if (error.status === 429 && route.startsWith('/blog/auth/')) {
+    return error
+  }
+  // 公开留言和回复读取失败时在列表里重试，保留表单和已读内容。
+  if (error.code !== 'ACCESS_BLOCKED' && method === 'GET' && route === '/blog/messages') {
     return error
   }
   // 友链申请的查询、提交和删除在友链页内局部反馈，站点封禁仍显示全局错误页。

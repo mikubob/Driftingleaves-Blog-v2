@@ -1,4 +1,4 @@
-import { formatCount } from './format.js'
+import { formatCount, formatTrendDate } from './format.js'
 import { format } from 'echarts/core.js'
 
 // 外部标题先转义；提示与明细读取原始字符串，保留 BIGINT 精度。
@@ -31,7 +31,7 @@ export function makeTrendOption(rows, valueKey, label, color = '#2563eb') {
     grid: { left: 12, right: 20, top: 30, bottom: 12, containLabel: true },
     xAxis: {
       type: 'category',
-      data: rows.map((row) => row.date),
+      data: rows.map(formatTrendDate),
       axisLine: { lineStyle: { color: '#e4e7ed' } },
       axisLabel: { color: '#6b6e74', fontSize: 12, hideOverlap: true },
     },

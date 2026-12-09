@@ -4,6 +4,13 @@ const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
 })
 const countFormatter = new Intl.NumberFormat('zh-CN')
 
+/** 按服务端统计周期显示日期，日数据保持完整日期。 */
+export function formatTrendDate(row) {
+  if (row.granularity === 'year') return row.date.slice(0, 4)
+  if (row.granularity === 'month') return row.date.slice(0, 7)
+  return row.date
+}
+
 /** 显示时间时转为本地时间，不把本地时间字符串写回接口。 */
 export function formatTime(value) {
   if (!value) {

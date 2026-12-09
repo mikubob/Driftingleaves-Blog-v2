@@ -617,9 +617,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LoginSession loginEmail(EmailLoginDTO request, int timeoutSeconds) {
+    public LoginSession loginEmail(EmailLoginDTO request, int timeoutSeconds, boolean mobile) {
         SysUser user = userMapper.lockByEmail(request.getEmail());
-        boolean admin = timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS;
+        boolean admin = mobile || timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS;
         String purpose = admin ? EmailCodeStore.ADMIN_LOGIN : EmailCodeStore.LOGIN;
         if (user == null) {
             emailCodeStore.discard(request.getEmail(), purpose);
@@ -628,10 +628,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         emailCodeStore.verify(request.getEmail(), purpose, request.getEmailCode());
         enabled(user);
+        String method = "EMAIL";
         if (admin) {
             authorizationProvider.requireScope(user.getUserId(), "admin:access");
+            method = mobile ? SessionManager.MOBILE_EMAIL : "ADMIN_EMAIL";
         }
-        return createSession(user, clock.millis(), admin ? "ADMIN_EMAIL" : "EMAIL", timeoutSeconds);
+        return createSession(user, clock.millis(), method, timeoutSeconds);
     }
 
     /**

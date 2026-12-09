@@ -15,3 +15,16 @@ android {
 dependencies {
   implementation 'androidx.work:work-runtime:2.10.5'
 }
+
+def appProject = projectDir.toPath().resolve('../../..').normalize().toFile()
+def previewAssets = layout.buildDirectory.dir('generated/articlePreviewAssets')
+def bundleArticlePreview = tasks.register('bundleArticlePreview', Exec) {
+  inputs.dir(new File(appProject, 'preview'))
+  inputs.files(new File(appProject, 'scripts/build-article-preview.mjs'), new File(appProject, 'package-lock.json'))
+  outputs.dir(previewAssets)
+  workingDir appProject
+  commandLine 'node', 'scripts/build-article-preview.mjs',
+      previewAssets.get().dir('article-preview').asFile.absolutePath
+}
+android.sourceSets.main.assets.srcDir(previewAssets.get().asFile)
+tasks.named('preBuild').configure { dependsOn(bundleArticlePreview) }

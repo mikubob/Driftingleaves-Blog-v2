@@ -242,7 +242,7 @@ const batchActions = computed(() => {
         <h2>访客列表</h2>
         <div class="heading-actions">
           <span class="muted-text">IP 封禁会影响共用该地址的访客</span>
-          <el-button text aria-label="刷新列表" @click="load()">
+          <el-button class="action-icon-button" aria-label="刷新列表" @click="load()">
             <AdminIcon name="refresh" />
           </el-button>
         </div>

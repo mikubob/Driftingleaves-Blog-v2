@@ -240,7 +240,7 @@ const batchActions = computed(() => {
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
-          <el-button text aria-label="刷新分类" @click="load()">
+          <el-button class="action-icon-button" aria-label="刷新分类" @click="load()">
             <AdminIcon name="refresh" />
           </el-button>
         </div>

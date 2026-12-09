@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -32,6 +33,7 @@ export function SkeletonBox({ width, height, radius = 8, style }: SkeletonBoxPro
       -1,
       false,
     );
+    return () => cancelAnimation(opacity);
   }, [opacity]);
 
   const animatedStyle = useAnimatedStyle(() => ({

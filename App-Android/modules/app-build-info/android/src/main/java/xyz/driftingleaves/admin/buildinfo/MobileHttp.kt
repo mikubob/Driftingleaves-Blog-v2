@@ -1,24 +1,39 @@
 package xyz.driftingleaves.admin.buildinfo
 
-import android.util.Base64
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.UUID
+
+/** 区分后台管理接口与手机专用接口的路由前缀。 */
+internal enum class ApiNamespace(val segment: String) {
+  ADMIN("admin"),
+  MOBILE_ADMIN("mobile-admin")
+}
+
+private const val MAX_STREAM_DOWNLOAD_BYTES = 64L * 1024 * 1024
+private const val MAX_TEXT_PREVIEW_BYTES = 1024L * 1024
+private const val STREAM_BUFFER_SIZE = 64 * 1024
 
 /** 发起手机接口请求，统一保留状态码、业务错误、版本和重试时间。 */
 internal fun request(
   origin: String,
+  namespace: ApiNamespace,
   path: String,
   method: String = "GET",
   body: JSONObject? = null,
   credential: Credential? = null,
   headers: Map<String, String> = emptyMap(),
   multipart: ByteArray? = null,
-  image: Boolean = false
+  image: Boolean = false,
+  onUploadProgress: ((Int) -> Unit)? = null
 ): ApiReply {
-  val connection = URI("$origin/api/v1/mobile-admin$path").toURL().openConnection() as HttpURLConnection
+  val connection = URI("$origin/api/v1/${namespace.segment}$path").toURL().openConnection() as HttpURLConnection
   try {
+    // 1. 配置请求方法、超时时间和请求头。
     connection.requestMethod = method
     connection.instanceFollowRedirects = false
     connection.useCaches = false
@@ -41,6 +56,8 @@ internal fun request(
       connection.setRequestProperty("X-Expected-User-Id", credential.userId)
     }
     headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+
+    // 2. 按需写入 JSON 或 multipart 请求体。
     if (body != null) {
       connection.doOutput = true
       connection.setRequestProperty("Content-Type", "application/json")
@@ -49,28 +66,33 @@ internal fun request(
     if (multipart != null) {
       connection.doOutput = true
       connection.setFixedLengthStreamingMode(multipart.size)
-      connection.outputStream.use { it.write(multipart) }
+      connection.outputStream.use { out ->
+        var offset = 0
+        var lastPercentage = 0
+        while (offset < multipart.size) {
+          val count = minOf(STREAM_BUFFER_SIZE, multipart.size - offset)
+          out.write(multipart, offset, count)
+          offset += count
+          val percentage = (offset.toLong() * 100 / multipart.size).toInt().coerceAtMost(99)
+          if (percentage > lastPercentage) {
+            onUploadProgress?.invoke(percentage)
+            lastPercentage = percentage
+          }
+        }
+      }
+      onUploadProgress?.invoke(100)
     }
+
+    // 3. 解析图片二进制响应或统一 JSON 响应包。
     val status = connection.responseCode
     if (image && status == 200) {
       val mime = connection.contentType?.substringBefore(';')
       if (mime !in articleImageExtensions) return ApiReply(502, "INVALID_RESPONSE")
       val bytes = connection.inputStream.use { it.readArticleImage() }
         ?: return ApiReply(502, "INVALID_RESPONSE")
-      return ApiReply(200, "OK", "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}")
+      return ApiReply(200, "OK", ArticleImage(checkNotNull(mime), bytes))
     }
-    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-    val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-    val envelope = try {
-      text?.let(::JSONObject)
-    } catch (_: org.json.JSONException) {
-      null
-    }
-    return ApiReply(
-      status, envelope?.optString("code", "INVALID_RESPONSE") ?: "INVALID_RESPONSE",
-      envelope?.opt("data"), connection.getHeaderField("X-Revision"),
-      connection.getHeaderField("Retry-After")?.toIntOrNull()
-    )
+    return readJsonReply(connection, status)
   } catch (_: IOException) {
     return ApiReply(0, "NETWORK")
   } finally {
@@ -78,18 +100,224 @@ internal fun request(
   }
 }
 
+/** 流式上传文件到后台接口，避免大音频整块载入内存。 */
+internal fun streamUpload(
+  origin: String,
+  path: String,
+  credential: Credential,
+  fileName: String,
+  mimeType: String,
+  usage: String?,
+  maxBytes: Long,
+  sizeBytes: Long?,
+  onUploadProgress: (Int) -> Unit,
+  openStream: () -> InputStream?
+): ApiReply {
+  val boundary = UUID.randomUUID().toString()
+  val connection = URI("$origin/api/v1/admin$path").toURL().openConnection() as HttpURLConnection
+  try {
+    // 1. 建立分块上传连接并组装 multipart 头尾。
+    connection.requestMethod = "POST"
+    connection.instanceFollowRedirects = false
+    connection.useCaches = false
+    connection.connectTimeout = 15000
+    connection.readTimeout = 180000
+    connection.doOutput = true
+    connection.setChunkedStreamingMode(STREAM_BUFFER_SIZE)
+    connection.setRequestProperty("Accept", "application/json")
+    connection.setRequestProperty("Authorization", "Bearer ${credential.token}")
+    connection.setRequestProperty("X-Expected-User-Id", credential.userId)
+    connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+
+    val safeName = fileName.replace("\"", "_").replace("\r", "").replace("\n", "")
+    val prefix = buildString {
+      if (!usage.isNullOrBlank()) {
+        append("--$boundary\r\n")
+        append("Content-Disposition: form-data; name=\"usage\"\r\n\r\n")
+        append(usage)
+        append("\r\n")
+      }
+      append("--$boundary\r\n")
+      append("Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n")
+      append("Content-Type: $mimeType\r\n\r\n")
+    }
+    val suffix = "\r\n--$boundary--\r\n"
+
+    // 2. 分块读取并校验大小上限，超限时中止传输。
+    val input = openStream() ?: return ApiReply(400, "INVALID_FILE")
+    var exceeded = false
+    input.use { stream ->
+      connection.outputStream.use { out ->
+        out.write(prefix.toByteArray(Charsets.UTF_8))
+        val buffer = ByteArray(STREAM_BUFFER_SIZE)
+        var total = 0L
+        var lastPercentage = 0
+        val expectedSize = sizeBytes?.takeIf { it > 0 }
+        while (true) {
+          val read = stream.read(buffer)
+          if (read <= 0) break
+          total += read
+          if (total > maxBytes) {
+            exceeded = true
+            break
+          }
+          out.write(buffer, 0, read)
+          if (expectedSize != null) {
+            val percentage = (total * 100 / expectedSize).toInt().coerceAtMost(99)
+            if (percentage > lastPercentage) {
+              onUploadProgress(percentage)
+              lastPercentage = percentage
+            }
+          }
+        }
+        if (!exceeded) {
+          out.write(suffix.toByteArray(Charsets.UTF_8))
+          out.flush()
+        }
+      }
+    }
+    if (exceeded) {
+      return ApiReply(413, "FILE_TOO_LARGE")
+    }
+
+    // 3. 读取服务端 JSON 响应。
+    onUploadProgress(100)
+    val status = connection.responseCode
+    return readJsonReply(connection, status)
+  } catch (_: IOException) {
+    return ApiReply(0, "NETWORK")
+  } finally {
+    connection.disconnect()
+  }
+}
+
+/** 按实际 MIME 和大小流式读取后台原文件到本地缓存，不经过三类图片预览分支。 */
+internal fun streamFileToCache(
+  origin: String,
+  path: String,
+  credential: Credential,
+  targetDir: File,
+  fileId: String
+): ApiReply {
+  val connection = URI("$origin/api/v1/admin$path").toURL().openConnection() as HttpURLConnection
+  try {
+    // 1. 发起带凭据的下载请求，非 200 响应直接按错误 JSON 解析。
+    connection.requestMethod = "GET"
+    connection.instanceFollowRedirects = false
+    connection.useCaches = false
+    connection.connectTimeout = 15000
+    connection.readTimeout = 120000
+    connection.setRequestProperty("Accept", "*/*")
+    connection.setRequestProperty("Authorization", "Bearer ${credential.token}")
+    connection.setRequestProperty("X-Expected-User-Id", credential.userId)
+
+    val status = connection.responseCode
+    if (status != 200) {
+      return readJsonReply(connection, status)
+    }
+
+    // 2. 流式写入缓存目录并限制最大字节数，异常时清理半成品文件。
+    val rawContentType = connection.contentType ?: "application/octet-stream"
+    val mimeType = rawContentType.substringBefore(';').trim().lowercase()
+    val ext = extensionForMime(mimeType)
+    if (!targetDir.exists()) {
+      targetDir.mkdirs()
+    }
+    val dest = File(targetDir, "$fileId.$ext")
+    var total = 0L
+    try {
+      connection.inputStream.use { input ->
+        dest.outputStream().use { out ->
+          val buffer = ByteArray(STREAM_BUFFER_SIZE)
+          while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_STREAM_DOWNLOAD_BYTES) {
+              dest.delete()
+              return ApiReply(502, "INVALID_RESPONSE")
+            }
+            out.write(buffer, 0, read)
+          }
+        }
+      }
+    } catch (error: IOException) {
+      dest.delete()
+      throw error
+    }
+
+    // 3. 对小体积纯文本或 JSON 附带预览文本并返回本地 URI。
+    val textPreview = if ((mimeType == "text/plain" || mimeType == "application/json") && total <= MAX_TEXT_PREVIEW_BYTES) {
+      dest.readText(Charsets.UTF_8)
+    } else {
+      null
+    }
+    val payload = JSONObject()
+      .put("localUri", dest.toURI().toString())
+      .put("mimeType", mimeType)
+      .put("sizeBytes", total.toString())
+      .put("textPreview", textPreview ?: JSONObject.NULL)
+    return ApiReply(200, "OK", payload)
+  } catch (_: IOException) {
+    return ApiReply(0, "NETWORK")
+  } finally {
+    connection.disconnect()
+  }
+}
+
+/** 解析服务端 JSON 响应包与常用响应头。 */
+private fun readJsonReply(connection: HttpURLConnection, status: Int): ApiReply {
+  val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+  val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+  val envelope = try {
+    text?.let(::JSONObject)
+  } catch (_: org.json.JSONException) {
+    null
+  }
+  return ApiReply(
+    status, envelope?.optString("code", "INVALID_RESPONSE") ?: "INVALID_RESPONSE",
+    envelope?.opt("data"), connection.getHeaderField("X-Revision"),
+    connection.getHeaderField("Retry-After")?.toIntOrNull(),
+    connection.getHeaderField("Location"),
+    envelope?.optString("msg")?.takeIf { status in 400..499 && it.isNotBlank() }
+  )
+}
+
+/** 根据 MIME 类型映射本地缓存文件扩展名。 */
+private fun extensionForMime(mimeType: String): String = when (mimeType) {
+  "image/png" -> "png"
+  "image/jpeg" -> "jpg"
+  "image/webp" -> "webp"
+  "audio/mpeg" -> "mp3"
+  "audio/wav", "audio/x-wav" -> "wav"
+  "audio/ogg" -> "ogg"
+  "audio/flac", "audio/x-flac" -> "flac"
+  "text/plain" -> "txt"
+  "application/json" -> "json"
+  else -> "bin"
+}
+
+/** 封装图片 MIME 类型与二进制内容。 */
+internal data class ArticleImage(val mime: String, val bytes: ByteArray)
+
+/** 封装原生网络请求的统一响应结果。 */
 internal data class ApiReply(
   val status: Int,
   val code: String,
   val data: Any? = null,
   val revision: String? = null,
-  val retryAfter: Int? = null
+  val retryAfter: Int? = null,
+  val location: String? = null,
+  val message: String? = null
 ) {
+  /** 序列化为返回给 JS 层的 JSON 字符串。 */
   fun publicResult(includeData: Boolean = true) = JSONObject()
     .put("status", status)
     .put("code", code)
     .put("data", if (includeData) data else null)
     .put("revision", revision)
     .put("retryAfter", retryAfter)
+    .put("location", location)
+    .put("message", message)
     .toString()
 }

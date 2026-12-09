@@ -58,17 +58,17 @@ h2 {
 }
 
 .el-card {
-  border-radius: 10px;
+  border-radius: 12px;
   border-color: #e4e7ed;
   box-shadow: none;
 }
 
 .el-card__body {
-  padding: 22px;
+  padding: 20px;
 }
 
 .el-card__header {
-  padding: 18px 22px;
+  padding: 16px 20px;
 }
 
 .el-button {
@@ -78,6 +78,21 @@ h2 {
 
 .el-button > span {
   gap: 6px;
+}
+
+/* 刷新入口只保留按钮自身的细边框。 */
+.el-button.action-icon-button {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  flex-shrink: 0;
+}
+
+@media (pointer: coarse) {
+  .el-button.action-icon-button {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .el-table {
@@ -174,8 +189,33 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 16px;
   margin-bottom: 16px;
+}
+
+.title-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-info-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--admin-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.inline-info-btn:hover {
+  color: #303133;
+  background-color: #eff1f5;
 }
 
 .page-header h1 + p {
@@ -259,13 +299,15 @@ h2 {
 }
 
 .heading-count {
-  min-width: 25px;
-  padding: 2px 7px;
+  min-width: 24px;
+  padding: 2px 8px;
   color: #71717a;
   background: #f4f4f5;
   border: 1px solid #e8e8eb;
-  border-radius: 5px;
+  border-radius: 6px;
   text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 500;
 }
@@ -602,11 +644,11 @@ h2 {
 .stat-card {
   background: #ffffff;
   border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  padding: 20px 16px;
+  border-radius: 12px;
+  padding: 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .stat-card.tone-blue {
@@ -635,8 +677,8 @@ h2 {
 }
 
 .stat-icon {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   background-color: var(--stat-bg, #f5f7fa);
   display: flex;
@@ -646,7 +688,7 @@ h2 {
 }
 
 .stat-icon .iconfont {
-  font-size: 22px;
+  font-size: 20px;
   color: var(--stat-color, #303133);
 }
 
@@ -671,8 +713,8 @@ h2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
-  gap: 22px;
-  margin-bottom: 22px;
+  gap: 24px;
+  margin-bottom: 24px;
 }
 
 .chart-legend {
@@ -778,6 +820,8 @@ h2 {
 .province-row > strong {
   text-align: right;
   color: #52525b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 500;
 }

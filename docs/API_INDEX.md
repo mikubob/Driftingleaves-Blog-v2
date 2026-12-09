@@ -18,10 +18,14 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 管理站 HTTPS 转发前缀为 `/api/v1/mobile-admin/`。已配套内部 APK 验证会话、摘要、审核、文章保存、上传及附件读取。[安卓内部包验证](../App-Android/README.md#内部签名包)
 
+共享的 `/api/v1/admin/` 方法与路径及 Bearer 规则见[现有 Android 接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
+
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [获取图形验证码](API_MOBILE_ADMIN.md#mobile-captcha) | `GET /api/v1/mobile-admin/auth/captcha` |
 | [用户名密码登录](API_MOBILE_ADMIN.md#mobile-login) | `POST /api/v1/mobile-admin/auth/login` |
+| [发送邮箱登录验证码](API_MOBILE_ADMIN.md#mobile-email-login) | `POST /api/v1/mobile-admin/auth/email-code` |
+| [邮箱验证码登录](API_MOBILE_ADMIN.md#mobile-email-login) | `POST /api/v1/mobile-admin/auth/email-login` |
 | [查询本人资料](API_MOBILE_ADMIN.md#mobile-me) | `GET /api/v1/mobile-admin/me` |
 | [查询本人有效角色与权限](API_MOBILE_ADMIN.md#mobile-capabilities) | `GET /api/v1/mobile-admin/me/capabilities` |
 | [查询本人可访问菜单树](API_MOBILE_ADMIN.md#mobile-menus) | `GET /api/v1/mobile-admin/me/menus` |
@@ -47,6 +51,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [退出当前设备](API_MOBILE_ADMIN.md#mobile-logout) | `POST /api/v1/mobile-admin/auth/logout` |
 
 工作台摘要与待审评论、留言两类队列保持同一统计口径。
+
 
 <a id="index-admin"></a>
 
@@ -105,6 +110,8 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [查询用户的手机会话](API_ADMIN.md#admin-user-sessions) | `GET /api/v1/admin/users/{userId}/mobile-sessions` |
 | [撤销指定手机会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/mobile-sessions/{sessionId}` |
 | [撤销账号全部会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/sessions` |
+
+用户、角色、权限、菜单、操作日志和本人设置的手机共享入口见[系统管理与本人设置](API_MOBILE_ADMIN.md#mobile-system)。
 | [创建用户](API_ADMIN.md#api-18) | `POST /api/v1/admin/users` |
 | [修改用户资料](API_ADMIN.md#api-19) | `PUT /api/v1/admin/users/{userId}` |
 | [发送目标用户换绑验证码](API_ADMIN.md#admin-user-email-change-code) | `POST /api/v1/admin/users/{userId}/email-change-code` |
@@ -288,6 +295,8 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 ### 1.20 统计报表
 
+统计报表支持单次最多10年，趋势按日/月/年自动选择周期，详见[统计约定](API_CONTRACT.md#1213-访问统计报表与时间口径)。网页与安卓错误操作可重置至最近7天和全部站点。
+
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [查询后台统计总览](API_ADMIN.md#api-146) | `GET /api/v1/admin/statistics/overview` |
@@ -295,6 +304,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [查询新访客趋势](API_ADMIN.md#api-148) | `GET /api/v1/admin/statistics/visitors` |
 | [查询访客省份分布](API_ADMIN.md#api-149) | `GET /api/v1/admin/statistics/provinces` |
 | [查询文章访问排行](API_ADMIN.md#api-150) | `GET /api/v1/admin/statistics/articles` |
+| [查询访问来源排行](API_ADMIN.md#admin-statistics-referers) | `GET /api/v1/admin/statistics/referers` |
 
 ### 1.21 操作日志
 

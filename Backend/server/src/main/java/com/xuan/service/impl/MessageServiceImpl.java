@@ -630,6 +630,11 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:" + operation))) {
             throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
         }
+        // 手机审核和站长回复都要求能查询全部留言，锁后也要复核。
+        if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())
+                && !"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:query"))) {
+            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有查询全部留言的权限");
+        }
         return actor;
     }
 

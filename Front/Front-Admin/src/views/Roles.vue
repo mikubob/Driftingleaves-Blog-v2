@@ -288,7 +288,7 @@ const batchActions = computed(() => {
     <el-card shadow="never">
       <div class="card-heading">
         <h2>角色列表</h2>
-        <el-button text aria-label="刷新列表" @click="load()">
+        <el-button class="action-icon-button" aria-label="刷新列表" @click="load()">
           <AdminIcon name="refresh" />
         </el-button>
       </div>

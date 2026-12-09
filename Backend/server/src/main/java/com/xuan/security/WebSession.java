@@ -58,6 +58,20 @@ public enum WebSession {
         return timeoutSeconds;
     }
 
+    /** 判断请求是否携带本站任一网页登录 Cookie，包括值已失效的 Cookie。 */
+    public static boolean hasLoginCookie(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return false;
+        }
+        for (Cookie cookie : cookies) {
+            if (ADMIN.cookieName.equals(cookie.getName()) || BLOG.cookieName.equals(cookie.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public String readToken(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {

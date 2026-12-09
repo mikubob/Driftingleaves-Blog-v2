@@ -1,5 +1,6 @@
 package com.xuan.vo;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -49,7 +50,13 @@ public class MessagePublicVO implements Serializable {
     private LocalDateTime editedAt;
 
     // 是否本人记录
+    @JsonProperty("isOwn")
     private boolean isOwn;
+
+    @JsonProperty("isOwn")
+    public boolean isOwn() {
+        return isOwn;
+    }
 
     // 创建时间
     private LocalDateTime createTime;

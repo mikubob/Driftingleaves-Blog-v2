@@ -1,42 +1,126 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
 
-import { readArticles, type ArticleRow, type ArticleStatus } from '@/api/article';
+import {
+  batchPermanentDeleteArticles,
+  batchRecycleArticles,
+  batchRestoreArticles,
+  batchUpdateArticleStatus,
+  prepareArticleBatchItems,
+  readArticle,
+  readArticles,
+  type ArticleDetail,
+  type ArticleRow,
+  type ArticleFilters,
+} from '@/api/article';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
+import { DetailCard, DetailRow } from '@/components/detail-card';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
-import { SkeletonBox } from '@/components/skeleton';
+import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
+import { SegmentedControl } from '@/components/segmented-control';
+import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
+import { ToolbarButton } from '@/components/toolbar-button';
+import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
-import { canBrowseArticles, useSession } from '@/session/session';
+import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { canBrowseArticles, hasPermission, useSession } from '@/session/session';
+
+import { ArticlePreview } from './article-preview';
+import { ArticleFilterDrawer, emptyArticleFilters } from './article-filter-drawer';
 
 const statusLabels = ['草稿', '已发布', '已下架'] as const;
-const filters = [null, 0, 1, 2] as const;
 const statusTones = ['pending', 'success', 'neutral'] as const;
 
+type ConfirmAction =
+  | { kind: 'publish'; ids: string[] }
+  | { kind: 'unpublish'; ids: string[] }
+  | { kind: 'recycle'; ids: string[] }
+  | { kind: 'restore'; ids: string[] }
+  | { kind: 'purge'; ids: string[] };
+
+/** 文章管理页面：支持正常文章与回收站切换、搜索筛选、多选批处理、详情预览及状态流转。 */
 export default function ArticlesScreen() {
   const colors = useTheme();
   const isDark = useColorScheme() === 'dark';
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseArticles(state.account) ? state.account : undefined;
   const generation = account?.generation;
-  const [status, setStatus] = useState<ArticleStatus | null>(null);
+
+  const canCreate = !!account && hasPermission(account, 'blog:article:create');
+  const canPublish = !!account && hasPermission(account, 'blog:article:publish');
+  const canDelete = !!account && hasPermission(account, 'blog:article:delete');
+  const canRestore = !!account && hasPermission(account, 'blog:article:restore');
+  const canPurge = !!account && canDelete && hasPermission(account, 'blog:article:purge');
+  const queryCategories = !!account && hasPermission(account, 'blog:category:query');
+  const queryTags = !!account && hasPermission(account, 'blog:tag:query');
+
+  function canOperateArticle(permission: string, authorId?: string) {
+    if (!account) return false;
+    const scope = account.capabilities.dataScopes[permission];
+    return scope === 'ALL' || (scope === 'SELF' && !!authorId && authorId === account.user.userId);
+  }
+
+  const [trash, setTrash] = useState(false);
+  const [filters, setFilters] = useState(emptyArticleFilters);
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [keyword, setKeyword] = useState('');
+
+  const [filterOpen, setFilterOpen] = useState(false);
+
   const [rows, setRows] = useState<ArticleRow[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<ResourcePageError>();
+
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailData, setDetailData] = useState<{ data: ArticleDetail; revision: string } | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+
+  const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
+
   const requestNumber = useRef(0);
+  const detailRequest = useRef(0);
   const paging = useRef(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      // 离开页面时结束多选，切回来从普通列表开始。
+      return () => {
+        setSelecting(false);
+        setSelectedIds([]);
+        setConfirmAction(null);
+      };
+    }, []),
+  );
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 3800);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const canAnyBatch = trash
+    ? canRestore || canPurge
+    : canPublish || canDelete;
+  const activeSelecting = canAnyBatch && selecting;
+
+  /** 分页加载文章列表，通过请求序号丢弃过期响应。 */
   const load = useCallback(
     async (nextPage: number, pullRefresh = false) => {
       if (!generation || paging.current) return;
@@ -44,22 +128,26 @@ export default function ArticlesScreen() {
       const number = ++requestNumber.current;
       setLoading(true);
       if (pullRefresh) setRefreshing(true);
-      setError('');
+      setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
         setTotalPages(0);
         setRows([]);
       }
       try {
-        const result = await readArticles(generation, nextPage, status, keyword);
+        const result = await readArticles(generation, nextPage, filters, keyword, trash);
         if (number !== requestNumber.current) return;
         setRows((current) => (nextPage === 1 ? result.records : [...current, ...result.records]));
+        if (nextPage === 1) {
+          const loadedIds = new Set(result.records.map((row) => row.articleId));
+          setSelectedIds((current) => current.length ? current.filter((id) => loadedIds.has(id)) : current);
+        }
         setPage(nextPage);
         setTotalPages(Number(result.totalPages));
       } catch (failure) {
         if (number !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
-        else setError(sessionErrorText(failure, '文章加载失败'));
+        else setError({ message: sessionErrorText(failure, '文章加载失败'), page: nextPage, pullRefresh });
       } finally {
         if (number === requestNumber.current) {
           paging.current = false;
@@ -68,7 +156,7 @@ export default function ArticlesScreen() {
         }
       }
     },
-    [generation, keyword, restore, status],
+    [generation, keyword, restore, filters, trash],
   );
 
   useFocusEffect(
@@ -76,22 +164,25 @@ export default function ArticlesScreen() {
       void load(1);
       return () => {
         requestNumber.current += 1;
+        detailRequest.current += 1;
         paging.current = false;
       };
     }, [load]),
   );
 
+  /** 重置列表分页与选中状态，并作废在途列表请求。 */
   function clearResults() {
-    // 点击筛选时立即作废旧请求，包括下一页和旧请求的失败提示。
     requestNumber.current += 1;
     paging.current = false;
     setRows([]);
     setPage(0);
     setTotalPages(0);
-    setError('');
+    setError(undefined);
     setLoading(true);
+    setSelectedIds([]);
   }
 
+  /** 提交搜索关键词，关键词变化时重置并重新查询。 */
   function submitSearch() {
     const text = search.trim();
     if (text === keyword) return;
@@ -99,6 +190,7 @@ export default function ArticlesScreen() {
     setKeyword(text);
   }
 
+  /** 清空搜索框并在存在有效关键词时刷新列表。 */
   function clearSearch() {
     setSearch('');
     if (!keyword) return;
@@ -106,235 +198,669 @@ export default function ArticlesScreen() {
     setKeyword('');
   }
 
+  /** 在正常文章与回收站之间切换并重置多选与列表状态。 */
+  function switchTrash(nextTrash: boolean) {
+    if (nextTrash === trash) return;
+    clearResults();
+    setSelecting(false);
+    setTrash(nextTrash);
+  }
+
+  /** 应用筛选条件，变化时回到第一页并清空多选。 */
+  function applyFilter(next: ArticleFilters) {
+    setFilterOpen(false);
+    if (Object.keys(next).every((key) => next[key as keyof ArticleFilters] === filters[key as keyof ArticleFilters])) return;
+    clearResults();
+    setFilters(next);
+  }
+
+  /** 重置抽屉内的筛选条件，保留外层搜索关键词。 */
+  function resetFilter() {
+    setFilterOpen(false);
+    if (!activeFilterCount) return;
+    clearResults();
+    setFilters(emptyArticleFilters);
+  }
+
+  /** 拉取单篇文章完整详情并在底部抽屉展示。 */
+  const openDetail = useCallback(
+    async (id: string) => {
+      if (!generation) return;
+      const attempt = ++detailRequest.current;
+      setDetailId(id);
+      setDetailData(null);
+      setDetailError('');
+      setDetailLoading(true);
+      try {
+        const result = await readArticle(generation, id);
+        if (attempt !== detailRequest.current) return;
+        setDetailData(result);
+      } catch (failure) {
+        if (attempt !== detailRequest.current) return;
+        if (isSessionEnded(failure)) {
+          setDetailId(null);
+          void restore();
+        } else {
+          setDetailError(sessionErrorText(failure, '文章详情加载失败'));
+        }
+      } finally {
+        if (attempt === detailRequest.current) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [generation, restore],
+  );
+
+  /** 切换单篇文章的选中状态。 */
+  function toggleSelected(id: string) {
+    setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
+
+  const allVisibleSelected = rows.length > 0 && rows.every((row) => selectedIds.includes(row.articleId));
+
+  /** 全选或取消全选当前已加载的文章。 */
+  function toggleSelectAll() {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(rows.map((row) => row.articleId));
+    }
+  }
+
+  /** 批量发布或下架文章，提交前先拉取各篇最新版本。 */
+  async function executeBatchStatus(ids: string[], targetStatus: 1 | 2) {
+    if (!generation || ids.length === 0) return;
+    const op = requestNumber.current;
+    setBatchBusy(true);
+    setDetailBusy(true);
+    try {
+      // 1. 拉取目标文章最新版本号并提交批量状态变更。
+      const items = await prepareArticleBatchItems(generation, ids, () => op !== requestNumber.current);
+      await batchUpdateArticleStatus(generation, items, targetStatus);
+      // 2. 清理多选状态，并同步刷新关联详情与列表首页。
+      setNotice({
+        text: targetStatus === 1 ? `已发布 ${ids.length} 篇文章` : `已下架 ${ids.length} 篇文章`,
+        tone: 'success',
+      });
+      setSelectedIds([]);
+      setSelecting(false);
+      if (detailId && ids.includes(detailId)) {
+        await openDetail(detailId);
+      }
+      await load(1, true);
+    } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (isSessionEnded(failure)) {
+        void restore();
+      } else {
+        setNotice({ text: sessionErrorText(failure, '更新文章状态失败'), tone: 'error' });
+      }
+    } finally {
+      setBatchBusy(false);
+      setDetailBusy(false);
+    }
+  }
+
+  /** 执行已二次确认的发布、下架、移入回收站、恢复或永久删除操作。 */
+  async function executeConfirmedAction() {
+    if (!generation || !confirmAction) return;
+    const action = confirmAction;
+    setConfirmAction(null);
+    if (action.kind === 'publish' || action.kind === 'unpublish') {
+      await executeBatchStatus(action.ids, action.kind === 'publish' ? 1 : 2);
+      return;
+    }
+    const op = requestNumber.current;
+    setBatchBusy(true);
+    setDetailBusy(true);
+    try {
+      // 1. 拉取目标文章最新版本并按操作类型调用对应批量接口。
+      const items = await prepareArticleBatchItems(generation, action.ids, () => op !== requestNumber.current);
+      if (action.kind === 'recycle') {
+        await batchRecycleArticles(generation, items);
+        setNotice({ text: `已将 ${action.ids.length} 篇文章移入回收站`, tone: 'warning' });
+      } else if (action.kind === 'restore') {
+        await batchRestoreArticles(generation, items);
+        setNotice({ text: `已恢复 ${action.ids.length} 篇文章（当前为已下架状态）`, tone: 'success' });
+      } else {
+        await batchPermanentDeleteArticles(generation, items);
+        setNotice({ text: `已永久删除 ${action.ids.length} 篇文章及关联数据`, tone: 'warning' });
+      }
+      // 2. 清理多选与关联详情抽屉，随后刷新列表首页。
+      setSelectedIds([]);
+      setSelecting(false);
+      if (detailId && action.ids.includes(detailId)) {
+        setDetailId(null);
+        setDetailData(null);
+      }
+      await load(1, true);
+    } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (isSessionEnded(failure)) {
+        void restore();
+      } else {
+        setNotice({ text: sessionErrorText(failure, '操作失败，请刷新后重试'), tone: 'error' });
+      }
+    } finally {
+      setBatchBusy(false);
+      setDetailBusy(false);
+    }
+  }
+
+  const selectionActions: SelectionAction[] = trash
+    ? [
+        ...(canRestore
+          ? [
+              {
+                key: 'restore',
+                label: '恢复',
+                variant: 'primary' as const,
+                onPress: () => setConfirmAction({ kind: 'restore', ids: [...selectedIds] }),
+              },
+            ]
+          : []),
+        ...(canPurge
+          ? [
+              {
+                key: 'purge',
+                label: '永久删除',
+                variant: 'danger' as const,
+                onPress: () => setConfirmAction({ kind: 'purge', ids: [...selectedIds] }),
+              },
+            ]
+          : []),
+      ]
+    : [
+        ...(canPublish
+          ? [
+              {
+                key: 'publish',
+                label: '发布',
+                variant: 'primary' as const,
+                onPress: () => setConfirmAction({ kind: 'publish', ids: [...selectedIds] }),
+              },
+              {
+                key: 'unpublish',
+                label: '下架',
+                variant: 'secondary' as const,
+                onPress: () => {
+                  const hasDraft = selectedIds.some((id) => rows.find((row) => row.articleId === id)?.status === 0);
+                  if (hasDraft) {
+                    setNotice({ text: '草稿不能直接下架，请只选择已发布或已下架的文章', tone: 'warning' });
+                    return;
+                  }
+                  setConfirmAction({ kind: 'unpublish', ids: [...selectedIds] });
+                },
+              },
+            ]
+          : []),
+        ...(canDelete
+          ? [
+              {
+                key: 'recycle',
+                label: '移入回收站',
+                variant: 'danger' as const,
+                onPress: () => setConfirmAction({ kind: 'recycle', ids: [...selectedIds] }),
+              },
+            ]
+          : []),
+      ];
+
+  const activeFilterCount = Object.values(filters).filter((value) => value !== null && value !== '').length;
+
   if (!account) return null;
 
   return (
+    <>
     <AdminScreen
       title="文章"
       accessory={
-        account.capabilities.permissionCodes.includes('blog:article:create') && (
-          <ActionButton
-            label="新建"
-            onPress={() => router.push('/article-editor')}
-            leading={
-              <SymbolView
-                name={{ ios: 'plus', android: 'add' }}
-                size={16}
-                tintColor={colors.textOnPrimary}
-                accessible={false}
-              />
-            }
-            style={styles.createButton}
-          />
-        )
+        <View style={styles.headerActions}>
+          {canAnyBatch && (
+            <ToolbarButton
+              icon={selecting ? 'close' : 'select'}
+              label={selecting ? '退出多选' : '多选'}
+              active={selecting}
+              onPress={() => {
+                setSelecting((current) => !current);
+                setSelectedIds([]);
+              }}
+            />
+          )}
+          {canCreate && !trash && (
+            <ActionButton
+              label="新建"
+              onPress={() => router.push('/article-editor')}
+              leading={
+                <SymbolView
+                  name={{ ios: 'plus', android: 'add' }}
+                  size={16}
+                  tintColor={colors.actionText}
+                  accessible={false}
+                />
+              }
+              style={styles.createButton}
+            />
+          )}
+        </View>
       }
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
-      <View
-        style={[
-          styles.searchBar,
-          {
-            backgroundColor: colors.surface,
-            borderColor: searchFocused ? colors.text : colors.hairline,
-          },
-          cardShadow(isDark),
-        ]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="搜索"
-          onPress={submitSearch}
-          style={styles.searchIcon}>
-          <SymbolView
-            name={{ ios: 'magnifyingglass', android: 'search' }}
-            size={17}
-            tintColor={searchFocused ? colors.text : colors.textMuted}
-            accessible={false}
-          />
-        </Pressable>
-        <TextInput
-          accessibilityLabel="搜索文章"
-          placeholder="搜索标题或 Slug"
-          placeholderTextColor={colors.textMuted}
-          maxLength={100}
-          returnKeyType="search"
-          value={search}
-          onFocus={() => setSearchFocused(true)}
-          onBlur={() => setSearchFocused(false)}
-          onChangeText={setSearch}
-          onSubmitEditing={submitSearch}
-          style={[styles.searchInput, { color: colors.text }]}
-        />
-        {search.length > 0 && (
+      <SegmentedControl
+        value={trash ? 'trash' : 'normal'}
+        onChange={(next) => switchTrash(next === 'trash')}
+        options={[
+          { value: 'normal', label: '正常文章', accessibilityLabel: '正常文章' },
+          { value: 'trash', label: '回收站', accessibilityLabel: '回收站' },
+        ]}
+      />
+
+      <View style={styles.searchRow}>
+        <View
+          style={[
+            styles.searchBar,
+            {
+              backgroundColor: colors.surface,
+              borderColor: searchFocused ? colors.selectionBorder : colors.hairline,
+            },
+            cardShadow(isDark),
+          ]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="清除搜索"
-            onPress={clearSearch}
-            style={styles.clearIcon}>
+            accessibilityLabel="搜索"
+            onPress={submitSearch}
+            style={styles.searchIcon}>
             <SymbolView
-              name={{ ios: 'xmark.circle.fill', android: 'close' }}
-              size={16}
-              tintColor={colors.textMuted}
+              name={{ ios: 'magnifyingglass', android: 'search' }}
+              size={17}
+              tintColor={searchFocused ? colors.text : colors.textMuted}
               accessible={false}
             />
           </Pressable>
-        )}
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterPills}>
-        {filters.map((filter) => {
-          const active = status === filter;
-          const label = filter === null ? '全部' : statusLabels[filter];
-          return (
-            <PressableScale
-              key={filter ?? 'all'}
+          <TextInput
+            accessibilityLabel="搜索文章"
+            placeholder="搜索文章标题或摘要"
+            placeholderTextColor={colors.textMuted}
+            maxLength={100}
+            returnKeyType="search"
+            value={search}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            onChangeText={setSearch}
+            onSubmitEditing={submitSearch}
+            style={[styles.searchInput, { color: colors.text }]}
+          />
+          {search.length > 0 && (
+            <Pressable
               accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: active }}
-              pressedScale={0.95}
-              reboundScale={1.02}
-              onPress={() => {
-                if (status === filter) return;
-                clearResults();
-                setStatus(filter);
-              }}
-              style={[
-                styles.pill,
-                {
-                  backgroundColor: active ? colors.text : colors.surface,
-                  borderColor: active ? colors.text : colors.hairline,
-                },
-              ]}>
-              <ThemedText
-                style={[styles.pillText, { color: active ? colors.textOnPrimary : colors.textSecondary }]}>
-                {label}
-              </ThemedText>
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
-
-      {loading && rows.length === 0 && (
-        <View style={styles.listStack} accessibilityLabel="正在加载文章">
-          {[0, 1, 2].map((index) => (
-            <View
-              key={index}
-              style={[
-                styles.card,
-                { backgroundColor: colors.surface, borderColor: colors.hairline },
-                cardShadow(isDark),
-              ]}>
-              <View style={styles.tagRow}>
-                <SkeletonBox width={56} height={22} radius={7} />
-                <SkeletonBox width={40} height={22} radius={7} />
-              </View>
-              <SkeletonBox width="86%" height={18} radius={6} />
-              <SkeletonBox width="48%" height={12} radius={5} />
-            </View>
-          ))}
-        </View>
-      )}
-
-      <View style={styles.listStack}>
-        {rows.map((row) => (
-          <PressableScale
-            key={row.articleId}
-            accessibilityRole="button"
-            accessibilityLabel={row.title}
-            onPress={() => router.push({ pathname: '/article-editor', params: { id: row.articleId } })}
-            style={[
-              styles.card,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
-              cardShadow(isDark),
-            ]}>
-            <View style={styles.cardHeader}>
-              <View style={styles.tagRow}>
-                <AdminBadge label={statusLabels[row.status]} tone={statusTones[row.status]} dot />
-                {row.visibility === 2 && <AdminBadge label="私密" tone="private" />}
-                {row.articleType !== 1 && <AdminBadge label={row.articleType === 2 ? '转载' : '翻译'} />}
-              </View>
+              accessibilityLabel="清除搜索"
+              onPress={clearSearch}
+              style={styles.clearIcon}>
               <SymbolView
-                name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                name={{ ios: 'xmark.circle.fill', android: 'close' }}
                 size={16}
                 tintColor={colors.textMuted}
                 accessible={false}
               />
-            </View>
-            <ThemedText style={styles.articleTitle}>{row.title}</ThemedText>
-            <ThemedText type="code" themeColor="textMuted" numberOfLines={1}>
-              /{row.slug}
-            </ThemedText>
-            {(row.category || (row.tags && row.tags.length > 0)) && (
-              <View style={styles.miniTagRow}>
-                {row.category && (
-                  <View style={[styles.miniTag, { backgroundColor: colors.backgroundElement }]}>
-                    <ThemedText type="caption" themeColor="textSecondary" style={styles.miniTagText}>
-                      {row.category.categoryName}
-                    </ThemedText>
-                  </View>
-                )}
-                {row.tags?.map((tag) => (
-                  <View key={tag.tagId} style={[styles.miniTag, { backgroundColor: colors.backgroundElement }]}>
-                    <ThemedText type="caption" themeColor="textSecondary" style={styles.miniTagText}>
-                      #{tag.tagName}
-                    </ThemedText>
-                  </View>
-                ))}
+            </Pressable>
+          )}
+        </View>
+
+        <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={() => setFilterOpen(true)} />
+      </View>
+
+      {activeSelecting && (
+        <SelectionBar
+          selectedCount={selectedIds.length}
+          allVisibleSelected={allVisibleSelected}
+          busy={batchBusy}
+          onToggleSelectAll={toggleSelectAll}
+          onExit={() => {
+            setSelecting(false);
+            setSelectedIds([]);
+          }}
+          actions={selectionActions}
+        />
+      )}
+
+      {loading && rows.length === 0 && <ResourceListSkeleton label="正在加载文章" />}
+
+      <View style={styles.listStack}>
+        {rows.map((row) => {
+          const checked = selectedIds.includes(row.articleId);
+          return (
+            <PressableScale
+              key={row.articleId}
+              accessibilityRole="button"
+              accessibilityLabel={row.title}
+              accessibilityState={selecting ? { selected: checked } : undefined}
+              onPress={() => {
+                if (selecting) {
+                  toggleSelected(row.articleId);
+                } else {
+                  void openDetail(row.articleId);
+                }
+              }}
+              onLongPress={() => {
+                if (!canAnyBatch) return;
+                setSelecting(true);
+                setSelectedIds((current) =>
+                  current.includes(row.articleId) ? current : [...current, row.articleId],
+                );
+              }}
+              style={[
+                styles.card,
+                selectionCardStyle(colors, checked),
+                cardShadow(isDark),
+              ]}>
+              <View style={styles.cardHeader}>
+                <View style={styles.tagRow}>
+                  {selecting && <SelectionCheckbox selected={checked} />}
+                  <AdminBadge label={statusLabels[row.status]} tone={statusTones[row.status]} dot />
+                  {trash && <AdminBadge label="回收站" tone="danger" />}
+                  {row.visibility === 2 && <AdminBadge label="私密" tone="private" />}
+                  {row.articleType !== 1 && <AdminBadge label={row.articleType === 2 ? '转载' : '翻译'} />}
+                </View>
+                <SymbolView
+                  name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                  size={16}
+                  tintColor={colors.textMuted}
+                  accessible={false}
+                />
               </View>
-            )}
-          </PressableScale>
-        ))}
+              <ThemedText style={styles.articleTitle}>{row.title}</ThemedText>
+              <ThemedText type="code" themeColor="textMuted" numberOfLines={1}>
+                /{row.slug}
+              </ThemedText>
+              {(row.category || (row.tags && row.tags.length > 0)) && (
+                <View style={styles.miniTagRow}>
+                  {row.category && (
+                    <View style={[styles.miniTag, { backgroundColor: colors.backgroundElement }]}>
+                      <ThemedText type="caption" themeColor="textSecondary" style={styles.miniTagText}>
+                        {row.category.categoryName}
+                      </ThemedText>
+                    </View>
+                  )}
+                  {row.tags?.map((tag) => (
+                    <View key={tag.tagId} style={[styles.miniTag, { backgroundColor: colors.backgroundElement }]}>
+                      <ThemedText type="caption" themeColor="textSecondary" style={styles.miniTagText}>
+                        #{tag.tagName}
+                      </ThemedText>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </PressableScale>
+          );
+        })}
       </View>
 
       {!loading && error ? (
-        <View
-          style={[
-            styles.errorCard,
-            { backgroundColor: colors.surface, borderColor: colors.hairline },
-          ]}>
-          <ThemedText type="small" themeColor="danger">
-            {error}
-          </ThemedText>
-          <ActionButton label="重试" variant="secondary" onPress={() => void load(page + 1)} />
-        </View>
+        <ResourceErrorCard message={error.message} onRetry={() => void load(error.page, error.pullRefresh)} />
       ) : null}
 
       {!loading && !error && rows.length === 0 && (
-        <View
-          style={[
-            styles.emptyCard,
-            { backgroundColor: colors.surface, borderColor: colors.hairline },
-          ]}>
-          <View style={[styles.emptyIcon, { backgroundColor: colors.backgroundElement }]}>
-            <SymbolView
-              name={{ ios: 'doc.text', android: 'article' }}
-              size={22}
-              tintColor={colors.textMuted}
-              accessible={false}
-            />
-          </View>
-          <ThemedText type="small" themeColor="textSecondary">
-            没有匹配的文章
-          </ThemedText>
-        </View>
+        <ResourceEmptyCard
+          icon={{ ios: trash ? 'trash' : 'doc.text', android: trash ? 'delete' : 'article' }}
+          title={trash ? '回收站暂无文章' : '没有匹配的文章'}
+        />
       )}
 
       {!loading && !error && page < totalPages && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
+
+      {filterOpen && generation && (
+        <ArticleFilterDrawer
+          generation={generation}
+          filters={filters}
+          queryCategories={queryCategories}
+          queryTags={queryTags}
+          restore={restore}
+          close={() => setFilterOpen(false)}
+          reset={resetFilter}
+          apply={applyFilter}
+        />
+      )}
+
+      {detailId && (
+        <BottomSheet
+          title={detailData?.data.deletedAt ? '回收站文章详情' : '文章详情'}
+          dismissDisabled={detailBusy}
+          close={() => {
+            detailRequest.current += 1;
+            setDetailId(null);
+            setDetailData(null);
+            setDetailError('');
+          }}>
+          {detailLoading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator color={colors.text} />
+              <ThemedText type="small" themeColor="textSecondary">
+                正在读取文章详情…
+              </ThemedText>
+            </View>
+          ) : detailError ? (
+            <ResourceErrorCard message={detailError} onRetry={() => void openDetail(detailId)} />
+          ) : detailData && generation ? (
+            <View style={styles.detailStack}>
+              <DetailCard>
+                <DetailRow label="标题" value={detailData.data.title} />
+                <DetailRow label="URL 标识" value={detailData.data.slug} mono />
+                <DetailRow label="发布状态">
+                  <View style={styles.tagRow}>
+                    <AdminBadge label={statusLabels[detailData.data.status]} tone={statusTones[detailData.data.status]} dot />
+                    {detailData.data.deletedAt && <AdminBadge label="回收站" tone="danger" />}
+                  </View>
+                </DetailRow>
+                <DetailRow label="可见范围" value={detailData.data.visibility === 2 ? '私密' : '公开'} />
+                {!!detailData.data.summary && <DetailRow label="摘要" value={detailData.data.summary} />}
+                <DetailRow label="文章 ID" value={detailData.data.articleId} mono />
+                {!!detailData.data.author?.nickname && <DetailRow label="作者" value={detailData.data.author.nickname} />}
+                <DetailRow label="分类" value={detailData.data.category?.categoryName ?? '未分类'} />
+                <DetailRow label="标签" value={detailData.data.tags.map((item) => `#${item.tagName}`).join(' ') || '无'} />
+                {detailData.data.deletedAt && (
+                  <DetailRow label="移入回收站时间" value={new Date(detailData.data.deletedAt).toLocaleString('zh-CN', { hour12: false })} mono />
+                )}
+              </DetailCard>
+
+              <View style={[styles.contentBox, { borderColor: colors.hairline }]}>
+                <ThemedText type="caption" themeColor="textMuted">
+                  正文预览（只读）
+                </ThemedText>
+                <ArticlePreview
+                  key={detailData.data.articleId}
+                  style={styles.contentPreview}
+                  body={detailData.data.markdownContent}
+                  articleId={detailData.data.articleId}
+                  generation={generation}
+                  dark={isDark}
+                  onSessionError={() => void restore()}
+                />
+              </View>
+
+              {detailData.data.deletedAt ? (
+                <View style={styles.detailActions}>
+                  {canOperateArticle('blog:article:restore', detailData.data.authorId) && (
+                    <ActionButton
+                      label="恢复文章"
+                      disabled={detailBusy}
+                      onPress={() => setConfirmAction({ kind: 'restore', ids: [detailData.data.articleId] })}
+                      style={styles.detailButton}
+                    />
+                  )}
+                  {canOperateArticle('blog:article:delete', detailData.data.authorId) &&
+                    canOperateArticle('blog:article:purge', detailData.data.authorId) && (
+                    <ActionButton
+                      label="永久删除"
+                      variant="danger"
+                      disabled={detailBusy}
+                      onPress={() => setConfirmAction({ kind: 'purge', ids: [detailData.data.articleId] })}
+                      style={styles.detailButton}
+                    />
+                  )}
+                </View>
+              ) : (
+                <View style={styles.detailActions}>
+                  {canOperateArticle('blog:article:update', detailData.data.authorId) &&
+                    (detailData.data.status !== 1 || canOperateArticle('blog:article:publish', detailData.data.authorId)) && (
+                    <ActionButton
+                      label="编辑"
+                      disabled={detailBusy}
+                      onPress={() => {
+                        const targetId = detailData.data.articleId;
+                        setDetailId(null);
+                        setDetailData(null);
+                        router.push({ pathname: '/article-editor', params: { id: targetId } });
+                      }}
+                      style={styles.detailButton}
+                    />
+                  )}
+                  {canOperateArticle('blog:article:publish', detailData.data.authorId) && detailData.data.status !== 1 && (
+                    <ActionButton
+                      label="发布"
+                      variant="secondary"
+                      disabled={detailBusy}
+                      onPress={() => setConfirmAction({ kind: 'publish', ids: [detailData.data.articleId] })}
+                      style={styles.detailButton}
+                    />
+                  )}
+                  {canOperateArticle('blog:article:publish', detailData.data.authorId) && detailData.data.status === 1 && (
+                    <ActionButton
+                      label="下架"
+                      variant="secondary"
+                      disabled={detailBusy}
+                      onPress={() => setConfirmAction({ kind: 'unpublish', ids: [detailData.data.articleId] })}
+                      style={styles.detailButton}
+                    />
+                  )}
+                  {canOperateArticle('blog:article:delete', detailData.data.authorId) && (
+                    <ActionButton
+                      label="移入回收站"
+                      variant="danger"
+                      disabled={detailBusy}
+                      onPress={() => setConfirmAction({ kind: 'recycle', ids: [detailData.data.articleId] })}
+                      style={styles.detailButton}
+                    />
+                  )}
+                </View>
+              )}
+            </View>
+          ) : null}
+        </BottomSheet>
+      )}
+
+      {confirmAction && (
+        <BottomSheet
+          title={
+            confirmAction.kind === 'publish'
+              ? '发布文章'
+              : confirmAction.kind === 'unpublish'
+                ? '下架文章'
+                : confirmAction.kind === 'recycle'
+                  ? '移入回收站'
+                  : confirmAction.kind === 'restore'
+                    ? '恢复回收站文章'
+                    : '永久删除文章'
+          }
+          compact
+          close={() => setConfirmAction(null)}>
+          <View
+            style={[
+              styles.warnBox,
+              {
+                backgroundColor:
+                  confirmAction.kind === 'publish' || confirmAction.kind === 'restore'
+                    ? colors.backgroundElement
+                    : confirmAction.kind === 'unpublish'
+                      ? colors.commentSoft
+                      : colors.dangerSoft,
+                borderColor:
+                  confirmAction.kind === 'publish' || confirmAction.kind === 'restore'
+                    ? colors.hairline
+                    : confirmAction.kind === 'unpublish'
+                      ? colors.commentBorder
+                      : colors.dangerBorder,
+              },
+            ]}>
+            <ThemedText
+              type="small"
+              themeColor={
+                confirmAction.kind === 'publish' || confirmAction.kind === 'restore'
+                  ? 'textSecondary'
+                  : confirmAction.kind === 'unpublish'
+                    ? 'comment'
+                    : 'danger'
+              }>
+              {confirmAction.kind === 'publish'
+                ? `确认发布选中的 ${confirmAction.ids.length} 篇文章？`
+                : confirmAction.kind === 'unpublish'
+                  ? `确认下架选中的 ${confirmAction.ids.length} 篇文章？下架后公开博客将不再展示。`
+                  : confirmAction.kind === 'recycle'
+                    ? `确认将选中的 ${confirmAction.ids.length} 篇文章移入回收站？移入后将从正常列表和公开博客隐藏。`
+                    : confirmAction.kind === 'restore'
+                      ? `确认恢复选中的 ${confirmAction.ids.length} 篇文章？恢复后文章统一为“已下架”状态，不会自动公开。`
+                      : `确认永久删除选中的 ${confirmAction.ids.length} 篇文章？此操作不可撤销，文章正文、标签关联、评论、点赞与附件引用将一并清理。`}
+            </ThemedText>
+          </View>
+          <View style={styles.detailActions}>
+            <ActionButton
+              label="取消"
+              variant="secondary"
+              onPress={() => setConfirmAction(null)}
+              style={styles.detailButton}
+            />
+            <ActionButton
+              label={
+                confirmAction.kind === 'publish'
+                  ? '确认发布'
+                  : confirmAction.kind === 'unpublish'
+                    ? '确认下架'
+                    : confirmAction.kind === 'recycle'
+                      ? '确认移入'
+                      : confirmAction.kind === 'restore'
+                        ? '确认恢复'
+                        : '确认永久删除'
+              }
+              variant={
+                confirmAction.kind === 'publish' || confirmAction.kind === 'restore'
+                  ? 'primary'
+                  : confirmAction.kind === 'unpublish'
+                    ? 'warning'
+                    : 'danger'
+              }
+              onPress={() => void executeConfirmedAction()}
+              style={styles.detailButton}
+            />
+          </View>
+        </BottomSheet>
+      )}
+
     </AdminScreen>
+    <ToastPill message={notice?.text} tone={notice?.tone} />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   createButton: {
-    minHeight: 48,
+    minHeight: 44,
     paddingHorizontal: 14,
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   searchBar: {
-    minHeight: 50,
+    flex: 1,
+    minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
@@ -342,46 +868,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   searchIcon: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchInput: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 44,
     fontSize: 14.5,
     paddingVertical: 0,
   },
   clearIcon: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  filterPills: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  pill: {
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
   listStack: {
     gap: 10,
   },
   card: {
     borderRadius: Radii.card,
-    borderWidth: 1,
     padding: 15,
     gap: 8,
   },
@@ -418,25 +926,36 @@ const styles = StyleSheet.create({
   miniTagText: {
     fontSize: 11.5,
   },
-  errorCard: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    padding: 15,
-    gap: 12,
-  },
-  emptyCard: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    paddingVertical: 34,
-    paddingHorizontal: 20,
+  loadingBox: {
+    paddingVertical: 28,
     alignItems: 'center',
     gap: 10,
   },
-  emptyIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
+  detailStack: {
+    gap: 12,
+  },
+  contentBox: {
+    borderRadius: Radii.control,
+    borderWidth: 1,
+    padding: 12,
+    gap: 6,
+  },
+  contentPreview: {
+    height: 260,
+  },
+  detailActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingTop: 4,
+  },
+  detailButton: {
+    flexGrow: 1,
+    minHeight: 46,
+  },
+  warnBox: {
+    borderRadius: Radii.control,
+    borderWidth: 1,
+    padding: 12,
   },
 });

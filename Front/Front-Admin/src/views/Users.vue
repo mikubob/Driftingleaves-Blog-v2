@@ -353,7 +353,7 @@ function switchStatus(status) {
         <h2>用户列表</h2>
         <div class="heading-actions">
           <span class="muted-text">停用账号将撤销该账号的全部会话</span>
-          <el-button text aria-label="刷新列表" @click="load()">
+          <el-button class="action-icon-button" aria-label="刷新列表" @click="load()">
             <AdminIcon name="refresh" />
           </el-button>
         </div>

@@ -52,6 +52,12 @@ public interface IAuthService {
      */
     void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request);
 
+    /** 发送手机后台登录邮箱验证码。 */
+    void sendMobileEmailCode(AdminEmailCodeDTO body, HttpServletRequest request);
+
+    /** 验证手机图形验证码和邮箱验证码，成功后签发手机会话。 */
+    LoginSession mobileEmailLogin(EmailLoginDTO body, HttpServletRequest request);
+
     /**
      * 发送博客端注册或登录邮箱验证码
      *

@@ -7,15 +7,17 @@ export function ArticleSheet({
   title,
   close,
   compact = false,
+  dismissDisabled = false,
   children,
 }: {
   title: string;
   close: () => void;
   compact?: boolean;
+  dismissDisabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <BottomSheet title={title} close={close} compact={compact}>
+    <BottomSheet title={title} close={close} compact={compact} dismissDisabled={dismissDisabled}>
       {children}
     </BottomSheet>
   );

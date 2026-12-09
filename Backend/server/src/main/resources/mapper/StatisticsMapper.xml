@@ -109,28 +109,36 @@
         ) msg
     </select>
 
-    <!-- 按日期统计每日浏览量与独立访客数 -->
+    <!-- 按所选周期统计浏览量与去重访客数，SQL 分支只由服务端选择。 -->
     <select id="viewTrend" resultType="com.xuan.vo.ViewTrendVO">
         SELECT
-            DATE(v.view_time) AS date,
+            <choose>
+                <when test="period == 'year'">CAST(DATE_FORMAT(v.view_time, '%Y-01-01') AS DATE)</when>
+                <when test="period == 'month'">CAST(DATE_FORMAT(v.view_time, '%Y-%m-01') AS DATE)</when>
+                <otherwise>DATE(v.view_time)</otherwise>
+            </choose> AS date,
             CAST(COUNT(*) AS CHAR) AS page_view_count,
             CAST(COUNT(DISTINCT v.visitor_id) AS CHAR) AS visitor_count
         FROM blog_page_view v
         WHERE <include refid="viewsRange"/>
-        GROUP BY DATE(v.view_time)
-        ORDER BY DATE(v.view_time)
+        GROUP BY date
+        ORDER BY date
     </select>
 
-    <!-- 按首次访问日期统计每日新增访客数 -->
+    <!-- 按所选周期统计首次访问的新增访客数。 -->
     <select id="visitorTrend" resultType="com.xuan.vo.VisitorTrendVO">
         SELECT
-            DATE(x.first_visit_time) AS date,
+            <choose>
+                <when test="period == 'year'">CAST(DATE_FORMAT(x.first_visit_time, '%Y-01-01') AS DATE)</when>
+                <when test="period == 'month'">CAST(DATE_FORMAT(x.first_visit_time, '%Y-%m-01') AS DATE)</when>
+                <otherwise>DATE(x.first_visit_time)</otherwise>
+            </choose> AS date,
             CAST(COUNT(*) AS CHAR) AS new_visitor_count,
             '0' AS cumulative_new_visitor_count
         FROM blog_visitor x
         WHERE <include refid="firstRange"/>
-        GROUP BY DATE(x.first_visit_time)
-        ORDER BY DATE(x.first_visit_time)
+        GROUP BY date
+        ORDER BY date
     </select>
 
     <!-- 按访客当前省份统计去重后的访客分布 -->

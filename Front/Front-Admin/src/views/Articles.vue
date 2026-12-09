@@ -316,7 +316,7 @@ const batchActions = computed(() => {
           {{ trash ? '回收站' : '文章列表' }}
           <span class="heading-count">{{ formatCount(total) }}</span>
         </h2>
-        <el-button text aria-label="刷新文章" @click="load()">
+        <el-button class="action-icon-button" aria-label="刷新文章" @click="load()">
           <AdminIcon name="refresh" />
         </el-button>
       </div>

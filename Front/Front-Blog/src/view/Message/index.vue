@@ -1,5 +1,5 @@
 <script setup>
-import { inject, ref } from 'vue'
+import { inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
@@ -20,12 +20,17 @@ const msgTextareaRef = ref(null)
 const { form, errors, contentLength, validateField, validateForm, insertEmoji: insertMsgEmoji, resetForm: clearForm } = useDiscussionForm(msgTextareaRef)
 const replyTarget = ref(null)
 const submitting = ref(false)
-const messageTotal = ref('0')
+const messageTotal = ref(null)
 const refresh = ref(0)
 function resetForm() {
   clearForm()
   replyTarget.value = null
 }
+// 登录身份变化时清空原计数和表单输入，等待重新拉取留言列表。
+watch(() => session.user?.userId, () => {
+  messageTotal.value = null
+  resetForm()
+}, { flush: 'sync' })
 function startReply(item) {
   replyTarget.value = item
   form.value.isSecret = item.isSecret === 1
@@ -117,7 +122,7 @@ async function handleSubmit() {
           </div>
         </fieldset>
         <!-- 留言数 -->
-        <div class="msg-count">
+        <div v-if="messageTotal !== null" class="msg-count">
           <span>共 {{ messageTotal }} 条主留言</span>
         </div>
         <!-- 留言列表 -->

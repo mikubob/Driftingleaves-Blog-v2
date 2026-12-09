@@ -29,6 +29,11 @@
             <groupId>jakarta.validation</groupId>
             <artifactId>jakarta.validation-api</artifactId>
         </dependency>
+        <!-- 只引入注解，用于明确对外 JSON 字段名。 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+        </dependency>
         <!-- 这里只要表、主键和字段注解，不把数据库 starter 带进模型模块。 -->
         <dependency>
             <groupId>com.baomidou</groupId>

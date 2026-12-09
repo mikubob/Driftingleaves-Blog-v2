@@ -338,7 +338,7 @@ const batchActions = computed(() => {
             :disabled="loading || !!error || batch?.busy"
             @saved="reloadSortedMenus"
           />
-          <el-button text aria-label="刷新菜单" @click="load"><AdminIcon name="refresh" /></el-button>
+          <el-button class="action-icon-button" aria-label="刷新菜单" @click="load"><AdminIcon name="refresh" /></el-button>
         </div>
       </div>
             <BatchActions

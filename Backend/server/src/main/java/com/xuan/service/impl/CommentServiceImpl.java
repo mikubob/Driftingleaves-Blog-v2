@@ -553,7 +553,15 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     private Long requireAdmin(String operation) {
         long actor = requireMember("admin:access");
-        return "ALL".equals(authorizationProvider.requireScope(actor, "blog:comment:" + operation)) ? null : actor;
+        String scope = authorizationProvider.requireScope(actor, "blog:comment:" + operation);
+        // 手机审核要同时命中查询范围，把交集带进锁前、锁后及更新时的 SQL。
+        if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())) {
+            String queryScope = authorizationProvider.requireScope(actor, "blog:comment:query");
+            if ("SELF".equals(queryScope)) {
+                return actor;
+            }
+        }
+        return "ALL".equals(scope) ? null : actor;
     }
 
     /**

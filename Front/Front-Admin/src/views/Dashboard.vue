@@ -23,6 +23,7 @@ import ReportChart from '../components/ReportChart.vue'
 import { makeArticleOption, makeProvinceOption, makeRefererOption } from '../chartOptions.js'
 import AdminIcon from '../components/AdminIcon.vue'
 import RollingNumber from '../components/RollingNumber.vue'
+import { validStatisticsRange } from '../shared/statisticsRange.mjs'
 
 const today = new Date().toISOString().slice(0, 10)
 const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)
@@ -66,13 +67,14 @@ const provinceMax = computed(() =>
 )
 
 async function load() {
+  controller?.abort()
+  controller = null
+  loading.value = false
   error.value = ''
-  const span = (new Date(filters.end).getTime() - new Date(filters.begin).getTime()) / 86400000
-  if (!filters.begin || !filters.end || span < 0 || span > 366) {
-    error.value = '请选择有效的开始和结束日期，区间最多 367 天。'
+  if (!validStatisticsRange(filters.begin, filters.end)) {
+    error.value = '请选择有效的开始和结束日期，单次最多查询 10 年。'
     return
   }
-  controller?.abort()
   const current = new AbortController()
   controller = current
   loading.value = true
@@ -89,6 +91,7 @@ async function load() {
       request(`/admin/statistics/articles${articleQuery}`, { signal: current.signal }),
       request(`/admin/statistics/referers${refererQuery}`, { signal: current.signal }),
     ])
+    if (controller !== current) return
     if (!results[0].data || !results.slice(1).every((result) => Array.isArray(result.data))) {
       throw new Error('统计数据加载异常，请刷新页面后重试。')
     }
@@ -99,7 +102,7 @@ async function load() {
     articles.value = results[4].data
     referers.value = results[5].data
   } catch (failure) {
-    if (failure.name !== 'AbortError') {
+    if (controller === current && failure.name !== 'AbortError') {
       error.value = failure.message
     }
   } finally {
@@ -108,6 +111,15 @@ async function load() {
     }
   }
 }
+/** 恢复最近七天和全部站点，并重新查询。 */
+function resetQuery() {
+  const now = Date.now()
+  filters.begin = new Date(now - 6 * 86400000).toISOString().slice(0, 10)
+  filters.end = new Date(now).toISOString().slice(0, 10)
+  filters.siteCode = ''
+  load()
+}
+
 /** 切换顶部站点分栏并刷新统计报表。 */
 function switchSite(siteCode) {
   filters.siteCode = siteCode
@@ -168,10 +180,10 @@ onBeforeUnmount(() => controller?.abort())
           value-format="YYYY-MM-DD"
         />
         <el-button type="primary" native-type="submit" :loading="loading">更新报表</el-button>
-        <span class="muted-text">UTC 自然日</span>
+        <span class="muted-text">UTC 自然日 · 单次最多 10 年</span>
       </form>
     </el-card>
-    <RequestError :message="error" @retry="load" />
+    <RequestError :message="error" title="统计报表暂不可用" retry-label="重置查询条件" @retry="resetQuery" />
     <div v-if="!error" v-loading="loading">
       <div class="stats-grid">
         <article v-for="card in cards" :key="card.key" :class="['stat-card', `tone-${card.tone}`]">

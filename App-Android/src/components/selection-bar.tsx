@@ -1,0 +1,249 @@
+import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
+import { Platform, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+
+import { PressableScale } from '@/components/pressable-scale';
+import { ThemedText } from '@/components/themed-text';
+import { Radii, type ThemePalette } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+const actionIcons: Record<string, { ios: SFSymbol; android: AndroidSymbol }> = {
+  approve: { ios: 'checkmark.circle', android: 'check_circle' },
+  reject: { ios: 'xmark.circle', android: 'cancel' },
+  delete: { ios: 'trash', android: 'delete' },
+  purge: { ios: 'trash.slash', android: 'delete_forever' },
+  recycle: { ios: 'trash', android: 'delete' },
+  restore: { ios: 'arrow.uturn.backward', android: 'restore' },
+  publish: { ios: 'arrow.up.circle', android: 'publish' },
+  unpublish: { ios: 'arrow.down.circle', android: 'unpublished' },
+  show: { ios: 'eye', android: 'visibility' },
+  hide: { ios: 'eye.slash', android: 'visibility_off' },
+  enable: { ios: 'checkmark.circle', android: 'check_circle' },
+  disable: { ios: 'slash.circle', android: 'block' },
+  pending: { ios: 'clock', android: 'schedule' },
+  subscribe: { ios: 'bell', android: 'notifications_active' },
+  unsubscribe: { ios: 'bell.slash', android: 'notifications_off' },
+  block: { ios: 'lock', android: 'lock' },
+  unblock: { ios: 'lock.open', android: 'lock_open' },
+} as const;
+
+export type SelectionAction = {
+  key: string;
+  label: string;
+  variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'success';
+  disabled?: boolean;
+  onPress: () => void;
+};
+
+type SelectionBarProps = {
+  selectedCount: number;
+  allVisibleSelected: boolean;
+  maxSelection?: number;
+  busy?: boolean;
+  onToggleSelectAll: () => void;
+  onClear?: () => void;
+  onExit: () => void;
+  actions: readonly SelectionAction[];
+};
+
+/** 统一多选卡片的选中态边框与浅底色，深浅色均采用低眩光品牌蓝高亮。 */
+export function selectionCardStyle(colors: ThemePalette, selected: boolean): ViewStyle {
+  return {
+    backgroundColor: selected ? colors.selectionSurface : colors.surface,
+    borderColor: selected ? colors.selectionBorder : colors.hairline,
+    borderWidth: selected ? 1.5 : 1,
+  };
+}
+
+/** 统一多选圆形勾选指示器，跨页面保持一致的尺寸、配色与禁用态表现。 */
+export function SelectionCheckbox({ selected, disabled = false }: { selected: boolean; disabled?: boolean }) {
+  const colors = useTheme();
+  return (
+    <View
+      style={[
+        styles.checkbox,
+        {
+          backgroundColor: selected ? colors.action : 'transparent',
+          borderColor: selected ? colors.action : colors.textMuted,
+          opacity: disabled ? 0.4 : 1,
+        },
+      ]}>
+      {selected ? (
+        <SymbolView
+          name={{ ios: 'checkmark', android: 'check' }}
+          size={12}
+          tintColor={colors.actionText}
+          accessible={false}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** 可复用的批量选择状态栏：展示已选数量、全选本页、退出选择与当前资源支持的批量动作。 */
+export function SelectionBar({
+  selectedCount,
+  allVisibleSelected,
+  maxSelection = 100,
+  busy = false,
+  onToggleSelectAll,
+  onClear,
+  onExit,
+  actions,
+}: SelectionBarProps) {
+  const colors = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
+  const overLimit = selectedCount > maxSelection;
+  const actionColors = {
+    primary: { text: colors.textSecondary, border: colors.border },
+    secondary: { text: colors.textSecondary, border: colors.border },
+    danger: { text: colors.danger, border: colors.dangerBorder },
+    warning: { text: colors.comment, border: colors.commentBorder },
+    success: { text: colors.success, border: colors.successBorder },
+  };
+
+  return (
+    <View style={styles.bar}>
+      <View style={styles.topRow}>
+        <View style={styles.countWrap} accessibilityLiveRegion="polite">
+          <ThemedText type="smallBold" style={styles.countText}>
+            已选 {selectedCount} 条
+          </ThemedText>
+          {overLimit && (
+            <ThemedText type="caption" themeColor="danger">
+              单次最多操作 {maxSelection} 条，请缩小选择
+            </ThemedText>
+          )}
+        </View>
+        <View style={styles.topControls}>
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel={allVisibleSelected ? '取消全选' : '全选已加载'}
+            disabled={busy}
+            onPress={onToggleSelectAll}
+            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <ThemedText type="small" themeColor="info" style={styles.textButtonLabel}>
+              {allVisibleSelected ? '取消全选' : '全选'}
+            </ThemedText>
+          </PressableScale>
+          {onClear && selectedCount > 0 && !allVisibleSelected && (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="取消选择"
+              disabled={busy}
+              onPress={onClear}
+              style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.textButtonLabel}>
+                取消选择
+              </ThemedText>
+            </PressableScale>
+          )}
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="退出选择"
+            disabled={busy}
+            onPress={onExit}
+            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <ThemedText type="small" themeColor="text" style={styles.textButtonLabel}>
+              完成
+            </ThemedText>
+          </PressableScale>
+        </View>
+      </View>
+
+      {actions.length > 0 && (
+        <View style={styles.actionRow}>
+          {actions.map((action) => (
+            <PressableScale
+              key={action.key}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+              accessibilityState={{ disabled: busy || selectedCount === 0 || overLimit || action.disabled }}
+              disabled={busy || selectedCount === 0 || overLimit || action.disabled}
+              onPress={action.onPress}
+              style={[
+                styles.actionButton,
+                { backgroundColor: colors.surface, borderColor: actionColors[action.variant ?? 'primary'].border },
+              ]}>
+              <SymbolView
+                name={{ ...actionIcons[action.key], web: actionIcons[action.key].android }}
+                size={20}
+                style={{ width: symbolBox, height: symbolBox }}
+                tintColor={actionColors[action.variant ?? 'primary'].text}
+                accessible={false}
+              />
+              <ThemedText type="smallBold" style={{ color: actionColors[action.variant ?? 'primary'].text, flexShrink: 1 }}>
+                {action.label}
+              </ThemedText>
+            </PressableScale>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    gap: 10,
+  },
+  topRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  countWrap: {
+    flex: 1,
+    minWidth: 100,
+    gap: 2,
+  },
+  countText: {
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  topControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  textButton: {
+    minHeight: 48,
+    minWidth: 48,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: Radii.control,
+  },
+  textButtonLabel: {
+    fontWeight: '600',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  actionButton: {
+    minHeight: 48,
+    minWidth: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.control,
+    borderWidth: 1,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+});

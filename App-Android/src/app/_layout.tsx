@@ -2,12 +2,32 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-rout
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { takeColdWidgetTarget } from '@/api/summary';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { Colors } from '@/constants/theme';
-import { canBrowseArticles, canBrowseReview, SessionProvider, useSession } from '@/session/session';
+import {
+  canBrowseArticles,
+  canBrowseCategories,
+  canBrowseConfigs,
+  canBrowseExperiences,
+  canBrowseFiles,
+  canBrowseLinks,
+  canBrowseMusic,
+  canBrowseOwnerProfile,
+  canBrowsePageViews,
+  canBrowseReview,
+  canBrowseSkills,
+  canBrowseSocials,
+  canBrowseStatistics,
+  canBrowseSubscriptions,
+  canBrowseTags,
+  canBrowseVisitors,
+  SessionProvider,
+  useSession,
+} from '@/session/session';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -40,20 +60,28 @@ const NavThemes = {
   },
 };
 
+/** 应用根布局，装配深浅色导航主题、启动过渡层与会话上下文。 */
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const appearance = colorScheme === 'dark' ? 'dark' : 'light';
   return (
-    <ThemeProvider value={NavThemes[appearance]}>
-      <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
-      <AnimatedSplashOverlay />
-      <SessionProvider>
-        <SessionRoutes backgroundColor={Colors[appearance].background} />
-      </SessionProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={NavThemes[appearance]}>
+        <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+        <AnimatedSplashOverlay />
+        <SessionProvider>
+          <SessionRoutes backgroundColor={Colors[appearance].background} />
+        </SessionProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
+
+/** 按当前登录态与页面访问权限保护全量路由栈，并处理开发态小组件冷启动跳转。 */
 function SessionRoutes({ backgroundColor }: { backgroundColor: string }) {
   const { state } = useSession();
   const phase = state.phase;
@@ -79,6 +107,52 @@ function SessionRoutes({ backgroundColor }: { backgroundColor: string }) {
       </Stack.Protected>
       <Stack.Protected guard={!!account && canBrowseArticles(account)}>
         <Stack.Screen name="article-editor" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseCategories(account)}>
+        <Stack.Screen name="categories" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseTags(account)}>
+        <Stack.Screen name="tags" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseLinks(account)}>
+        <Stack.Screen name="links" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseFiles(account)}>
+        <Stack.Screen name="files" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseMusic(account)}>
+        <Stack.Screen name="music" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseSubscriptions(account)}>
+        <Stack.Screen name="subscriptions" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseConfigs(account)}>
+        <Stack.Screen name="configs" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseOwnerProfile(account)}>
+        <Stack.Screen name="owner-profile" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseSocials(account)}>
+        <Stack.Screen name="socials" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseExperiences(account)}>
+        <Stack.Screen name="experiences" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseSkills(account)}>
+        <Stack.Screen name="skills" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseStatistics(account)}>
+        <Stack.Screen name="statistics" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowseVisitors(account)}>
+        <Stack.Screen name="visitors" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account && canBrowsePageViews(account)}>
+        <Stack.Screen name="page-views" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!account}>
+        <Stack.Screen name="manage" />
+        <Stack.Screen name="account-settings" />
       </Stack.Protected>
     </Stack>
   );

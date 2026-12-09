@@ -76,11 +76,23 @@ adb -s $device shell dumpsys package xyz.driftingleaves.admin.dev | Select-Strin
 ## 开发包
 
 - 显示名为「漂流叶后台（开发）」，Android applicationId 为 `xyz.driftingleaves.admin.dev`，链接 scheme 为 `driftingleaves-admin-dev`。
-- 公开配置的 `extra.environment` 为 `development`。启动 Metro 前用 `EXPO_PUBLIC_API_BASE_URL` 设置站点源地址，例如 `https://api.example.test`。Android 原生层追加 `/api/v1/mobile-admin`，开发包还允许通过 adb reverse 连接 `http://127.0.0.1:<端口>`。工作台和我的在会话恢复后显示，审核和文章依据本站授权显示。审核从[待审列表](../docs/API_MOBILE_ADMIN.md#mobile-review)进入完整对话，获准账号可审核节点或回复已通过的留言。开发包需要连接支持[手机审核接口](../docs/API_MOBILE_ADMIN.md#mobile-review-detail)的后端。
+- 公开配置的 `extra.environment` 为 `development`。启动 Metro 前用 `EXPO_PUBLIC_API_BASE_URL` 设置站点源地址，例如 `https://api.example.test`。Android 原生层按受控业务入口分别请求 `/api/v1/admin`（共享业务接口）与 `/api/v1/mobile-admin`（保留的 6 条手机专用接口），开发包还允许通过 adb reverse 连接 `http://127.0.0.1:<端口>`。工作台和我的在会话恢复后显示，审核和文章依据本站授权显示。审核从[待审列表](../docs/API_MOBILE_ADMIN.md#mobile-review)进入完整对话，获准账号可审核节点或回复已通过的留言。开发包需要连接支持[共享与手机接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)的后端。
 - Android 使用 Keystore 加密本机凭据。本人、能力和菜单在每次启动时向服务器校验，短时断网可重试。验证码答案、账号密码及手机令牌不写入 JS 持久状态。
 - Android 宿主由 Expo Prebuild 生成。本地模块的 Manifest、布局和资源在 Gradle 构建时合并到宿主。正式包名、签名和发布环境的 HTTPS 检查随分发任务确认。
 
 「文章」支持状态筛选、搜索、草稿、插图、封面和发布。保存草稿后可用 Android 系统文件选择器选图，正文或封面的文件引用随文章保存。发布失败时可在同一草稿重试，编辑冲突时可核对服务器最新内容后确认合并。开发包需要连接支持[手机文章接口](../docs/API_MOBILE_ADMIN.md#mobile-articles)的后端。
+
+正文工具作用于当前选区，列表、标题和引用作用于整行。撤销与重做用于本轮工具操作，继续键入后开始新的一轮。切换到预览会渲染当前输入，返回编辑保留光标和滚动位置。文章详情的只读预览也使用同一套渲染，展示已保存的完整正文。预览排版保存在设备上。
+
+Gradle 从 `preview/` 和 `package-lock.json` 生成 APK 内的预览 HTML、CSS 和 JS。修改这些资源或 Android 预览视图后应重建 APK。Markdown、代码高亮和目录可离线使用。未保存的本机插图从选择器读取，已保存的图片由原生层按当前文章和账号读取，单张失败可重试。可用 `node --test preview/article-writing.test.mjs` 检查选区工具。
+
+「工作台」的系统组按当前授权提供用户和手机会话、角色的 ALL/SELF 与完整授权、权限字典、分层菜单及操作日志。「我的」进入账号设置，可修改本人资料、换绑邮箱、设置或清除密码以及查询或解绑第三方账号。密码或解绑成功后需要重新登录。[手机系统接口](../docs/API_MOBILE_ADMIN.md#mobile-system)
+
+## 登录与第三方账号绑定
+
+登录页支持「账号密码」和「邮箱验证码」。邮箱登录先用图形验证码发送邮件，再填写邮件中的六位验证码和新图形验证码。账号须启用并具备后台访问权限。[手机邮箱登录接口](../docs/API_MOBILE_ADMIN.md#mobile-email-login)
+
+账号设置支持查看和解除已有第三方绑定；新增绑定请在网页管理端的账号设置中完成。
 
 ## 正式发布包与一致签名
 
@@ -98,6 +110,14 @@ adb -s $device shell dumpsys package xyz.driftingleaves.admin.dev | Select-Strin
 
 构建产物默认输出在 `App-Android/build/`（已加入 `.gitignore`），脚本会自动完成 `expo prebuild --clean`、Gradle `:app:assembleRelease`、`zipalign` 对齐、`apksigner sign` 签名与 `apksigner verify` 证书验签，并校验本地原生模块已打入 APK。
 
+默认只打包 `arm64-v8a`，供 ARM64 真机安装。MuMu 等 `x86_64` 模拟器使用单独的兼容包，避免给真机包加入额外架构而增大体积；两个包使用相同包名、版本号和签名：
+
+```powershell
+# VersionCode 替换为大于已发布版本的整数；两个架构包使用同一个版本号。
+& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 9 -Architectures arm64-v8a
+& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 9 -Architectures 'arm64-v8a,x86_64' -OutputDir .\App-Android\build\universal
+```
+
 ## 内部签名包
 
 在独立构建目录设置 `DL_ANDROID_VARIANT=internal` 和 `EXPO_PUBLIC_API_BASE_URL`，再生成宿主和编译 release APK。内部包 `xyz.driftingleaves.admin.internal` 可与开发包同时安装，内置 JS bundle，站点必须使用 HTTPS。对 `127.0.0.1` 隔离站点，可用 `DL_ANDROID_FIXTURE_CERT` 指定该站点的本地证书。连接物理手机可访问的隔离 HTTPS 站点时，使用 Android 信任的证书链。
@@ -107,7 +127,9 @@ adb -s $device shell dumpsys package xyz.driftingleaves.admin.dev | Select-Strin
 
 ## 桌面小组件
 
-在 Android 桌面长按空白处，打开小组件选择器并拖入「漂流叶待办」。紧凑版可横向拉宽。登录后，工作台和桌面共用原生摘要；组件可刷新、打开工作台，或点击有权限的待审磁贴打开对应队列。「我的」可关闭桌面数字。摘要只在设备本机保留站点、账号代次、统计日期、服务端生成时间、最近成功时间、授权计数和刷新结果。
+在「我的 → 桌面小组件」点「添加桌面小组件」，在系统弹窗确认。返回应用时会重新读取桌面实例数，取消后可以再次发出请求。当前桌面不支持从应用添加时，长按桌面空白处，打开小组件列表并拖入「漂流叶待办」。紧凑版可横向拉宽。
+
+登录后，工作台和桌面共用原生摘要。组件可刷新、打开工作台，或点击有权限的待审磁贴打开对应队列。「我的」可关闭桌面数字。摘要只在设备本机保留站点、账号代次、统计日期、服务端生成时间、最近成功时间、授权计数和刷新结果。
 
 ## 后台待办提醒
 

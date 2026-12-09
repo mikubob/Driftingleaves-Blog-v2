@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { readReviewDetail, replyToMessage, reviewNodeId, submitReview } from '@/api/review';
+import { batchDeleteDiscussion, readReviewDetail, replyToMessage, reviewNodeId, submitReview } from '@/api/review';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
@@ -26,6 +26,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseReview, useSession, type ReviewReplyDraft } from '@/session/session';
 
+/** 审核详情外层入口：校验路由参数、十进制 ID 与访问权限，会话或记录切换时重置对话视图。 */
 export default function ReviewDetailScreen() {
   const { queue, id } = useLocalSearchParams<{ queue?: string; id?: string }>();
   const current = reviewQueues.find((item) => item.queue === queue);
@@ -38,6 +39,8 @@ export default function ReviewDetailScreen() {
 
   const scope = account.capabilities.dataScopes[current.queue === 'comments' ? 'blog:comment:review' : 'blog:message:review'];
   const canReview = current.queue === 'comments' ? !!scope : scope === 'ALL';
+  const moderateScope = account.capabilities.dataScopes[current.queue === 'comments' ? 'blog:comment:moderate' : 'blog:message:moderate'];
+  const canModerate = current.queue === 'comments' ? !!moderateScope : moderateScope === 'ALL';
   return (
     <Conversation
       key={`${account.generation}:${queue}:${id}`}
@@ -46,6 +49,7 @@ export default function ReviewDetailScreen() {
       generation={account.generation}
       userId={account.user.userId}
       canReview={canReview}
+      canModerate={canModerate}
     />
   );
 }
@@ -54,18 +58,21 @@ type Detail = Awaited<ReturnType<typeof readReviewDetail>>;
 const statusLabels: Record<number, string> = { 0: '待审', 1: '已通过', 2: '已驳回' };
 const statusTones: Record<number, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'danger' };
 
+/** 评论/留言对话详情主体：展示完整讨论树，支持单条通过/驳回、删除分支及回复已通过的留言。 */
 function Conversation({
   queue,
   id,
   generation,
   userId,
   canReview,
+  canModerate,
 }: {
   queue: ReviewQueue;
   id: string;
   generation: string;
   userId: string;
   canReview: boolean;
+  canModerate: boolean;
 }) {
   const colors = useTheme();
   const isDark = useColorScheme() === 'dark';
@@ -75,6 +82,7 @@ function Conversation({
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
   const [error, setError] = useState<string>();
   const [confirmReject, setConfirmReject] = useState(false);
+  const [confirmDeleteBranch, setConfirmDeleteBranch] = useState(false);
   const [replyFocused, setReplyFocused] = useState(false);
   const [draft, setDraft] = useState<ReviewReplyDraft>(() =>
     queue === 'messages' ? replyDrafts.get(id) ?? { text: '' } : { text: '' },
@@ -89,6 +97,7 @@ function Conversation({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  /** 重新拉取当前对话树详情与最新版本号。 */
   async function reload() {
     setError(undefined);
     try {
@@ -103,6 +112,7 @@ function Conversation({
     }
   }
 
+  /** 串行执行详情页异步操作，防止审核、删除与回复并发冲突。 */
   async function run(action: () => Promise<void>) {
     if (requestInFlight.current) return;
     requestInFlight.current = true;
@@ -121,6 +131,7 @@ function Conversation({
     return () => clearTimeout(timer);
   }, []);
 
+  /** 带版本号提交单条通过或驳回结果，完成后通知队列变更并回读最新详情。 */
   async function review(status: 1 | 2) {
     if (!detail || !canReview) return;
     setConfirmReject(false);
@@ -141,6 +152,28 @@ function Conversation({
     });
   }
 
+  /** 删除当前评论或留言分支及其下全部子回复，成功后返回队列页。 */
+  async function deleteBranch() {
+    if (!detail || !canModerate) return;
+    setConfirmDeleteBranch(false);
+    await run(async () => {
+      setNotice(undefined);
+      try {
+        await batchDeleteDiscussion(generation, queue, [id]);
+        reviewChanged(queue);
+        goBack();
+      } catch (failure) {
+        if (isSessionEnded(failure)) {
+          await restore();
+          return;
+        }
+        setNotice({ text: reviewError(failure, '删除分支失败，请刷新后重试'), tone: 'error' });
+        await reload();
+      }
+    });
+  }
+
+  /** 同步更新留言回复草稿与会话级草稿缓存。 */
   function saveDraft(value: ReviewReplyDraft) {
     if (value.text) {
       replyDrafts.set(id, value);
@@ -150,6 +183,7 @@ function Conversation({
     setDraft(value);
   }
 
+  /** 发送留言回复，提交前记录已有回复 ID 以便结果不明时回读核对。 */
   async function sendReply() {
     const text = draft.text.trim();
     if (!detail || !text || Array.from(text).length > 2000 || draft.previousReplyIds) return;
@@ -192,6 +226,7 @@ function Conversation({
   const depths = new Map<string | undefined, number>();
   const replyLength = Array.from(draft.text.trim()).length;
 
+  /** 返回上一页，无法回退时回到对应审核队列。 */
   function goBack() {
     if (router.canGoBack()) {
       router.back();
@@ -248,23 +283,13 @@ function Conversation({
             <View
               style={[
                 styles.errorCard,
-                { backgroundColor: colors.surface, borderColor: colors.hairline },
+                { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
                 cardShadow(isDark),
               ]}>
               <ThemedText accessibilityRole="alert" themeColor="danger">
                 {error}
               </ThemedText>
               <ActionButton label="重试" variant="secondary" onPress={() => void run(reload)} />
-            </View>
-          )}
-
-          {detail && (
-            <View style={styles.revisionRow}>
-              <View style={[styles.revisionPill, { backgroundColor: colors.backgroundElement }]}>
-                <ThemedText type="code" themeColor="textSecondary">
-                  X-Revision {detail.revision}
-                </ThemedText>
-              </View>
             </View>
           )}
 
@@ -307,13 +332,16 @@ function Conversation({
                   pressedScale={0.98}
                   reboundScale={1.01}
                   onPress={() => {
-                    if (nodeId) router.push({ pathname: '/review-detail', params: { queue, id: nodeId } });
+                    // 在当前对话页切换审核目标，返回时直接回到入口页。
+                    if (nodeId) {
+                      router.setParams({ id: nodeId });
+                    }
                   }}
                   style={[
                     styles.card,
                     {
-                      backgroundColor: colors.surface,
-                      borderColor: selected ? colors.text : colors.hairline,
+                      backgroundColor: selected ? colors.selectionSurface : colors.surface,
+                      borderColor: selected ? colors.selectionBorder : colors.hairline,
                       borderWidth: selected ? 1.5 : 1,
                     },
                     cardShadow(isDark),
@@ -322,12 +350,12 @@ function Conversation({
                     <View
                       style={[
                         styles.avatar,
-                        { backgroundColor: selected ? colors.text : colors.backgroundElement },
+                        { backgroundColor: selected ? colors.action : colors.backgroundElement },
                       ]}>
                       <ThemedText
                         style={[
                           styles.avatarText,
-                          { color: selected ? colors.textOnPrimary : colors.text },
+                          { color: selected ? colors.actionText : colors.text },
                         ]}>
                         {Array.from(nickname)[0]}
                       </ThemedText>
@@ -338,7 +366,7 @@ function Conversation({
                       </ThemedText>
                       {!!node.createTime && (
                         <ThemedText type="caption" themeColor="textMuted" numberOfLines={1}>
-                          {new Date(node.createTime).toLocaleString()}
+                          {new Date(node.createTime).toLocaleString('zh-CN', { hour12: false })}
                         </ThemedText>
                       )}
                     </View>
@@ -388,7 +416,7 @@ function Conversation({
                   styles.replyInput,
                   {
                     backgroundColor: colors.background,
-                    borderColor: replyFocused ? colors.text : colors.border,
+                    borderColor: replyFocused ? colors.selectionBorder : colors.border,
                     color: colors.text,
                   },
                 ]}
@@ -428,37 +456,50 @@ function Conversation({
           )}
         </ScrollView>
 
-        {canReview && detail && (
+        {(canReview || canModerate) && detail && (
           <SafeAreaView
             edges={['bottom']}
             style={[styles.actionsBar, { backgroundColor: colors.tabBar, borderTopColor: colors.hairline }]}>
-            <ActionButton
-              label="驳回"
-              variant="danger"
-              disabled={busy || detail.selected.status === 2}
-              onPress={() => (queue === 'comments' && hasChildren ? setConfirmReject(true) : void review(2))}
-              style={styles.actionButton}
-            />
-            <ActionButton
-              label="通过"
-              variant="primary"
-              disabled={busy || detail.selected.status === 1}
-              onPress={() => void review(1)}
-              style={styles.actionButton}
-            />
+            {canModerate && (
+              <ActionButton
+                label="删除分支"
+                variant="danger"
+                disabled={busy}
+                onPress={() => setConfirmDeleteBranch(true)}
+                style={styles.actionButton}
+              />
+            )}
+            {canReview && (
+              <>
+                <ActionButton
+                  label="驳回"
+                  variant="secondary"
+                  disabled={busy || detail.selected.status === 2}
+                  onPress={() => (hasChildren ? setConfirmReject(true) : void review(2))}
+                  style={styles.actionButton}
+                />
+                <ActionButton
+                  label="通过"
+                  variant="primary"
+                  disabled={busy || detail.selected.status === 1}
+                  onPress={() => void review(1)}
+                  style={styles.actionButton}
+                />
+              </>
+            )}
           </SafeAreaView>
         )}
       </KeyboardAvoidingView>
 
       {confirmReject && (
-        <BottomSheet title="驳回父评论" compact close={() => setConfirmReject(false)}>
+        <BottomSheet title={queue === 'comments' ? '驳回父评论' : '驳回父留言'} compact close={() => setConfirmReject(false)}>
           <View
             style={[
               styles.warnBox,
               { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
             ]}>
             <ThemedText type="small" themeColor="danger">
-              驳回后，这条评论和其下所有回复都会从公开页面隐藏。
+              驳回后，这条{queue === 'comments' ? '评论' : '留言'}和其下所有回复都会从公开页面隐藏，子回复原有审核状态保留。
             </ThemedText>
           </View>
           <View style={styles.sheetActions}>
@@ -478,11 +519,40 @@ function Conversation({
         </BottomSheet>
       )}
 
+      {confirmDeleteBranch && (
+        <BottomSheet title="删除分支" compact close={() => setConfirmDeleteBranch(false)}>
+          <View
+            style={[
+              styles.warnBox,
+              { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder },
+            ]}>
+            <ThemedText type="small" themeColor="danger">
+              删除分支后，当前{queue === 'comments' ? '评论' : '留言'}及其下全部子回复都会被永久删除且不可恢复。
+            </ThemedText>
+          </View>
+          <View style={styles.sheetActions}>
+            <ActionButton
+              label="取消"
+              variant="secondary"
+              onPress={() => setConfirmDeleteBranch(false)}
+              style={styles.actionButton}
+            />
+            <ActionButton
+              label="确认删除分支"
+              variant="danger"
+              onPress={() => void deleteBranch()}
+              style={styles.actionButton}
+            />
+          </View>
+        </BottomSheet>
+      )}
+
       <ToastPill message={notice?.text} tone={notice?.tone} />
     </SafeAreaView>
   );
 }
 
+/** 将审核接口异常映射为贴合业务语境的中文提示。 */
 function reviewError(failure: unknown, fallback: string) {
   if (failure instanceof SessionError) {
     if (failure.status === 404) return '这条记录已删除或超出查询范围';
@@ -532,14 +602,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 12,
-  },
-  revisionRow: {
-    flexDirection: 'row',
-  },
-  revisionPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
   },
   branch: {
     borderLeftWidth: 2,

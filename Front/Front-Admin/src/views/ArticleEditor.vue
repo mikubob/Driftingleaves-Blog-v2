@@ -250,12 +250,23 @@ async function save(publish = false, { navigate = true } = {}) {
   // 3. 全部写入结束后再导航，避免路由替换卸载仍在发布的编辑组件。
   if (navigate && !dirty.value) {
     if (publish) {
-      await router.push({ name: route.meta.articleListRoute })
+      await returnToArticleList()
     } else if (route.params.id !== id.value) {
       await router.replace({ name: 'article-editor', params: { id: id.value } })
     }
   }
   return !dirty.value
+}
+
+/** 从列表进入时回退，直接打开编辑页时将当前页替换为列表。 */
+function returnToArticleList() {
+  const listRoute = { name: route.meta.articleListRoute }
+  const previousPath = router.options.history.state.back
+  if (typeof previousPath === 'string' && router.resolve(previousPath).name === listRoute.name) {
+    router.back()
+    return
+  }
+  return router.replace(listRoute)
 }
 
 /** 附件需先保存文章；正文和封面使用当前后端支持的文章附件路径。 */
@@ -387,7 +398,7 @@ onBeforeUnmount(() => {
       <h1 class="edit-title">{{ id ? '编辑文章' : '新建文章' }}</h1>
       <div class="edit-actions">
         <span class="save-state">{{ dirty ? '有未保存的修改' : '内容已同步' }}</span>
-        <el-button size="small" @click="router.push({ name: route.meta.articleListRoute })">返回列表</el-button>
+        <el-button size="small" @click="returnToArticleList">返回列表</el-button>
         <el-button v-if="id" size="small" @click="previewVisible = true">已保存内容预览</el-button>
         <el-button
           size="small"
@@ -554,7 +565,11 @@ onBeforeUnmount(() => {
           </label>
           <label>
             文章类型
-            <el-radio-group v-model="form.articleType" :disabled="!editable">
+            <el-radio-group
+              v-model="form.articleType"
+              :disabled="!editable"
+              @change="(value) => { if (value === 1) form.originalUrl = ''; }"
+            >
               <el-radio :value="1">原创</el-radio>
               <el-radio :value="2">转载</el-radio>
               <el-radio :value="3">翻译</el-radio>

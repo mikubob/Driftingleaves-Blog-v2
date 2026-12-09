@@ -15,6 +15,7 @@ import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
+/** 桌面审核摘要小组件，展示待审评论、待审留言和今日浏览量并支持手动刷新。 */
 class ReviewWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     ReviewReminders.schedule(context)
@@ -59,6 +60,7 @@ class ReviewWidget : AppWidgetProvider() {
       Metric("pageViewCount", "今日浏览", "dashboard", R.color.widget_pv)
     )
 
+    /** 刷新桌面上所有已添加的小组件实例。 */
     internal fun updateAll(context: Context) = synchronized(MobileCredentials) {
       val manager = AppWidgetManager.getInstance(context)
       val ids = ids(context)
@@ -85,7 +87,9 @@ class ReviewWidget : AppWidgetProvider() {
 
     private fun isWide(width: Float, height: Float): Boolean = width >= 230 && width >= height * 1.9
 
+    /** 根据小组件尺寸和当前摘要状态渲染 RemoteViews。 */
     private fun render(context: Context, state: JSONObject, wide: Boolean): RemoteViews {
+      // 1. 绑定根布局点击入口、刷新按钮可见性与刷新广播。
       val views = RemoteViews(context.packageName, R.layout.review_widget)
       val generation = state.optString("generation")
       val status = state.getString("status")
@@ -104,6 +108,7 @@ class ReviewWidget : AppWidgetProvider() {
         PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE))
       views.removeAllViews(R.id.widget_metrics)
 
+      // 2. 已登录且允许展示数字时，逐项渲染指标卡片。
       if (!signedOut && !hidden) {
         for (metric in visible) {
           val tile = RemoteViews(context.packageName, R.layout.review_widget_metric)
@@ -115,6 +120,7 @@ class ReviewWidget : AppWidgetProvider() {
         }
       }
 
+      // 3. 拼装底部状态提示文案及颜色。
       val note = when {
         signedOut -> "请登录管理会话"
         hidden -> "桌面数字已隐藏"
@@ -134,9 +140,34 @@ class ReviewWidget : AppWidgetProvider() {
       return views
     }
 
-    internal fun ids(context: Context): IntArray =
-      AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, ReviewWidget::class.java))
+    private fun component(context: Context) = ComponentName(context, ReviewWidget::class.java)
 
+    internal fun ids(context: Context): IntArray =
+      AppWidgetManager.getInstance(context).getAppWidgetIds(component(context))
+
+    /** 查询当前用户的小组件登记、桌面固定支持和实际实例数。 */
+    internal fun placement(context: Context): Map<String, Any> {
+      val manager = AppWidgetManager.getInstance(context)
+      val provider = component(context)
+      return mapOf(
+        "registered" to manager.installedProviders.any { it.provider == provider },
+        "pinSupported" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.isRequestPinAppWidgetSupported),
+        "count" to manager.getAppWidgetIds(provider).size
+      )
+    }
+
+    /** 交由当前桌面确认添加，返回值只表示请求是否发出。 */
+    internal fun requestPin(context: Context): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+      val manager = AppWidgetManager.getInstance(context)
+      val provider = component(context)
+      if (!manager.isRequestPinAppWidgetSupported || manager.installedProviders.none { it.provider == provider }) {
+        return false
+      }
+      return manager.requestPinAppWidget(provider, null, null)
+    }
+
+    /** 构造点击小组件后跳转对应管理页的 PendingIntent。 */
     internal fun open(context: Context, target: String, generation: String): PendingIntent {
       val scheme = context.packageName.replace("xyz.driftingleaves.admin", "driftingleaves-admin").replace('.', '-')
       val uri = Uri.Builder().scheme(scheme).authority("widget-entry")

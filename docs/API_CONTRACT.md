@@ -69,7 +69,9 @@ Sa-Token 和 Redis 管理本站会话。Admin 与 Blog 通过各自 Origin 下�
 
 网页登录事务提交后通过 `Set-Cookie` 签发会话。Cookie 与 Redis 使用相同固定有效期，访问和刷新均不续期。网页会话值不进入 JSON、URL、日志、前端存储或 WebSocket 协议。刷新后重新读取本端 `/me` 与 `/me/capabilities`，Admin 还读取 `/me/menus` 并确认 `admin:access`。前端启动清理本端旧 localStorage 键，拒绝恢复旧 Bearer，用户需重新登录一次。
 
-手机账密登录先消费专用 Redis 验证码，再复用用户行锁、账密和后台授权检查。Sa-Token 记录手机账密认证标记，事务回滚时按原有回调撤销新会话。事务提交后在 `Cache-Control: no-store` 的 JSON 中交付令牌。手机鉴权入口只从 `Authorization: Bearer` 选取手机格式的令牌，并检查手机认证标记、固定七天到期时间、账号状态与 `admin:access`。网页 Cookie 入口各自校验网页令牌格式。手机启动先读取本人，再并行读取同一账号的能力和菜单，复用有效角色、权限数据范围及菜单树筛选。手机读请求如提供 `X-Expected-User-Id` 则同步核对。手机退出用 `X-Expected-User-Id` 核对预期账号，使用目标账号行锁复核并撤销本次登录。路径和字段见[手机后台接口](API_MOBILE_ADMIN.md)。
+手机账密登录、邮箱发码和邮箱登录分别消费一张手机专用 Redis 图形验证码。手机邮箱沿用网页管理端的邮件验证码用途与限流。用户行锁内核对凭据、账号状态及后台权限，Sa-Token 分别记录手机账密与邮箱认证方式，事务回滚时按原有回调撤销新会话。事务提交后在 `Cache-Control: no-store` 的 JSON 中交付令牌。手机鉴权入口只从 `Authorization: Bearer` 选取手机格式的令牌，并检查手机认证标记、固定七天到期时间、账号状态与 `admin:access`。网页 Cookie 入口各自校验网页令牌格式。手机启动先读取本人，再并行读取同一账号的能力和菜单，复用有效角色、权限数据范围及菜单树筛选。手机读请求如提供 `X-Expected-User-Id` 则同步核对。手机退出用 `X-Expected-User-Id` 核对预期账号，使用目标账号行锁复核并撤销本次登录。路径和字段见[手机后台接口](API_MOBILE_ADMIN.md)。
+
+登记为[共享业务入口](API_MOBILE_ADMIN.md#mobile-reuse)的管理路由可使用同一手机 Bearer。MVC 按 HTTP 方法和已匹配的路由模板选择手机会话。出现 `Authorization` 时按手机规则核对会话，同一请求带网页登录 Cookie 返回 `400/VALIDATION_ERROR`。Cookie 分支继续执行网页写入来源检查。手机审核评论随事务取查询与审核范围的交集，手机审核或回复留言在事务内复核两项权限均为 ALL。
 
 手机文章路由复用后台文章服务的权限范围和事务。创建草稿返回 ID、Location 和 X-Revision，后续对同一 ID 使用完整 PUT 和原样 If-Revision。手机端收到保存响应后保留提交期间的新输入。[手机文章保存](API_MOBILE_ADMIN.md#mobile-article-save)
 
@@ -83,7 +85,7 @@ Sa-Token 和 Redis 管理本站会话。Admin 与 Blog 通过各自 Origin 下�
 
 手机审核详情、对话、审核和回复使用后台对应服务及数据范围校验。详情返回选中记录的 `X-Revision`，对话的分页参数也加入统一查询白名单。审核以逐项 `id/revision` 提交，拒绝单条 `If-Revision`，手机写入要求 `X-Expected-User-Id`。成功审计与状态写入在同一事务内，冲突后由操作者重新确认。[手机审核接口](API_MOBILE_ADMIN.md#mobile-review-detail)
 
-Web 管理员通过 `sys:user:update` 查询和撤销手机会话，设备目标由用户 ID 和会话摘要确定。撤销按既有管理员保护锁、升序用户锁、身份和权限复核顺序执行，沿用后台写入的来源、预期操作者和审计规则。账号级撤销覆盖手机和所有网页会话。会话状态独立于资料版本，撤销不使用 `If-Revision`，审计记录目标账号及指定设备时的会话摘要。路径和状态码见[用户会话管理](API_ADMIN.md#admin-user-sessions)。
+网页和手机管理员通过 `sys:user:update` 查询和撤销手机会话，设备目标由用户 ID 和会话摘要确定。撤销按既有管理员保护锁、升序用户锁、身份和权限复核顺序执行，沿用各端写入的来源、预期操作者和审计规则。账号级撤销覆盖手机和所有网页会话。会话状态独立于资料版本，撤销不使用 `If-Revision`，审计记录目标账号及指定设备时的会话摘要。路径和状态码见[用户会话管理](API_ADMIN.md#admin-user-sessions)。
 
 同源标签页共享 Cookie。登录、退出或安全操作撤销会话后，前端用不带身份信息的广播通知同端标签页重新核验。需要登录的写请求、有效会话的退出和 OAuth BIND 发起及兑换必须携带页面预期账号 `X-Expected-User-Id`。服务端在副作用前与 Cookie 认证的用户 ID 比较。受保护读取提供该头时也核对。缺失或不匹配返回 409/SESSION_ACCOUNT_CHANGED，不修改会话 Cookie，前端不重发原请求。博客讨论和统计等可选身份入口无该头时保持匿名，有该头时核验有效会话。显式登录及独立邮件退订票据使用各自的校验规则。
 
@@ -93,7 +95,7 @@ Web 管理员通过 `sys:user:update` 查询和撤销手机会话，设备目标
 
 设计决定：需撤销会话的变更持有目标用户行锁，先确认Redis撤销/清缓存成功，再提交数据库变更；Redis失败则回滚数据库、返回503。所有登录发Token也持有同一用户行锁，避免旧凭据校验后跨过撤销点又签发会话。数据库提交失败时可能已退出登录，允许重新登录；不声称MySQL与Redis具备共同事务。已经进入执行的请求以其锁内最终权限检查为准。
 
-安全操作（设置/清除密码、发起绑定、解绑）要求当前 Token 来自最近 300 秒内的密码或第三方成功登录；超出返回 REAUTH_REQUIRED，前端重新执行登录。拥有密码时设置新密码和清除密码还必须校验 currentPassword；纯第三方账号设置首个密码通过最近一次第三方登录证明身份。不存在通用“填写 userId 证明身份”入口。
+安全操作（设置/清除密码、发起绑定、解绑）要求当前 Token 来自最近 300 秒内的成功认证；超出返回 REAUTH_REQUIRED，前端重新执行登录。拥有密码时设置新密码和清除密码还必须校验 currentPassword；纯第三方账号设置首个密码通过最近一次第三方登录证明身份。不存在通用“填写 userId 证明身份”入口。
 
 ### 0.5 RBAC、菜单与数据范围
 
@@ -129,7 +131,7 @@ Sa-Token 只管理本站登录与权限校验，JustAuth 只获取经平台验�
 
 | 配置/扩展 | 本项目契约 |
 | --- | --- |
-| Sa-Token 读取 | 关闭 Sa-Token 默认的 Header、Body/Query、Cookie 读取；MVC 只把对应端登录 Cookie 交给当前 Sa-Token 请求 |
+| Sa-Token 读取 | 关闭 Sa-Token 默认的 Header、Body/Query、Cookie 读取；MVC 按路由选取对应网页 Cookie 或手机 Bearer 并存入当前请求 |
 | 会话 | Blog timeout=259200 秒（3 天）、Admin timeout=604800 秒（7 天），密码与 OAuth LOGIN 一致；不启用滑动续期；多端并存、各次 Token 独立；最近认证时间存 Token 级会话，不能只存用户级时间 |
 | `StpInterface` | 返回启用用户经启用角色得到的有效 role_code/permission_code；角色码无 ROLE_ 前缀 |
 | 拦截器与注解 | 实际注册登录/路由/权限检查；后台要求 admin:access 与具体权限同时成立；不依赖菜单隐藏或单个角色名放行 |
@@ -698,8 +700,8 @@ status为0待验证、1已订阅、2已退订。每用户一条，待验证和�
 | `PageView` | `viewId`:ID（浏览记录ID）；`visitorId`:ID&#124;null（统计访客，清理后可空）；`userId`:ID&#124;null（采集时服务端确认的本站用户，匿名或清理后为空）；`articleId`:ID&#124;null（通过公开文章与规范路径核验的文章ID）；`siteCode`:string（home/blog/cv）；`pagePath`:S(2048)（不含敏感查询参数的规范路径）；`pageTitle`:S(200)?（页面标题）；`referer`:URL?（已脱敏的来源URL）；`ipAddress`:string&#124;null（完整 IP，仅后台可见；旧脱敏值不能还原）；`userAgent`:string&#124;null（≤1024）；`viewTime`:Time（采集时间） |
 | `PublicStatistics` | `articleCount`:string（PUBLIC文章数量）；`categoryCount`:string（可展示且至少含一篇PUBLIC文章的分类数）；`tagCount`:string（至少关联一篇PUBLIC文章的标签数）；`pageViewCount`:string（blog站点保留浏览明细条数；不等于累计文章阅读数）；`todayPageViewCount`:string（UTC当日blog浏览明细数）；`visitorCount`:string（blog浏览明细中不同非NULL visitorId数量） |
 | `AdminStatistics` | `pageViewCount`:string（筛选日期内保留浏览明细条数）；`visitorCount`:string（筛选日期内不同非NULL visitorId；不按IP或账号去重）；`newVisitorCount`:string（firstVisitTime在日期区间且符合站点访问条件的访客数）；`articleCount`:string（当前未回收文章数，不受访问日期筛选）；`publishedArticleCount`:string（当前PUBLIC文章数）；`commentCount`:string（当前评论数，含待审/驳回）；`messageCount`:string（当前留言数，含私密/待审/驳回）；`pendingCommentCount`:string（当前status=0的评论数）；`pendingMessageCount`:string（当前status=0的留言数） |
-| `ViewTrend` | `date`:date（UTC自然日，区间内逐日补零）；`pageViewCount`:string（该日浏览明细条数）；`visitorCount`:string（该日不同非NULL visitorId数） |
-| `VisitorTrend` | `date`:date（UTC自然日）；`newVisitorCount`:string（当天首次访问的访客数）；`cumulativeNewVisitorCount`:string（仅所选区间内从begin累计的新访客数；不是全历史总量） |
+| `ViewTrend` | `date`:date（UTC周期起始日，区间内补零）；`granularity`:string（day/month/year）；`pageViewCount`:string（该周期浏览明细条数）；`visitorCount`:string（该周期不同非NULL visitorId数） |
+| `VisitorTrend` | `date`:date（UTC周期起始日）；`granularity`:string（day/month/year）；`newVisitorCount`:string（该周期首次访问的访客数）；`cumulativeNewVisitorCount`:string（仅所选区间内从begin累计的新访客数；不是全历史总量） |
 | `ProvinceMetric` | `province`:string&#124;null（最新访客省份；null表示未知）；`visitorCount`:string（区间内访问的不同非NULL visitorId数） |
 | `ArticleViewMetric` | `articleId`:ID（未回收文章ID）；`title`:string（当前标题）；`slug`:string（当前slug）；`pageViewCount`:string（日期范围内文章浏览明细数，不是view_count累计值） |
 
@@ -707,7 +709,7 @@ analytics/page-views是公开采集入口，不颁发Token或可信身份。fing
 
 PV是保留的page_view条数；UV是所选区间内不同非null visitorId数量，不能把IP、session或sys_user计数当成同一指标。删除访客将关联置null，会使UV减少，PV不变；删除浏览明细改变基于明细的报表；不反向扣减blog_article.view_count。文章详情成功读取每次原子增加view_count，独立采集POST只写明细，避免一页计两次累计阅读。封禁统计标识仅约束采集入口，不承诺阻止伪造者阅读网站。
 
-报表begin/end为UTC自然日，必须同时出现或同时缺失；缺失默认UTC今天，显式区间含两端且最多367天，end=9999-12-31使用仅上限不外溢的条件。明细查询begin/end为UTC Time，半开区间[begin,end)，两者都传时begin<end。province为访客最新所在地，不是历史地理快照。趋势返回数组对象，不沿用旧逗号拼接数列；无数据日期补字符串0。newVisitorCount按first_visit_time；cumulativeNewVisitorCount仅在当前选区间累加。所有BIGINT/计数为十进制字符串。
+报表begin/end为UTC自然日，必须同时出现或同时缺失；缺失默认UTC今天，显式区间含两端且最多10年（end须早于begin加10年），end=9999-12-31使用仅上限不外溢的条件。明细查询begin/end为UTC Time，半开区间[begin,end)，两者都传时begin<end。province为访客最新所在地，不是历史地理快照。趋势返回数组对象，不沿用旧逗号拼接数列；趋势区间含首尾最多367天时按日，超过367天且不足3年时按月，3年至10年时按年；按月、年在SQL中直接聚合，UV在每个周期内去重，不能累加每日UV。ViewTrend与VisitorTrend新增granularity（day/month/year）；date为周期起始日，首尾周期仅统计所选日期范围，缺失周期补字符串0。newVisitorCount按first_visit_time；cumulativeNewVisitorCount仅在当前选区间累加。所有BIGINT/计数为十进制字符串。
 
 统计时间段只影响访问数据；后台总览的文章、评论、留言及待审计数为当前快照。公开统计只汇总PUBLIC内容和blog访问数据，不公开草稿、私密文章、未审核互动或访客原始字段。后台文章区间排行来自page_view，不同于热门榜按候选文章累计阅读/点赞排序。
 

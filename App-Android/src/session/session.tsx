@@ -1,12 +1,25 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import * as Linking from 'expo-linking';
 
-import { login, logout, readIdentity, readResource, type Capabilities, type Menu, type User } from '@/api/auth';
+import { login, logout, readIdentity, readResource, type Capabilities, type LoginCredentials, type Menu, type User } from '@/api/auth';
+import { finishBrowserAuthorization, isBrowserCallback } from '@/session/browser-authorization';
 import { readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
 import type { ReviewQueue } from '@/constants/review-queues';
-import { apiBaseUrl, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, SessionError, sessionErrorText } from '@/lib/api-client';
+import {
+  allowedPages,
+  canAccessComponent,
+  isComponentVisible,
+  resolveAccessiblePage,
+  visibleMenuGroups,
+  visibleMenuPages,
+  type ManagementGroup,
+  type PageComponentKey,
+  type ResolvedPage,
+} from '@/session/navigation';
 
-type Account = {
+export type Account = {
   generation: string;
   user: User;
   revision: string;
@@ -31,7 +44,9 @@ type SessionContext = {
   changeWidgetNumbers: (show: boolean) => Promise<void>;
   changeReviewReminder: (queue: ReviewQueue, enabled: boolean) => Promise<void>;
   restore: () => Promise<void>;
-  signIn: (username: string, password: string, captchaId: string, code: string) => Promise<void>;
+  revalidateAccount: (notice?: string) => Promise<void>;
+  signIn: (credentials: LoginCredentials, captchaId: string, code: string) => Promise<void>;
+  browserBindingVersion: number;
   signOut: () => Promise<void>;
 };
 
@@ -41,8 +56,11 @@ const emptyReviewChanges = { comments: 0, messages: 0 };
 const signedOutReplyDrafts = new Map<string, ReviewReplyDraft>();
 const Session = createContext<SessionContext | null>(null);
 
+/** 管理手机端登录会话、权限菜单、浏览器绑定回调与摘要轮询状态的根 Provider。 */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ phase: 'loading' });
+  const [browserBindingVersion, setBrowserBindingVersion] = useState(0);
+  const linkingUrl = Linking.useLinkingURL();
   const operation = useRef(0);
   const [summary, setSummary] = useState<SummaryState>();
   const [refreshingGeneration, setRefreshingGeneration] = useState<string>();
@@ -54,9 +72,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [generation]
   );
 
-  const restore = useCallback(async () => {
+  const verifyAccount = useCallback(async (keepReady: boolean, notice?: string) => {
     const attempt = ++operation.current;
-    setState({ phase: 'loading' });
+    if (!keepReady) setState({ phase: 'loading' });
     if (!apiBaseUrl) {
       setState({ phase: 'retry', message: '尚未配置管理站点' });
       return;
@@ -67,13 +85,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const identity = await readIdentity();
       if (attempt !== operation.current) return;
       if (!identity.userId) {
-        setState({ phase: 'login', generation: identity.generation });
+        setState({ phase: 'login', generation: identity.generation, notice });
         return;
       }
 
       // 2. 向服务端核对本人资料，再并行读取权限和菜单。
       const { generation, userId } = identity;
-      setState({ phase: 'loading', generation });
+      if (!keepReady) setState({ phase: 'loading', generation });
       const { data: user, revision } = await readResource(generation, 'me');
       if (attempt !== operation.current) return;
       if (user.userId !== userId || !revision) {
@@ -90,7 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (current.generation === generation && current.userId === userId) {
         setState({ phase: 'ready', account: { generation, user, revision, capabilities, menus } });
       } else if (!current.userId) {
-        setState({ phase: 'login', generation: current.generation, notice: '会话已失效，请重新登录' });
+        setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
       } else {
         setState({ phase: 'retry', message: '登录账号已变化，请重试', generation: current.generation });
       }
@@ -100,7 +118,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const current = await readIdentity().catch(() => null);
       if (attempt !== operation.current) return;
       if (current && !current.userId) {
-        setState({ phase: 'login', generation: current.generation, notice: '会话已失效，请重新登录' });
+        setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
       } else {
         setState({
           phase: 'retry',
@@ -110,6 +128,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     }
   }, []);
+
+  const restore = useCallback(() => verifyAccount(false), [verifyAccount]);
+  const revalidateAccount = useCallback((notice?: string) => verifyAccount(true, notice), [verifyAccount]);
+
+  const browserCallback = useCallback(async (url: string) => {
+    if (!isBrowserCallback(url)) return;
+    try {
+      const result = await finishBrowserAuthorization(url);
+      if (result?.result === 'bound') {
+        setBrowserBindingVersion((version) => version + 1);
+        Alert.alert('第三方账号已绑定');
+      }
+    } catch (error) {
+      const fallback = '授权未完成，请重新发起';
+      const message = error instanceof SessionError && error.code === 'AUTH_FAILED'
+        ? fallback
+        : sessionErrorText(error, fallback);
+      Alert.alert(message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (linkingUrl && isBrowserCallback(linkingUrl)) {
+      Linking.clearInitialURL();
+      // 延后到微任务执行，避免在 effect 同步阶段直接触发回调内的状态更新。
+      queueMicrotask(() => {
+        void browserCallback(linkingUrl);
+      });
+    }
+  }, [browserCallback, linkingUrl]);
 
   useEffect(() => {
     const timer = setTimeout(() => void restore(), 0);
@@ -148,13 +196,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!generation) return;
     const timer = setTimeout(() => void refreshSummary(), 0);
     const listener = AppState.addEventListener('change', (status) => {
-      if (status === 'active') void refreshSummary();
+      if (status === 'active') {
+        void revalidateAccount().then(() => refreshSummary());
+      }
     });
     return () => {
       clearTimeout(timer);
       listener.remove();
     };
-  }, [generation, refreshSummary]);
+  }, [generation, refreshSummary, revalidateAccount]);
 
   async function changeWidgetNumbers(show: boolean) {
     if (!generation) return;
@@ -168,10 +218,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSummary((current) => current?.generation === generation ? { ...current, reminders: saved.reminders } : current);
   }
 
-  async function signIn(username: string, password: string, captchaId: string, code: string) {
+  async function signIn(credentials: LoginCredentials, captchaId: string, code: string) {
     if (state.phase !== 'login') return;
     const attempt = ++operation.current;
-    await login(state.generation, username, password, captchaId, code);
+    await login(state.generation, credentials, captchaId, code);
     if (attempt === operation.current) {
       await restore();
     }
@@ -212,7 +262,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       changeWidgetNumbers,
       changeReviewReminder,
       restore,
+      revalidateAccount,
       signIn,
+      browserBindingVersion,
       signOut,
     }}>
       {children}
@@ -220,24 +272,142 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** 读取当前会话上下文，必须在 SessionProvider 内部调用。 */
 export function useSession() {
   const session = use(Session);
   if (!session) throw new Error('会话入口未初始化');
   return session;
 }
 
-export function hasMenu(menus: Menu[], code: string): boolean {
-  return menus.some((menu) =>
-    (menu.menuCode === code && menu.menuType === 'M' && menu.isVisible === 1) ||
-    (menu.children ? hasMenu(menu.children, code) : false));
+/** 判断当前账号是否拥有指定业务权限编码。 */
+export function hasPermission(account: Account, permission: string): boolean {
+  return account.capabilities.permissionCodes.includes(permission);
 }
 
+/** 判断当前账号在指定权限上是否为 ALL 数据范围。 */
+export function hasAllScope(account: Account, permission: string): boolean {
+  return hasPermission(account, permission) && account.capabilities.dataScopes[permission] === 'ALL';
+}
+
+/** 返回当前账号可访问的全部页面（含已授权的隐藏页，不含按钮和未登记组件）。 */
+export function getAccessiblePages(account: Account): ResolvedPage[] {
+  return allowedPages(account.menus, account.capabilities);
+}
+
+/** 返回应在菜单导航中展示的可见页面。 */
+export function getVisiblePages(account: Account): ResolvedPage[] {
+  return visibleMenuPages(account.menus, account.capabilities);
+}
+
+/** 返回工作台“全部管理”的可见分组列表，空组自动隐藏。 */
+export function getVisibleMenuGroups(account: Account): ManagementGroup[] {
+  return visibleMenuGroups(account.menus, account.capabilities);
+}
+
+/** 判断页面是否允许访问（区分于菜单可见，已授权隐藏页仍允许站内深链打开）。 */
+export function canAccessPage(account: Account, component: PageComponentKey): boolean {
+  return canAccessComponent(account.menus, account.capabilities, component);
+}
+
+/** 判断页面是否在菜单导航中可见。 */
+export function isMenuVisible(account: Account, component: PageComponentKey): boolean {
+  return isComponentVisible(account.menus, account.capabilities, component);
+}
+
+/** 按组件名或站内路径解析已授权可访问页面，未知组件和按钮节点返回 null。 */
+export function resolveAccountPage(
+  account: Account,
+  query: { component?: string; path?: string },
+): ResolvedPage | null {
+  return resolveAccessiblePage(account.menus, account.capabilities, query);
+}
+
+/** 判断当前账号是否可访问指定审核队列页面。 */
 export function canBrowseReview(account: Account, queue: 'comments' | 'messages') {
-  const menuCode = queue === 'comments' ? 'comment' : 'message';
-  const scope = account.capabilities.dataScopes[`blog:${menuCode}:query`];
-  return hasMenu(account.menus, menuCode) && (queue === 'comments' ? !!scope : scope === 'ALL');
+  return canAccessPage(account, queue === 'comments' ? 'content/comment/index' : 'content/message/index');
 }
 
+/** 判断指定审核队列在菜单导航中是否可见。 */
+export function isReviewMenuVisible(account: Account, queue: 'comments' | 'messages') {
+  return isMenuVisible(account, queue === 'comments' ? 'content/comment/index' : 'content/message/index');
+}
+
+/** 判断当前账号是否可访问文章管理页。 */
 export function canBrowseArticles(account: Account) {
-  return hasMenu(account.menus, 'article') && !!account.capabilities.dataScopes['blog:article:query'];
+  return canAccessPage(account, 'content/article/index');
+}
+
+/** 判断文章管理在菜单导航中是否可见。 */
+export function isArticlesMenuVisible(account: Account) {
+  return isMenuVisible(account, 'content/article/index');
+}
+
+/** 判断当前账号是否可访问分类管理页。 */
+export function canBrowseCategories(account: Account) {
+  return canAccessPage(account, 'content/category/index');
+}
+
+/** 判断当前账号是否可访问标签管理页。 */
+export function canBrowseTags(account: Account) {
+  return canAccessPage(account, 'content/tag/index');
+}
+
+/** 判断当前账号是否可访问友链管理页。 */
+export function canBrowseLinks(account: Account) {
+  return canAccessPage(account, 'content/link/index');
+}
+
+/** 判断当前账号是否可访问文件管理页。 */
+export function canBrowseFiles(account: Account) {
+  return canAccessPage(account, 'content/file/index');
+}
+
+/** 判断当前账号是否可访问音乐管理页。 */
+export function canBrowseMusic(account: Account) {
+  return canAccessPage(account, 'content/music/index');
+}
+
+/** 判断当前账号是否可访问邮件订阅管理页。 */
+export function canBrowseSubscriptions(account: Account) {
+  return canAccessPage(account, 'content/rss/index');
+}
+
+/** 判断当前账号是否可访问站点配置页。 */
+export function canBrowseConfigs(account: Account) {
+  return canAccessPage(account, 'system/config/index');
+}
+
+/** 判断当前账号是否可访问站长资料页。 */
+export function canBrowseOwnerProfile(account: Account) {
+  return canAccessPage(account, 'home/profile/index');
+}
+
+/** 判断当前账号是否可访问社交链接页。 */
+export function canBrowseSocials(account: Account) {
+  return canAccessPage(account, 'home/social/index');
+}
+
+/** 判断当前账号是否可访问简历经历页。 */
+export function canBrowseExperiences(account: Account) {
+  return canAccessPage(account, 'cv/experience/index');
+}
+
+/** 判断当前账号是否可访问简历技能页。 */
+export function canBrowseSkills(account: Account) {
+  return canAccessPage(account, 'cv/skill/index');
+}
+
+/** 判断当前账号是否可访问统计报表页。 */
+export function canBrowseStatistics(account: Account) {
+  return canAccessPage(account, 'statistics/overview/index');
+}
+
+/** 判断当前账号是否可访问访客管理页。 */
+export function canBrowseVisitors(account: Account) {
+  return canAccessPage(account, 'statistics/visitor/index');
+}
+
+/** 判断当前账号是否可访问浏览记录页。 */
+export function canBrowsePageViews(account: Account) {
+  return canAccessPage(account, 'statistics/view/index');
 }

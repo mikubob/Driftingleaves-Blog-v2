@@ -11,6 +11,7 @@
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
+    "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.34",
@@ -31,9 +32,15 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "esbuild": "0.28.2",
     "eslint": "9.39.5",
     "eslint-config-expo": "~58.0.4",
-    "typescript": "~6.0.3"
+    "highlight.js": "11.11.1",
+    "markdown-it": "14.3.3",
+    "markdown-it-image-figures": "2.1.1",
+    "md-editor-v3": "6.3.1",
+    "typescript": "~6.0.3",
+    "xss": "1.0.15"
   },
   "scripts": {
     "start": "expo start",

@@ -102,3 +102,10 @@ const formattedText = computed(() => {
 <template>
   <span class="rolling-number">{{ formattedText }}</span>
 </template>
+
+<style scoped>
+.rolling-number {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+</style>

@@ -1,7 +1,10 @@
+import { Image } from 'expo-image';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Linking,
   PermissionsAndroid,
   Platform,
@@ -11,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { readWidgetPlacement, requestWidgetPin } from '@/api/summary';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -21,8 +25,8 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import type { ReviewQueue } from '@/constants/review-queues';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { apiBaseUrl } from '@/lib/api-client';
-import { useSession } from '@/session/session';
+import { apiBaseUrl, isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { canBrowseReview, useSession } from '@/session/session';
 
 import { getAppBuildInfo } from '../../../modules/app-build-info';
 
@@ -32,11 +36,32 @@ export default function MeScreen() {
   const scheme = useColorScheme();
   const isDark = scheme === 'dark';
   const { versionName, buildNumber } = getAppBuildInfo();
-  const { state, signOut, summary, refreshing, refreshSummary, changeWidgetNumbers, changeReviewReminder } =
+  const { state, signOut, restore, summary, refreshing, refreshSummary, changeWidgetNumbers, changeReviewReminder } =
     useSession();
   const [saving, setSaving] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: ToastTone }>();
+  const [widgetPlacement, setWidgetPlacement] = useState<ReturnType<typeof readWidgetPlacement> | null>(null);
+  const [requestingWidget, setRequestingWidget] = useState(false);
+  const [widgetPinFailed, setWidgetPinFailed] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      function refreshWidgetPlacement() {
+        try {
+          setWidgetPlacement(readWidgetPlacement());
+        } catch {
+          setWidgetPlacement(null);
+        }
+      }
+
+      refreshWidgetPlacement();
+      const listener = AppState.addEventListener('change', (status) => {
+        if (status === 'active') refreshWidgetPlacement();
+      });
+      return () => listener.remove();
+    }, []),
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -44,41 +69,82 @@ export default function MeScreen() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  /** 切换待审队列提醒开关，Android 13 及以上首次开启时请求系统通知权限。 */
   async function toggleReminder(queue: ReviewQueue, enabled: boolean) {
     setSaving(true);
     try {
+      // 1. 持久化当前队列的提醒开关状态。
       await changeReviewReminder(queue, enabled);
+      // 2. 开启提醒且系统尚未授予通知权限时，补发 Android 通知权限申请并刷新摘要。
       if (enabled && Platform.OS === 'android' && Platform.Version >= 33 && !summary?.reminders?.notificationsAllowed) {
         await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
         await refreshSummary();
       }
+      // 3. 提示用户最新开关状态。
       setToast({
         text: `${queue === 'comments' ? '待审评论提醒' : '待审留言提醒'}已${enabled ? '开启' : '关闭'}`,
         tone: 'success',
       });
-    } catch {
-      setToast({ text: '未能更新提醒设置，请重试', tone: 'error' });
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setToast({ text: sessionErrorText(failure, '未能更新提醒设置，请重试'), tone: 'error' });
     } finally {
       setSaving(false);
     }
   }
 
+  /** 切换桌面小组件是否展示待审数字。 */
   async function toggleWidgetNumbers(show: boolean) {
     setSaving(true);
     try {
       await changeWidgetNumbers(show);
       setToast({ text: show ? '桌面数字已显示' : '桌面数字已隐藏', tone: 'success' });
-    } catch {
-      setToast({ text: '未能保存桌面设置，请重试', tone: 'error' });
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setToast({ text: sessionErrorText(failure, '未能保存桌面设置，请重试'), tone: 'error' });
     } finally {
       setSaving(false);
     }
   }
 
+  /** 请求系统将桌面小组件固定到主屏幕，不支持或失败时展示手动添加引导。 */
+  async function addWidget() {
+    setRequestingWidget(true);
+    setWidgetPinFailed(false);
+    try {
+      if (await requestWidgetPin()) {
+        setToast({ text: '请在系统弹窗中确认添加', tone: 'neutral' });
+      } else {
+        setWidgetPinFailed(true);
+      }
+    } catch {
+      setWidgetPinFailed(true);
+    } finally {
+      setRequestingWidget(false);
+    }
+  }
+
   if (state.phase !== 'ready') return null;
+  let widgetStatus = '暂时无法读取桌面小组件状态';
+  if (widgetPlacement?.registered) {
+    widgetStatus = widgetPlacement.count > 0 ? `已添加 ${widgetPlacement.count} 个` : '尚未添加';
+  } else if (widgetPlacement) {
+    widgetStatus = '当前安装未登记桌面小组件';
+  }
   const { user } = state.account;
   const accountName = user.nickname || user.username;
   const host = apiBaseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const avatarUri = user.avatar
+    ? user.avatar.startsWith('/')
+      ? `${apiBaseUrl}${user.avatar}`
+      : user.avatar
+    : undefined;
+  const reminderItems = (
+    [
+      ['comments', '待审评论提醒', '新增待审评论时通知'],
+      ['messages', '待审留言提醒', '通知只显示私密留言的数量'],
+    ] as const
+  ).filter(([queue]) => canBrowseReview(state.account, queue));
 
   return (
     <View style={styles.root}>
@@ -89,10 +155,14 @@ export default function MeScreen() {
             { backgroundColor: colors.surface, borderColor: colors.hairline },
             cardShadow(isDark),
           ]}>
-          <View style={[styles.avatar, { backgroundColor: colors.text }]}>
-            <ThemedText themeColor="textOnPrimary" style={styles.avatarText}>
-              {Array.from(accountName)[0]}
-            </ThemedText>
+          <View style={[styles.avatar, { backgroundColor: colors.action }]}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImage} contentFit="cover" accessible={false} />
+            ) : (
+              <ThemedText style={[styles.avatarText, { color: colors.actionText }]}>
+                {Array.from(accountName)[0]}
+              </ThemedText>
+            )}
           </View>
           <View style={styles.account}>
             <ThemedText style={styles.accountName} numberOfLines={1}>
@@ -113,6 +183,8 @@ export default function MeScreen() {
           </View>
         </View>
 
+        <ActionButton label="账号设置" variant="secondary" onPress={() => router.push('/account-settings' as Href)} />
+
         <View style={styles.section}>
           <ThemedText accessibilityRole="header" type="caption" themeColor="textSecondary" style={styles.heading}>
             提醒与后台检查
@@ -123,12 +195,7 @@ export default function MeScreen() {
               { backgroundColor: colors.surface, borderColor: colors.hairline },
               cardShadow(isDark),
             ]}>
-            {(
-              [
-                ['comments', '待审评论提醒', '新增待审评论时通知'],
-                ['messages', '待审留言提醒', '通知只显示私密留言的数量'],
-              ] as const
-            ).map(([queue, label, subtitle], index) => (
+            {reminderItems.map(([queue, label, subtitle], index) => (
               <View key={queue}>
                 {index > 0 && <View style={[styles.divider, { backgroundColor: colors.hairline }]} />}
                 <View style={styles.setting}>
@@ -148,7 +215,7 @@ export default function MeScreen() {
               </View>
             ))}
 
-            <View style={[styles.divider, { backgroundColor: colors.hairline }]} />
+            {reminderItems.length > 0 && <View style={[styles.divider, { backgroundColor: colors.hairline }]} />}
             <Pressable
               accessibilityRole="button"
               onPress={() => void Linking.openSettings()}
@@ -202,6 +269,35 @@ export default function MeScreen() {
               { backgroundColor: colors.surface, borderColor: colors.hairline },
               cardShadow(isDark),
             ]}>
+            {widgetPlacement?.registered && widgetPlacement.pinSupported && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="添加桌面小组件"
+                onPress={() => void addWidget()}
+                disabled={requestingWidget}
+                style={styles.setting}>
+                <ThemedText type="smallBold" style={styles.rowLabel}>
+                  添加桌面小组件
+                </ThemedText>
+                <SymbolView
+                  name={{ ios: 'plus', android: 'add' }}
+                  size={16}
+                  tintColor={colors.textSecondary}
+                  accessible={false}
+                />
+              </Pressable>
+            )}
+            <View style={styles.infoRow}>
+              <ThemedText type="caption" themeColor="textSecondary">
+                {widgetStatus}
+              </ThemedText>
+              {widgetPlacement?.registered && (!widgetPlacement.pinSupported || widgetPinFailed) && (
+                <ThemedText type="caption" themeColor="textSecondary">
+                  长按桌面空白处，打开小组件列表，选择「漂流叶待办」。
+                </ThemedText>
+              )}
+            </View>
+            <View style={[styles.divider, { backgroundColor: colors.hairline }]} />
             <View style={styles.setting}>
               <ThemedText type="smallBold" style={styles.rowLabel}>
                 桌面展示数字
@@ -305,9 +401,14 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     fontSize: 20,

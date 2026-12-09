@@ -46,28 +46,32 @@ public interface StatisticsMapper {
             @Param("now") LocalDateTime now);
 
     /**
-     * 按日期统计每日浏览量，缺失日期由业务层补零。
+     * 按日、月或年统计浏览量，缺失周期由业务层补零。
      *
      * @param begin 开始时间（UTC）
      * @param end 结束时间（UTC）
      * @param site 站点编码，可为空
-     * @return 每日浏览量列表
+     * @return 各周期浏览量列表
+     * @param period 由服务端选择的统计粒度：day、month、year
      */
     List<ViewTrendVO> viewTrend(@Param("begin") LocalDateTime begin,
             @Param("end") LocalDateTime end,
-            @Param("site") String site);
+            @Param("site") String site,
+            @Param("period") String period);
 
     /**
-     * 按首次访问日期统计每日新增访客趋势
+     * 按首次访问时间统计各周期新增访客趋势。
      *
      * @param begin 开始时间（UTC）
      * @param end 结束时间（UTC）
      * @param site 站点编码，可为空
      * @return 访客趋势列表
+     * @param period 由服务端选择的统计粒度：day、month、year
      */
     List<VisitorTrendVO> visitorTrend(@Param("begin") LocalDateTime begin,
             @Param("end") LocalDateTime end,
-            @Param("site") String site);
+            @Param("site") String site,
+            @Param("period") String period);
 
     /**
      * 按访客当前省份统计去重后的访客分布
