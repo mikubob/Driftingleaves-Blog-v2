@@ -314,7 +314,7 @@ const batchActions = computed(() => {
 
 <style scoped>
 .operation-type.el-tag--primary {
-  --el-tag-text-color: #409eff;
+  --el-tag-text-color: var(--admin-text-1);
   --el-tag-bg-color: var(--admin-accent-bg);
   --el-tag-border-color: var(--admin-border);
 }

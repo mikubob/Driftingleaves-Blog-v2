@@ -13,13 +13,14 @@ test('趋势按 UTC 日期合并，保留缺失周期和 BIGINT 字符串', () =
 
   const palette = {
     surface: '#191d24', border: '#2b313e', text: '#e4e7ee',
-    muted: '#8b93a3', accent: '#6ea3f8', secondary: '#9aa2b1',
+    muted: '#8b93a3', accent: '#f4f4f5', secondary: '#9aa2b1',
   }
   const option = makeTrendOption(rows, palette)
 
   assert.deepEqual(option.xAxis.data, ['2026-01-01', '2026-01-02'])
   assert.deepEqual(option.series[0].data, [{ value: null }, { value: '9007199254740993' }])
-  assert.equal(option.series[1].lineStyle.color, palette.secondary)
+  assert.equal(option.series[1].lineStyle.color, palette.muted)
+  assert.equal(option.series[1].lineStyle.type, 'dashed')
   assert.equal(option.tooltip.backgroundColor, palette.surface)
   assert.equal(option.yAxis.splitLine.lineStyle.type, 'dashed')
   assert.equal(option.tooltip.formatter([

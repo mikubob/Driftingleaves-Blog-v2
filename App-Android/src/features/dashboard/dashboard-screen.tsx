@@ -373,15 +373,15 @@ function TrafficMetric({ label, value }: { label: string; value: string | undefi
   );
 }
 
-const chartHeight = 48;
+const chartHeight = 60;
 
 /** 用同一数值范围绘制最近七个 UTC 自然日的 PV 和 UV。 */
 function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
   const colors = useTheme();
   const [width, setWidth] = useState(0);
   const series = [
-    { label: 'PV', color: colors.info, counts: rows.map((row) => Number(row.pageViewCount)) },
-    { label: 'UV', color: colors.textSecondary, counts: rows.map((row) => Number(row.visitorCount)) },
+    { label: 'PV', color: colors.text, opacity: 1, counts: rows.map((row) => Number(row.pageViewCount)) },
+    { label: 'UV', color: colors.textMuted, opacity: 0.55, counts: rows.map((row) => Number(row.visitorCount)) },
   ];
   const max = Math.max(1, ...series.flatMap(({ counts }) => counts));
   const step = width / (rows.length - 1);
@@ -389,15 +389,15 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
   return (
     <View aria-hidden style={styles.trendContent}>
       <View style={styles.legend}>
-        {series.map(({ label, color }) => (
+        {series.map(({ label, color, opacity }) => (
           <View style={styles.legendItem} key={label}>
-            <View style={[styles.legendSwatch, { backgroundColor: color }]} />
+            <View style={[styles.legendSwatch, { backgroundColor: color, opacity }]} />
             <ThemedText type="caption" themeColor="textSecondary">{label}</ThemedText>
           </View>
         ))}
       </View>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.chart}>
-        {width > 0 && series.flatMap(({ label, color, counts }) => counts.slice(1).map((count, index) => {
+        {width > 0 && series.flatMap(({ label, color, opacity, counts }) => counts.slice(1).map((count, index) => {
           const fromY = chartHeight - chartHeight * (counts[index] / max);
           const toY = chartHeight - chartHeight * (count / max);
           const rise = toY - fromY;
@@ -408,6 +408,7 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
               styles.trendLine,
               {
                 backgroundColor: color,
+                opacity,
                 left: (index + 0.5) * step - length / 2,
                 top: (fromY + toY) / 2,
                 width: length,
@@ -448,12 +449,12 @@ const styles = StyleSheet.create({
   todoCard: {
     flexBasis: 150,
     flexGrow: 1,
-    minHeight: 112,
-    padding: 16,
+    minHeight: 124,
+    padding: 18,
     borderRadius: Radii.card,
     borderWidth: 1,
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 14,
   },
   fullCard: {
     flexBasis: '100%',
@@ -505,23 +506,23 @@ const styles = StyleSheet.create({
   kpiCard: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
-    padding: 16,
+    gap: 6,
+    padding: 18,
     borderRadius: Radii.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
   kpiNumber: {
     fontFamily: Fonts.mono,
     fontVariant: ['tabular-nums'],
-    fontSize: 24,
-    lineHeight: 32,
+    fontSize: 28,
+    lineHeight: 34,
     fontWeight: '700',
   },
   trendCard: {
-    minHeight: 48,
+    minHeight: 56,
     justifyContent: 'center',
-    padding: 12,
-    gap: 12,
+    padding: 16,
+    gap: 14,
     borderRadius: Radii.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -554,11 +555,12 @@ const styles = StyleSheet.create({
   menuCard: {
     flexBasis: '46%',
     flexGrow: 1,
-    minHeight: 48,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    padding: 8,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderRadius: Radii.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
@@ -567,12 +569,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   moreButton: {
-    minHeight: 48,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    padding: 8,
+    padding: 10,
     borderRadius: Radii.control,
     borderWidth: StyleSheet.hairlineWidth,
   },

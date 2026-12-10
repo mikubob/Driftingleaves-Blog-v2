@@ -52,9 +52,9 @@
   --el-bg-color-page: var(--admin-bg);
   --el-bg-color-overlay: var(--admin-card);
   --el-fill-color: var(--admin-hover);
-  --el-fill-color-light: var(--admin-hover);
-  --el-fill-color-lighter: var(--admin-hover);
-  --el-fill-color-extra-light: var(--admin-bg);
+  --el-fill-color-light: var(--admin-table-hover);
+  --el-fill-color-lighter: var(--admin-table-stripe);
+  --el-fill-color-extra-light: var(--admin-table-stripe);
   --el-fill-color-dark: var(--el-color-info-light-8);
   --el-fill-color-darker: var(--el-color-info-light-7);
   --el-fill-color-blank: var(--admin-card);

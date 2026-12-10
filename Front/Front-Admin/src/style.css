@@ -10,8 +10,10 @@
   --admin-text-3: #71717a;
   --admin-action: #18181b;
   --admin-action-text: #ffffff;
-  --admin-accent: #2563eb;
-  --admin-accent-bg: #edf3ff;
+  --admin-accent: #18181b;
+  --admin-accent-bg: rgba(24, 24, 27, 0.06);
+  --admin-table-stripe: #fafafa;
+  --admin-table-hover: #f5f6f8;
   --admin-success: #247e4e;
   --admin-success-bg: #eaf7f0;
   --admin-warning: #b45309;
@@ -36,8 +38,10 @@ html.dark {
   --admin-text-3: #8b93a3;
   --admin-action: #f4f4f5;
   --admin-action-text: #111318;
-  --admin-accent: #6ea3f8;
-  --admin-accent-bg: rgba(59, 109, 224, 0.16);
+  --admin-accent: #f4f4f5;
+  --admin-accent-bg: rgba(244, 244, 245, 0.10);
+  --admin-table-stripe: rgba(255, 255, 255, 0.02);
+  --admin-table-hover: rgba(255, 255, 255, 0.045);
   --admin-success: #4cc38a;
   --admin-success-bg: rgba(76, 195, 138, 0.14);
   --admin-warning: #e5ae4d;
@@ -173,10 +177,11 @@ h2 {
 }
 
 .el-table {
-  --el-table-header-bg-color: var(--admin-hover);
+  --el-table-header-bg-color: var(--admin-table-stripe);
   --el-table-header-text-color: var(--admin-text-2);
-  --el-table-row-hover-bg-color: var(--admin-hover);
+  --el-table-row-hover-bg-color: var(--admin-table-hover);
   --el-table-text-color: var(--admin-text-1);
+  --el-table-border-color: var(--admin-border-light);
   font-size: 13px;
 }
 

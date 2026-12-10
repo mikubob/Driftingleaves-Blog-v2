@@ -1,14 +1,25 @@
 <script setup>
-import { computed, inject, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isId, request } from '@/api.js'
 import { useArticleList } from '@/composables/useArticleList.js'
 import ArticleCard from '@/components/ArticleCard.vue'
 import SidebarCard from '@/components/SidebarCard.vue'
 import ListPager from '@/components/ListPager.vue'
+const HomeTimeWidgets = defineAsyncComponent(() => import('@/components/HomeTimeWidgets.vue'))
 const route = useRoute()
 const router = useRouter()
 const { articleTitle, articleMeta } = inject('setHero')
+const showTimeWidgets = ref(false)
+const widgetMediaQuery = window.matchMedia('(min-width: 1221px)')
+const syncWidgets = (event) => {
+  showTimeWidgets.value = event.matches
+}
+onMounted(() => {
+  showTimeWidgets.value = widgetMediaQuery.matches
+  widgetMediaQuery.addEventListener('change', syncWidgets)
+})
+onUnmounted(() => widgetMediaQuery.removeEventListener('change', syncWidgets))
 const { searchKeyword, listing, articles, changePage } = useArticleList(6, async (signal) => {
   const filters = {}
   if (route.params.userId) {
@@ -53,6 +64,9 @@ function clearSearch() {
 <template>
   <div class="home-page">
     <div class="home-content">
+      <div v-if="showTimeWidgets" class="left-widget-col">
+        <HomeTimeWidgets />
+      </div>
       <div class="article-col">
         <header v-if="route.name === 'home'" class="article-toolbar">
           <h2>{{ searchKeyword ? '搜索结果' : '最新文章' }}</h2>
@@ -112,11 +126,16 @@ function clearSearch() {
 
 .home-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(220px, 240px) minmax(0, 1fr) minmax(248px, 280px);
   gap: 24px;
   align-items: start;
-  max-width: 1120px;
-  margin: 0 auto;
+}
+
+.left-widget-col {
+  min-width: 0;
+  position: sticky;
+  top: 74px;
+  align-self: flex-start;
 }
 
 .article-col {
@@ -302,9 +321,43 @@ function clearSearch() {
   border-radius: 0 0 16px 16px;
 }
 
-@media (max-width: 880px) {
+@media (max-width: 1440px) {
   .home-content {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(208px, 224px) minmax(0, 1fr) minmax(236px, 264px);
+    gap: 22px;
+  }
+}
+
+@media (max-width: 1220px) {
+  .home-content {
+    grid-template-columns: minmax(0, 1fr) minmax(236px, 280px);
+    grid-template-areas:
+      'main right'
+      'left right';
+    align-items: start;
+  }
+
+  .article-col {
+    grid-area: main;
+  }
+
+  .left-widget-col {
+    grid-area: left;
+    position: static;
+  }
+
+  :deep(.sidebar) {
+    grid-area: right;
+  }
+}
+
+@media (max-width: 960px) {
+  .home-content {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'main'
+      'left'
+      'right';
   }
 }
 

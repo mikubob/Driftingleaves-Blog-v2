@@ -125,3 +125,22 @@
 | `Front-Home` | `pnpm build`、线上首页与主按钮图标反白实拍 | **全部通过** |
 | `Front-Cv` | `pnpm build`、`pnpm test`（10 项全过）、线上实拍 | **全部通过** |
 | 服务器 Docker | 上传四端 `dist/` 至 `/home/ubuntu/DockerForDriftingLeaves/html/{Home,Blog,Admin,CV}/dist`，执行 `nginx -t` + `nginx -s reload`，核对 `driftingleaves-nginx` 与 `driftingleaves-backend` 状态 | **全部 `healthy`** |
+
+
+---
+
+## 八、黑白单色化与体验回调优化（二期微调）
+
+根据实机与线上走查反馈，对五端进一步完成以下收敛与回调，并已同步重新部署服务器 Docker Nginx 与 MuMu `#14`（VersionCode 11）：
+
+1. **五端彻底去蓝、回归纯黑白灰主色体系**：
+   - 将 Web 四端（`Front-Home`、`Front-Cv`、`Front-Blog`、`Front-Admin`）的强调色 `--*-accent` 与安卓端 `Colors.{light,dark}.info` 统一由蓝色调整为**墨黑 `#18181b`（浅色）/ 素白 `#f4f4f5`（深色）** 及中性浅灰底色；移除 `Front-Admin/src/views/Logs.vue` 中硬编码的 `#409eff`。
+   - 趋势图主/次系列改用黑/白实线 + 中灰虚线（Web Admin）与纯黑/素白 + 半透灰线（Android），既保持清晰区分又不引入蓝色。
+2. **后台表格低对比度优化（`Front-Admin`）**：
+   - 在 `Front-Admin/src/style.css` 与 `element-ui.css` 新增 `--admin-table-stripe`（浅色 `#fafafa` / 深色 `rgba(255,255,255,0.02)`）与 `--admin-table-hover`，替代过深的 `--admin-hover` 作为 `--el-fill-color-lighter`，消除斑马纹每行反差过强的问题。
+3. **博客前台恢复左侧时钟等小组件（`Front-Blog`）**：
+   - 在 `Front-Blog/src/view/Home/index.vue` 恢复左侧 `HomeTimeWidgets`（实时时钟、时间进度、黄历、今日倒计时）与宽屏三栏布局，同时保持深浅色语义变量统一。
+4. **个人主页恢复大气尺寸与统一卡片（`Front-Home`）**：
+   - 主卡 `.card` 恢复 `max-width: 1200px` 与更舒展的内边距/圆角，移除对「博客 / 简历 / 个人网站」三项的黑底重点特化，全部入口回归统一黑白描边卡片风格。
+5. **安卓端舒展留白（`App-Android`）**：
+   - 放大工作台待办卡、今日 PV/UV 指标卡、近 7 日趋势折线区与快捷管理入口的内边距、高度和数字字号，保持大气舒展的黑白灰单色质感。

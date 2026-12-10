@@ -49,8 +49,8 @@ function valueAxis(palette) {
 /** 生成双系列趋势图，按同一日期展示浏览量与新访客。 */
 export function makeTrendOption(rows, palette) {
   const metrics = [
-    { name: '浏览量', key: 'pageViewCount', color: palette.accent },
-    { name: '新访客', key: 'newVisitorCount', color: palette.secondary },
+    { name: '浏览量', key: 'pageViewCount', color: palette.accent, type: 'solid' },
+    { name: '新访客', key: 'newVisitorCount', color: palette.muted, type: 'dashed' },
   ]
   return {
     tooltip: { ...tooltip(palette), trigger: 'axis' },
@@ -62,7 +62,7 @@ export function makeTrendOption(rows, palette) {
       axisLabel: { color: palette.muted, fontSize: 12, hideOverlap: true },
     },
     yAxis: valueAxis(palette),
-    series: metrics.map(({ name, key, color }) => ({
+    series: metrics.map(({ name, key, color, type }) => ({
       name,
       type: 'line',
       data: rows.map((row) => ({ value: row[key] ?? null })),
@@ -70,7 +70,7 @@ export function makeTrendOption(rows, palette) {
       showSymbol: rows.length === 1,
       symbol: 'circle',
       symbolSize: 8,
-      lineStyle: { color, width: 2 },
+      lineStyle: { color, width: 2, type },
       itemStyle: { color },
     })),
   }

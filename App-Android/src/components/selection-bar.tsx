@@ -47,7 +47,7 @@ type SelectionBarProps = {
   actions: readonly SelectionAction[];
 };
 
-/** 统一多选卡片的选中态边框与浅底色，深浅色均采用低眩光品牌蓝高亮。 */
+/** 统一多选卡片的选中态边框与浅底色，深浅色均采用黑白灰克制高亮。 */
 export function selectionCardStyle(colors: ThemePalette, selected: boolean): ViewStyle {
   return {
     backgroundColor: selected ? colors.infoSoft : colors.surface,

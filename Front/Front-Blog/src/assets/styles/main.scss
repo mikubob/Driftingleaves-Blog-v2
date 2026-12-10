@@ -10,8 +10,8 @@ html:root {
   --blog-text: #18181b;
   --blog-text2: #52525b;
   --blog-text3: #71717a;
-  --blog-accent: #2563eb;
-  --blog-accent-bg: #edf3ff;
+  --blog-accent: #18181b;
+  --blog-accent-bg: rgba(24, 24, 27, 0.06);
   --blog-primary-ink: #ffffff;
   --blog-on-image: #ffffff;
   --blog-success-text: #247e4e;
@@ -55,8 +55,8 @@ html:root {
   --el-color-danger-light-9: var(--blog-error-bg);
   --el-color-error: var(--blog-error-text);
   --el-color-error-light-9: var(--blog-error-bg);
-  --el-color-info: var(--blog-accent);
-  --el-color-info-light-9: var(--blog-accent-bg);
+  --el-color-info: var(--blog-text3);
+  --el-color-info-light-9: var(--blog-hover);
   --el-border-radius-base: 12px;
   --el-border-radius-small: 8px;
   --el-border-radius-round: 16px;
@@ -80,8 +80,8 @@ html.dark {
   --blog-text: #e4e7ee;
   --blog-text2: #9aa2b1;
   --blog-text3: #8b93a3;
-  --blog-accent: #6ea3f8;
-  --blog-accent-bg: rgba(59, 109, 224, 0.16);
+  --blog-accent: #f4f4f5;
+  --blog-accent-bg: rgba(244, 244, 245, 0.10);
   --blog-primary-ink: #111318;
   --blog-success-text: #4cc38a;
   --blog-success-bg: rgba(76, 195, 138, 0.14);

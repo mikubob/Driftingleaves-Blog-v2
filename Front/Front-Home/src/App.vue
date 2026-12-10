@@ -42,21 +42,13 @@ const theme = ref(preferredTheme ?? (colorScheme.matches ? 'dark' : 'light'))
 const profile = computed(() => resources.profile.data)
 const site = computed(() => resources.config.data)
 const displayName = computed(() => profile.value?.nickname || site.value?.title || 'DriftingLeaves')
-const linkGroups = computed(() => {
+const allLinks = computed(() => {
   const website = profile.value?.website
-  const socials = resources.socials.data.filter((item) => item.url !== website)
-  const coreLinks = socials.filter((item) =>
-    /博客|简历|\b(?:blog|cv)\b/i.test(item.name) || /^(?:blog|boke|cv|jianli)$/i.test(item.icon || ''),
-  )
-  const mainLinks = (coreLinks.length ? coreLinks : socials).slice(0, 2)
-  const primary = website
-    ? [...mainLinks, { socialId: 'website', name: '个人网站', icon: 'globe', url: website }]
-    : mainLinks
-
-  return [
-    { name: '主要入口', primary: true, items: primary },
-    { name: '社交与外部链接', primary: false, items: socials.filter((item) => !mainLinks.includes(item)) },
-  ]
+  const socials = resources.socials.data
+  if (!website || socials.some((item) => item.url === website)) {
+    return socials
+  }
+  return [...socials, { socialId: 'website', name: '个人网站', icon: 'globe', url: website }]
 })
 const copyrightYears = computed(() => {
   const startYear = site.value?.startDate?.slice(0, 4)
@@ -206,28 +198,23 @@ onBeforeUnmount(() => setRequestFailureHandler())
         </section>
 
         <section class="social-section" aria-label="站点与社交链接" :aria-busy="resources.socials.loading">
-          <template v-for="group in linkGroups" :key="group.name">
-            <nav v-if="group.items.length" :class="group.primary ? 'primary-links' : 'links'" :aria-label="group.name">
-              <a v-for="(item, index) in group.items" :key="item.socialId"
-                class="link" :class="{ 'primary-link': group.primary }" :href="item.url"
-                :target="isMailto(item.url) ? undefined : '_blank'"
-                :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
-                :style="{ '--link-index': Math.min(index, 10) }">
-                <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
-                  class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
-                  @error="failedIcons.add(item.icon)" />
-                <HomeIcon v-else :name="item.icon || 'link'" />
-                <span>{{ item.name }}</span>
-              </a>
-            </nav>
-          </template>
+          <nav v-if="allLinks.length" class="links" aria-label="站点与社交链接">
+            <a v-for="(item, index) in allLinks" :key="item.socialId"
+              class="link" :href="item.url"
+              :target="isMailto(item.url) ? undefined : '_blank'"
+              :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
+              :style="{ '--link-index': Math.min(index, 10) }">
+              <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
+                class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
+                @error="failedIcons.add(item.icon)" />
+              <HomeIcon v-else :name="item.icon || 'link'" />
+              <span>{{ item.name }}</span>
+            </a>
+          </nav>
           <template v-if="resources.socials.loading">
             <p class="sr-only" role="status">正在加载社交链接…</p>
-            <div v-if="!profile?.website" class="primary-links" aria-hidden="true">
-              <span v-for="index in 2" :key="index" class="skeleton skeleton-primary-link"></span>
-            </div>
             <div class="links" aria-hidden="true">
-              <span v-for="index in 2" :key="index" class="skeleton skeleton-link"></span>
+              <span v-for="index in 4" :key="index" class="skeleton skeleton-link"></span>
             </div>
           </template>
           <div v-else-if="resources.socials.error" class="feedback" role="status">
