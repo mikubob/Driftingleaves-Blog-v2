@@ -32,7 +32,7 @@ import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { useSession } from '@/session/session';
 
 import { ArticleConflict } from './article-conflict';
@@ -167,14 +167,6 @@ function ArticleEditor({ id }: { id?: string }) {
     (!!existing || editable);
   const canUpload = editable && !!permissions?.includes('blog:file:upload');
   const canUploadCover = canUpload && (!!existing || updateScope === 'ALL' || updateScope === 'SELF');
-  const coverFileId = fields.coverUrl?.match(/^\/api\/v1\/blog\/articles\/\d+\/files\/(\d+)\/content$/)?.[1];
-  const resolvedCoverPreview = coverFileId && localImages[coverFileId]
-    ? localImages[coverFileId]
-    : fields.coverUrl
-      ? fields.coverUrl.startsWith('/')
-        ? `${apiBaseUrl}${fields.coverUrl}`
-        : fields.coverUrl
-      : undefined;
   const localOnlyImages = Object.fromEntries(
     Object.entries(localImages).filter(([fileId]) => {
       const target = `/api/v1/blog/articles/${existing?.articleId}/files/${fileId}/content`;
@@ -916,12 +908,12 @@ function ArticleEditor({ id }: { id?: string }) {
           editable={editable}
           queryCategories={!!permissions?.includes('blog:category:query')}
           queryTags={!!permissions?.includes('blog:tag:query')}
-          coverPreview={resolvedCoverPreview}
+          localImages={localImages}
           uploadProgress={progress}
           coverUpload={canUploadCover ? {
             saving,
             uploading,
-            label: existing ? '上传封面' : '保存草稿并上传',
+            label: existing ? undefined : '保存草稿并上传',
             disabled: createUncertain,
             onPress: async () => {
               Keyboard.dismiss();

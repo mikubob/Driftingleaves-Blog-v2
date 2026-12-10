@@ -19,11 +19,12 @@ import {
   type LinkSource,
   type LinkStatus,
 } from '@/api/link';
+import { readSystemDictionary } from '@/api/system';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
-import { FilterDrawer, FilterOptionGroup } from '@/components/filter-drawer';
+import { FilterDrawer, FilterOptionGroup, SearchableFilterOptions, type FilterOption } from '@/components/filter-drawer';
 import { ManualOrderSheet } from '@/components/manual-order-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
@@ -36,7 +37,9 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { ImageUploadField } from '@/components/image-upload-field';
+import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseLinks, hasPermission, useSession } from '@/session/session';
 
 const statusLabels: Record<LinkStatus, string> = { 0: '待审核', 1: '展示中', 2: '已驳回/下架' };
@@ -55,6 +58,7 @@ export default function LinksScreen() {
   const canUpdate = !!account && hasPermission(account, 'blog:link:update');
   const canDelete = !!account && hasPermission(account, 'blog:link:delete');
   const canUpload = !!account && hasPermission(account, 'blog:file:upload');
+  const canReadApplicants = !!account && hasPermission(account, 'sys:user:query');
 
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -98,6 +102,8 @@ export default function LinksScreen() {
   const [sortInput, setSortInput] = useState('0');
   const [statusInput, setStatusInput] = useState<LinkStatus>(0);
   const [applicantIdInput, setApplicantIdInput] = useState('');
+  const [applicantDirectory, setApplicantDirectory] = useState<{ generation: string; options: FilterOption<string>[] }>();
+  const applicantOptions = applicantDirectory?.generation === generation ? applicantDirectory?.options ?? [] : [];
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
@@ -109,6 +115,23 @@ export default function LinksScreen() {
   const requestNumber = useRef(0);
   const detailRequest = useRef(0);
   const paging = useRef(false);
+
+  useEffect(() => {
+    if (!editorMode || !generation || !canReadApplicants) return;
+    let active = true;
+    void readSystemDictionary(generation, 'users').then((users) => {
+      if (!active) return;
+      const options = users.flatMap((user) => typeof user.userId === 'string'
+        ? [{ value: user.userId, label: `${user.nickname || user.username || user.userId} · ${user.userId}` }]
+        : []);
+      setApplicantDirectory({ generation, options });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setApplicantDirectory(undefined);
+      if (isSessionEnded(error)) void restore();
+    });
+    return () => { active = false; };
+  }, [canReadApplicants, editorMode, generation, restore]);
 
   useEffect(() => {
     if (!notice) return;
@@ -309,13 +332,11 @@ export default function LinksScreen() {
   /** 选择本地图片并上传为友链公开展示头像。 */
   async function pickAndUploadAvatar() {
     if (!generation || !canUpload || uploadingAvatar || saving) return;
-    // 1. 调起系统图片选择器，用户取消时直接返回。
-    const picked = await pickAdminFile(generation, 'image');
-    if (!picked) return;
-    // 2. 上传公开展示图并回填头像输入框。
     setUploadingAvatar(true);
     setFormError('');
     try {
+      const picked = await pickAdminFile(generation, 'image');
+      if (!picked) return;
       const publicUrl = await trackUpload(picked.name, (onProgress) =>
         uploadDisplayImage(generation, picked.uri, 'LINK_AVATAR', onProgress),
       );
@@ -838,22 +859,16 @@ export default function LinksScreen() {
               />
             </View>
             <View style={styles.fieldGroup}>
-              <View style={styles.rowBetween}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  站点头像 URL（可选）
-                </ThemedText>
-                {canUpload && (
-                  <PressableScale
-                    accessibilityRole="button"
-                    accessibilityLabel="上传友链头像"
-                    disabled={uploadingAvatar}
-                    onPress={() => void pickAndUploadAvatar()}>
-                    <ThemedText type="caption" themeColor="text">
-                      {uploadingAvatar ? '上传中…' : '上传展示图'}
-                    </ThemedText>
-                  </PressableScale>
-                )}
-              </View>
+              <ThemedText type="smallBold" themeColor="textSecondary">站点头像 URL（可选）</ThemedText>
+              <ImageUploadField
+                kind="link"
+                uri={resolveImageUrl(avatarInput, apiBaseUrl)}
+                uploading={uploadingAvatar}
+                uploadDisabled={saving}
+                progress={progress}
+                notice={formError}
+                onUpload={canUpload ? () => void pickAndUploadAvatar() : undefined}
+              />
               <FileUploadProgress progress={progress} />
               <TextInput
                 accessibilityLabel="头像地址"
@@ -879,7 +894,11 @@ export default function LinksScreen() {
                 style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
               />
             </View>
-            <View style={styles.fieldGroup}>
+            {canReadApplicants && applicantOptions.length > 0 ? (
+              <SearchableFilterOptions label="绑定申请人账号" options={applicantOptions}
+                value={applicantIdInput} onChange={setApplicantIdInput} disabled={saving}
+                emptyLabel="不绑定" customCode={/^[1-9]\d{0,18}$/} />
+            ) : <View style={styles.fieldGroup}>
               <ThemedText type="smallBold" themeColor="textSecondary">
                 绑定申请人账号 ID（可选，填写即绑定指定账号）
               </ThemedText>
@@ -892,7 +911,7 @@ export default function LinksScreen() {
                 onChangeText={setApplicantIdInput}
                 style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
               />
-            </View>
+            </View>}
             <View style={styles.fieldGroup}>
               <ThemedText type="smallBold" themeColor="textSecondary">
                 排序权重

@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.functions.Coroutine
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -475,9 +477,9 @@ class MobileSessionModule : Module() {
       }
     }
 
-    AsyncFunction("saveImageToGallery") Coroutine { imageUrl: String, filename: String? ->
+    AsyncFunction("saveImageToGallery") Coroutine { imageUrl: String, filename: String?, generation: String? ->
       withContext(Dispatchers.IO) {
-        saveImageToSystemGallery(context(), imageUrl, filename)
+        saveImageToSystemGallery(context(), imageUrl, filename, generation)
       }
     }
 
@@ -798,71 +800,89 @@ private fun isAllowedAdminRequest(method: String, path: String): Boolean {
 }
 
 /** 下载公开图片并写入系统相册（Pictures/DriftingLeaves），供头像大图预览保存。 */
-private fun saveImageToSystemGallery(context: Context, imageUrl: String, preferredName: String?): String {
+/** 保存公开图片、已选图片或当前会话下载的封面。 */
+private fun saveImageToSystemGallery(
+  context: Context,
+  imageUrl: String,
+  preferredName: String?,
+  generation: String?
+): String {
+  fun failure(message: String) = JSONObject().put("saved", false).put("message", message).toString()
   val trimmed = imageUrl.trim()
   val parsed = try {
     URI(trimmed)
   } catch (_: Exception) {
-    return JSONObject().put("saved", false).put("message", "图片地址无效").toString()
+    return failure("图片地址无效")
   }
   val scheme = parsed.scheme?.lowercase(Locale.ROOT)
-  if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) {
-    return JSONObject().put("saved", false).put("message", "仅支持保存 HTTP/HTTPS 图片").toString()
-  }
-
-  val connection = (URL(trimmed).openConnection() as HttpURLConnection).apply {
-    connectTimeout = 10_000
-    readTimeout = 20_000
-    instanceFollowRedirects = true
-    requestMethod = "GET"
-  }
+  val local = scheme == "content" || scheme == "file"
+  val maxBytes = 20 * 1024 * 1024
   val bytes: ByteArray
   val contentType: String
   try {
-    val status = connection.responseCode
-    if (status !in 200..299) {
-      return JSONObject().put("saved", false).put("message", "下载图片失败（HTTP $status）").toString()
-    }
-    contentType = (connection.contentType ?: "").substringBefore(';').trim().lowercase(Locale.ROOT)
-    val maxBytes = 20 * 1024 * 1024
-    val buffer = java.io.ByteArrayOutputStream()
-    connection.inputStream.use { input ->
+    fun InputStream.readImage(): ByteArray? {
+      val buffer = java.io.ByteArrayOutputStream()
       val chunk = ByteArray(8192)
-      var total = 0
       while (true) {
-        val read = input.read(chunk)
+        val read = read(chunk)
         if (read < 0) break
-        total += read
-        if (total > maxBytes) {
-          return JSONObject().put("saved", false).put("message", "图片超过 20 MiB 限制").toString()
-        }
+        if (buffer.size() + read > maxBytes) return null
         buffer.write(chunk, 0, read)
       }
+      return buffer.toByteArray()
     }
-    bytes = buffer.toByteArray()
-    if (bytes.isEmpty()) {
-      return JSONObject().put("saved", false).put("message", "图片内容为空").toString()
+    if (local) {
+      if (generation == null || MobileCredentials.load(context).generation != generation) {
+        return failure("会话已切换")
+      }
+      val uri = Uri.parse(trimmed)
+      if (scheme == "file") {
+        val cache = File(context.cacheDir, "admin-files/$generation").canonicalFile
+        val file = File(parsed).canonicalFile
+        if (file.parentFile != cache || !file.isFile) return failure("图片已失效")
+        contentType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension).orEmpty()
+        bytes = file.inputStream().use { it.readImage() } ?: return failure("图片超过 20 MiB 限制")
+      } else {
+        val resolver = context.contentResolver
+        contentType = resolver.getType(uri).orEmpty()
+        if (contentType !in articleImageExtensions) return failure("图片格式不支持")
+        val input = resolver.openInputStream(uri) ?: return failure("图片已失效")
+        bytes = input.use { it.readImage() } ?: return failure("图片超过 20 MiB 限制")
+      }
+      if (MobileCredentials.load(context).generation != generation) return failure("会话已切换")
+    } else {
+      if ((scheme != "http" && scheme != "https") || parsed.host.isNullOrBlank()) {
+        return failure("图片地址无效")
+      }
+      val connection = (URL(trimmed).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 20_000
+        instanceFollowRedirects = true
+        requestMethod = "GET"
+      }
+      try {
+        val status = connection.responseCode
+        if (status !in 200..299) return failure("下载图片失败（HTTP $status）")
+        contentType = connection.contentType.orEmpty().substringBefore(';').trim().lowercase(Locale.ROOT)
+        bytes = connection.inputStream.use { it.readImage() } ?: return failure("图片超过 20 MiB 限制")
+      } finally {
+        connection.disconnect()
+      }
     }
   } catch (_: Exception) {
-    return JSONObject().put("saved", false).put("message", "下载图片失败，请检查网络").toString()
-  } finally {
-    connection.disconnect()
+    return failure(if (local) "读取图片失败" else "下载图片失败，请检查网络")
   }
+  if (bytes.isEmpty()) return failure("图片内容为空")
 
   val mime = when {
-    contentType == "image/png" || (bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) -> "image/png"
-    contentType == "image/webp" -> "image/webp"
-    contentType == "image/gif" -> "image/gif"
-    else -> "image/jpeg"
+    contentType.startsWith("image/") -> contentType
+    bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "image/png"
+    bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() -> "image/jpeg"
+    else -> return failure("图片格式不支持")
   }
-  val ext = when (mime) {
-    "image/png" -> "png"
-    "image/webp" -> "webp"
-    "image/gif" -> "gif"
-    else -> "jpg"
-  }
+  val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: return failure("图片格式不支持")
   val baseName = preferredName?.trim()?.replace(Regex("[^a-zA-Z0-9_-]"), "")?.take(40).orEmpty()
-    .ifEmpty { "avatar_${System.currentTimeMillis()}" }
+    .ifEmpty { "image_${System.currentTimeMillis()}" }
   val displayName = "$baseName.$ext"
 
   return try {
@@ -896,7 +916,7 @@ private fun saveImageToSystemGallery(context: Context, imageUrl: String, preferr
       target.writeBytes(bytes)
       MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
     }
-    JSONObject().put("saved", true).put("message", "头像已保存到相册").toString()
+    JSONObject().put("saved", true).toString()
   } catch (_: Exception) {
     JSONObject().put("saved", false).put("message", "保存到相册失败").toString()
   }

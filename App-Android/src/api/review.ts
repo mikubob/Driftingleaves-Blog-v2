@@ -125,7 +125,7 @@ export async function readAdminComments(
   return data;
 }
 
-/** 分页查询后台全部留言列表，支持状态、私密标记、用户 ID 和父级 ID 筛选。 */
+/** 分页查询后台全部留言列表，支持状态、私密标记、用户 ID、父级 ID 和时间筛选。 */
 export async function readAdminMessages(
   generation: string,
   params: {
@@ -135,6 +135,8 @@ export async function readAdminMessages(
     isSecret?: 0 | 1 | null;
     userId?: string;
     parentId?: string;
+    begin?: string;
+    end?: string;
   },
 ): Promise<AdminDiscussionPage> {
   const query = new URLSearchParams({
@@ -149,6 +151,8 @@ export async function readAdminMessages(
   }
   if (params.userId?.trim()) query.set('userId', params.userId.trim());
   if (params.parentId?.trim()) query.set('parentId', params.parentId.trim());
+  if (params.begin) query.set('begin', params.begin);
+  if (params.end) query.set('end', params.end);
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,

@@ -8,7 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import { readSystemList, systemRequest, type OAuthBinding } from '@/api/system';
 import { AdminScreen } from '@/components/admin-screen';
-import { AvatarPreviewModal } from '@/components/avatar-preview-modal';
+import { ImagePreviewModal } from '@/components/image-preview-modal';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard } from '@/components/resource-state-view';
@@ -199,7 +199,7 @@ function Profile({ account, onToast }: { account: Account; onToast: ToastHandler
           {action.feedback?.failed && <ActionButton label="重新核验账号" variant="secondary" onPress={() => void revalidateAccount()} />}
         </Actions>
       </Panel>
-      <AvatarPreviewModal
+      <ImagePreviewModal
         visible={avatarViewerOpen}
         uri={avatarPreview}
         filename={`avatar_${user.username}`}

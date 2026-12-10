@@ -33,6 +33,7 @@ import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
 import { FilterDrawer, FilterOptionGroup } from '@/components/filter-drawer';
+import { ImageUploadField } from '@/components/image-upload-field';
 import { ManualOrderSheet } from '@/components/manual-order-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
@@ -42,6 +43,7 @@ import { ToolbarButton } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
+import { useCoverPreview } from '@/hooks/use-cover-preview';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
@@ -118,6 +120,13 @@ export default function MusicScreen() {
   const [formError, setFormError] = useState('');
   const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
+  const restoreCoverSession = useCallback(() => { void restore(); }, [restore]);
+  const cover = useCoverPreview({
+    value: editorMode && generation ? coverInput : undefined,
+    kind: 'music',
+    generation: generation ?? '',
+    onSessionError: restoreCoverSession,
+  });
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
 
@@ -351,23 +360,36 @@ export default function MusicScreen() {
     setFormConflict(false);
   }
 
-  /** 按字段类型选择并上传曲目所需的封面、音频或歌词文件。 */
-  async function uploadField(field: 'audio' | 'lyric' | 'cover') {
+  /** 上传公开封面并回填地址。 */
+  async function uploadCover() {
+    if (!generation || !canUpload || uploadingField || saving) return;
+    setUploadingField('cover');
+    setFormError('');
+    try {
+      const picked = await pickAdminFile(generation, 'image');
+      if (!picked) return;
+      const publicUrl = await trackUpload(picked.name, (onProgress) =>
+        uploadDisplayImage(generation, picked.uri, 'MUSIC_COVER', onProgress),
+      );
+      setCoverInput(publicUrl);
+      setNotice({ text: '封面已上传并回填表单，保存曲目后生效', tone: 'success' });
+    } catch (failure) {
+      if (isSessionEnded(failure)) void restore();
+      else setFormError(sessionErrorText(failure, '文件上传失败'));
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  /** 选择并上传曲目的音频或歌词文件。 */
+  async function uploadField(field: 'audio' | 'lyric') {
     if (!generation || !canUpload) return;
-    // 1. 按字段类型调起系统选择器，用户取消时直接返回。
-    const picked = await pickAdminFile(generation, field === 'cover' ? 'image' : field);
+    const picked = await pickAdminFile(generation, field);
     if (!picked) return;
-    // 2. 封面走公开展示图上传，音频与歌词走受控附件上传并回填对应表单项。
     setUploadingField(field);
     setFormError('');
     try {
-      if (field === 'cover') {
-        const publicUrl = await trackUpload(picked.name, (onProgress) =>
-          uploadDisplayImage(generation, picked.uri, 'MUSIC_COVER', onProgress),
-        );
-        setCoverInput(publicUrl);
-        setNotice({ text: '封面已上传并回填表单，保存曲目后生效', tone: 'success' });
-      } else if (field === 'audio') {
+      if (field === 'audio') {
         const uploaded = await trackUpload(picked.name, (onProgress) =>
           uploadAttachmentFile(generation, picked.uri, 'SONG', onProgress),
         );
@@ -959,22 +981,17 @@ export default function MusicScreen() {
               />
             )}
             <View style={styles.fieldGroup}>
-              <View style={styles.rowBetween}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  封面图地址（可选）
-                </ThemedText>
-                {canUpload && (
-                  <PressableScale
-                    accessibilityRole="button"
-                    accessibilityLabel="上传封面"
-                    disabled={!!uploadingField}
-                    onPress={() => void uploadField('cover')}>
-                    <ThemedText type="caption" themeColor="text">
-                      {uploadingField === 'cover' ? '上传中…' : '上传公开封面'}
-                    </ThemedText>
-                  </PressableScale>
-                )}
-              </View>
+              <ThemedText type="smallBold" themeColor="textSecondary">封面图地址（可选）</ThemedText>
+              <ImageUploadField
+                kind="music"
+                {...cover}
+                generation={generation}
+                uploading={uploadingField === 'cover'}
+                uploadDisabled={saving || !!uploadingField}
+                progress={uploadingField === 'cover' ? progress : null}
+                notice={formError}
+                onUpload={canUpload ? () => void uploadCover() : undefined}
+              />
               <TextInput
                 accessibilityLabel="封面图地址"
                 placeholder="https://... 或留空"

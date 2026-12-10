@@ -11,8 +11,12 @@
   <body>
     <header>
       <h1 id="article-title"></h1>
-      <label>排版 <select id="theme" aria-label="预览排版"></select></label>
-      <details id="outline"><summary>文章目录</summary><ul></ul></details>
+      <div class="preview-toolbar">
+        <button type="button" id="theme" aria-expanded="false" aria-controls="theme-options">排版</button>
+        <button type="button" id="outline-toggle" aria-expanded="false" aria-controls="outline" hidden>文章目录</button>
+      </div>
+      <div id="theme-options" class="preview-panel" role="group" aria-label="预览排版" hidden></div>
+      <nav id="outline" class="preview-panel" aria-label="文章目录" hidden><ul></ul></nav>
     </header>
     <main class="md-editor"><div class="md-editor-preview"></div></main>
   </body>

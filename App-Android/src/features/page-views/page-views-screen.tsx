@@ -1,14 +1,14 @@
-import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
 
 import { batchDeletePageViews, readPageViews, type PageViewItem } from '@/api/page-view';
 import type { SiteCode } from '@/api/statistics';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
+import { DateTimeRangeFields } from '@/components/date-time-range-fields';
 import { DetailCard, DetailRow } from '@/components/detail-card';
 import { FilterDrawer } from '@/components/filter-drawer';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
@@ -22,6 +22,7 @@ import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { dateTimeRangeError } from '@/lib/date-time-range';
 import { canBrowsePageViews, hasAllScope, useSession } from '@/session/session';
 
 const SITE_LABELS: Record<string, string> = { home: '主页', blog: '博客', cv: '简历' };
@@ -63,7 +64,6 @@ export default function PageViewsScreen() {
   const [draftEnd, setDraftEnd] = useState('');
   const [filterError, setFilterError] = useState('');
   const [exactTime, setExactTime] = useState(false);
-  const [timePicker, setTimePicker] = useState<{ field: 'begin' | 'end'; mode: 'date' | 'time'; value: Date } | null>(null);
 
   const [rows, setRows] = useState<PageViewItem[]>([]);
   const [total, setTotal] = useState('0');
@@ -193,14 +193,6 @@ export default function PageViewsScreen() {
     setSiteCode(next);
   }
 
-  /** 选定本地日期和时间后，按 UTC 时间筛选浏览记录。 */
-  function openTimePicker(field: 'begin' | 'end') {
-    const current = field === 'begin' ? draftBegin : draftEnd;
-    const date = new Date(current);
-    Keyboard.dismiss();
-    setTimePicker({ field, mode: 'date', value: Number.isNaN(date.getTime()) ? new Date() : date });
-  }
-
   /** 校验筛选条件，仅在已生效的条件改变时清空列表。 */
   function applyFilters() {
     const visitorId = draftVisitorId.trim();
@@ -214,19 +206,9 @@ export default function PageViewsScreen() {
       setFilterError('ID 必须为 1–19 位数字，且不能以 0 开头');
       return;
     }
-    const invalidTime = [begin, end].some((value) => {
-      if (!value) return false;
-      const date = new Date(value);
-      return !/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ||
-        Number.isNaN(date.getTime()) || date.toISOString() !== value;
-    });
-    if (invalidTime) {
-      setExactTime(true);
-      setFilterError('请填写 UTC 时间，精确到毫秒');
-      return;
-    }
-    if (begin && end && begin >= end) {
-      setFilterError('结束时间必须晚于开始时间');
+    const rangeError = dateTimeRangeError({ begin, end });
+    if (rangeError) {
+      setFilterError(rangeError);
       return;
     }
     setFilterError('');
@@ -424,12 +406,10 @@ export default function PageViewsScreen() {
           title="筛选浏览记录"
           error={filterError}
           close={() => {
-            setTimePicker(null);
             setFilterError('');
             setFilterOpen(false);
           }}
           onReset={() => {
-            setTimePicker(null);
             setFilterError('');
             setFilterOpen(false);
             if (hasDrawerFilters) {
@@ -515,64 +495,14 @@ export default function PageViewsScreen() {
                 style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
               />
             </View>
-            {([
-              { field: 'begin', label: '开始时间（含）', value: draftBegin, update: setDraftBegin },
-              { field: 'end', label: '结束时间（不含）', value: draftEnd, update: setDraftEnd },
-            ] as const).map(({ field, label, value, update }) => (
-              <View key={field} style={styles.field}>
-                <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-                {exactTime ? (
-                  <TextInput
-                    accessibilityLabel={label}
-                    value={value}
-                    onChangeText={update}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    placeholder="2026-12-01T00:00:00.000Z"
-                    placeholderTextColor={colors.textMuted}
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-                  />
-                ) : <View style={styles.timeRow}>
-                  <ActionButton
-                    label={value ? formatLocalTime(value) : '选择日期和时间'}
-                    accessibilityLabel={value ? `${label}，${formatLocalTime(value)}` : `选择${label}`}
-                    variant="secondary"
-                    style={styles.timeButton}
-                    onPress={() => openTimePicker(field)}
-                  />
-                  {!!value && <ActionButton label="清除" accessibilityLabel={`清除${label}`} variant="ghost" onPress={() => {
-                    update('');
-                    setFilterError('');
-                  }} />}
-                </View>}
-              </View>
-            ))}
-            <ActionButton label={exactTime ? '使用日期和时间选择器' : '输入精确 UTC 时间'} variant="ghost"
-              onPress={() => setExactTime((current) => !current)} />
-          </View>
-          {timePicker && (
-            <DateTimePicker
-              key={timePicker.mode}
-              mode={timePicker.mode}
-              value={timePicker.value}
-              is24Hour
-              accentColor={colors.info}
-              positiveButton={{ label: timePicker.mode === 'date' ? '下一步' : '确定' }}
-              negativeButton={{ label: '取消' }}
-              onDismiss={() => setTimePicker(null)}
-              onValueChange={(_, selected) => {
-                if (timePicker.mode === 'date') {
-                  setTimePicker({ ...timePicker, mode: 'time', value: selected });
-                  return;
-                }
-                selected.setSeconds(0, 0);
-                if (timePicker.field === 'begin') setDraftBegin(selected.toISOString());
-                else setDraftEnd(selected.toISOString());
+            <DateTimeRangeFields begin={draftBegin} end={draftEnd} exact={exactTime}
+              onToggleExact={() => setExactTime((current) => !current)}
+              onChange={(key, value) => {
+                if (key === 'begin') setDraftBegin(value);
+                else setDraftEnd(value);
                 setFilterError('');
-                setTimePicker(null);
-              }}
-            />
-          )}
+              }} />
+          </View>
         </FilterDrawer>
       ) : null}
 
@@ -640,8 +570,6 @@ const styles = StyleSheet.create({
   filterFields: { gap: 12 },
   field: { gap: 6 },
   input: { minHeight: 48, borderWidth: 1, borderRadius: Radii.control, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  timeButton: { flex: 1, minWidth: 0 },
   detailBody: { gap: 12, paddingBottom: 16 },
   confirmBox: { gap: 14, paddingBottom: 12 },
 });

@@ -59,7 +59,7 @@ type NativeMobileSession = {
     uploadId: string,
   ): Promise<string>;
   downloadAdminFile(baseUrl: string, generation: string, fileId: string): Promise<string>;
-  saveImageToGallery(imageUrl: string, filename: string | null): Promise<string>;
+  saveImageToGallery(imageUrl: string, filename: string | null, generation: string | null): Promise<string>;
   playAudio(source: string, generation: string): Promise<string>;
   stopAudio(): Promise<string>;
   audioState(): string;

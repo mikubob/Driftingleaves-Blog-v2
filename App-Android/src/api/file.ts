@@ -187,13 +187,14 @@ export function formatFileSize(bytesText: string | number | null | undefined): s
   return `${(value / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-/** 将公开图片保存到系统相册（Pictures/DriftingLeaves）。 */
+/** 将图片保存到系统相册（Pictures/DriftingLeaves）。 */
 export async function saveImageToGallery(
   imageUrl: string,
   filename?: string,
-): Promise<{ saved: boolean; message: string }> {
-  const raw = await nativeSession().saveImageToGallery(imageUrl, filename ?? null);
-  return JSON.parse(raw) as { saved: boolean; message: string };
+  generation?: string,
+): Promise<{ saved: boolean; message?: string }> {
+  const raw = await nativeSession().saveImageToGallery(imageUrl, filename ?? null, generation ?? null);
+  return JSON.parse(raw) as { saved: boolean; message?: string };
 }
 
 /** 播放本地缓存或外部音频地址。 */

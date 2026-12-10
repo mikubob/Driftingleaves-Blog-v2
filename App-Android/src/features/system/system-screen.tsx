@@ -12,7 +12,6 @@ import {
 import { AdminScreen } from '@/components/admin-screen';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { BottomSheet } from '@/components/bottom-sheet';
-import { FilterDrawer } from '@/components/filter-drawer';
 import { ManualOrderSheet } from '@/components/manual-order-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard } from '@/components/resource-state-view';
@@ -27,8 +26,9 @@ import { flattenMenus } from '@/session/navigation';
 import { hasAllScope, hasPermission, useSession, type Account } from '@/session/session';
 import { MenuTree } from './menu-tree';
 import { SystemDetail, SystemEditor } from './system-detail';
-import { Actions, Fields, LoadState, Panel, recordText, toggleId, useSystemAction, useSystemRead,
+import { Actions, LoadState, Panel, recordText, toggleId, useSystemAction, useSystemRead,
   type Values } from './system-controls';
+import { SystemFilterDrawer } from './system-filter-drawer';
 import { formatLogOperationType, resources } from './system-resources';
 
 type BatchAction = 'enable' | 'disable' | 'delete';
@@ -54,7 +54,6 @@ export default function SystemScreen({ resource, account, title }: { resource: S
   const spec = resources[resource];
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Values>({});
-  const [draftFilters, setDraftFilters] = useState<Values>({});
   const [selection, setSelection] = useState<string[] | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [confirmBatch, setConfirmBatch] = useState<{
@@ -323,10 +322,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
       </PressableScale>
     }>
       <Actions>
-        {spec.filters.length > 0 && <ToolbarButton icon="filter" label="筛选条件" active={Object.values(filters).some(Boolean)} disabled={action.busy} onPress={() => {
-          setDraftFilters(filters);
-          setSheet({ type: 'filters' });
-        }} />}
+        {spec.filters.length > 0 && <ToolbarButton icon="filter" label="筛选条件" active={Object.values(filters).some(Boolean)}
+          disabled={action.busy} onPress={() => setSheet({ type: 'filters' })} />}
         {canCreate && <ActionButton label="新建" disabled={action.busy} onPress={() => setSheet({ type: 'create', parentId: null })} />}
         {resource === 'menus' && canUpdate && <ToolbarButton icon="sort" label="根节点排序" disabled={action.busy}
           onPress={() => setSheet({ type: 'order', parentId: null })} />}
@@ -363,11 +360,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
         </Actions>
       )}
       {sheet?.type === 'filters' && (
-        <FilterDrawer close={close} onReset={() => applyFilters({})} onApply={() => applyFilters(draftFilters)}>
-          <Fields fields={spec.filters} values={draftFilters} onChange={(key, value) => {
-            setDraftFilters((current) => ({ ...current, [key]: value }));
-          }} />
-        </FilterDrawer>
+        <SystemFilterDrawer resource={resource} generation={generation} filters={filters}
+          canReadRoles={hasPermission(account, 'sys:role:query')} close={close} apply={applyFilters} />
       )}
       {sheet?.type === 'create' && canCreate && (
         <BottomSheet
@@ -381,6 +375,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
             onToast={showToast}
             parentId={sheet.parentId}
             parentMenuType={sheet.parentMenuType}
+            menuTree={result.data?.tree ?? undefined}
           />
         </BottomSheet>
       )}
@@ -390,7 +385,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           dismissDisabled={action.busy}
           close={close}
           toast={toast ? { message: toast.text, tone: toast.tone } : undefined}>
-          <SystemDetail {...{ account, resource }} id={sheet.id} onSaved={saved} onToast={showToast} />
+          <SystemDetail {...{ account, resource }} id={sheet.id} onSaved={saved} onToast={showToast}
+            menuTree={result.data?.tree ?? undefined} />
         </BottomSheet>
       )}
       {sheet?.type === 'order' && canUpdate && (

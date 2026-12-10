@@ -81,8 +81,8 @@ export async function submitSystemBatch(
   }
 }
 
-/** 分页读取完整字典，供角色分配及授权使用。 */
-export async function readSystemDictionary(generation: string, resource: 'roles' | 'permissions') {
+/** 分页读取系统选项，供筛选、关联和授权使用。 */
+export async function readSystemDictionary(generation: string, resource: 'roles' | 'permissions' | 'users') {
   const first = await readSystemPage(generation, resource, 1, {}, 100);
   const records = [...first.records];
   for (let page = 2; page <= Number(first.totalPages); page += 1) {

@@ -6,7 +6,7 @@ import { Image, StyleSheet, TextInput, useColorScheme, View } from 'react-native
 import { readSiteOwnerProfile, saveSiteOwnerProfile, type SiteOwnerProfile } from '@/api/config';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import { AdminScreen } from '@/components/admin-screen';
-import { AvatarPreviewModal } from '@/components/avatar-preview-modal';
+import { ImagePreviewModal } from '@/components/image-preview-modal';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceErrorCard, ResourceListSkeleton } from '@/components/resource-state-view';
 import { ThemedText } from '@/components/themed-text';
@@ -453,7 +453,7 @@ export default function OwnerProfileScreen() {
         </View>
       ) : null}
       </AdminScreen>
-      <AvatarPreviewModal
+      <ImagePreviewModal
         visible={avatarViewerOpen}
         uri={previewUrl || undefined}
         filename="site_owner_avatar"

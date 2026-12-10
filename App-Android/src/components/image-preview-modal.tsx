@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,54 +9,114 @@ import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { Radii } from '@/constants/theme';
 
-type AvatarPreviewModalProps = {
+const appearances = {
+  avatar: { subject: '头像', label: '头像', icon: { ios: 'person.crop.circle', android: 'person', web: 'person' }, tint: '#bbb4d8', background: '#292538' },
+  article: { subject: '封面', label: '文章封面', icon: { ios: 'photo', android: 'image', web: 'image' }, tint: '#a2c8ef', background: '#1d334a' },
+  music: { subject: '封面', label: '音乐封面', icon: { ios: 'music.note', android: 'music_note', web: 'music_note' }, tint: '#d5b0f1', background: '#39244a' },
+  link: { subject: '头像', label: '友链头像', icon: { ios: 'link', android: 'link', web: 'link' }, tint: '#a7dbc4', background: '#203b32' },
+  experience: { subject: 'Logo', label: '经历 Logo', icon: { ios: 'briefcase', android: 'work', web: 'work' }, tint: '#ecc698', background: '#483322' },
+  skill: { subject: '图标', label: '技能图标', icon: { ios: 'bolt', android: 'bolt', web: 'bolt' }, tint: '#f0d388', background: '#403619' },
+  social: { subject: '图标', label: '社交图标', icon: { ios: 'bubble.left', android: 'chat', web: 'chat' }, tint: '#a6d8e1', background: '#20383e' },
+} satisfies Record<string, { subject: string; label: string; icon: SymbolViewProps['name']; tint: string; background: string }>;
+
+export type ImagePreviewKind = keyof typeof appearances;
+
+export function ImagePreviewPlaceholder({ kind, size, loading }: {
+  kind: ImagePreviewKind;
+  size: number;
+  loading?: boolean;
+}) {
+  const { icon, tint } = appearances[kind];
+  return loading
+    ? <ActivityIndicator color={tint} />
+    : <SymbolView name={icon} size={size} tintColor={tint} accessible={false} style={{ width: size, height: size }} />;
+}
+
+export const imagePreviewAppearances = appearances;
+
+type ImagePreviewModalProps = {
   visible: boolean;
   uri?: string;
+  kind?: ImagePreviewKind;
+  generation?: string;
   filename?: string;
   canUpload?: boolean;
   uploading?: boolean;
+  uploadDisabled?: boolean;
+  uploadLabel?: string;
+  busyLabel?: string;
+  loading?: boolean;
+  failed?: boolean;
+  feedback?: ReactNode;
+  onImageError?: () => void;
   onUpload?: () => void;
   onSaved?: (message: string) => void;
   onError?: (message: string) => void;
   onClose: () => void;
 };
 
-/** 全屏黑色背景头像预览弹窗：支持查看大图、保存头像到相册及更换头像。 */
-export function AvatarPreviewModal({
+/** 全屏预览图片，支持保存到相册和上传替换。 */
+export function ImagePreviewModal({
   visible,
   uri,
+  kind = 'avatar',
+  generation,
   filename,
   canUpload = false,
   uploading = false,
+  uploadDisabled = false,
+  uploadLabel,
+  busyLabel = '上传中…',
+  loading,
+  failed,
+  feedback,
+  onImageError,
   onUpload,
   onSaved,
   onError,
   onClose,
-}: AvatarPreviewModalProps) {
+}: ImagePreviewModalProps) {
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const [saving, setSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState('');
+  const { label, subject, background } = appearances[kind];
+  const saveLabel = `保存${subject}`;
+  const chooseLabel = uploadLabel ?? `${uri || failed ? '更换' : '上传'}${subject}`;
+  const previewUri = failed ? undefined : uri;
 
   const previewSize = Math.min(width, Math.round(height * 0.62));
   const iconBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
   const closeBox = Platform.OS === 'ios' ? 22 : Math.ceil(22 * Math.max(1, fontScale));
 
-  /** 将当前头像下载保存到手机相册并回调结果提示。 */
+  /** 保存当前图片并在预览内显示结果。 */
   async function handleSave() {
-    if (!uri || saving || uploading) return;
+    if (!previewUri || saving || uploading) return;
+    setSaveFeedback('');
     setSaving(true);
     try {
-      const result = await saveImageToGallery(uri, filename);
+      const result = await saveImageToGallery(previewUri, filename, generation);
       if (result.saved) {
-        onSaved?.(result.message || '头像已保存到相册');
+        const message = `${subject}已保存到相册`;
+        setSaveFeedback(message);
+        onSaved?.(message);
       } else {
-        onError?.(result.message || '保存头像失败');
+        const message = result.message || `${saveLabel}失败`;
+        setSaveFeedback(message);
+        onError?.(message);
       }
     } catch {
-      onError?.('保存头像失败');
+      const message = `${saveLabel}失败`;
+      setSaveFeedback(message);
+      onError?.(message);
     } finally {
       setSaving(false);
     }
+  }
+
+  function close() {
+    setSaveFeedback('');
+    onClose();
   }
 
   return (
@@ -65,14 +125,14 @@ export function AvatarPreviewModal({
       animationType="fade"
       statusBarTranslucent
       presentationStyle="fullScreen"
-      onRequestClose={onClose}>
+      onRequestClose={close}>
       <View style={styles.root}>
         <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
           <PressableScale
             accessibilityRole="button"
-            accessibilityLabel="关闭头像预览"
+            accessibilityLabel={`关闭${label}预览`}
             hitSlop={8}
-            onPress={onClose}
+            onPress={close}
             style={styles.closeBtn}>
             <SymbolView
               name={{ ios: 'xmark', android: 'close', web: 'close' }}
@@ -85,34 +145,39 @@ export function AvatarPreviewModal({
         </View>
 
         <View style={styles.stage}>
-          {uri ? (
+          {previewUri ? (
             <Image
-              source={{ uri }}
+              source={previewUri}
               style={{ width: previewSize, height: previewSize }}
               contentFit="contain"
-              accessibilityLabel="头像大图"
+              accessibilityLabel={`${label}大图`}
+              onError={onImageError}
             />
           ) : (
             <View style={styles.placeholder}>
-              <SymbolView
-                name={{ ios: 'person.crop.circle', android: 'person', web: 'person' }}
-                size={56}
-                tintColor="rgba(255,255,255,0.45)"
-                accessible={false}
-              />
+              <View style={[styles.placeholderArt, { backgroundColor: background },
+                kind === 'avatar' && styles.avatarArt, kind === 'article' && styles.articleArt]}>
+                <ImagePreviewPlaceholder kind={kind} size={48} loading={loading} />
+              </View>
               <ThemedText type="small" style={styles.placeholderText}>
-                暂未设置头像
+                {loading ? '正在读取图片…' : failed ? '图片加载失败' : `暂未设置${label}`}
               </ThemedText>
             </View>
           )}
         </View>
 
         <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}>
+          {feedback}
+          {!!saveFeedback && (
+            <ThemedText type="small" accessibilityLiveRegion="polite" style={styles.feedback}>
+              {saveFeedback}
+            </ThemedText>
+          )}
           <View style={styles.actionRow}>
-            {uri ? (
+            {previewUri ? (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="保存头像"
+                accessibilityLabel={saveLabel}
                 disabled={saving || uploading}
                 onPress={() => void handleSave()}
                 style={styles.actionCard}>
@@ -128,7 +193,7 @@ export function AvatarPreviewModal({
                   />
                 )}
                 <ThemedText type="smallBold" style={styles.actionText}>
-                  {saving ? '保存中…' : '保存头像'}
+                  {saving ? '保存中…' : saveLabel}
                 </ThemedText>
               </PressableScale>
             ) : null}
@@ -136,9 +201,12 @@ export function AvatarPreviewModal({
             {canUpload && onUpload ? (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="更换头像"
-                disabled={uploading || saving}
-                onPress={onUpload}
+                accessibilityLabel={chooseLabel}
+                disabled={uploading || saving || uploadDisabled}
+                onPress={() => {
+                  setSaveFeedback('');
+                  onUpload();
+                }}
                 style={styles.actionCard}>
                 {uploading ? (
                   <ActivityIndicator size="small" color="#ffffff" />
@@ -152,7 +220,7 @@ export function AvatarPreviewModal({
                   />
                 )}
                 <ThemedText type="smallBold" style={styles.actionText}>
-                  {uploading ? '上传中…' : '更换头像'}
+                  {uploading ? busyLabel : chooseLabel}
                 </ThemedText>
               </PressableScale>
             ) : null}
@@ -190,13 +258,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
   },
+  placeholderArt: {
+    width: 112,
+    height: 112,
+    borderRadius: Radii.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarArt: { borderRadius: 56 },
+  articleArt: { width: 180, height: 101 },
   placeholderText: {
     color: 'rgba(255,255,255,0.6)',
   },
   bottomBar: {
     paddingHorizontal: 16,
     paddingTop: 16,
+    gap: 12,
   },
+  feedback: { color: '#ffffff', textAlign: 'center' },
   actionRow: {
     flexDirection: 'row',
     gap: 12,

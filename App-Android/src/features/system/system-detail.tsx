@@ -2,10 +2,13 @@
 import { useCallback, useState } from 'react';
 
 
-import { readSystemDetail, submitSystemBatch, systemRequest, type SystemRecord, type SystemResource } from '@/api/system';
+import { readSystemDetail, readSystemDictionary, submitSystemBatch, systemRequest, type SystemMenu, type SystemRecord, type SystemResource } from '@/api/system';
 import { AdminBadge } from '@/components/admin-badge';
 import { ActionButton } from '@/components/pressable-scale';
 import { DetailCard, DetailRow } from '@/components/detail-card';
+import { SearchableFilterOptions } from '@/components/filter-drawer';
+import { ThemedText } from '@/components/themed-text';
+import { flattenMenus, pageRegistry } from '@/session/navigation';
 import { hasPermission, useSession, type Account } from '@/session/session';
 import { RoleGrants, UserDevices, UserRoles } from './system-access';
 import {
@@ -20,10 +23,44 @@ type EditorProps = {
   id?: string;
   onSaved: (message?: string) => void;
   onToast?: ToastHandler;
+  menuTree?: SystemMenu[];
 };
 
+const menuComponentOptions = Object.entries(pageRegistry).map(([value, page]) => ({
+  value, label: `${page.title} · ${value}`,
+}));
+const menuIconOptions = [
+  'document', 'folder', 'tag', 'chat', 'link', 'picture', 'music', 'mail',
+  'user', 'lock', 'menu', 'key', 'setting', 'home', 'chart',
+].map((icon) => ({ value: icon, label: icon }));
+
+/** 查询对应权限，词典不可用时保留权限 ID 输入。 */
+function MenuPermissionField({
+  generation, value, onChange, disabled,
+}: { generation: string; value: string; onChange: (value: string) => void; disabled: boolean }) {
+  const load = useCallback(() => readSystemDictionary(generation, 'permissions'), [generation]);
+  const { data, failed, reload } = useSystemRead(load);
+  if (data) {
+    return (
+      <SearchableFilterOptions label="对应权限" value={value} onChange={onChange} disabled={disabled}
+        emptyLabel="未选择" options={data.map((permission) => ({
+          value: recordText(permission.permissionId),
+          label: `${permission.permissionName} · ${permission.permissionCode}`,
+        }))} />
+    );
+  }
+  if (!failed) return <ThemedText type="small" themeColor="textSecondary">正在加载权限…</ThemedText>;
+  return (
+    <>
+      <ActionButton label="重新加载权限" variant="secondary" onPress={reload} disabled={disabled} />
+      <Fields fields={[{ key: 'permissionId', label: '权限 ID' }]} values={{ permissionId: value }}
+        onChange={(_, next) => onChange(next)} disabled={disabled} />
+    </>
+  );
+}
+
 /** 系统资源详情面板，按当前权限切换资料编辑、角色分配、授权配置和手机会话子视图。 */
-export function SystemDetail({ account, resource, id, onSaved, onToast }: EditorProps & { id: string }) {
+export function SystemDetail({ account, resource, id, onSaved, onToast, menuTree }: EditorProps & { id: string }) {
   const generation = account.generation;
   const load = useCallback(() => readSystemDetail(generation, resource, id), [generation, resource, id]);
   const result = useSystemRead(load);
@@ -51,7 +88,7 @@ export function SystemDetail({ account, resource, id, onSaved, onToast }: Editor
         {editing && (
           <SystemEditor
             key={revision ?? 'none'}
-            {...{ account, resource, id, onSaved, onToast }}
+            {...{ account, resource, id, onSaved, onToast, menuTree }}
             original={data}
             revision={revision}
             reload={result.reload}
@@ -79,7 +116,7 @@ export function SystemDetail({ account, resource, id, onSaved, onToast }: Editor
 
 /** 系统资源新建与编辑表单，处理菜单类型字段联动、修改邮箱验证码以及保存后权限刷新。 */
 export function SystemEditor({
-  account, resource, id, onSaved, onToast, original = {}, revision, reload, parentId, parentMenuType,
+  account, resource, id, onSaved, onToast, menuTree, original = {}, revision, reload, parentId, parentMenuType,
 }: EditorProps & {
   original?: SystemRecord;
   revision?: string;
@@ -110,7 +147,7 @@ export function SystemEditor({
   const [savedStatus, setSavedStatus] = useState(() => recordText(original.status) || '1');
   const action = useSystemAction(onToast);
   const fields = editFields(resource, creating, values.menuType);
-  /** 更新单个表单字段；切换菜单类型时同步调整默认组件名与父节点。 */
+  /** 更新表单字段，切换菜单类型时同步调整默认组件名。 */
   const onChange = (key: string, value: string) => setValues((current) => {
     if (key === 'menuType' && value === 'D') return { ...current, menuType: value, component: 'Layout' };
     if (key === 'menuType' && value === 'M' && current.component === 'Layout') {
@@ -123,6 +160,14 @@ export function SystemEditor({
   });
   const path = `/${resource}${id === undefined ? '' : '/' + id}`;
   const email = (values.email ?? '').trim();
+  const menus = menuTree && flattenMenus(menuTree);
+  const currentMenu = menus?.find((menu) => menu.menuId === id);
+  const excluded = new Set(currentMenu ? flattenMenus([currentMenu]).map((menu) => menu.menuId) : []);
+  const parentType = values.menuType === 'B' ? 'M' : 'D';
+  const parentOptions = menus?.flatMap((menu) => {
+    if (!menu.menuId || excluded.has(menu.menuId) || menu.menuType !== parentType) return [];
+    return [{ value: menu.menuId, label: menu.menuName || menu.menuCode }];
+  });
 
   /** 组装请求体并提交新建或修改；编辑时状态变化同步调用状态接口，随后按需刷新会话账户。 */
   function save() {
@@ -151,7 +196,25 @@ export function SystemEditor({
 
   return (
     <Panel>
-      <Fields fields={fields} values={values} onChange={onChange} disabled={action.busy} />
+      {fields.map((field) => {
+        const { key, label } = field;
+        const props = { label, value: values[key] ?? '', onChange: (value: string) => onChange(key, value), disabled: action.busy };
+        if (key === 'parentId' && parentOptions) {
+          return <SearchableFilterOptions {...props} key={key} label="上级节点" options={parentOptions} emptyLabel="根节点" />;
+        }
+        if (key === 'component') {
+          const options = values.menuType === 'D' ? [{ value: 'Layout', label: '目录布局 · Layout' }] : menuComponentOptions;
+          return <SearchableFilterOptions {...props} key={key} options={options} emptyLabel="未选择"
+            customCode={values.menuType === 'M' ? /^.{1,255}$/ : undefined} />;
+        }
+        if (key === 'icon') {
+          return <SearchableFilterOptions {...props} key={key} options={menuIconOptions} emptyLabel="无图标" customCode={/^.{1,64}$/} />;
+        }
+        if (key === 'permissionId' && hasPermission(account, 'sys:permission:query')) {
+          return <MenuPermissionField {...props} key={key} generation={generation} />;
+        }
+        return <Fields key={key} fields={[field]} values={values} onChange={onChange} disabled={action.busy} />;
+      })}
       {resource === 'users' && !creating && email && email.toLowerCase() !== recordText(original.email).toLowerCase() && (
         <EmailVerification {...{ generation, values, onChange, email, onToast }} path={path + '/email-change-code'} disabled={action.busy} />
       )}

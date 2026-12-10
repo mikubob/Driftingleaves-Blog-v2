@@ -22,6 +22,8 @@ import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { FilterDrawer, FilterOptionGroup } from '@/components/filter-drawer';
+import { DateTimeRangeFields } from '@/components/date-time-range-fields';
+import { dateTimeRangeError } from '@/lib/date-time-range';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -109,6 +111,7 @@ function QueueScreen({
   const [rootOnly, setRootOnly] = useState(false);
   const [articleIdFilter, setArticleIdFilter] = useState('');
   const [userIdFilter, setUserIdFilter] = useState('');
+  const [messageTime, setMessageTime] = useState({ begin: '', end: '' });
   const [filterOpen, setFilterOpen] = useState(false);
 
   const [draftStatus, setDraftStatus] = useState<0 | 1 | 2 | null>(null);
@@ -116,6 +119,7 @@ function QueueScreen({
   const [draftRootOnly, setDraftRootOnly] = useState(false);
   const [draftArticleId, setDraftArticleId] = useState('');
   const [draftUserId, setDraftUserId] = useState('');
+  const [draftTime, setDraftTime] = useState(messageTime);
 
   // 多选与批量动作
   const [selecting, setSelecting] = useState(false);
@@ -198,6 +202,7 @@ function QueueScreen({
                 isSecret: secretFilter,
                 userId: userIdFilter || undefined,
                 parentId: rootOnly ? '0' : undefined,
+                ...messageTime,
               });
         if (attempt !== request.attempt) return;
         const records = new Map<string, ReviewNode>();
@@ -254,7 +259,7 @@ function QueueScreen({
       request.attempt++;
       request.inFlight = false;
     };
-  }, [change, mode, statusFilter, secretFilter, rootOnly, articleIdFilter, userIdFilter]);
+  }, [change, mode, statusFilter, secretFilter, rootOnly, articleIdFilter, userIdFilter, messageTime]);
 
   /** 打开筛选抽屉并同步当前已生效的筛选条件到草稿状态。 */
   function openFilterDrawer() {
@@ -263,6 +268,7 @@ function QueueScreen({
     setDraftRootOnly(rootOnly);
     setDraftArticleId(articleIdFilter);
     setDraftUserId(userIdFilter);
+    setDraftTime(messageTime);
     setFilterError('');
     setFilterOpen(true);
   }
@@ -279,11 +285,17 @@ function QueueScreen({
       setFilterError('用户 ID 必须为正整数');
       return;
     }
+    const rangeError = dateTimeRangeError(draftTime);
+    if (rangeError) {
+      setFilterError(rangeError);
+      return;
+    }
     setFilterError('');
     setFilterOpen(false);
     if (
       draftStatus === statusFilter && draftSecret === secretFilter && draftRootOnly === rootOnly &&
-      articleId === articleIdFilter && userId === userIdFilter
+      articleId === articleIdFilter && userId === userIdFilter &&
+      draftTime.begin === messageTime.begin && draftTime.end === messageTime.end
     ) return;
     setLoadedAll(undefined);
     setSelectedIds([]);
@@ -292,13 +304,15 @@ function QueueScreen({
     setRootOnly(draftRootOnly);
     setArticleIdFilter(articleId);
     setUserIdFilter(userId);
+    setMessageTime(draftTime);
   }
 
   /** 重置全部筛选条件并清空已加载的全量列表。 */
   function resetFilter() {
     setFilterError('');
     setFilterOpen(false);
-    if (statusFilter === null && secretFilter === null && !rootOnly && !articleIdFilter && !userIdFilter) return;
+    if (statusFilter === null && secretFilter === null && !rootOnly && !articleIdFilter && !userIdFilter &&
+        !messageTime.begin && !messageTime.end) return;
     setLoadedAll(undefined);
     setSelectedIds([]);
     setStatusFilter(null);
@@ -306,6 +320,7 @@ function QueueScreen({
     setRootOnly(false);
     setArticleIdFilter('');
     setUserIdFilter('');
+    setMessageTime({ begin: '', end: '' });
   }
 
   /** 切换单条记录的多选状态。 */
@@ -465,7 +480,8 @@ function QueueScreen({
     (current.queue === 'messages' && secretFilter !== null ? 1 : 0) +
     (rootOnly ? 1 : 0) +
     (current.queue === 'comments' && articleIdFilter ? 1 : 0) +
-    (userIdFilter ? 1 : 0);
+    (userIdFilter ? 1 : 0) +
+    (current.queue === 'messages' ? Number(!!messageTime.begin) + Number(!!messageTime.end) : 0);
 
   const nextPage =
     mode === 'pending' ? (loadedPending?.items.page ?? 0) + 1 : (loadedAll?.page ?? 0) + 1;
@@ -732,6 +748,12 @@ function QueueScreen({
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
             />
           </View>
+          {current.queue === 'messages' && (
+            <DateTimeRangeFields {...draftTime} onChange={(key, value) => {
+              setDraftTime((current) => ({ ...current, [key]: value }));
+              setFilterError('');
+            }} />
+          )}
         </FilterDrawer>
       )}
 

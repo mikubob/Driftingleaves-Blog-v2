@@ -35,8 +35,10 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
+import { ImageUploadField } from '@/components/image-upload-field';
 import { IconPreview } from '@/components/icon-preview';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseSocials, hasAllScope, hasPermission, useSession } from '@/session/session';
 
 type StatusTab = 'all' | '1' | '0';
@@ -721,20 +723,17 @@ export default function SocialsScreen() {
               />
             </View>
             <View style={styles.field}>
-              <View style={styles.labelActionRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  图标键或图片地址
-                </ThemedText>
-                {canUpload ? (
-                  <Pressable onPress={() => void pickAndUploadIcon()} disabled={uploadingIcon || saving}>
-                    <ThemedText type="small" style={{ color: colors.text }}>
-                      {uploadingIcon ? '上传中…' : '上传图标'}
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-              </View>
+              <ThemedText type="small" themeColor="textSecondary">图标键或图片地址</ThemedText>
+              <ImageUploadField
+                kind="social"
+                uri={resolveImageUrl(iconInput, apiBaseUrl)}
+                uploading={uploadingIcon}
+                uploadDisabled={saving}
+                progress={progress}
+                notice={formError}
+                onUpload={canUpload ? () => void pickAndUploadIcon() : undefined}
+              />
               <FileUploadProgress progress={progress} />
-              <IconPreview value={iconInput} />
               <TextInput
                 value={iconInput}
                 onChangeText={setIconInput}
@@ -870,7 +869,6 @@ const styles = StyleSheet.create({
   detailActions: { gap: 8, marginTop: 8 },
   form: { gap: 14, paddingBottom: 16 },
   field: { gap: 6 },
-  labelActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   input: { borderWidth: 1, borderRadius: Radii.control, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   switchRow: {
     flexDirection: 'row',

@@ -1,5 +1,6 @@
 package xyz.driftingleaves.admin.buildinfo
 
+import android.webkit.MimeTypeMap
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -224,26 +225,24 @@ internal fun streamFileToCache(
       targetDir.mkdirs()
     }
     val dest = File(targetDir, "$fileId.$ext")
+    val partial = File.createTempFile("download-", ".tmp", targetDir)
     var total = 0L
     try {
       connection.inputStream.use { input ->
-        dest.outputStream().use { out ->
+        partial.outputStream().use { out ->
           val buffer = ByteArray(STREAM_BUFFER_SIZE)
           while (true) {
             val read = input.read(buffer)
             if (read <= 0) break
             total += read
-            if (total > MAX_STREAM_DOWNLOAD_BYTES) {
-              dest.delete()
-              return ApiReply(502, "INVALID_RESPONSE")
-            }
+            if (total > MAX_STREAM_DOWNLOAD_BYTES) return ApiReply(502, "INVALID_RESPONSE")
             out.write(buffer, 0, read)
           }
         }
       }
-    } catch (error: IOException) {
-      dest.delete()
-      throw error
+      if (!partial.renameTo(dest)) throw IOException("无法更新文件缓存")
+    } finally {
+      partial.delete()
     }
 
     // 3. 对小体积纯文本或 JSON 附带预览文本并返回本地 URI。
@@ -294,7 +293,11 @@ private fun extensionForMime(mimeType: String): String = when (mimeType) {
   "audio/flac", "audio/x-flac" -> "flac"
   "text/plain" -> "txt"
   "application/json" -> "json"
-  else -> "bin"
+  else -> if (mimeType.startsWith("image/")) {
+    MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
+  } else {
+    "bin"
+  }
 }
 
 /** 封装图片 MIME 类型与二进制内容。 */

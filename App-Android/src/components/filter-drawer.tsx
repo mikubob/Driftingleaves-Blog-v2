@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
@@ -46,6 +46,57 @@ export type FilterOption<T> = {
   label: string;
   value: T;
 };
+
+/** 展开并搜索较长的单选列表，收起时保留当前条件。 */
+export function SearchableFilterOptions({
+  label, options, value, onChange, customCode, emptyLabel = '全部', disabled = false,
+}: {
+  label: string;
+  options: readonly FilterOption<string>[];
+  value: string;
+  onChange: (value: string) => void;
+  customCode?: RegExp;
+  emptyLabel?: string;
+  disabled?: boolean;
+}) {
+  const colors = useTheme();
+  const [expanded, setExpanded] = useState(false);
+  const [search, setSearch] = useState('');
+  const keyword = search.trim().toLowerCase();
+  const selected = options.find((option) => option.value === value);
+  const matches = expanded ? options.filter((option) =>
+    option.label.toLowerCase().includes(keyword) || option.value.toLowerCase().includes(keyword),
+  ) : [];
+  const visible = [{ label: emptyLabel, value: '' }, ...matches];
+  if (value && !matches.some((option) => option.value === value)) {
+    visible.splice(1, 0, selected ?? { label: value, value });
+  }
+  if (expanded && customCode?.test(search.trim()) && !visible.some((option) => option.value === search.trim())) {
+    visible.push({ label: `使用代码 ${search.trim()}`, value: search.trim() });
+  }
+  if (disabled) {
+    return <ThemedText type="small">{label}  {selected?.label ?? (value || emptyLabel)}</ThemedText>;
+  }
+
+  return (
+    <FilterOptionGroup label={label} options={visible} value={value} onChange={(next) => {
+      onChange(next);
+      setExpanded(false);
+      setSearch('');
+    }}>
+      <PressableScale style={styles.expand} accessibilityRole="button"
+        accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}>
+        <ThemedText type="smallBold" themeColor="info">{expanded ? `收起${label}` : `选择${label}`}</ThemedText>
+      </PressableScale>
+      {expanded && (
+        <TextInput accessibilityLabel={`搜索${label}`} placeholder={`搜索${label}`}
+          placeholderTextColor={colors.textSecondary} value={search} onChangeText={setSearch}
+          autoCapitalize="none" autoCorrect={false}
+          style={[styles.search, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+      )}
+    </FilterOptionGroup>
+  );
+}
 
 type FilterOptionGroupProps<T> = {
   label: string;
@@ -132,4 +183,6 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
   },
+  expand: { alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 8, justifyContent: 'center' },
+  search: { minHeight: 48, paddingHorizontal: 12, borderWidth: 1, borderRadius: Radii.control },
 });

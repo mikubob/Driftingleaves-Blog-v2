@@ -37,7 +37,9 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { ImageUploadField } from '@/components/image-upload-field';
+import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseExperiences, hasAllScope, hasPermission, useSession } from '@/session/session';
 
 type TypeTab = 'all' | '0' | '1' | '2';
@@ -846,18 +848,16 @@ export default function ExperiencesScreen() {
               />
             </View>
             <View style={styles.field}>
-              <View style={styles.labelActionRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Logo 地址
-                </ThemedText>
-                {canUpload ? (
-                  <Pressable onPress={() => void pickAndUploadLogo()} disabled={uploadingLogo || saving}>
-                    <ThemedText type="small" style={{ color: colors.text }}>
-                      {uploadingLogo ? '上传中…' : '上传 Logo'}
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-              </View>
+              <ThemedText type="small" themeColor="textSecondary">Logo 地址</ThemedText>
+              <ImageUploadField
+                kind="experience"
+                uri={resolveImageUrl(logoUrlInput, apiBaseUrl)}
+                uploading={uploadingLogo}
+                uploadDisabled={saving}
+                progress={progress}
+                notice={formError}
+                onUpload={canUpload ? () => void pickAndUploadLogo() : undefined}
+              />
               <FileUploadProgress progress={progress} />
               <TextInput
                 value={logoUrlInput}
@@ -1045,7 +1045,6 @@ const styles = StyleSheet.create({
   field: { gap: 6 },
   dateRow: { flexDirection: 'row', gap: 10 },
   halfField: { flex: 1 },
-  labelActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   input: { borderWidth: 1, borderRadius: Radii.control, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
   multiline: { minHeight: 112, textAlignVertical: 'top' },
   switchRow: {

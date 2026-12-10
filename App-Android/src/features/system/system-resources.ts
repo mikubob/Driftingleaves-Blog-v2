@@ -17,7 +17,40 @@ export const logOperationLabels: Record<string, string> = {
   reply: '回复',
   upload: '上传',
   'sort-order': '调整排序',
+  'revoke-sessions': '撤销会话',
 };
+
+export const logOperationOptions = [
+  ...Object.entries(logOperationLabels).map(([value, label]) => ({ value, label })),
+  ...['status', 'review', 'restore', 'delete', 'purge', 'block', 'unblock'].map((operation) => ({
+    value: 'batch-' + operation,
+    label: '批量' + logOperationLabels[operation],
+  })),
+];
+
+export const logTargetOptions = Object.entries({
+  'blog:article': '文章',
+  'blog:category': '分类',
+  'blog:tag': '标签',
+  'blog:comment': '评论',
+  'blog:message': '留言',
+  'blog:link': '友链',
+  'blog:music': '音乐',
+  'blog:rss': '订阅',
+  'blog:file': '文件',
+  'blog:config': '站点配置',
+  'blog:view': '浏览记录',
+  'blog:visitor': '访客',
+  'cv:experience': '简历经历',
+  'cv:skill': '简历技能',
+  'home:profile': '主页资料',
+  'home:social': '社交链接',
+  'sys:user': '用户',
+  'sys:role': '角色',
+  'sys:permission': '权限',
+  'sys:menu': '菜单',
+  'sys:log': '操作日志',
+}).map(([value, label]) => ({ value, label }));
 
 /** 将操作日志的操作类型转为中文展示名，兼容 batch- 前缀与 selectedCount 判重。 */
 export function formatLogOperationType(rawType: string, record?: SystemRecord) {
@@ -67,7 +100,7 @@ export const resources: Record<SystemResource, ResourceSpec> = {
     title: '用户管理', permission: 'sys:user', id: 'userId', name: 'nickname', caption: 'username',
     fields: profileFields,
     createFields: [{ key: 'username', label: '用户名' }, { key: 'password', label: '初始密码', secure: true }],
-    filters: [keyword, statusFilter, { key: 'roleId', label: '角色 ID' }],
+    filters: [keyword, statusFilter],
   },
   roles: {
     title: '角色管理', permission: 'sys:role', id: 'roleId', name: 'roleName', caption: 'roleCode',
@@ -107,11 +140,9 @@ export const resources: Record<SystemResource, ResourceSpec> = {
     fields: [], createFields: [],
     filters: [
       { key: 'userId', label: '操作人 ID' }, { key: 'targetId', label: '目标 ID' },
-      { key: 'operationType', label: '操作类型' }, { key: 'operationTarget', label: '操作模块' },
       { key: 'result', label: '执行结果', options: [
         { label: '全部', value: '' }, { label: '成功', value: '1' }, { label: '失败', value: '0' },
       ] },
-      { key: 'begin', label: '开始时间（UTC，含）' }, { key: 'end', label: '结束时间（UTC，不含）' },
     ],
   },
 };

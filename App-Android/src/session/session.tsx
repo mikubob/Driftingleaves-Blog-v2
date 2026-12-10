@@ -1,10 +1,13 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 
 import { login, logout, readIdentity, readResource, type Capabilities, type LoginCredentials, type Menu, type User } from '@/api/auth';
 import { finishBrowserAuthorization, isBrowserCallback } from '@/session/browser-authorization';
 import { readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
+import { BottomSheet } from '@/components/bottom-sheet';
+import { ActionButton } from '@/components/pressable-scale';
+import { ThemedText } from '@/components/themed-text';
 import type { ReviewQueue } from '@/constants/review-queues';
 import { apiBaseUrl, SessionError, sessionErrorText } from '@/lib/api-client';
 import {
@@ -60,6 +63,7 @@ const Session = createContext<SessionContext | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ phase: 'loading' });
   const [browserBindingVersion, setBrowserBindingVersion] = useState(0);
+  const [browserNotice, setBrowserNotice] = useState<{ title: string; message?: string }>();
   const linkingUrl = Linking.useLinkingURL();
   const operation = useRef(0);
   const [summary, setSummary] = useState<SummaryState>();
@@ -138,14 +142,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const result = await finishBrowserAuthorization(url);
       if (result?.result === 'bound') {
         setBrowserBindingVersion((version) => version + 1);
-        Alert.alert('第三方账号已绑定');
+        setBrowserNotice({ title: '第三方账号已绑定' });
       }
     } catch (error) {
       const fallback = '授权未完成，请重新发起';
       const message = error instanceof SessionError && error.code === 'AUTH_FAILED'
         ? fallback
         : sessionErrorText(error, fallback);
-      Alert.alert(message);
+      setBrowserNotice({ title: '第三方授权', message });
     }
   }, []);
 
@@ -268,6 +272,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
     }}>
       {children}
+      {browserNotice && (
+        <BottomSheet compact title={browserNotice.title} close={() => setBrowserNotice(undefined)}
+          footer={<ActionButton label="知道了" onPress={() => setBrowserNotice(undefined)} />}>
+          {browserNotice.message && <ThemedText>{browserNotice.message}</ThemedText>}
+        </BottomSheet>
+      )}
     </Session.Provider>
   );
 }

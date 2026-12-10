@@ -4,13 +4,68 @@
 :root {
   color-scheme: light;
   font: 16px/1.65 system-ui, sans-serif;
+  --surface: #fff;
+  --text: #18181b;
+  --secondary: #52525b;
+  --border: #e4e7ed;
+  --info: #2563eb;
+  --info-soft: #edf3ff;
 }
-:root.dark { color-scheme: dark; }
-body { margin: 0; padding: 16px; background: Canvas; color: CanvasText; }
-header h1 { margin: 0 0 8px; font-size: 1.4rem; }
+:root.dark {
+  color-scheme: dark;
+  --surface: #191d24;
+  --text: #e4e7ee;
+  --secondary: #9aa2b1;
+  --border: #2b313e;
+  --info: #6ea3f8;
+  --info-soft: rgba(59, 109, 224, .16);
+}
+body { margin: 0; padding: 12px 16px 16px; background: var(--surface); color: var(--text); }
+header h1 { margin: 0 0 12px; font-size: 1.4rem; overflow-wrap: anywhere; }
 header { margin-bottom: 16px; }
-header label, summary, select, button { font: inherit; }
-select, button { min-height: 36px; }
+button { font: inherit; }
+[hidden] { display: none !important; }
+.preview-toolbar, #theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.preview-toolbar button, #theme-options button, .md-editor-preview button:not(.md-editor-copy-button) {
+  min-height: 48px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.preview-toolbar button[aria-expanded="true"], #theme-options button[aria-pressed="true"] {
+  border-color: var(--info);
+  color: var(--info);
+  background: var(--info-soft);
+}
+.preview-toolbar button::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.preview-toolbar button[aria-expanded="true"]::after { transform: translateY(3px) rotate(225deg); }
+.preview-panel { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; }
+#outline ul { margin: 0; padding: 0; list-style: none; }
+#outline a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  color: var(--info);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+#outline a:active { background: var(--info-soft); }
+header :focus-visible, .md-editor-preview button:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
 main.md-editor { width: 100%; height: auto; border: 0; background: transparent; }
 .md-editor-preview { overflow-wrap: anywhere; }
 .md-editor-preview :is(h1,h2,h3,h4,h5,h6) { scroll-margin-top: 12px; }

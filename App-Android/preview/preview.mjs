@@ -47,18 +47,44 @@ for (const rule of ['fence', 'code_block']) {
 
 const root = document.querySelector('.md-editor-preview')
 const outline = document.querySelector('#outline')
+const outlineToggle = document.querySelector('#outline-toggle')
 const theme = document.querySelector('#theme')
-for (const name of themes) theme.add(new Option(name, name))
-theme.value = localStorage.getItem('article-preview-theme') || 'github'
-if (!themes.includes(theme.value)) theme.value = 'github'
+const themeOptions = document.querySelector('#theme-options')
+const savedTheme = localStorage.getItem('article-preview-theme')
+let activeTheme = themes.includes(savedTheme) ? savedTheme : 'github'
+
+/** 展开当前工具面板，同时收起另一个面板。 */
+function setPanel(panel) {
+  themeOptions.hidden = panel !== themeOptions
+  outline.hidden = panel !== outline
+  theme.setAttribute('aria-expanded', String(!themeOptions.hidden))
+  outlineToggle.setAttribute('aria-expanded', String(!outline.hidden))
+}
+
+theme.onclick = () => setPanel(themeOptions.hidden ? themeOptions : null)
+outlineToggle.onclick = () => setPanel(outline.hidden ? outline : null)
+for (const name of themes) {
+  const option = document.createElement('button')
+  option.type = 'button'
+  option.value = name
+  option.textContent = name
+  option.onclick = () => {
+    activeTheme = name
+    localStorage.setItem('article-preview-theme', activeTheme)
+    applyTheme()
+    setPanel(null)
+    theme.focus()
+  }
+  themeOptions.append(option)
+}
 /** 将当前选中的预览主题类应用到正文容器。 */
 function applyTheme() {
-  root.className = `md-editor-preview ${theme.value}-theme`
+  root.className = `md-editor-preview ${activeTheme}-theme`
+  theme.textContent = `排版 · ${activeTheme}`
+  for (const option of themeOptions.children) {
+    option.setAttribute('aria-pressed', String(option.value === activeTheme))
+  }
 }
-theme.addEventListener('change', () => {
-  localStorage.setItem('article-preview-theme', theme.value)
-  applyTheme()
-})
 applyTheme()
 
 /** 把当前编辑缓冲区渲染到本地文档，只给当前文章的附件建立图片请求。 */
@@ -117,7 +143,8 @@ window.showArticle = ({ title, body, articleId, site, dark, version }) => {
     item.append(link)
     toc.append(item)
   }
-  outline.hidden = !toc.childNodes.length
+  outlineToggle.hidden = !toc.childNodes.length
+  if (outlineToggle.hidden && !outline.hidden) setPanel(null)
   outline.querySelector('ul').replaceChildren(toc)
   for (const link of content.content.querySelectorAll('a')) {
     link.removeAttribute('target')
@@ -150,7 +177,16 @@ document.addEventListener('click', (event) => {
   if (!link) return
   event.preventDefault()
   try {
-    document.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView()
+    const id = decodeURIComponent(link.hash.slice(1))
+    if (!id) return
+    const target = root.querySelector('#' + CSS.escape(id))
+    if (!target) return
+    if (outline.contains(link)) {
+      setPanel(null)
+      target.tabIndex = -1
+      target.focus({ preventScroll: true })
+    }
+    target.scrollIntoView()
   } catch {
     // 忽略无效的锚点编码。
   }

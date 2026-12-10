@@ -1,11 +1,12 @@
 
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import {
   readSystemDetail, readSystemDictionary, readSystemList, systemRequest, type MobileDevice, type SystemMenu,
   type SystemRecord,
 } from '@/api/system';
+import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { SelectionCheckbox } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -182,22 +183,18 @@ export function UserDevices({ generation, id, onToast }: Pick<AccessProps, 'gene
   const load = useCallback(() => readSystemList<MobileDevice>(generation, path), [generation, path]);
   const result = useSystemRead(load);
   const action = useSystemAction(onToast);
-  /** 弹窗确认后撤销指定手机会话或该用户的全部会话；撤销当前登录用户时会触发重验登录态。 */
-  function confirm(sessionId?: string) {
-    const label = sessionId ? '撤销此设备' : '撤销全部会话';
-    const message = sessionId ? '这台设备需要重新登录。' : '该账号在手机、管理端和博客的所有会话都将退出。';
-    Alert.alert(label, message, [
-      { text: '取消', style: 'cancel' },
-      { text: '撤销', style: 'destructive', onPress: () => void action.run(async () => {
-        // 1. 调用单设备或全量会话撤销接口并刷新列表。
-        await systemRequest(generation, 'DELETE', sessionId ? `${path}/${sessionId}` : `/users/${id}/sessions`);
-        result.reload();
-        // 2. 若操作对象是当前登录账号，重新校验登录状态。
-        if (state.phase === 'ready' && state.account.user.userId === id) {
-          await revalidateAccount('会话已撤销，请重新登录');
-        }
-      }, '会话已撤销') },
-    ]);
+  const [confirmation, setConfirmation] = useState<{ sessionId?: string } | null>(null);
+
+  /** 撤销指定手机会话或全部会话，操作自己的账号时重新校验登录状态。 */
+  function revoke(sessionId?: string) {
+    setConfirmation(null);
+    void action.run(async () => {
+      await systemRequest(generation, 'DELETE', sessionId ? `${path}/${sessionId}` : `/users/${id}/sessions`);
+      result.reload();
+      if (state.phase === 'ready' && state.account.user.userId === id) {
+        await revalidateAccount('会话已撤销，请重新登录');
+      }
+    }, '会话已撤销');
   }
   return (
     <Panel>
@@ -210,14 +207,25 @@ export function UserDevices({ generation, id, onToast }: Pick<AccessProps, 'gene
           <ThemedText type="small">登录 {formatLocalTime(device.authenticatedAt) || '—'}</ThemedText>
           <ThemedText type="small">到期 {formatLocalTime(device.expiresAt) || '—'}</ThemedText>
           <ActionButton label="撤销此设备" variant="secondary" disabled={action.busy}
-            onPress={() => confirm(device.sessionId)} />
+            onPress={() => setConfirmation({ sessionId: device.sessionId })} />
         </View>
       ))}
       <Actions>
         <ActionButton label="刷新会话" variant="secondary" disabled={action.busy} onPress={result.reload} />
         <ActionButton label="撤销全部会话" variant="danger" disabled={action.busy || !result.data}
-          onPress={() => confirm()} />
+          onPress={() => setConfirmation({})} />
       </Actions>
+      {confirmation && (
+        <BottomSheet compact title={confirmation.sessionId ? '撤销此设备' : '撤销全部会话'}
+          close={() => setConfirmation(null)} footer={
+            <Actions>
+              <ActionButton label="取消" variant="secondary" onPress={() => setConfirmation(null)} />
+              <ActionButton label="撤销" variant="danger" onPress={() => revoke(confirmation.sessionId)} />
+            </Actions>
+          }>
+          <ThemedText>{confirmation.sessionId ? '这台设备需要重新登录。' : '该账号在手机、管理端和博客的所有会话都将退出。'}</ThemedText>
+        </BottomSheet>
+      )}
     </Panel>
   );
 }
