@@ -113,7 +113,7 @@ class ReviewWidget : AppWidgetProvider() {
         for (metric in visible) {
           val tile = RemoteViews(context.packageName, R.layout.review_widget_metric)
           tile.setTextViewText(R.id.widget_count, state.getString(metric.key))
-          tile.setTextColor(R.id.widget_count, context.getColor(metric.color))
+          setTextColor(tile, context, R.id.widget_count, metric.color)
           tile.setTextViewText(R.id.widget_metric_label, metric.label)
           tile.setOnClickPendingIntent(R.id.widget_metric, open(context, metric.target, generation))
           views.addView(R.id.widget_metrics, tile)
@@ -136,8 +136,17 @@ class ReviewWidget : AppWidgetProvider() {
       }
       views.setTextViewText(R.id.widget_note, note)
       val noteColor = if (status == "failed" && !hidden) R.color.widget_error else R.color.widget_secondary
-      views.setTextColor(R.id.widget_note, context.getColor(noteColor))
+      setTextColor(views, context, R.id.widget_note, noteColor)
       return views
+    }
+
+    // 由桌面按应用小组件布局时的日夜模式解析文字颜色。
+    private fun setTextColor(views: RemoteViews, context: Context, viewId: Int, color: Int) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        views.setColor(viewId, "setTextColor", color)
+      } else {
+        views.setTextColor(viewId, context.getColor(color))
+      }
     }
 
     private fun component(context: Context) = ComponentName(context, ReviewWidget::class.java)

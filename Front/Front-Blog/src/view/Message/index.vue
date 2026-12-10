@@ -260,7 +260,7 @@ async function handleSubmit() {
 .form-input {
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid var(--blog-border);
+  border: 1px solid var(--blog-control-border);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
@@ -277,7 +277,7 @@ async function handleSubmit() {
 .form-textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--blog-border);
+  border: 1px solid var(--blog-control-border);
   border-radius: 6px;
   font-size: 13px;
   outline: none;

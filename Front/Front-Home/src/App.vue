@@ -42,14 +42,6 @@ const theme = ref(preferredTheme ?? (colorScheme.matches ? 'dark' : 'light'))
 const profile = computed(() => resources.profile.data)
 const site = computed(() => resources.config.data)
 const displayName = computed(() => profile.value?.nickname || site.value?.title || 'DriftingLeaves')
-const allLinks = computed(() => {
-  const website = profile.value?.website
-  const socials = resources.socials.data
-  if (!website || socials.some((item) => item.url === website)) {
-    return socials
-  }
-  return [...socials, { socialId: 'website', name: '个人网站', icon: 'globe', url: website }]
-})
 const copyrightYears = computed(() => {
   const startYear = site.value?.startDate?.slice(0, 4)
   if (startYear && Number(startYear) < currentYear) {
@@ -182,7 +174,10 @@ onBeforeUnmount(() => setRequestFailureHandler())
             <p v-if="profile.location" class="location">
               <HomeIcon name="location" />{{ profile.location }}
             </p>
-            <div v-if="profile.githubUrl || profile.publicEmail" class="contacts" aria-label="公开联系方式">
+            <div v-if="profile.website || profile.githubUrl || profile.publicEmail" class="contacts" aria-label="公开联系方式">
+              <a v-if="profile.website" :href="profile.website" target="_blank" rel="noopener noreferrer">
+                <HomeIcon name="globe" />个人网站
+              </a>
               <a v-if="profile.githubUrl" :href="profile.githubUrl" target="_blank" rel="noopener noreferrer">
                 <HomeIcon name="github" />GitHub
               </a>
@@ -197,9 +192,19 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </template>
         </section>
 
-        <section class="social-section" aria-label="站点与社交链接" :aria-busy="resources.socials.loading">
-          <nav v-if="allLinks.length" class="links" aria-label="站点与社交链接">
-            <a v-for="(item, index) in allLinks" :key="item.socialId"
+        <section class="social-section" aria-label="社交链接" :aria-busy="resources.socials.loading">
+          <template v-if="resources.socials.loading">
+            <p class="sr-only" role="status">正在加载社交链接…</p>
+            <div class="links" aria-hidden="true">
+              <span v-for="index in 4" :key="index" class="skeleton skeleton-link"></span>
+            </div>
+          </template>
+          <div v-else-if="resources.socials.error" class="feedback" role="status">
+            <p>社交链接加载失败：{{ resources.socials.error }}</p>
+            <button type="button" @click="loadResource('socials')">重新加载社交链接</button>
+          </div>
+          <nav v-else-if="resources.socials.data.length" class="links" aria-label="站点与社交导航">
+            <a v-for="(item, index) in resources.socials.data" :key="item.socialId"
               class="link" :href="item.url"
               :target="isMailto(item.url) ? undefined : '_blank'"
               :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
@@ -211,19 +216,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
               <span>{{ item.name }}</span>
             </a>
           </nav>
-          <template v-if="resources.socials.loading">
-            <p class="sr-only" role="status">正在加载社交链接…</p>
-            <div class="links" aria-hidden="true">
-              <span v-for="index in 4" :key="index" class="skeleton skeleton-link"></span>
-            </div>
-          </template>
-          <div v-else-if="resources.socials.error" class="feedback" role="status">
-            <p>社交链接加载失败：{{ resources.socials.error }}</p>
-            <button type="button" @click="loadResource('socials')">重新加载社交链接</button>
-          </div>
-          <p v-else-if="!resources.socials.data.length && !profile?.website" class="empty-state" role="status">
-            暂无公开站点与社交链接。
-          </p>
+          <p v-else class="empty-state" role="status">暂无公开社交链接。</p>
         </section>
 
         <footer :aria-busy="resources.config.loading">

@@ -1,11 +1,22 @@
 package xyz.driftingleaves.admin.buildinfo
 
 import android.content.Context
+import android.view.ViewTreeObserver
+import android.view.Window
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.interfaces.ExtraWindowEventListener
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-class AppBuildInfoModule : Module() {
+class AppBuildInfoModule : Module(), ExtraWindowEventListener {
+  private var reactContext: ReactContext? = null
+  private var lightNavigationIcons = true
+  private val modalWindows = mutableMapOf<Window, ViewTreeObserver.OnPreDrawListener>()
+
   override fun definition() = ModuleDefinition {
     Name("AppBuildInfo")
 
@@ -28,6 +39,56 @@ class AppBuildInfoModule : Module() {
     AsyncFunction("setThemePreference") { preference: String ->
       require(preference == "system" || preference == "light" || preference == "dark")
       check(preferences().edit().putString("appearance", preference).commit())
+    }
+
+    AsyncFunction("setNavigationBarDarkMode") { isDark: Boolean ->
+      lightNavigationIcons = isDark
+      if (reactContext == null) {
+        reactContext = appContext.reactContext as? ReactContext
+        reactContext?.addExtraWindowEventListener(this@AppBuildInfoModule)
+      }
+      updateNavigationBars()
+    }.runOnQueue(Queues.MAIN)
+
+    OnActivityEntersForeground {
+      if (reactContext != null) updateNavigationBars()
+    }
+
+    OnDestroy {
+      reactContext?.removeExtraWindowEventListener(this@AppBuildInfoModule)
+      modalWindows.keys.toList().forEach(::onExtraWindowDestroy)
+    }
+  }
+
+  // React Native 更新 Modal 属性时会按系统主题重设图标，绘制前恢复应用主题。
+  override fun onExtraWindowCreate(window: Window) {
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    val listener = ViewTreeObserver.OnPreDrawListener {
+      updateNavigationBar(controller)
+      true
+    }
+    modalWindows[window] = listener
+    window.decorView.viewTreeObserver.addOnPreDrawListener(listener)
+    updateNavigationBar(controller)
+  }
+
+  override fun onExtraWindowDestroy(window: Window) {
+    val listener = modalWindows.remove(window) ?: return
+    window.decorView.viewTreeObserver.removeOnPreDrawListener(listener)
+  }
+
+  private fun updateNavigationBars() {
+    appContext.currentActivity?.window?.let(::updateNavigationBar)
+    modalWindows.keys.forEach(::updateNavigationBar)
+  }
+
+  private fun updateNavigationBar(window: Window) {
+    updateNavigationBar(WindowCompat.getInsetsController(window, window.decorView))
+  }
+
+  private fun updateNavigationBar(controller: WindowInsetsControllerCompat) {
+    if (controller.isAppearanceLightNavigationBars == lightNavigationIcons) {
+      controller.isAppearanceLightNavigationBars = !lightNavigationIcons
     }
   }
 

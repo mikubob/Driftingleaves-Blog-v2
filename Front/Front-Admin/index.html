@@ -6,7 +6,34 @@
     <meta name="description" content="Drifting Leaves 管理控制台" />
     <title>管理控制台 · Drifting Leaves</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (() => {
+        let savedTheme
+        try {
+          savedTheme = localStorage.getItem('dl-admin-theme')
+        } catch {
+          // 禁用存储时跟随系统主题。
+        }
+        const systemDark = matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && systemDark))
+      })()
+    </script>
     <style>
+      html.dark {
+        color-scheme: dark;
+        background-color: var(--admin-bg, #181818);
+      }
+
+      html.dark .boot-loader {
+        background-color: var(--admin-bg, #181818);
+        color: var(--admin-text-1, #e5e5e5);
+      }
+
+      html.dark .boot-loader-ring {
+        border-color: var(--admin-border, #333333);
+        border-top-color: currentColor;
+      }
+
       /* 首屏加载动画：脚本下载期间显示，#app 挂载内容后自动淡出。 */
       .boot-loader {
         position: fixed;

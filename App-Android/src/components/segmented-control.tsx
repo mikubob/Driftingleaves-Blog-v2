@@ -36,6 +36,9 @@ export function SegmentedControl<T extends string>({
 }) {
   const colors = useTheme();
   const isDark = colors.isDark;
+  const selectedColors = isDark
+    ? { backgroundColor: '#505050', borderColor: colors.selectionIndicator }
+    : { backgroundColor: colors.surface, borderColor: colors.hairline };
   const [trackWidth, setTrackWidth] = useState(0);
   const activeIndex = Math.max(
     0,
@@ -74,11 +77,8 @@ export function SegmentedControl<T extends string>({
           pointerEvents="none"
           style={[
             styles.thumb,
-            {
-              width: segmentWidth,
-              backgroundColor: colors.surface,
-              borderColor: colors.hairline,
-            },
+            { width: segmentWidth },
+            selectedColors,
             cardShadow(isDark),
             thumbStyle,
           ]}
@@ -106,13 +106,13 @@ export function SegmentedControl<T extends string>({
               segmentWidth === 0 &&
                 active && [
                   styles.activeItem,
-                  { backgroundColor: colors.surface, borderColor: colors.hairline },
+                  selectedColors,
                   cardShadow(isDark),
                 ],
               pressed && styles.pressedItem,
             ]}>
             <ThemedText
-              themeColor={active ? 'info' : 'textSecondary'}
+              themeColor={active ? (isDark ? 'text' : 'info') : 'textSecondary'}
               style={[styles.label, active && styles.activeLabel]}
               numberOfLines={2}>
               {option.label}

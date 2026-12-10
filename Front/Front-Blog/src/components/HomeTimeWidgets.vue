@@ -460,7 +460,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #303133;
+  color: var(--clock-title-color, #303133);
   font-size: 14px;
   font-weight: 700;
 }
@@ -478,6 +478,9 @@ onUnmounted(() => {
   border-radius: 24px;
   background: var(--blog-card);
   text-align: center;
+  --clock-dial: #fff;
+  --clock-marker: #dedfe4;
+  --clock-marker-accent: #4d5160;
   --clock-hour-fill: #4d5160;
   --clock-hour-stroke: rgba(0, 0, 0, 0.18);
   --clock-time-color: #2f3542;
@@ -499,7 +502,7 @@ onUnmounted(() => {
   height: 172px;
   margin: 0 auto 10px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--clock-dial);
 }
 
 .clock-marker {
@@ -510,11 +513,11 @@ onUnmounted(() => {
   height: 24px;
   transform-origin: 50% 72px;
   border-radius: 999px;
-  background: #dedfe4;
+  background: var(--clock-marker);
 }
 
 .clock-marker--accent {
-  background: #4d5160;
+  background: var(--clock-marker-accent);
 }
 
 .clock-hand {
@@ -553,23 +556,23 @@ onUnmounted(() => {
   border: 1.5px solid var(--clock-hour-stroke);
   border-radius: 7px;
   background: var(--clock-hour-fill);
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--clock-dial);
 }
 
 .clock-hand--minute .clock-hand-shape {
   width: 18px;
   height: 46px;
-  background: #3b94f6;
+  background: var(--clock-minute-fill, #3b94f6);
   clip-path: polygon(50% 0, 100% 18%, 60% 100%, 40% 100%, 0 18%);
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--clock-dial);
 }
 
 .clock-hand--second .clock-hand-shape {
   width: 16px;
   height: 48px;
-  background: #ef4762;
+  background: var(--clock-second-fill, #ef4762);
   clip-path: polygon(50% 0, 100% 18%, 60% 100%, 40% 100%, 0 18%);
-  box-shadow: 0 0 0 3px #fff;
+  box-shadow: 0 0 0 3px var(--clock-dial);
 }
 
 .clock-center {
@@ -581,7 +584,7 @@ onUnmounted(() => {
   height: 28px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #4d5160;
+  background: var(--clock-marker-accent);
 }
 
 .clock-digital {
@@ -641,7 +644,7 @@ onUnmounted(() => {
 }
 
 .time-progress-card:focus-visible {
-  outline: 2px solid rgba(73, 166, 255, 0.28);
+  outline: 2px solid var(--time-progress-focus, rgba(73, 166, 255, 0.28));
   outline-offset: -1px;
 }
 
@@ -941,8 +944,14 @@ onUnmounted(() => {
 }
 
 :global(html.dark .clock-card) {
-  --clock-hour-fill: #626777;
-  --clock-hour-stroke: rgba(0, 0, 0, 0.28);
+  --clock-title-color: var(--blog-text);
+  --clock-dial: #2c2c2c;
+  --clock-marker: #808080;
+  --clock-marker-accent: #b8b8b8;
+  --clock-hour-fill: #d0d0d0;
+  --clock-hour-stroke: #a0a0a0;
+  --clock-minute-fill: #77b7ff;
+  --clock-second-fill: #ff8297;
   --clock-time-color: #ffffff;
   --clock-date-color: rgba(255, 255, 255, 0.82);
 }
@@ -960,6 +969,7 @@ onUnmounted(() => {
 }
 
 :global(html.dark .time-progress-card) {
+  --time-progress-focus: var(--blog-accent);
   background:
     radial-gradient(
       circle at top left,
@@ -1000,7 +1010,7 @@ onUnmounted(() => {
 }
 
 :global(html.dark .time-ring-track) {
-  stroke: rgba(255, 255, 255, 0.08);
+  stroke: #626269;
 }
 
 :global(html.dark .time-ring-percent) {

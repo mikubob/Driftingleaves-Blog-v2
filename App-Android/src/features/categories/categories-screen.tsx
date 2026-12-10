@@ -1032,7 +1032,7 @@ function CategoriesContent() {
               onChangeText={(value) => setForm((current) => ({ ...current, categoryName: value }))}
               style={[
                 styles.input,
-                { backgroundColor: colors.surface, borderColor: colors.hairline, color: colors.text },
+                { backgroundColor: colors.surface, borderColor: isDark ? colors.inputBorder : colors.hairline, color: colors.text },
               ]}
             />
           </View>
@@ -1054,7 +1054,7 @@ function CategoriesContent() {
                 styles.input,
                 {
                   backgroundColor: colors.surface,
-                  borderColor: colors.hairline,
+                  borderColor: isDark ? colors.inputBorder : colors.hairline,
                   color: colors.text,
                   fontFamily: Fonts.mono,
                 },
@@ -1078,7 +1078,7 @@ function CategoriesContent() {
               onChangeText={(value) => setForm((current) => ({ ...current, description: value }))}
               style={[
                 styles.textarea,
-                { backgroundColor: colors.surface, borderColor: colors.hairline, color: colors.text },
+                { backgroundColor: colors.surface, borderColor: isDark ? colors.inputBorder : colors.hairline, color: colors.text },
               ]}
             />
           </View>
@@ -1096,7 +1096,7 @@ function CategoriesContent() {
               onChangeText={(value) => setForm((current) => ({ ...current, sortOrder: value }))}
               style={[
                 styles.input,
-                { backgroundColor: colors.surface, borderColor: colors.hairline, color: colors.text },
+                { backgroundColor: colors.surface, borderColor: isDark ? colors.inputBorder : colors.hairline, color: colors.text },
               ]}
             />
           </View>

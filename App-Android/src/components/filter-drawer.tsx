@@ -92,7 +92,7 @@ export function SearchableFilterOptions({
         <TextInput accessibilityLabel={`搜索${label}`} placeholder={`搜索${label}`}
           placeholderTextColor={colors.textSecondary} value={search} onChangeText={setSearch}
           autoCapitalize="none" autoCorrect={false}
-          style={[styles.search, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+          style={[styles.search, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.surface }]} />
       )}
     </FilterOptionGroup>
   );

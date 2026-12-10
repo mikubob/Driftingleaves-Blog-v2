@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.graphics.Color
 import android.net.Uri
 import android.text.Selection
 import android.view.inputmethod.BaseInputConnection
@@ -54,6 +55,7 @@ class ArticlePreviewModule : Module() {
 
 private const val previewHost = "appassets.androidplatform.net"
 private const val previewUrl = "https://$previewHost/index.html"
+private const val darkPreviewUrl = "$previewUrl?dark=1"
 private val previewAssets = mapOf("/index.html" to "text/html", "/preview.js" to "text/javascript", "/preview.css" to "text/css")
 private val imagePath = Regex("/image/([0-9a-f-]{36})/([1-9][0-9]{0,18})")
 
@@ -70,7 +72,7 @@ private class PreviewSnapshot(val content: JSONObject) {
 internal class ArticlePreviewView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   override val shouldUseAndroidLayout = true
   private val onSessionError by EventDispatcher()
-  private val web = WebView(context)
+  private val web = WebView(context).apply { setBackgroundColor(Color.TRANSPARENT) }
   @Volatile private var snapshot: PreviewSnapshot? = null
   private var previous = ""
   private var ready = false
@@ -91,7 +93,7 @@ internal class ArticlePreviewView(context: Context, appContext: AppContext) : Ex
     web.addJavascriptInterface(ArticleClipboard(context), "ArticleClipboard")
     web.webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView, url: String) {
-        if (url != previewUrl) return
+        if (url != previewUrl && url != darkPreviewUrl) return
         ready = true
         render()
       }
@@ -115,6 +117,12 @@ internal class ArticlePreviewView(context: Context, appContext: AppContext) : Ex
         val path = url.encodedPath ?: return missing()
         val mime = previewAssets[path]
         if (mime != null && request.isForMainFrame == (path == "/index.html")) {
+          if (path == "/index.html" && url.encodedQuery == "dark=1") {
+            val html = context.assets.open("article-preview$path").bufferedReader().use { it.readText() }
+              .replace("<html lang=", "<html class=\"dark\" lang=")
+              .replace("<meta charset=\"utf-8\">", "<meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"dark\">")
+            return WebResourceResponse(mime, "UTF-8", ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
+          }
           return WebResourceResponse(mime, "UTF-8", context.assets.open("article-preview$path"))
         }
         if (request.isForMainFrame) return missing()
@@ -131,15 +139,22 @@ internal class ArticlePreviewView(context: Context, appContext: AppContext) : Ex
       }
       false
     }
-    web.loadUrl(previewUrl)
   }
 
   /** 更新预览快照并在页面就绪后重新渲染。 */
   fun setSnapshot(data: String) {
     if (data == previous) return
+    val firstSnapshot = snapshot == null
+    val current = PreviewSnapshot(JSONObject(data))
     previous = data
-    snapshot = PreviewSnapshot(JSONObject(data))
-    if (ready) render()
+    snapshot = current
+    val dark = current.content.getBoolean("dark")
+    web.setBackgroundColor(if (dark) Color.rgb(35, 35, 35) else Color.WHITE)
+    if (firstSnapshot) {
+      web.loadUrl(if (dark) darkPreviewUrl else previewUrl)
+    } else if (ready) {
+      render()
+    }
   }
 
   /** 向页面脚本注入最新预览数据。 */

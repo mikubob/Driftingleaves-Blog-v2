@@ -331,6 +331,10 @@ async function assertThemeOnReload(page, theme, background) {
     allowApp()
   }
   await assertTheme(page, theme)
+  await page.waitForFunction(
+    (background) => getComputedStyle(document.body).backgroundColor === background,
+    background,
+  )
 }
 
 test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题和首屏加载背景', async (t) => {
@@ -339,7 +343,7 @@ test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题�
   await page.emulateMedia({ colorScheme: 'light' })
   await assertTheme(page, 'light')
   await page.getByRole('button', { name: '切换深色主题' }).click()
-  await assertThemeOnReload(page, 'dark', 'rgb(17, 19, 24)')
+  await assertThemeOnReload(page, 'dark', 'rgb(24, 24, 24)')
 
   await page.getByRole('button', { name: '切换浅色主题' }).click()
   await page.emulateMedia({ colorScheme: 'dark' })
@@ -357,7 +361,7 @@ test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题�
 
 test('禁用存储时按系统绘制首屏，仍可在当前页面切换主题', async (t) => {
   const page = await openResume(t, { colorScheme: 'dark', blockStorage: true })
-  await assertThemeOnReload(page, 'dark', 'rgb(17, 19, 24)')
+  await assertThemeOnReload(page, 'dark', 'rgb(24, 24, 24)')
   await page.getByRole('button', { name: '切换浅色主题' }).click()
   await assertTheme(page, 'light')
 })

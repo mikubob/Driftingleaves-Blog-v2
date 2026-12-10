@@ -31,8 +31,9 @@
 
       [data-theme='dark'] {
         color-scheme: dark;
-        --cv-bg: #111318;
-        --cv-text: #e4e7ee;
+        --cv-bg: #181818;
+        --cv-text: #e5e5e5;
+        --boot-text-min-opacity: .55;
       }
 
       /* 首屏加载动画：脚本下载期间显示，#app 挂载内容后自动淡出。 */
@@ -82,7 +83,7 @@
       }
 
       @keyframes boot-breathe {
-        from { opacity: .35; }
+        from { opacity: var(--boot-text-min-opacity, .35); }
         to { opacity: .8; }
       }
 

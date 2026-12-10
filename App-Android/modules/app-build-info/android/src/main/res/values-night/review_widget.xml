@@ -2,9 +2,9 @@
     <color name="widget_surface">#E8141417</color>
     <color name="widget_tile">#D9232327</color>
     <color name="widget_hairline">#18FFFFFF</color>
-    <color name="widget_brand_bg">#F4F4F5</color>
+    <color name="widget_brand_bg">@color/widget_ink</color>
     <color name="widget_brand_ink">#111113</color>
-    <color name="widget_ink">#F4F4F5</color>
+    <color name="widget_ink">#E5E5E5</color>
     <color name="widget_secondary">#A1A1AA</color>
     <color name="widget_error">#F87171</color>
     <color name="widget_comment">#FBBF24</color>

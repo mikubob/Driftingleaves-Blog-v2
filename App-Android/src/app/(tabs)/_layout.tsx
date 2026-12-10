@@ -156,8 +156,12 @@ function TabButton({
       onLongPress={onLongPress}
       style={styles.button}>
       <View style={styles.buttonContent}>
-        <View style={[styles.iconWrap, isFocused && { backgroundColor: colors.primarySoft }]}>
-          <SymbolView name={isFocused ? activeIcon : icon} size={22} tintColor={colors[color]} accessible={false} />
+        <View style={[
+          styles.iconWrap,
+          isFocused && { backgroundColor: colors.isDark ? colors.selectionIndicator : colors.primarySoft },
+        ]}>
+          <SymbolView name={isFocused ? activeIcon : icon} size={22}
+            tintColor={isFocused && colors.isDark ? colors.background : colors[color]} accessible={false} />
           {badgeCount > 0 && (
             <View style={[styles.badge, { backgroundColor: colors.badgeRed }]} accessible={false}>
               <ThemedText

@@ -41,7 +41,7 @@ export function DateTimeRangeFields({
                 <TextInput accessibilityLabel={label} value={value} onChangeText={(text) => onChange(key, text)}
                   autoCapitalize="none" autoCorrect={false}
                   placeholder="2026-12-01T00:00:00.000Z" placeholderTextColor={colors.textSecondary}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.surface }]} />
               ) : (
                 <ActionButton label={display || '选择日期和时间'}
                   accessibilityLabel={display ? `${label}，${display}` : `选择${label}`}
@@ -61,7 +61,7 @@ export function DateTimeRangeFields({
       )}
       {picker && (
         <DateTimePicker key={picker.mode} mode={picker.mode} value={picker.value} is24Hour
-          accentColor={colors.info} themeVariant={colors.isDark ? 'dark' : 'light'}
+          themeVariant={colors.isDark ? 'dark' : 'light'}
           positiveButton={{ label: picker.mode === 'date' ? '下一步' : '确定' }}
           negativeButton={{ label: '取消' }} onDismiss={() => setPicker(null)}
           onValueChange={(_, selected) => {

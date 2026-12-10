@@ -90,20 +90,34 @@
 }
 .c-badge {
   font-size: 11px;
-  color: var(--blog-on-image);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 600;
   white-space: nowrap;
 }
 .badge-article-author {
-  background: #17655a;
+  color: #ac3980;
+  background: #fce8f4;
 }
 .badge-site-author {
-  background: #34578b;
+  color: #00756b;
+  background: #e1f5f0;
 }
 .badge-site-admin {
-  background: #814265;
+  color: #2d66aa;
+  background: #e7f0fd;
+}
+html.dark .badge-article-author {
+  color: #efadd6;
+  background: rgba(228, 113, 179, 0.16);
+}
+html.dark .badge-site-author {
+  color: #98ddd1;
+  background: rgba(79, 189, 170, 0.16);
+}
+html.dark .badge-site-admin {
+  color: #a8ceff;
+  background: rgba(99, 156, 233, 0.16);
 }
 .c-reply-to {
   font-size: 12px;

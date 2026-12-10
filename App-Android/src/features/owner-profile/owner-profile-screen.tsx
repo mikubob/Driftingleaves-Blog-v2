@@ -296,7 +296,7 @@ export default function OwnerProfileScreen() {
               maxLength={2048}
               placeholder="输入图片地址"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -311,7 +311,7 @@ export default function OwnerProfileScreen() {
               maxLength={64}
               placeholder="请输入公开昵称"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -326,7 +326,7 @@ export default function OwnerProfileScreen() {
               maxLength={100}
               placeholder="简短标语或签名"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -345,7 +345,7 @@ export default function OwnerProfileScreen() {
               style={[
                 styles.input,
                 styles.multiline,
-                { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background },
               ]}
             />
           </View>
@@ -363,7 +363,7 @@ export default function OwnerProfileScreen() {
               keyboardType="url"
               placeholder="https://example.com"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -380,7 +380,7 @@ export default function OwnerProfileScreen() {
               keyboardType="url"
               placeholder="https://github.com/..."
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -397,7 +397,7 @@ export default function OwnerProfileScreen() {
               keyboardType="email-address"
               placeholder="name@example.com"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 
@@ -412,7 +412,7 @@ export default function OwnerProfileScreen() {
               maxLength={100}
               placeholder="城市 / 地区"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
 

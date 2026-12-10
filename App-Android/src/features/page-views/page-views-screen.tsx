@@ -436,7 +436,7 @@ export default function PageViewsScreen() {
                 keyboardType="number-pad"
                 placeholder="十进制数字 ID"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -450,7 +450,7 @@ export default function PageViewsScreen() {
                 keyboardType="number-pad"
                 placeholder="十进制数字 ID"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -464,7 +464,7 @@ export default function PageViewsScreen() {
                 keyboardType="number-pad"
                 placeholder="十进制数字 ID"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -478,7 +478,7 @@ export default function PageViewsScreen() {
                 autoCapitalize="none"
                 placeholder="例如：/articles/hello"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -492,7 +492,7 @@ export default function PageViewsScreen() {
                 autoCapitalize="none"
                 placeholder="包含关键词或域名"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <DateTimeRangeFields begin={draftBegin} end={draftEnd} exact={exactTime}

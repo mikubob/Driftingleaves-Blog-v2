@@ -1,14 +1,15 @@
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { takeColdWidgetTarget } from '@/api/summary';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { Colors } from '@/constants/theme';
 import { AppearanceProvider, useAppearance } from '@/hooks/use-theme';
+import { setNavigationBarDarkMode } from '../../modules/app-build-info';
 import {
   canBrowseArticles,
   canBrowseCategories,
@@ -74,10 +75,18 @@ export default function RootLayout() {
 
 function ThemedRoutes() {
   const { scheme } = useAppearance();
+  const [splashVisible, setSplashVisible] = useState(true);
+  const useLightSystemIcons = splashVisible || Colors[scheme].isDark;
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      void setNavigationBarDarkMode(useLightSystemIcons);
+    }
+  }, [useLightSystemIcons]);
+
   return (
     <ThemeProvider value={NavThemes[scheme]}>
-      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <AnimatedSplashOverlay />
+      <StatusBar style={useLightSystemIcons ? 'light' : 'dark'} />
+      <AnimatedSplashOverlay visible={splashVisible} onVisibilityChange={setSplashVisible} />
       <SessionProvider>
         <SessionRoutes backgroundColor={Colors[scheme].background} />
       </SessionProvider>

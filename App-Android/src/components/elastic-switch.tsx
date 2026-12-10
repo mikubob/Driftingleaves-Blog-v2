@@ -32,18 +32,24 @@ export function ElasticSwitch({ value, onValueChange, disabled = false, accessib
   const progress = useSharedValue(value ? 1 : 0);
   const scaleX = useSharedValue(1);
   const scaleY = useSharedValue(1);
+  const offTrack = isDark ? '#303030' : colors.border;
+  const onTrack = isDark && disabled ? '#819477' : colors.success;
+  const offKnob = disabled ? colors.textSecondary : colors.text;
 
   useEffect(() => {
     progress.set(withTiming(value ? 1 : 0, { duration: 240, easing: Easing.out(Easing.cubic) }));
   }, [progress, value]);
 
   const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.border, colors.success]),
+    backgroundColor: interpolateColor(progress.value, [0, 1], [offTrack, onTrack]),
+    borderColor: isDark
+      ? interpolateColor(progress.value, [0, 1], [colors.inputBorder, onTrack])
+      : 'transparent',
   }));
 
   const knobStyle = useAnimatedStyle(() => ({
     backgroundColor: isDark
-      ? interpolateColor(progress.value, [0, 1], [colors.text, colors.textOnPrimary])
+      ? interpolateColor(progress.value, [0, 1], [offKnob, colors.background])
       : colors.surface,
     transform: [
       { translateX: progress.value * TRAVEL },
@@ -79,8 +85,8 @@ export function ElasticSwitch({ value, onValueChange, disabled = false, accessib
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
       onPress={toggle}
-      style={[styles.hitTarget, disabled && styles.disabled]}>
-      <Animated.View style={[styles.track, trackStyle]}>
+      style={[styles.hitTarget, disabled && !isDark && styles.disabled]}>
+      <Animated.View style={[styles.track, isDark && styles.darkTrack, trackStyle]}>
         <Animated.View style={[styles.knob, knobStyle]} />
       </Animated.View>
     </Pressable>
@@ -103,6 +109,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     padding: 3,
     justifyContent: 'center',
+  },
+  darkTrack: {
+    borderWidth: 1,
+    padding: 2,
   },
   knob: {
     width: KNOB_SIZE,

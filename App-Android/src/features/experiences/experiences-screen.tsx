@@ -830,7 +830,7 @@ export default function ExperiencesScreen() {
                 maxLength={200}
                 placeholder={`请输入${activeMeta.titleLabel}`}
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -844,7 +844,7 @@ export default function ExperiencesScreen() {
                 maxLength={200}
                 placeholder={`选填${activeMeta.subtitleLabel}`}
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -867,7 +867,7 @@ export default function ExperiencesScreen() {
                 autoCapitalize="none"
                 placeholder="上传展示图后自动回填"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.dateRow}>
@@ -882,7 +882,7 @@ export default function ExperiencesScreen() {
                   maxLength={10}
                   placeholder="2023-09-01"
                   placeholderTextColor={colors.textMuted}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
               </View>
               <View style={[styles.field, styles.halfField]}>
@@ -896,7 +896,7 @@ export default function ExperiencesScreen() {
                   maxLength={10}
                   placeholder="2025-06-30"
                   placeholderTextColor={colors.textMuted}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
               </View>
             </View>
@@ -914,7 +914,7 @@ export default function ExperiencesScreen() {
                 style={[
                   styles.input,
                   styles.multiline,
-                  { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                  { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background },
                 ]}
               />
             </View>
@@ -927,7 +927,7 @@ export default function ExperiencesScreen() {
                 onChangeText={setSortInput}
                 editable={!saving}
                 keyboardType="numbers-and-punctuation"
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={[styles.switchRow, { borderColor: colors.hairline }]}>

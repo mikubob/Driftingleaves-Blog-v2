@@ -99,6 +99,9 @@ onBeforeUnmount(() => controller?.abort())
   align-items: center;
   gap: 10px;
 }
+html.dark .captcha-controls {
+  --el-border-color: var(--blog-control-border);
+}
 .captcha-controls input {
   box-sizing: border-box;
   flex: 1;

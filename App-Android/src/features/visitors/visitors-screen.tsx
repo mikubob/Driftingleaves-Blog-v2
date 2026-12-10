@@ -587,7 +587,7 @@ export default function VisitorsScreen() {
                 maxLength={64}
                 placeholder="例如：中国"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -600,7 +600,7 @@ export default function VisitorsScreen() {
                 maxLength={64}
                 placeholder="例如：北京"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -613,7 +613,7 @@ export default function VisitorsScreen() {
                 maxLength={64}
                 placeholder="例如：北京"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
           </View>
@@ -765,7 +765,6 @@ export default function VisitorsScreen() {
                   value={blockPicker.initialDate}
                   minimumDate={blockPicker.minimumDate}
                   is24Hour
-                  accentColor={colors.info}
                   themeVariant={isDark ? 'dark' : 'light'}
                   positiveButton={{ label: '确定' }}
                   negativeButton={{ label: '取消' }}

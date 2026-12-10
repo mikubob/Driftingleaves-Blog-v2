@@ -13,6 +13,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { batchDeleteDiscussion, readReviewDetail, replyToMessage, reviewNodeId, submitReview } from '@/api/review';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
+import { selectionCardStyle } from '@/components/selection-bar';
+import { ReviewAuthorBadges } from '@/features/review/review-author-badges';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { SkeletonBox } from '@/components/skeleton';
@@ -338,23 +340,19 @@ function Conversation({
                   }}
                   style={[
                     styles.card,
-                    {
-                      backgroundColor: selected ? colors.infoSoft : colors.surface,
-                      borderColor: selected ? colors.info : colors.hairline,
-                      borderWidth: selected ? 1.5 : 1,
-                    },
+                    selectionCardStyle(colors, selected),
                     cardShadow(isDark),
                   ]}>
                   <View style={styles.nodeHead}>
                     <View
                       style={[
                         styles.avatar,
-                        { backgroundColor: selected ? colors.info : colors.backgroundElement },
+                        { backgroundColor: selected ? colors.selectionIndicator : colors.backgroundElement },
                       ]}>
                       <ThemedText
                         style={[
                           styles.avatarText,
-                          { color: selected ? (isDark ? colors.background : colors.textOnPrimary) : colors.text },
+                          { color: selected ? colors.selectionCheck : colors.text },
                         ]}>
                         {Array.from(nickname)[0]}
                       </ThemedText>
@@ -372,6 +370,7 @@ function Conversation({
                     <AdminBadge label={statusText} tone={statusTone} dot />
                   </View>
 
+                  <ReviewAuthorBadges node={node} />
                   {(selected || node.isSecret === 1) && (
                     <View style={styles.tagRow}>
                       {selected && <AdminBadge label="当前节点" tone="solid" pill />}
@@ -415,7 +414,7 @@ function Conversation({
                   styles.replyInput,
                   {
                     backgroundColor: colors.background,
-                    borderColor: replyFocused ? colors.info : colors.border,
+                    borderColor: replyFocused ? colors.info : colors.inputBorder,
                     color: colors.text,
                   },
                 ]}

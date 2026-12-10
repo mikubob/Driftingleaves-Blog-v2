@@ -7,8 +7,12 @@ const systemDark = ref(systemTheme.matches)
 export const themeModes = { system: '跟随系统', light: '浅色', dark: '深色' }
 
 function readThemeMode() {
-  const saved = localStorage.getItem(storageKey)
-  return Object.hasOwn(themeModes, saved) ? saved : 'system'
+  try {
+    const saved = localStorage.getItem(storageKey)
+    return Object.hasOwn(themeModes, saved) ? saved : 'system'
+  } catch {
+    return 'system'
+  }
 }
 
 export const themeMode = ref(readThemeMode())
@@ -18,8 +22,12 @@ export const isDark = computed(() =>
 
 /** 切换并保存管理端主题。 */
 export function setThemeMode(mode) {
-  localStorage.setItem(storageKey, mode)
   themeMode.value = mode
+  try {
+    localStorage.setItem(storageKey, mode)
+  } catch {
+    // 禁用存储时保留本页选择。
+  }
 }
 
 systemTheme.addEventListener('change', (event) => {

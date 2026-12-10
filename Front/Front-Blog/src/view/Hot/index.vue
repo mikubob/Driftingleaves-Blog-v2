@@ -8,10 +8,16 @@ import SidebarCard from '@/components/SidebarCard.vue'
 const { articleTitle, articleMeta } = inject('setHero')
 articleTitle.value = '热门'
 articleMeta.value = '网站流量 TOP'
+const rankingLimit = 5
 const activeScope = ref('site')
 const activeMetric = ref('view')
 const listing = useResource(() => [activeScope.value, activeMetric.value], async (signal) => {
-  const { data } = await request('/blog/article-rankings' + queryString({ period: activeScope.value, metric: activeMetric.value, limit: 20 }), { signal })
+  const query = queryString({
+    period: activeScope.value,
+    metric: activeMetric.value,
+    limit: rankingLimit,
+  })
+  const { data } = await request('/blog/article-rankings' + query, { signal })
   return data.map(articleView)
 })
 const loading = computed(() => listing.loading)
@@ -75,7 +81,7 @@ const fmtDate = formatDate
             <button @click="listing.reload">重试</button>
           </p>
           <div v-if="loading" class="placeholder">
-            <div v-for="i in 6" :key="i" class="sk-card">
+            <div v-for="i in rankingLimit" :key="i" class="sk-card">
               <div class="sk-rank" />
               <div class="sk-cover" />
               <div class="sk-content">

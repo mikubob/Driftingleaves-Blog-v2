@@ -199,7 +199,10 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
                         }
                       }}
                       style={styles.handleRow}>
-                      <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
+                      <View style={[styles.handle, {
+                        backgroundColor: colors.textMuted,
+                        opacity: colors.isDark ? 0.8 : 0.35,
+                      }]} />
                     </Pressable>
                     <View style={styles.headerRow}>
                       <ThemedText accessibilityRole="header" type="heading" style={styles.heading}>
@@ -303,7 +306,6 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: 99,
-    opacity: 0.35,
   },
   headerRow: {
     minHeight: 48,

@@ -237,7 +237,7 @@ function LoginForm({ initialNotice }: { initialNotice?: string }) {
   function inputBorder(name: LoginField) {
     if (field === name) return colors.danger;
     if (focused === name) return colors.text;
-    return colors.border;
+    return colors.inputBorder;
   }
 
   return (

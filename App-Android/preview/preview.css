@@ -13,13 +13,14 @@
 }
 :root.dark {
   color-scheme: dark;
-  --surface: #191d24;
-  --text: #e4e7ee;
-  --secondary: #9aa2b1;
-  --border: #2b313e;
-  --info: #6ea3f8;
+  --surface: #232323;
+  --text: #e5e5e5;
+  --secondary: #b0b0b0;
+  --border: #3a3a3a;
+  --info: #a1c5eb;
   --info-soft: rgba(59, 109, 224, .16);
 }
+:root { background: var(--surface); }
 body { margin: 0; padding: 12px 16px 16px; background: var(--surface); color: var(--text); }
 header h1 { margin: 0 0 12px; font-size: 1.4rem; overflow-wrap: anywhere; }
 header { margin-bottom: 16px; }
@@ -83,3 +84,28 @@ main.md-editor { width: 100%; height: auto; border: 0; background: transparent; 
   --md-theme-link-color: #86b7fe;
 }
 .md-editor-dark div.smart-blue-theme strong { color: #86b7fe; }
+
+.md-editor-dark div.github-theme {
+  --md-theme-heading-6-color: #b0b0b0;
+}
+.md-editor-dark div.cyanosis-theme {
+  --md-theme-table-border-color: #666;
+  --md-theme-table-th-color: #414141;
+  --md-theme-table-tht-color: var(--text);
+  --md-theme-table-tr-nc-color: #2d2d2d;
+  --md-theme-table-trh-color: #393939;
+}
+
+/* 统一深色正文链接，悬停时保留下划线。 */
+:root.dark main .md-editor-preview a {
+  color: var(--info);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+:root.dark main .md-editor-preview a:hover {
+  color: #c6dff5;
+  text-decoration: underline;
+}
+:root.dark main .mk-cute-theme a:is(:hover, :active) {
+  border-block-end-color: transparent;
+}

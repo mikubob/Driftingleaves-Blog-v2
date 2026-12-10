@@ -567,7 +567,7 @@ export default function FilesScreen() {
               autoCapitalize="none"
               value={draftMime}
               onChangeText={setDraftMime}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
           <View style={styles.fieldGroup}>
@@ -581,7 +581,7 @@ export default function FilesScreen() {
               keyboardType="number-pad"
               value={draftUploader}
               onChangeText={setDraftUploader}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
         </FilterDrawer>

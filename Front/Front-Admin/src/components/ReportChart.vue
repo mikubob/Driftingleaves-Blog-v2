@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watchPostEffect } from 'vue'
 import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -23,14 +23,16 @@ let chart
 let observer
 
 function updateOption() {
+  if (!chart) return
   const styles = getComputedStyle(document.documentElement)
   function token(name) {
     return styles.getPropertyValue(`--admin-${name}`).trim()
   }
   chart.setOption(props.option({
     surface: token('card'),
-    subtle: token('hover'),
     border: token('border'),
+    grid: token('chart-grid'),
+    dark: isDark.value,
     text: token('text-1'),
     secondary: token('text-2'),
     muted: token('text-3'),
@@ -40,8 +42,10 @@ function updateOption() {
 
 onMounted(() => {
   chart = echarts.init(element.value)
-  updateOption()
+  // 选项函数可能复用同一引用，直接追踪它读取的图表数据和主题。
+  watchPostEffect(updateOption)
   observer = new ResizeObserver(() => {
+    if (!chart) return
     // 首次观察也会回调，尺寸未变时重绘会中断 ECharts 的入场动画。
     if (
       chart.getWidth() !== element.value.clientWidth ||
@@ -53,11 +57,10 @@ onMounted(() => {
   observer.observe(element.value)
 })
 
-watch([() => props.option, isDark], updateOption, { flush: 'post' })
-
 onBeforeUnmount(() => {
   observer?.disconnect()
   chart?.dispose()
+  chart = undefined
 })
 </script>
 

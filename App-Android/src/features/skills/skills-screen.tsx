@@ -702,7 +702,7 @@ export default function SkillsScreen() {
                 maxLength={64}
                 placeholder="例如：TypeScript / Java"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -720,7 +720,7 @@ export default function SkillsScreen() {
                 style={[
                   styles.input,
                   styles.multiline,
-                  { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                  { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background },
                 ]}
               />
             </View>
@@ -744,7 +744,7 @@ export default function SkillsScreen() {
                 autoCapitalize="none"
                 placeholder="图标键名或展示图 URL"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -756,7 +756,7 @@ export default function SkillsScreen() {
                 onChangeText={setSortInput}
                 editable={!saving}
                 keyboardType="numbers-and-punctuation"
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={[styles.switchRow, { borderColor: colors.hairline }]}>

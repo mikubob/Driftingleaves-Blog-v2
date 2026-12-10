@@ -1,9 +1,11 @@
 /// <reference types="node" />
 
 import type { ConfigContext } from 'expo/config';
-import { AndroidConfig, withAndroidManifest, withDangerousMod } from 'expo/config-plugins';
+import { AndroidConfig, withAndroidManifest, withAndroidStyles, withDangerousMod } from 'expo/config-plugins';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import appJson from './app.json';
 
 /** 按构建变体（开发/内部/正式）生成 Expo Android 应用配置、App Links 与测试证书注入规则。 */
 export default function configureApp({ config }: ConfigContext) {
@@ -19,10 +21,18 @@ export default function configureApp({ config }: ConfigContext) {
   }
 
   // 2. 配置共享的 HTTPS 回调 intentFilter 与运行环境扩展字段。
-  const appConfig = {
+  const { splashBackgroundColor } = appJson.expo.extra;
+  const appConfig = withAndroidStyles({
     ...config,
+    name: config.name ?? appJson.expo.name,
+    slug: config.slug ?? appJson.expo.slug,
+    plugins: [
+      ...config.plugins ?? [],
+      ['expo-splash-screen', { backgroundColor: splashBackgroundColor, image: './assets/images/splash-icon.png', imageWidth: 96 }],
+    ],
     android: {
       ...config.android,
+      adaptiveIcon: { ...config.android?.adaptiveIcon, backgroundColor: splashBackgroundColor },
       intentFilters: site?.protocol === 'https:' ? [{
         action: 'VIEW' as const,
         autoVerify: true,
@@ -35,7 +45,17 @@ export default function configureApp({ config }: ConfigContext) {
       environment: variant,
       apiBaseUrl,
     },
-  };
+  }, (mod) => {
+    for (const name of ['android:windowLightStatusBar', 'android:windowLightNavigationBar']) {
+      mod.modResults = AndroidConfig.Styles.assignStylesValue(mod.modResults, {
+        add: true,
+        name,
+        value: 'false',
+        parent: { name: 'Theme.App.SplashScreen' },
+      });
+    }
+    return mod;
+  });
 
   // 3. 正式包返回正式包名与版本号，禁止注入本地测试证书。
   if (release) {

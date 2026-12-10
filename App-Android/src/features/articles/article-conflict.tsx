@@ -130,7 +130,7 @@ export function ArticleConflict({
               {
                 color: colors.text,
                 backgroundColor: colors.background,
-                borderColor: colors.border,
+                borderColor: colors.inputBorder,
               },
             ]}
           />

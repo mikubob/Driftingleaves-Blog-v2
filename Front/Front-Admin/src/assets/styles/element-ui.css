@@ -65,3 +65,88 @@
   --el-border-radius-small: 8px;
   --el-border-radius-round: 16px;
 }
+
+html.dark:root {
+  --el-bg-color-overlay: var(--admin-hover);
+  --el-border-color: #3a3a3a;
+  --el-fill-color-light: #303030;
+  --el-color-error: var(--admin-danger);
+  --el-color-error-light-9: var(--admin-danger-bg);
+  --el-mask-color: rgba(0, 0, 0, 0.6);
+  --el-mask-color-extra-light: rgba(0, 0, 0, 0.35);
+  --el-scrollbar-bg-color: #555555;
+  --el-scrollbar-hover-bg-color: #777777;
+}
+
+html.dark :is(.el-input, .el-textarea) {
+  --el-input-border-color: var(--admin-control-border);
+  --el-input-hover-border-color: var(--admin-text-3);
+}
+
+html.dark :is(.el-select__wrapper, .el-date-editor) {
+  --el-border-color: var(--admin-control-border);
+  --el-border-color-hover: var(--admin-text-3);
+}
+
+html.dark .el-checkbox {
+  --el-checkbox-input-border: 1px solid var(--admin-control-border);
+}
+
+html.dark .el-radio {
+  --el-radio-input-border: 1px solid var(--admin-control-border);
+}
+
+html.dark .el-radio__input.is-checked:not(.is-disabled) .el-radio__inner::after,
+html.dark .el-switch.is-checked .el-switch__core .el-switch__action {
+  background-color: var(--admin-bg);
+}
+
+html.dark :is(.el-button--success, .el-button--warning, .el-button--danger, .el-button--info):not(.is-plain, .is-text, .is-link, .is-dashed) {
+  --el-button-text-color: var(--admin-bg);
+  --el-button-hover-text-color: var(--admin-bg);
+  --el-button-hover-bg-color: color-mix(in srgb, var(--el-button-bg-color) 87%, var(--admin-card));
+  --el-button-hover-border-color: var(--el-button-hover-bg-color);
+  --el-button-active-text-color: var(--admin-bg);
+  --el-button-disabled-text-color: var(--admin-bg);
+  --el-button-disabled-bg-color: color-mix(in srgb, var(--el-button-bg-color) 82%, var(--admin-card));
+  --el-button-disabled-border-color: var(--el-button-disabled-bg-color);
+}
+
+html.dark .el-empty {
+  --el-empty-fill-color-0: #343434;
+  --el-empty-fill-color-1: #303030;
+  --el-empty-fill-color-2: #393939;
+  --el-empty-fill-color-3: #404040;
+  --el-empty-fill-color-4: #484848;
+  --el-empty-fill-color-5: #505050;
+  --el-empty-fill-color-6: #585858;
+  --el-empty-fill-color-7: #606060;
+  --el-empty-fill-color-8: #686868;
+  --el-empty-fill-color-9: #707070;
+}
+
+html.dark .el-dropdown-menu__item.is-disabled {
+  color: var(--admin-text-2);
+}
+
+html.dark .el-popper.is-dark,
+html.dark .el-popper.is-dark > .el-popper__arrow::before {
+  background-color: var(--el-bg-color-overlay);
+  border-color: var(--el-border-color);
+  color: var(--admin-text-1);
+}
+
+html.dark .el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--admin-action);
+  color: var(--admin-action-text);
+}
+
+/* 日期选中时组件默认使用白字，改用深色文字搭配浅灰选中标记。 */
+html.dark :is(.el-date-table, .el-month-table, .el-quarter-table, .el-year-table)
+  td:is(.current:not(.disabled), .selected, .start-date, .end-date) .el-date-table-cell__text {
+  color: var(--admin-bg);
+}
+
+html.dark .el-picker-panel__shortcut.active {
+  background-color: var(--admin-accent-bg);
+}

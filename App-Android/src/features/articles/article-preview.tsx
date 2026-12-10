@@ -1,6 +1,7 @@
 import { requireNativeModule, requireNativeView } from 'expo';
 import type { ViewProps } from 'react-native';
 
+import { Colors } from '@/constants/theme';
 import { apiBaseUrl } from '@/lib/api-client';
 
 type Props = ViewProps & {
@@ -36,7 +37,7 @@ export function readBodySelection(tag: number) {
 export function ArticlePreview({ style, onSessionError, ...article }: Props) {
   return (
     <PreviewView
-      style={style}
+      style={[style, { backgroundColor: article.dark ? Colors.dark.surface : Colors.light.surface }]}
       snapshot={JSON.stringify({ ...article, site: apiBaseUrl })}
       onSessionError={onSessionError}
     />

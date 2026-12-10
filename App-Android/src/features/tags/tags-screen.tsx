@@ -538,7 +538,7 @@ export default function TagsScreen() {
                 maxLength={64}
                 value={nameInput}
                 onChangeText={setNameInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -553,7 +553,7 @@ export default function TagsScreen() {
                 maxLength={100}
                 value={slugInput}
                 onChangeText={setSlugInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             {!!formError && (

@@ -28,6 +28,7 @@ import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
+import { ReviewAuthorBadges } from '@/features/review/review-author-badges';
 import { ThemedText } from '@/components/themed-text';
 import { ToolbarButton } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
@@ -764,7 +765,7 @@ function QueueScreen({
                     keyboardType="number-pad"
                     value={draftArticleId}
                     onChangeText={setDraftArticleId}
-                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                    style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                   />
                 </View>
               )}
@@ -779,7 +780,7 @@ function QueueScreen({
                   keyboardType="number-pad"
                   value={draftUserId}
                   onChangeText={setDraftUserId}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
               </View>
             </View>
@@ -1070,6 +1071,7 @@ function AdminDiscussionCard({
         <AdminBadge label={statusText} tone={statusTone} dot />
       </View>
 
+      <ReviewAuthorBadges node={node} />
       {isSecret ? (
         <View
           accessibilityLabel="🔒 私密留言"

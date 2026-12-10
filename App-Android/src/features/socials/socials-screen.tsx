@@ -704,7 +704,7 @@ export default function SocialsScreen() {
                 maxLength={64}
                 placeholder="例如：GitHub"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -719,7 +719,7 @@ export default function SocialsScreen() {
                 autoCapitalize="none"
                 placeholder="https://github.com/..."
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -742,7 +742,7 @@ export default function SocialsScreen() {
                 autoCapitalize="none"
                 placeholder="图标键名或展示图 URL"
                 placeholderTextColor={colors.textMuted}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.field}>
@@ -754,7 +754,7 @@ export default function SocialsScreen() {
                 onChangeText={setSortInput}
                 editable={!saving}
                 keyboardType="numbers-and-punctuation"
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={[styles.switchRow, { borderColor: colors.hairline }]}>

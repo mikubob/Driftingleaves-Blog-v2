@@ -29,6 +29,7 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseStatistics, useSession } from '@/session/session';
+import { statisticsChartColor } from './statistics-chart-color';
 import {
   statisticsDateFromPicker,
   statisticsPickerDate,
@@ -131,7 +132,7 @@ export default function StatisticsScreen() {
   const loadOverview = useCallback(
     async (epoch: number, params: { begin: string; end: string; siteCode: SiteCode }) => {
       if (!generation) return;
-      setOverview((prev) => ({ ...prev, loading: true, error: '' }));
+      setOverview({ loading: true, error: '', data: null });
       try {
         const data = await readStatisticsOverview(generation, params);
         if (epoch !== queryEpoch.current) return;
@@ -149,7 +150,7 @@ export default function StatisticsScreen() {
   const loadViews = useCallback(
     async (epoch: number, params: { begin: string; end: string; siteCode: SiteCode }) => {
       if (!generation) return;
-      setViews((prev) => ({ ...prev, loading: true, error: '' }));
+      setViews({ loading: true, error: '', data: [] });
       try {
         const data = await readViewTrend(generation, params);
         if (epoch !== queryEpoch.current) return;
@@ -167,7 +168,7 @@ export default function StatisticsScreen() {
   const loadVisitors = useCallback(
     async (epoch: number, params: { begin: string; end: string; siteCode: SiteCode }) => {
       if (!generation) return;
-      setVisitors((prev) => ({ ...prev, loading: true, error: '' }));
+      setVisitors({ loading: true, error: '', data: [] });
       try {
         const data = await readVisitorTrend(generation, params);
         if (epoch !== queryEpoch.current) return;
@@ -185,7 +186,7 @@ export default function StatisticsScreen() {
   const loadProvinces = useCallback(
     async (epoch: number, params: { begin: string; end: string; siteCode: SiteCode }) => {
       if (!generation) return;
-      setProvinces((prev) => ({ ...prev, loading: true, error: '' }));
+      setProvinces({ loading: true, error: '', data: [] });
       try {
         const data = await readProvinceMetrics(generation, params);
         if (epoch !== queryEpoch.current) return;
@@ -203,7 +204,7 @@ export default function StatisticsScreen() {
   const loadArticles = useCallback(
     async (epoch: number, params: { begin: string; end: string }) => {
       if (!generation) return;
-      setArticles((prev) => ({ ...prev, loading: true, error: '' }));
+      setArticles({ loading: true, error: '', data: [] });
       try {
         // 与 Dashboard.vue 一致：文章排行不传 siteCode，固定 limit=10。
         const data = await readArticleMetrics(generation, { begin: params.begin, end: params.end, limit: 10 });
@@ -222,7 +223,7 @@ export default function StatisticsScreen() {
   const loadReferers = useCallback(
     async (epoch: number, params: { begin: string; end: string; siteCode: SiteCode }) => {
       if (!generation) return;
-      setReferers((prev) => ({ ...prev, loading: true, error: '' }));
+      setReferers({ loading: true, error: '', data: [] });
       try {
         const data = await readRefererMetrics(generation, { ...params, limit: 10 });
         if (epoch !== queryEpoch.current) return;
@@ -285,8 +286,9 @@ export default function StatisticsScreen() {
 
   /** 切换统计站点并重新加载报表。 */
   function switchSite(next: SiteCode) {
-    if (next === siteCode) return;
-    void loadAll(activeBegin, activeEnd, next);
+    if (next === activeQuery.current.siteCode) return;
+    const { begin, end } = activeQuery.current;
+    void loadAll(begin, end, next);
   }
 
   /** 应用快捷天数区间（含今日）并触发查询。 */
@@ -295,7 +297,7 @@ export default function StatisticsScreen() {
     const begin = utcStatisticsDate(-(days - 1));
     setBeginInput(begin);
     setEndInput(end);
-    void loadAll(begin, end, siteCode);
+    void loadAll(begin, end, activeQuery.current.siteCode);
   }
 
   /** 恢复最近七天和全部站点，并重新查询。 */
@@ -339,7 +341,10 @@ export default function StatisticsScreen() {
         </PressableScale>
       }
       refreshing={refreshing}
-      onRefresh={() => void loadAll(activeBegin, activeEnd, siteCode, true)}>
+      onRefresh={() => {
+        const { begin, end, siteCode } = activeQuery.current;
+        void loadAll(begin, end, siteCode, true);
+      }}>
       <ThemedText type="small" themeColor="textSecondary">
         UTC 自然日统计{lastLocalUpdated ? ` · 本地刷新 ${lastLocalUpdated}` : ''}
       </ThemedText>
@@ -389,13 +394,12 @@ export default function StatisticsScreen() {
             style={styles.dateButton}
           />
         </View>
-        <ActionButton label="查询" onPress={() => void loadAll(beginInput, endInput, siteCode)} />
+        <ActionButton label="查询" onPress={() => void loadAll(beginInput, endInput, activeQuery.current.siteCode)} />
         {dateField && (
           <DateTimePicker
             key={dateField}
             mode="date"
             value={statisticsPickerDate(dateField === 'begin' ? beginInput : endInput)}
-            accentColor={colors.info}
             themeVariant={isDark ? 'dark' : 'light'}
             positiveButton={{ label: '确定' }}
             negativeButton={{ label: '取消' }}
@@ -512,7 +516,7 @@ export default function StatisticsScreen() {
           </View>
         ) : (
           <View style={styles.barList}>
-            {views.data.map((row) => (
+            {views.data.map((row, index) => (
               <View key={statisticsPeriodLabel(row)} style={styles.barRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={[styles.barDate, { width: 64 * Math.max(1, fontScale) }]}>
                   {statisticsPeriodLabel(row, true)}
@@ -521,7 +525,10 @@ export default function StatisticsScreen() {
                   <View
                     style={[
                       styles.barFill,
-                      { width: `${Math.max(ratioPercent(row.pageViewCount, viewMax), row.pageViewCount === '0' ? 0 : 4)}%`, backgroundColor: colors.textSecondary },
+                      {
+                        width: `${Math.max(ratioPercent(row.pageViewCount, viewMax), row.pageViewCount === '0' ? 0 : 4)}%`,
+                        backgroundColor: statisticsChartColor(index, views.data.length, isDark),
+                      },
                     ]}
                   />
                 </View>
@@ -592,7 +599,7 @@ export default function StatisticsScreen() {
           </View>
         ) : (
           <View style={styles.barList}>
-            {visitors.data.map((row) => (
+            {visitors.data.map((row, index) => (
               <View key={statisticsPeriodLabel(row)} style={styles.barRow}>
                 <ThemedText type="small" themeColor="textSecondary" style={[styles.barDate, { width: 64 * Math.max(1, fontScale) }]}>
                   {statisticsPeriodLabel(row, true)}
@@ -603,7 +610,7 @@ export default function StatisticsScreen() {
                       styles.barFill,
                       {
                         width: `${Math.max(ratioPercent(row.newVisitorCount, visitorMax), row.newVisitorCount === '0' ? 0 : 4)}%`,
-                        backgroundColor: colors.success,
+                        backgroundColor: statisticsChartColor(index, visitors.data.length, isDark),
                       },
                     ]}
                   />
@@ -694,7 +701,10 @@ export default function StatisticsScreen() {
                   <View
                     style={[
                       styles.barFill,
-                      { width: `${Math.max(ratioPercent(row.pageViewCount, articleMax), 4)}%`, backgroundColor: colors.action },
+                      {
+                        width: `${Math.max(ratioPercent(row.pageViewCount, articleMax), 4)}%`,
+                        backgroundColor: statisticsChartColor(idx, articles.data.length, isDark),
+                      },
                     ]}
                   />
                 </View>
@@ -756,7 +766,7 @@ export default function StatisticsScreen() {
           </View>
         ) : (
           <View style={styles.barList}>
-            {provinces.data.map((row) => (
+            {provinces.data.map((row, index) => (
               <View key={row.province || 'unknown'} style={styles.barRow}>
                 <ThemedText type="small" numberOfLines={1} style={styles.barProvince}>
                   {row.province || '未知'}
@@ -765,7 +775,10 @@ export default function StatisticsScreen() {
                   <View
                     style={[
                       styles.barFill,
-                      { width: `${Math.max(ratioPercent(row.visitorCount, provinceMax), 4)}%`, backgroundColor: colors.message },
+                      {
+                        width: `${Math.max(ratioPercent(row.visitorCount, provinceMax), 4)}%`,
+                        backgroundColor: statisticsChartColor(index, provinces.data.length, isDark),
+                      },
                     ]}
                   />
                 </View>
@@ -850,7 +863,10 @@ export default function StatisticsScreen() {
                   <View
                     style={[
                       styles.barFill,
-                      { width: `${Math.max(ratioPercent(row.pageViewCount, refererMax), 4)}%`, backgroundColor: colors.comment },
+                      {
+                        width: `${Math.max(ratioPercent(row.pageViewCount, refererMax), 4)}%`,
+                        backgroundColor: statisticsChartColor(idx, referers.data.length, isDark),
+                      },
                     ]}
                   />
                 </View>

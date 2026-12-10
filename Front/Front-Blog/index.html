@@ -7,12 +7,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>DriftingLeaves · 博客</title>
     <script>
-      try {
-        var m = localStorage.getItem('dl-blog-theme')
-        if (m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark')
+      (() => {
+        let savedTheme
+        try {
+          savedTheme = localStorage.getItem('dl-blog-theme')
+        } catch {
+          // 禁用存储时跟随系统主题。
         }
-      } catch (e) {}
+        const systemDark = matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && systemDark))
+      })()
     </script>
     <style>
       /* 首屏加载动画：脚本下载期间显示，#app 挂载内容后自动淡出。 */
@@ -62,11 +66,12 @@
       }
 
       @keyframes boot-breathe {
-        from { opacity: .35; }
+        from { opacity: var(--boot-text-min-opacity, .35); }
         to { opacity: .8; }
       }
 
       html.dark .boot-loader {
+        --boot-text-min-opacity: .55;
         background: #181818;
         color: #e5e5e5;
       }

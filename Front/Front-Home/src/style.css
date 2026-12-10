@@ -19,16 +19,19 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --background: #111318;
-  --card: #191d24;
-  --hover: #222732;
-  --border: #2b313e;
-  --text: #e4e7ee;
-  --muted: #9aa2b1;
-  --text-weak: #8b93a3;
-  --primary: #f4f4f5;
-  --primary-text: #111318;
-  --accent: #f4f4f5;
+  --background: #181818;
+  --card: #232323;
+  --hover: #2a2a2a;
+  --border: #333333;
+  --social-link-border: #565656;
+  --skeleton-base: #353535;
+  --skeleton-highlight: #505050;
+  --text: #e5e5e5;
+  --muted: #b0b0b0;
+  --text-weak: #a0a0a0;
+  --primary: #c8c8c8;
+  --primary-text: var(--background);
+  --accent: #c8c8c8;
   --shadow: 0 4px 24px rgb(0 0 0 / 16%);
 }
 
@@ -249,7 +252,7 @@ svg {
   gap: 8px;
   min-height: 54px;
   padding: 12px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--social-link-border, var(--border));
   border-radius: 12px;
   background: var(--card);
   text-decoration: none;
@@ -375,7 +378,7 @@ footer {
 .skeleton {
   display: block;
   border-radius: 8px;
-  background: linear-gradient(90deg, var(--hover) 25%, var(--border) 37%, var(--hover) 63%);
+  background: linear-gradient(90deg, var(--skeleton-base, var(--hover)) 25%, var(--skeleton-highlight, var(--border)) 37%, var(--skeleton-base, var(--hover)) 63%);
   background-size: 400% 100%;
   animation: shimmer 1.4s ease infinite;
 }

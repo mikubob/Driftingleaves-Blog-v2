@@ -5,18 +5,25 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import appJson from '../../app.json';
+
 const DURATION = 360;
 
 /** 网站漂流叶启动遮罩：与系统冷启动背景（#242424）和漂流叶图标无缝衔接后淡出。 */
-export function AnimatedSplashOverlay() {
+export function AnimatedSplashOverlay({
+  visible,
+  onVisibilityChange,
+}: {
+  visible: boolean;
+  onVisibilityChange: (visible: boolean) => void;
+}) {
   const [animate, setAnimate] = useState(false);
-  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (!animate) return;
-    const fallback = setTimeout(() => setVisible(false), DURATION + 180);
+    if (!animate || !visible) return;
+    const fallback = setTimeout(() => onVisibilityChange(false), DURATION + 180);
     return () => clearTimeout(fallback);
-  }, [animate]);
+  }, [animate, onVisibilityChange, visible]);
 
   if (!visible) return null;
 
@@ -51,7 +58,7 @@ export function AnimatedSplashOverlay() {
       entering={splashKeyframe.duration(DURATION).withCallback((finished) => {
         'worklet';
         if (finished) {
-          scheduleOnRN(setVisible, false);
+          scheduleOnRN(onVisibilityChange, false);
         }
       })}
       style={styles.splashOverlay}>
@@ -74,7 +81,7 @@ export function AnimatedSplashOverlay() {
 const styles = StyleSheet.create({
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#242424',
+    backgroundColor: appJson.expo.extra.splashBackgroundColor,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

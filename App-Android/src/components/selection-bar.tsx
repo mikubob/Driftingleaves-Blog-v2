@@ -47,12 +47,12 @@ type SelectionBarProps = {
   actions: readonly SelectionAction[];
 };
 
-/** 统一多选卡片的选中态边框与浅底色，深浅色均采用黑白灰克制高亮。 */
+/** 统一卡片选中态，使用不透明底色和等宽边框。 */
 export function selectionCardStyle(colors: ThemePalette, selected: boolean): ViewStyle {
   return {
-    backgroundColor: selected ? colors.infoSoft : colors.surface,
-    borderColor: selected ? colors.info : colors.hairline,
-    borderWidth: selected ? 1.5 : 1,
+    backgroundColor: selected ? colors.backgroundSelected : colors.surface,
+    borderColor: selected ? colors.selectionBorder : colors.hairline,
+    borderWidth: 1,
   };
 }
 
@@ -64,8 +64,8 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
       style={[
         styles.checkbox,
         {
-          backgroundColor: selected ? colors.info : 'transparent',
-          borderColor: selected ? colors.info : colors.textMuted,
+          backgroundColor: selected ? colors.selectionIndicator : 'transparent',
+          borderColor: selected ? colors.selectionIndicator : colors.textMuted,
           opacity: disabled ? 0.4 : 1,
         },
       ]}>
@@ -73,7 +73,7 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
         <SymbolView
           name={{ ios: 'checkmark', android: 'check' }}
           size={12}
-          tintColor={colors.isDark ? colors.background : colors.textOnPrimary}
+          tintColor={colors.selectionCheck}
           accessible={false}
         />
       ) : null}

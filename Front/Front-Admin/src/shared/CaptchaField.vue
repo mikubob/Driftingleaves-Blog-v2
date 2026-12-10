@@ -86,6 +86,10 @@ onBeforeUnmount(() => controller?.abort())
 </template>
 
 <style scoped>
+html.dark .captcha-field {
+  --el-border-color: var(--admin-control-border);
+}
+
 .captcha-field {
   display: grid;
   gap: 8px;

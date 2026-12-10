@@ -5,7 +5,7 @@ import { Radii, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const tones: Record<
-  'neutral' | 'success' | 'pending' | 'private' | 'danger' | 'info' | 'solid',
+  'neutral' | 'success' | 'pending' | 'private' | 'danger' | 'info' | 'solid' | 'author' | 'siteAuthor',
   readonly [ThemeColor, ThemeColor, ThemeColor]
 > = {
   neutral: ['textSecondary', 'backgroundElement', 'hairline'],
@@ -15,6 +15,8 @@ const tones: Record<
   danger: ['danger', 'dangerSoft', 'dangerBorder'],
   info: ['info', 'infoSoft', 'hairline'],
   solid: ['actionText', 'action', 'action'],
+  author: ['author', 'authorSoft', 'authorBorder'],
+  siteAuthor: ['message', 'messageSoft', 'hairline'],
 };
 
 export type BadgeTone = keyof typeof tones;

@@ -23,6 +23,14 @@
 .markdown-preferences .el-select__wrapper {
   min-height: 32px;
 }
+html.dark .markdown-preferences {
+  border-bottom-color: var(--admin-border);
+  background: var(--admin-card);
+  color: var(--admin-text-2);
+}
+html.dark .markdown-preferences .el-select {
+  --el-fill-color-blank: var(--admin-hover);
+}
 .markdown-preview {
   min-width: 0;
   max-width: 100%;

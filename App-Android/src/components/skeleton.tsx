@@ -48,7 +48,7 @@ export function SkeletonBox({ width, height, radius = 8, style }: SkeletonBoxPro
           width,
           height,
           borderRadius: radius,
-          backgroundColor: colors.backgroundElement,
+          backgroundColor: colors.isDark ? '#565656' : colors.backgroundElement,
         },
         animatedStyle,
         style,

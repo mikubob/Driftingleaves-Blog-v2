@@ -9,6 +9,7 @@
   --admin-text-2: #52525b;
   --admin-text-3: #71717a;
   --admin-action: #18181b;
+  --admin-action-hover: color-mix(in srgb, var(--admin-action) 84%, var(--admin-card));
   --admin-action-text: #ffffff;
   --admin-accent: #18181b;
   --admin-accent-bg: rgba(24, 24, 27, 0.06);
@@ -28,26 +29,31 @@
 
 html.dark {
   color-scheme: dark;
-  --admin-bg: #111318;
-  --admin-card: #191d24;
-  --admin-hover: #222732;
-  --admin-border: #2b313e;
-  --admin-border-light: rgba(226, 232, 240, 0.09);
-  --admin-text-1: #e4e7ee;
-  --admin-text-2: #9aa2b1;
-  --admin-text-3: #8b93a3;
-  --admin-action: #f4f4f5;
-  --admin-action-text: #111318;
-  --admin-accent: #f4f4f5;
-  --admin-accent-bg: rgba(244, 244, 245, 0.10);
-  --admin-table-stripe: rgba(255, 255, 255, 0.02);
-  --admin-table-hover: rgba(255, 255, 255, 0.045);
-  --admin-success: #4cc38a;
-  --admin-success-bg: rgba(76, 195, 138, 0.14);
-  --admin-warning: #e5ae4d;
-  --admin-warning-bg: rgba(229, 174, 77, 0.14);
-  --admin-danger: #e87373;
-  --admin-danger-bg: rgba(232, 115, 115, 0.14);
+  --admin-bg: #181818;
+  --admin-card: #232323;
+  --admin-hover: #2a2a2a;
+  --admin-border: #333333;
+  --admin-border-light: #2c2c2c;
+  --admin-control-border: #747474;
+  --admin-blue-badge-text: #a8ceff;
+  --admin-blue-badge-bg: rgba(99, 156, 233, 0.16);
+  --admin-text-1: #e5e5e5;
+  --admin-text-2: #b0b0b0;
+  --admin-text-3: #a0a0a0;
+  --admin-action: #484848;
+  --admin-action-hover: #555555;
+  --admin-action-text: var(--admin-text-1);
+  --admin-accent: #c8c8c8;
+  --admin-accent-bg: #353535;
+  --admin-table-stripe: #262626;
+  --admin-table-hover: #303030;
+  --admin-chart-grid: #555555;
+  --admin-success: #9ed581;
+  --admin-success-bg: rgba(158, 213, 129, 0.14);
+  --admin-warning: #e6a23c;
+  --admin-warning-bg: rgba(230, 162, 60, 0.14);
+  --admin-danger: #ff8080;
+  --admin-danger-bg: rgba(255, 128, 128, 0.14);
   --admin-private: #b794f4;
   --admin-private-bg: rgba(183, 148, 244, 0.14);
 }
@@ -131,7 +137,7 @@ h2 {
   --el-button-bg-color: var(--admin-action);
   --el-button-border-color: var(--admin-action);
   --el-button-text-color: var(--admin-action-text);
-  --el-button-hover-bg-color: color-mix(in srgb, var(--admin-action) 84%, var(--admin-card));
+  --el-button-hover-bg-color: var(--admin-action-hover);
   --el-button-hover-border-color: var(--el-button-hover-bg-color);
   --el-button-hover-text-color: var(--admin-action-text);
   --el-button-active-bg-color: var(--admin-action);
@@ -149,6 +155,14 @@ h2 {
 
 .el-checkbox {
   --el-checkbox-checked-icon-color: var(--admin-action-text);
+}
+
+html.dark .el-checkbox {
+  --el-checkbox-checked-icon-color: var(--admin-bg);
+}
+
+html.dark {
+  scrollbar-color: #555555 var(--admin-bg);
 }
 
 .el-radio-button.is-active {
@@ -185,6 +199,22 @@ h2 {
   font-size: 13px;
 }
 
+html.dark .el-table {
+  --el-table-border-color: #454545;
+  /* 斑马纹、表头和固定列均使用不透明的背景。 */
+  --el-fill-color-lighter: var(--admin-table-stripe);
+  --el-table-bg-color: var(--admin-card);
+  --el-table-tr-bg-color: var(--admin-card);
+  --el-table-header-bg-color: var(--admin-hover);
+  --el-table-current-row-bg-color: var(--admin-accent-bg);
+}
+
+html.dark .el-table__row:has(> .el-table-column--selection .el-checkbox.is-checked) {
+  --el-table-tr-bg-color: var(--admin-accent-bg);
+  --el-fill-color-lighter: var(--admin-accent-bg);
+  --el-table-row-hover-bg-color: #3a3a3a;
+}
+
 .el-table,
 .data-table,
 .list-pager,
@@ -218,17 +248,17 @@ h2 {
   --el-button-text-color: var(--el-text-color-regular);
 }
 
-.el-table .el-button.is-link + .row-more-actions {
-  margin-left: 12px;
+.el-table .row-more-actions {
+  position: relative;
   vertical-align: middle;
 }
 
 /* 只在实际显示的相邻按钮间分隔，权限隐藏后不会留下孤立分隔线。 */
-.el-table .el-button.is-link + .el-button.is-link {
+.el-table .el-button.is-link + :is(.el-button.is-link, .row-more-actions) {
   margin-left: 12px;
 }
 
-.el-table .el-button.is-link + .el-button.is-link::after {
+.el-table .el-button.is-link + :is(.el-button.is-link, .row-more-actions)::after {
   content: '';
   position: absolute;
   left: -6px;
@@ -946,19 +976,8 @@ h2 {
   overflow: hidden;
 }
 
-.composition-track > span,
-.composition-name i {
-  background: var(--admin-text-3);
-}
-
-.composition-track > span:nth-child(even),
-.composition-list li:nth-child(even) i {
-  background: color-mix(in srgb, var(--admin-text-3) 55%, var(--admin-card));
-}
-
-.composition-track > .is-leading,
-.composition-name .is-leading {
-  background: var(--admin-accent);
+.report-content[aria-busy='true'] > .charts-grid {
+  visibility: hidden;
 }
 
 .composition-list {

@@ -128,6 +128,10 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
   padding-left: 20px;
   border-left: 2px solid var(--blog-border);
 }
+
+html.dark .timeline {
+  border-left-color: #585858;
+}
 .year-group {
   margin-bottom: 24px;
 }

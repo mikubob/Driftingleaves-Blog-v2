@@ -41,9 +41,20 @@ function tooltip(palette) {
 function valueAxis(palette) {
   return {
     type: 'value',
-    splitLine: { lineStyle: { color: palette.border, type: 'dashed' } },
+    splitLine: { lineStyle: { color: palette.grid || palette.border, type: 'dashed' } },
     axisLabel: { color: palette.muted, fontSize: 12 },
   }
+}
+
+/** 按展示顺序生成灰阶，首尾颜色与卡片背景保持区分。 */
+export function makeCategoryGrays(count, dark) {
+  const start = dark ? [224, 224, 224] : [24, 24, 27]
+  const end = dark ? [74, 74, 74] : [208, 212, 220]
+  return Array.from({ length: count }, (_, index) => {
+    const progress = index / Math.max(1, count - 1)
+    const channels = start.map((value, channel) => Math.round(value + (end[channel] - value) * progress))
+    return '#' + channels.map((value) => value.toString(16).padStart(2, '0')).join('')
+  })
 }
 
 /** 生成双系列趋势图，按同一日期展示浏览量与新访客。 */
@@ -58,7 +69,7 @@ export function makeTrendOption(rows, palette) {
     xAxis: {
       type: 'category',
       data: rows.map(formatTrendDate),
-      axisLine: { lineStyle: { color: palette.border } },
+      axisLine: { lineStyle: { color: palette.grid || palette.border } },
       axisLabel: { color: palette.muted, fontSize: 12, hideOverlap: true },
     },
     yAxis: valueAxis(palette),
@@ -78,6 +89,7 @@ export function makeTrendOption(rows, palette) {
 
 /** 生成浏览量排行，提示框保留完整名称与精确计数。 */
 export function makeRankingOption(rows, labels, palette) {
+  const colors = makeCategoryGrays(rows.length, palette.dark)
   return {
     tooltip: {
       ...tooltip(palette),
@@ -91,14 +103,17 @@ export function makeRankingOption(rows, labels, palette) {
       inverse: true,
       data: labels,
       axisLabel: { color: palette.secondary, fontSize: 12, width: 108, overflow: 'truncate' },
-      axisLine: { lineStyle: { color: palette.border } },
+      axisLine: { lineStyle: { color: palette.grid || palette.border } },
     },
     series: [{
       name: '浏览量',
       type: 'bar',
-      data: rows.map((row) => ({ value: row.pageViewCount })),
+      data: rows.map((row, index) => ({
+        value: row.pageViewCount,
+        itemStyle: { color: colors[index] },
+      })),
       barMaxWidth: 20,
-      itemStyle: { color: palette.secondary, borderRadius: [0, 4, 4, 0] },
+      itemStyle: { borderRadius: [0, 4, 4, 0] },
     }],
   }
 }
@@ -107,7 +122,7 @@ export function makeRankingOption(rows, labels, palette) {
 export function makeProvinceOption(rows, palette) {
   return {
     tooltip: { ...tooltip(palette), trigger: 'item' },
-    color: [palette.accent, palette.secondary, palette.muted, palette.text, palette.subtle],
+    color: makeCategoryGrays(rows.length, palette.dark),
     legend: {
       type: 'scroll',
       orient: 'vertical',

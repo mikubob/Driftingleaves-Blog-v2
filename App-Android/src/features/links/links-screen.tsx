@@ -733,7 +733,7 @@ export default function LinksScreen() {
               keyboardType="number-pad"
               value={draftApplicant}
               onChangeText={setDraftApplicant}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
         </FilterDrawer>
@@ -840,7 +840,7 @@ export default function LinksScreen() {
                 maxLength={100}
                 value={linkNameInput}
                 onChangeText={setLinkNameInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -855,7 +855,7 @@ export default function LinksScreen() {
                 maxLength={2048}
                 value={urlInput}
                 onChangeText={setUrlInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -877,7 +877,7 @@ export default function LinksScreen() {
                 autoCapitalize="none"
                 value={avatarInput}
                 onChangeText={setAvatarInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -891,7 +891,7 @@ export default function LinksScreen() {
                 maxLength={255}
                 value={descInput}
                 onChangeText={setDescInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             {canReadApplicants && applicantOptions.length > 0 ? (
@@ -909,7 +909,7 @@ export default function LinksScreen() {
                 keyboardType="number-pad"
                 value={applicantIdInput}
                 onChangeText={setApplicantIdInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>}
             <View style={styles.fieldGroup}>
@@ -921,7 +921,7 @@ export default function LinksScreen() {
                 keyboardType="numbers-and-punctuation"
                 value={sortInput}
                 onChangeText={setSortInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <FilterOptionGroup

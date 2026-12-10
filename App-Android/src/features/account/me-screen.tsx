@@ -410,8 +410,8 @@ export default function MeScreen() {
                   styles.setting,
                   styles.themeOption,
                   {
-                    backgroundColor: selected ? colors.infoSoft : colors.surface,
-                    borderColor: selected ? colors.info : colors.border,
+                    backgroundColor: selected ? colors.backgroundSelected : colors.surface,
+                    borderColor: selected ? colors.selectionBorder : colors.border,
                   },
                 ]}>
                 <ThemedText type="smallBold" themeColor={selected ? 'info' : 'text'}>

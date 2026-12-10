@@ -100,7 +100,7 @@ export function ArticleFilterDrawer({
               placeholderTextColor={colors.textSecondary}
               value={searches[key]}
               onChangeText={(text) => setSearches((current) => ({ ...current, [key]: text }))}
-              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border }]}
+              style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: colors.inputBorder }]}
             />
           )}
         </FilterOptionGroup>
@@ -165,7 +165,7 @@ export function ArticleFilterDrawer({
             setDraft((current) => ({ ...current, authorId }));
             setAuthorError(false);
           }}
-          style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: authorError ? colors.danger : colors.border }]}
+          style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: authorError ? colors.danger : colors.inputBorder }]}
         />
         {authorError && <ThemedText type="caption" themeColor="danger">请输入不带前导零的 1–19 位数字</ThemedText>}
       </View>

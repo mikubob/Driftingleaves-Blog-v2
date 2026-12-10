@@ -671,6 +671,19 @@ onUnmounted(() => {
   backdrop-filter: blur(8px);
   box-shadow: 0 1px var(--blog-hairline);
 }
+html.dark .site-header::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(0 0 0 / 82%), rgb(0 0 0 / 68%));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  content: '';
+}
+html.dark .site-header:not(.solid)::before {
+  opacity: 1;
+}
 .header-inner {
   --desktop-header-padding: 24px;
   max-width: 1168px;

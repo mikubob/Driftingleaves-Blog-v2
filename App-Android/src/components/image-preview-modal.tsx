@@ -21,6 +21,8 @@ const appearances = {
 
 export type ImagePreviewKind = keyof typeof appearances;
 
+const previewText = '#e5e5e5';
+
 export function ImagePreviewPlaceholder({ kind, size, loading }: {
   kind: ImagePreviewKind;
   size: number;
@@ -137,7 +139,7 @@ export function ImagePreviewModal({
             <SymbolView
               name={{ ios: 'xmark', android: 'close', web: 'close' }}
               size={22}
-              tintColor="#ffffff"
+              tintColor={previewText}
               accessible={false}
               style={{ width: closeBox, height: closeBox }}
             />
@@ -182,12 +184,12 @@ export function ImagePreviewModal({
                 onPress={() => void handleSave()}
                 style={styles.actionCard}>
                 {saving ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={previewText} />
                 ) : (
                   <SymbolView
                     name={{ ios: 'arrow.down.circle', android: 'download', web: 'download' }}
                     size={20}
-                    tintColor="#ffffff"
+                    tintColor={previewText}
                     accessible={false}
                     style={{ width: iconBox, height: iconBox }}
                   />
@@ -209,12 +211,12 @@ export function ImagePreviewModal({
                 }}
                 style={styles.actionCard}>
                 {uploading ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={previewText} />
                 ) : (
                   <SymbolView
                     name={{ ios: 'photo.on.rectangle', android: 'image', web: 'image' }}
                     size={20}
-                    tintColor="#ffffff"
+                    tintColor={previewText}
                     accessible={false}
                     style={{ width: iconBox, height: iconBox }}
                   />
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     gap: 12,
   },
-  feedback: { color: '#ffffff', textAlign: 'center' },
+  feedback: { color: previewText, textAlign: 'center' },
   actionRow: {
     flexDirection: 'row',
     gap: 12,
@@ -294,6 +296,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionText: {
-    color: '#ffffff',
+    color: previewText,
   },
 });

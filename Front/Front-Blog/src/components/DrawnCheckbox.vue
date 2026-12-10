@@ -89,7 +89,7 @@ function onChange(event) {
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  border: 1.5px solid var(--blog-border, #c0c4cc);
+  border: 1.5px solid var(--blog-control-border, #c0c4cc);
   background: var(--blog-card, #ffffff);
   color: var(--blog-card, #ffffff);
   transition:

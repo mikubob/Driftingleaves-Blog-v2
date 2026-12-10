@@ -73,6 +73,13 @@ const bgImage = computed(() => isArticle.value ? props.coverImage : bgcImg)
   background: rgba(0, 0, 0, 0.52);
   z-index: 1;
 }
+html.dark .hero-overlay {
+  background: linear-gradient(180deg, rgb(0 0 0 / 68%), rgb(0 0 0 / 62%) 64%, rgb(0 0 0 / 70%));
+}
+html.dark .has-image .hero-desc,
+html.dark .has-image .hero-article-meta {
+  opacity: 1;
+}
 .article-hero {
   min-height: 144px;
 }

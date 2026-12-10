@@ -507,7 +507,7 @@ export default function SubscriptionsScreen() {
               keyboardType="number-pad"
               value={draftUserId}
               onChangeText={setDraftUserId}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
             />
           </View>
         </FilterDrawer>

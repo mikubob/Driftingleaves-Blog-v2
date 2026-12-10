@@ -121,6 +121,7 @@ export function ActionButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
+      dimWhenDisabled={!loading || !colors.isDark}
       onPress={() => {
         if (variant === 'danger' || variant === 'warning') {
           hapticMedium();

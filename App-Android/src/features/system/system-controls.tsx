@@ -92,7 +92,7 @@ export function Fields({
               multiline && styles.multilineInput,
               {
                 color: colors.text,
-                borderColor: focusedKey === key ? colors.info : colors.border,
+                borderColor: focusedKey === key ? colors.info : colors.inputBorder,
                 backgroundColor: colors.background,
               },
             ]}

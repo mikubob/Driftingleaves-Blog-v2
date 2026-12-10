@@ -67,8 +67,8 @@ export function ToolbarButton({
         styles.button,
         visibleText ? styles.buttonWithText : null,
         {
-          backgroundColor: highlighted ? colors.infoSoft : colors.surface,
-          borderColor: highlighted ? colors.info : colors.border,
+          backgroundColor: highlighted ? colors.backgroundSelected : colors.surface,
+          borderColor: highlighted ? colors.selectionBorder : colors.border,
         },
       ]}>
       {loading ? (

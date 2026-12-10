@@ -15,10 +15,10 @@
 }
 
 html.dark .rendered-content {
-  --reading-text: #dcdfe6;
-  --reading-muted: #adb2bd;
-  --reading-fill: #262a33;
-  --reading-border: #49505e;
+  --reading-text: var(--admin-text-1);
+  --reading-muted: var(--admin-text-2);
+  --reading-fill: var(--admin-hover);
+  --reading-border: var(--admin-border);
   --reading-keyword: #d8a0df;
   --reading-string: #a4cf8c;
   --reading-number: #e6bb85;

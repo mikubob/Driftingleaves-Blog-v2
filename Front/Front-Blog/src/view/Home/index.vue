@@ -166,7 +166,7 @@ function clearSearch() {
   flex: 0 1 296px;
   min-width: 0;
   min-height: 36px;
-  border: 1px solid var(--blog-border);
+  border: 1px solid var(--blog-control-border);
   border-radius: 12px;
   background: var(--blog-hover);
   font-size: 14px;
@@ -280,6 +280,12 @@ function clearSearch() {
   background: var(--blog-hover);
   border-radius: 4px;
   margin-bottom: 8px;
+}
+
+html.dark .skeleton-cover,
+html.dark .skeleton-line {
+  background: linear-gradient(90deg, var(--blog-skeleton-base) 25%, var(--blog-skeleton-highlight) 37%, var(--blog-skeleton-base) 63%);
+  background-size: 400% 100%;
 }
 
 .w60 {

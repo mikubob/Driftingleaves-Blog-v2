@@ -415,7 +415,7 @@ export default function ConfigsScreen() {
                       maxLength={100}
                       placeholder="请输入站点标题"
                       placeholderTextColor={colors.textMuted}
-                      style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                     />
                   </View>
                   <View style={styles.field}>
@@ -433,7 +433,7 @@ export default function ConfigsScreen() {
                       style={[
                         styles.input,
                         styles.multiline,
-                        { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                        { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background },
                       ]}
                     />
                   </View>
@@ -448,7 +448,7 @@ export default function ConfigsScreen() {
                       maxLength={100}
                       placeholder="例如：京ICP备XXXXXXXX号"
                       placeholderTextColor={colors.textMuted}
-                      style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                     />
                   </View>
                   <View style={styles.field}>
@@ -462,7 +462,7 @@ export default function ConfigsScreen() {
                       maxLength={100}
                       placeholder="选填"
                       placeholderTextColor={colors.textMuted}
-                      style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                      style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                     />
                   </View>
                   <View style={styles.field}>
@@ -485,7 +485,6 @@ export default function ConfigsScreen() {
                         mode="date"
                         presentation="dialog"
                         value={validDateOnly(startDateInput) ? dateForPicker(startDateInput) : new Date()}
-                        accentColor={colors.info}
                         themeVariant={isDark ? 'dark' : 'light'}
                         positiveButton={{ label: '确定' }}
                         negativeButton={{ label: '取消' }}
@@ -563,7 +562,7 @@ export default function ConfigsScreen() {
                   style={[
                     styles.input,
                     styles.multilineSmall,
-                    { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                    { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background },
                   ]}
                 />
               </View>

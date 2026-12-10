@@ -18,8 +18,15 @@ function runAction(label) {
 </script>
 
 <template>
+  <el-button
+    v-if="visibleItems.length === 1"
+    link
+    :disabled="disabled || visibleItems[0].disabled"
+    :class="{ 'danger-text': visibleItems[0].danger && !disabled && !visibleItems[0].disabled }"
+    @click="runAction(visibleItems[0].label)"
+  >{{ visibleItems[0].label }}</el-button>
   <el-dropdown
-    v-if="visibleItems.length"
+    v-else-if="visibleItems.length > 1"
     class="row-more-actions"
     trigger="click"
     :disabled="disabled"

@@ -6,6 +6,9 @@ html:root {
   --blog-hover: #eff1f5;
   --blog-border: #e4e7ed;
   --blog-border-light: var(--blog-border);
+  --blog-control-border: var(--blog-border);
+  --blog-skeleton-base: var(--blog-hover);
+  --blog-skeleton-highlight: var(--blog-card);
   --blog-hairline: rgba(24, 24, 27, 0.08);
   --blog-text: #18181b;
   --blog-text2: #52525b;
@@ -72,26 +75,35 @@ html:root {
 
 html.dark {
   color-scheme: dark;
-  --blog-bg: #111318;
-  --blog-card: #191d24;
-  --blog-hover: #222732;
-  --blog-border: #2b313e;
-  --blog-hairline: rgba(226, 232, 240, 0.09);
-  --blog-text: #e4e7ee;
-  --blog-text2: #9aa2b1;
-  --blog-text3: #8b93a3;
-  --blog-accent: #f4f4f5;
-  --blog-accent-bg: rgba(244, 244, 245, 0.10);
-  --blog-primary-ink: #111318;
-  --blog-success-text: #4cc38a;
-  --blog-success-bg: rgba(76, 195, 138, 0.14);
-  --blog-warning-text: #e5ae4d;
-  --blog-warning-bg: rgba(229, 174, 77, 0.14);
-  --blog-error-text: #e87373;
-  --blog-error-bg: rgba(232, 115, 115, 0.14);
+  --blog-bg: #181818;
+  --blog-card: #232323;
+  --blog-hover: #2a2a2a;
+  --blog-border: #333333;
+  --blog-border-light: #2c2c2c;
+  --blog-control-border: #707070;
+  --blog-skeleton-base: #353535;
+  --blog-skeleton-highlight: #505050;
+  --blog-hairline: var(--blog-border-light);
+  --blog-text: #e5e5e5;
+  --blog-text2: #b0b0b0;
+  --blog-text3: #a0a0a0;
+  --blog-accent: #c8c8c8;
+  --blog-accent-bg: rgba(229, 229, 229, 0.10);
+  --blog-primary-ink: var(--blog-bg);
+  --blog-success-text: #9ed581;
+  --blog-success-bg: rgba(158, 213, 129, 0.14);
+  --blog-warning-text: #e6a23c;
+  --blog-warning-bg: rgba(230, 162, 60, 0.14);
+  --blog-error-text: #ff8080;
+  --blog-error-bg: rgba(255, 128, 128, 0.14);
   --blog-private-text: #b794f4;
   --blog-private-bg: rgba(183, 148, 244, 0.14);
-  --el-color-primary: #f4f4f5;
+  --el-color-primary: var(--blog-accent);
+  --el-bg-color-overlay: var(--blog-hover);
+  --el-fill-color-light: #303030;
+  --el-border-color: #3a3a3a;
+  --el-border-color-lighter: var(--blog-border-light);
+  --el-border-color-extra-light: var(--blog-border-light);
   --el-mask-color: rgba(0, 0, 0, 0.6);
 }
 
@@ -218,6 +230,10 @@ img {
   color: var(--blog-accent);
   border-color: var(--blog-accent);
 }
+html.dark .el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--blog-accent-bg);
+  color: var(--blog-text);
+}
 .el-overlay {
   backdrop-filter: blur(2px);
 }
@@ -250,7 +266,7 @@ body.el-popup-parent--hidden {
 /* === 骨架屏流光 === */
 .skeleton-cover,
 .skeleton-line {
-  background: linear-gradient(90deg, var(--blog-hover) 25%, var(--blog-card) 37%, var(--blog-hover) 63%);
+  background: linear-gradient(90deg, var(--blog-skeleton-base) 25%, var(--blog-skeleton-highlight) 37%, var(--blog-skeleton-base) 63%);
   background-size: 400% 100%;
   animation: blog-shimmer 1.4s ease infinite;
 }

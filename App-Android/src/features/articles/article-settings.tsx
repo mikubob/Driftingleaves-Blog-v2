@@ -116,7 +116,7 @@ export function ArticleSettings({
             multiline && styles.multilineInput,
             {
               backgroundColor: colors.surface,
-              borderColor: focusedField === key ? colors.info : colors.border,
+              borderColor: focusedField === key ? colors.info : colors.inputBorder,
               color: colors.text,
             },
           ]}

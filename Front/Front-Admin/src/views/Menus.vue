@@ -559,4 +559,10 @@ const batchActions = computed(() => {
   --el-tag-border-color: var(--admin-border);
   --el-tag-text-color: #2b6cb0;
 }
+
+html.dark .el-tag.el-tag--primary.tag-page {
+  --el-tag-bg-color: var(--admin-blue-badge-bg);
+  --el-tag-border-color: transparent;
+  --el-tag-text-color: var(--admin-blue-badge-text);
+}
 </style>

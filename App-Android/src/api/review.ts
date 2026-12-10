@@ -8,6 +8,9 @@ export type ReviewNode = {
   articleTitle?: string | null;
   parentId: string | null;
   author: { userId: string; nickname: string; avatar?: string | null } | null;
+  articleAuthor?: boolean;
+  siteAuthor?: boolean;
+  siteAdmin?: boolean;
   content: string;
   status: number;
   isSecret?: number;

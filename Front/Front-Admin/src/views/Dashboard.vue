@@ -21,7 +21,8 @@ import { formatCount, ratio } from '../format.js'
 import RequestError from '../components/RequestError.vue'
 import TrendChart from '../components/TrendChart.vue'
 import ReportChart from '../components/ReportChart.vue'
-import { combineTrendRows, makeProvinceOption, makeRankingOption } from '../chartOptions.js'
+import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption } from '../chartOptions.js'
+import { isDark } from '../theme.js'
 import AdminIcon from '../components/AdminIcon.vue'
 import RollingNumber from '../components/RollingNumber.vue'
 import { validStatisticsRange } from '../shared/statisticsRange.mjs'
@@ -65,7 +66,8 @@ const sourceComposition = computed(() => {
   }
   // 取总览和已返回来源中的较大值，避免并行统计期间新增的访问把占比推过 100%。
   const denominator = otherCount >= 0n ? total : rankedCount.toString()
-  return items.map((row) => ({ ...row, percent: ratio(row.pageViewCount, denominator) }))
+  const colors = makeCategoryGrays(items.length, isDark.value)
+  return items.map((row, index) => ({ ...row, percent: ratio(row.pageViewCount, denominator), color: colors[index] }))
 })
 
 /** 获取包含今天的 UTC 自然日区间。 */
@@ -152,7 +154,10 @@ function toggleTableView(key) {
 }
 
 onMounted(load)
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => {
+  controller?.abort()
+  controller = null
+})
 </script>
 
 <template>
@@ -194,6 +199,7 @@ onBeforeUnmount(() => controller?.abort())
           aria-label="开始日期 UTC"
           placeholder="开始日期"
           value-format="YYYY-MM-DD"
+          @change="load"
         />
         <span class="muted-text">至</span>
         <el-date-picker
@@ -202,13 +208,14 @@ onBeforeUnmount(() => controller?.abort())
           aria-label="结束日期 UTC"
           placeholder="结束日期"
           value-format="YYYY-MM-DD"
+          @change="load"
         />
         <el-button type="primary" native-type="submit" :loading="loading">更新报表</el-button>
         <span class="muted-text">UTC 自然日 · 单次最多 10 年</span>
       </form>
     </el-card>
     <RequestError :message="error" title="统计报表暂不可用" retry-label="重置查询条件" @retry="resetQuery" />
-    <div v-if="!error" v-loading="loading">
+    <div v-if="!error" v-loading="loading" class="report-content" :aria-busy="loading">
       <div class="stats-grid">
         <article class="stat-card">
           <h2 class="stat-heading"><span class="stat-icon"><AdminIcon name="chart" /></span>区间浏览量（PV）</h2>
@@ -276,16 +283,15 @@ onBeforeUnmount(() => controller?.abort())
               <div v-if="!tableView.composition" class="composition-pane">
                 <div class="composition-track" aria-hidden="true">
                   <span
-                    v-for="(item, index) in sourceComposition"
+                    v-for="item in sourceComposition"
                     :key="item.source"
-                    :class="{ 'is-leading': index === 0 }"
-                    :style="{ flexBasis: `${item.percent}%` }"
+                    :style="{ flexBasis: `${item.percent}%`, backgroundColor: item.color }"
                   ></span>
                 </div>
                 <ul class="composition-list">
-                  <li v-for="(item, index) in sourceComposition" :key="item.source">
+                  <li v-for="item in sourceComposition" :key="item.source">
                     <span class="composition-name" :title="item.label">
-                      <i :class="{ 'is-leading': index === 0 }"></i>{{ item.label }}
+                      <i :style="{ backgroundColor: item.color }"></i>{{ item.label }}
                     </span>
                     <strong>{{ item.percent }}%</strong>
                   </li>

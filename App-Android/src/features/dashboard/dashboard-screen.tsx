@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -15,6 +15,7 @@ import { ToolbarButton } from '@/components/toolbar-button';
 import { reviewQueues } from '@/constants/review-queues';
 import { CATEGORIES_HREF, managePageHref } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
+import { statisticsChartColor } from '@/features/statistics/statistics-chart-color';
 import { utcStatisticsDate } from '@/features/statistics/statistics-range';
 import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded } from '@/lib/api-client';
@@ -63,6 +64,7 @@ const shortcutLimit = 6;
 export default function DashboardScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;
+  const focused = useIsFocused();
   const { state, summary, refreshing, refreshSummary, restore } = useSession();
   const [showAll, setShowAll] = useState(false);
   const [statisticsRefresh, setStatisticsRefresh] = useState(0);
@@ -77,7 +79,7 @@ export default function DashboardScreen() {
   }, []));
 
   useEffect(() => {
-    if (!generation) return;
+    if (!focused || !generation) return;
     let active = true;
     const begin = utcStatisticsDate(-6, Date.parse(today));
     void readViewTrend(generation, { begin, end: today }).then(
@@ -99,7 +101,7 @@ export default function DashboardScreen() {
       },
     );
     return () => { active = false; };
-  }, [generation, restore, statisticsRefresh, today]);
+  }, [focused, generation, restore, statisticsRefresh, today]);
 
   function refreshDashboard() {
     setToday(utcStatisticsDate());
@@ -380,8 +382,18 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
   const colors = useTheme();
   const [width, setWidth] = useState(0);
   const series = [
-    { label: 'PV', color: colors.text, opacity: 1, counts: rows.map((row) => Number(row.pageViewCount)) },
-    { label: 'UV', color: colors.textMuted, opacity: 0.55, counts: rows.map((row) => Number(row.visitorCount)) },
+    {
+      label: 'PV',
+      color: statisticsChartColor(0, 2, colors.isDark),
+      dashed: false,
+      counts: rows.map((row) => Number(row.pageViewCount)),
+    },
+    {
+      label: 'UV',
+      color: statisticsChartColor(1, 2, colors.isDark),
+      dashed: colors.isDark,
+      counts: rows.map((row) => Number(row.visitorCount)),
+    },
   ];
   const max = Math.max(1, ...series.flatMap(({ counts }) => counts));
   const step = width / (rows.length - 1);
@@ -389,32 +401,44 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
   return (
     <View aria-hidden style={styles.trendContent}>
       <View style={styles.legend}>
-        {series.map(({ label, color, opacity }) => (
+        {series.map(({ label, color, dashed }) => (
           <View style={styles.legendItem} key={label}>
-            <View style={[styles.legendSwatch, { backgroundColor: color, opacity }]} />
+            {dashed ? (
+              <View style={styles.dashedLine}>
+                <View style={[styles.legendDash, { backgroundColor: color }]} />
+                <View style={[styles.legendDash, { backgroundColor: color }]} />
+              </View>
+            ) : (
+              <View style={[styles.legendSwatch, { backgroundColor: color }]} />
+            )}
             <ThemedText type="caption" themeColor="textSecondary">{label}</ThemedText>
           </View>
         ))}
       </View>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.chart}>
-        {width > 0 && series.flatMap(({ label, color, opacity, counts }) => counts.slice(1).map((count, index) => {
+        {width > 0 && series.flatMap(({ label, color, dashed, counts }) => counts.slice(1).map((count, index) => {
           const fromY = chartHeight - chartHeight * (counts[index] / max);
           const toY = chartHeight - chartHeight * (count / max);
           const rise = toY - fromY;
           const length = Math.hypot(step, rise);
           const angle = Math.atan2(rise, step);
+          const dashCount = dashed ? Math.max(1, Math.round(length / 9)) : 0;
           return (
             <View key={`${label}-${rows[index].date}`} style={[
               styles.trendLine,
               {
-                backgroundColor: color,
-                opacity,
+                backgroundColor: dashed ? 'transparent' : color,
                 left: (index + 0.5) * step - length / 2,
                 top: (fromY + toY) / 2,
                 width: length,
                 transform: [{ rotate: `${angle}rad` }],
               },
-            ]} />
+              dashed && styles.dashedLine,
+            ]}>
+              {dashed && Array.from({ length: dashCount }, (_, dash) => (
+                <View key={dash} style={{ width: length / dashCount * 0.6, height: '100%', backgroundColor: color }} />
+              ))}
+            </View>
           );
         }))}
       </View>
@@ -544,6 +568,15 @@ const styles = StyleSheet.create({
   legendSwatch: {
     width: 8,
     height: 2,
+  },
+  legendDash: {
+    width: 5,
+    height: 2,
+  },
+  dashedLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 2,
   },
   chart: {
     height: chartHeight,

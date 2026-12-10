@@ -876,7 +876,7 @@ export default function MusicScreen() {
                 maxLength={200}
                 value={titleInput}
                 onChangeText={setTitleInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -890,7 +890,7 @@ export default function MusicScreen() {
                 maxLength={200}
                 value={artistInput}
                 onChangeText={setArtistInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
             <View style={styles.fieldGroup}>
@@ -931,7 +931,7 @@ export default function MusicScreen() {
                 maxLength={2048}
                 value={audioInput}
                 onChangeText={setAudioInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
               {uploadingField === 'audio' && <FileUploadProgress progress={progress} />}
             </View>
@@ -964,7 +964,7 @@ export default function MusicScreen() {
                   if (!text.trim()) setLyricTypeInput(null);
                   else if (!lyricTypeInput) setLyricTypeInput('lrc');
                 }}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
               {uploadingField === 'lyric' && <FileUploadProgress progress={progress} />}
             </View>
@@ -1000,7 +1000,7 @@ export default function MusicScreen() {
                 maxLength={2048}
                 value={coverInput}
                 onChangeText={setCoverInput}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
               {uploadingField === 'cover' && <FileUploadProgress progress={progress} />}
             </View>
@@ -1016,7 +1016,7 @@ export default function MusicScreen() {
                   keyboardType="number-pad"
                   value={durationInput}
                   onChangeText={setDurationInput}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
               </View>
               <View style={[styles.fieldGroup, styles.halfField]}>
@@ -1028,7 +1028,7 @@ export default function MusicScreen() {
                   keyboardType="numbers-and-punctuation"
                   value={sortInput}
                   onChangeText={setSortInput}
-                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
               </View>
             </View>
