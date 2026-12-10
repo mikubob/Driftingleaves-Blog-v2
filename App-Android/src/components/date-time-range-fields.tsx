@@ -1,6 +1,6 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
-import { Keyboard, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 
 import { ActionButton } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
@@ -22,7 +22,6 @@ export function DateTimeRangeFields({
   onToggleExact?: () => void;
 }) {
   const colors = useTheme();
-  const scheme = useColorScheme();
   const [picker, setPicker] = useState<{ field: keyof DateTimeRange; mode: 'date' | 'time'; value: Date } | null>(null);
   const values = { begin, end };
 
@@ -62,7 +61,7 @@ export function DateTimeRangeFields({
       )}
       {picker && (
         <DateTimePicker key={picker.mode} mode={picker.mode} value={picker.value} is24Hour
-          accentColor={colors.info} themeVariant={scheme === 'dark' ? 'dark' : 'light'}
+          accentColor={colors.info} themeVariant={colors.isDark ? 'dark' : 'light'}
           positiveButton={{ label: picker.mode === 'date' ? '下一步' : '确定' }}
           negativeButton={{ label: '取消' }} onDismiss={() => setPicker(null)}
           onValueChange={(_, selected) => {

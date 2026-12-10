@@ -19,27 +19,25 @@ const props = defineProps({
 
 const isHome = computed(() => route.name === 'home')
 
-const bgImage = computed(() => {
-  if (props.coverImage) {
-    return props.coverImage
-  }
-  return bgcImg
-})
+const siteDescription = computed(() => blogStore.site.description?.trim())
+const isArticle = computed(() => route.name === 'article')
+const bgImage = computed(() => isArticle.value ? props.coverImage : bgcImg)
 </script>
 
 <template>
-  <div class="hero-banner" :style="{ backgroundImage: `url(${bgImage})` }">
-    <div class="hero-overlay" />
-    <div class="hero-fade" />
+  <div
+    class="hero-banner"
+    :class="{ 'has-image': bgImage, 'article-hero': isArticle }"
+    :style="bgImage ? { backgroundImage: `url(${bgImage})` } : undefined"
+  >
+    <div v-if="bgImage" class="hero-overlay" />
     <div class="hero-content">
       <!-- 主页: 显示个人信息 -->
       <template v-if="isHome">
         <h1 class="hero-title">
           {{ blogStore.personalInfo.nickname || blogStore.site.title || 'DriftingLeaves' }}
         </h1>
-        <p class="hero-desc">
-          随便坐坐，看看我写的字 —— 些许技术、心得、生活日常和胡思乱想。
-        </p>
+        <p v-if="siteDescription" class="hero-desc">{{ siteDescription }}</p>
       </template>
       <!-- 自定义标题 (文章/分类/标签等) -->
       <template v-else-if="title">
@@ -58,8 +56,9 @@ const bgImage = computed(() => {
 .hero-banner {
   position: relative;
   width: 100%;
-  height: 40vh;
-  min-height: 280px;
+  min-height: 240px;
+  padding: 64px 0 24px;
+  background-color: var(--blog-card);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -71,24 +70,24 @@ const bgImage = computed(() => {
 .hero-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.52);
   z-index: 1;
 }
-.hero-fade {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 80px;
-  background: linear-gradient(to bottom, transparent, var(--blog-bg));
-  z-index: 2;
-  pointer-events: none;
+.article-hero {
+  min-height: 144px;
+}
+.article-hero.has-image {
+  min-height: 200px;
+}
+.has-image .hero-content {
+  color: var(--blog-on-image);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 .hero-content {
   position: relative;
   z-index: 3;
   text-align: center;
-  color: #fff;
+  color: var(--blog-text);
   padding: 0 24px;
   max-width: 600px;
 }
@@ -96,30 +95,31 @@ const bgImage = computed(() => {
   font-family: var(--blog-serif);
   font-size: 34px;
   font-weight: 800;
-  margin: 0 0 10px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  margin: 0;
   letter-spacing: 1px;
 }
 .hero-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: 16px;
-  margin: 0;
+  margin: 8px 0 0;
   opacity: 0.9;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   line-height: 1.6;
 }
 .hero-article-title {
   font-family: var(--blog-serif);
   font-size: 30px;
   font-weight: 800;
-  margin: 0 0 10px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  margin: 0;
   line-height: 1.35;
 }
 .hero-article-meta {
   font-size: 14px;
-  margin: 0;
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
   opacity: 0.85;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,13 +143,12 @@ const bgImage = computed(() => {
   font-size: 32px;
   font-weight: 800;
   margin: 0;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 @media (max-width: 768px) {
   .hero-banner {
-    height: 30vh;
-    min-height: 200px;
+    min-height: 180px;
+    padding-bottom: 16px;
   }
   .hero-title {
     font-size: 24px;
@@ -163,8 +162,8 @@ const bgImage = computed(() => {
   .hero-page-title {
     font-size: 24px;
   }
-  .hero-fade {
-    height: 50px;
+  .article-hero:not(.has-image) {
+    min-height: 128px;
   }
 }
 </style>

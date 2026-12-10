@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import ResourceDetail from '../components/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
 import {
@@ -175,8 +176,12 @@ const batchActions = computed(() => {
   const actions = []
   if (can('blog:category:update')) {
     actions.push(
-      { label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      {
+        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+      },
+      {
+        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+      },
     )
   }
   if (can('blog:category:delete')) {
@@ -265,14 +270,14 @@ const batchActions = computed(() => {
         <el-table-column prop="categoryName" label="分类名称" min-width="160" />
         <el-table-column prop="slug" label="URL 标识" min-width="160" />
         <el-table-column prop="description" label="描述" min-width="200" show-overflow-tooltip />
-        <el-table-column prop="sortOrder" label="排序" width="80" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" /></template>
         </el-table-column>
-        <el-table-column label="更新时间" width="180">
+        <el-table-column label="更新时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="260" fixed="right">
+        <el-table-column label="操作" align="right" width="260" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="can('blog:category:query')"
@@ -282,16 +287,20 @@ const batchActions = computed(() => {
               @click="detailId = row.categoryId"
             >详情</el-button>
             <el-button type="primary" v-if="can('blog:category:update')" link @click="edit(row)">编辑</el-button>
-            <el-button
-              v-if="can('blog:category:update')"
-              :type="row.status === 1 ? 'warning' : 'success'"
-              :disabled="changingStatus || batch?.busy"
-              link
-              @click="changeStatus(row)"
-            >
-              {{ row.status === 1 ? '隐藏' : '展示' }}
-            </el-button>
-            <el-button type="danger" v-if="can('blog:category:delete')" link @click="remove(row)">删除</el-button>
+            <RowMoreActions :items="[
+              {
+                label: row.status === 1 ? '隐藏' : '展示',
+                allowed: can('blog:category:update'),
+                run: () => changeStatus(row),
+                disabled: changingStatus || batch?.busy,
+              },
+              {
+                label: '删除',
+                allowed: can('blog:category:delete'),
+                run: () => remove(row),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

@@ -91,10 +91,10 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
 }
 
 .content-card {
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   padding: 24px 28px;
 }
 .card-header {
@@ -105,11 +105,11 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
   color: var(--blog-text3);
   margin-bottom: 20px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--blog-border);
 }
 .card-header .iconfont {
   font-size: 16px;
-  color: #606266;
+  color: var(--blog-text2);
 }
 
 .placeholder {
@@ -117,7 +117,7 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
 }
 .sk-line {
   height: 14px;
-  background: #ebeef5;
+  background: var(--blog-border);
   border-radius: 4px;
   margin-bottom: 12px;
   width: 60%;
@@ -126,7 +126,7 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
 .timeline {
   position: relative;
   padding-left: 20px;
-  border-left: 2px solid #e4e7ed;
+  border-left: 2px solid var(--blog-border);
 }
 .year-group {
   margin-bottom: 24px;
@@ -138,7 +138,7 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
   font-family: var(--blog-serif);
   font-size: 20px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
   margin: 0 0 12px;
   display: flex;
   align-items: center;
@@ -150,9 +150,9 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
   left: -27px;
   width: 12px;
   height: 12px;
-  background: #303133;
+  background: var(--blog-text);
   border-radius: 50%;
-  border: 2px solid #fff;
+  border: 2px solid var(--blog-card);
 }
 .year-list {
   list-style: none;
@@ -171,21 +171,21 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
   padding-left: 4px;
 }
 .archive-item:hover {
-  background: #f5f7fa;
+  background: var(--blog-hover);
 }
 .archive-item:hover .item-title {
-  color: #303133;
+  color: var(--blog-text);
 }
 .item-dot {
   position: absolute;
   left: -24px;
   width: 6px;
   height: 6px;
-  background: #c0c4cc;
+  background: var(--blog-text3);
   border-radius: 50%;
 }
 .archive-item:hover .item-dot {
-  background: #303133;
+  background: var(--blog-text);
 }
 .item-date {
   flex-shrink: 0;
@@ -197,7 +197,7 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
 }
 .item-title {
   font-size: 14px;
-  color: #606266;
+  color: var(--blog-text2);
   transition: color 0.15s;
 }
 

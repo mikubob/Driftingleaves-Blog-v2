@@ -3,7 +3,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
   readArticleMetrics,
@@ -29,7 +29,13 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseStatistics, useSession } from '@/session/session';
-import { statisticsDateFromPicker, statisticsPickerDate, statisticsPeriodLabel, validStatisticsRange } from './statistics-range';
+import {
+  statisticsDateFromPicker,
+  statisticsPickerDate,
+  statisticsPeriodLabel,
+  utcStatisticsDate,
+  validStatisticsRange,
+} from './statistics-range';
 
 type PanelState<T> = {
   loading: boolean;
@@ -52,11 +58,6 @@ const OVERVIEW_CARDS: { key: keyof StatisticsOverview; label: string }[] = [
   { key: 'pendingCommentCount', label: '待审评论' },
   { key: 'pendingMessageCount', label: '待审留言' },
 ];
-
-/** 返回相对今天偏移指定天数后的 UTC 日期字符串（YYYY-MM-DD）。 */
-function utcDateString(offsetDays = 0): string {
-  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
-}
 
 /** 将十进制计数字符串格式化为千分位文本，非法值回退为 0。 */
 function formatCount(raw?: string | null): string {
@@ -86,16 +87,16 @@ function maxBigIntString(values: readonly string[]): string {
 export default function StatisticsScreen() {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseStatistics(state.account) ? state.account : undefined;
   const generation = account?.generation;
 
   const [siteCode, setSiteCode] = useState<SiteCode>('');
-  const [beginInput, setBeginInput] = useState(() => utcDateString(-6));
-  const [endInput, setEndInput] = useState(() => utcDateString(0));
-  const [activeBegin, setActiveBegin] = useState(() => utcDateString(-6));
-  const [activeEnd, setActiveEnd] = useState(() => utcDateString(0));
+  const [beginInput, setBeginInput] = useState(() => utcStatisticsDate(-6));
+  const [endInput, setEndInput] = useState(() => utcStatisticsDate(0));
+  const [activeBegin, setActiveBegin] = useState(() => utcStatisticsDate(-6));
+  const [activeEnd, setActiveEnd] = useState(() => utcStatisticsDate(0));
   const [rangeError, setRangeError] = useState('');
   const [dateField, setDateField] = useState<'begin' | 'end' | null>(null);
   const [lastLocalUpdated, setLastLocalUpdated] = useState('');
@@ -124,7 +125,7 @@ export default function StatisticsScreen() {
 
   // 每次切换条件递增 queryEpoch，丢弃上一次条件的在途响应。
   const queryEpoch = useRef(0);
-  const activeQuery = useRef({ begin: utcDateString(-6), end: utcDateString(0), siteCode: '' as SiteCode });
+  const activeQuery = useRef({ begin: utcStatisticsDate(-6), end: utcStatisticsDate(0), siteCode: '' as SiteCode });
 
   /** 加载核心指标总览卡片数据。 */
   const loadOverview = useCallback(
@@ -290,8 +291,8 @@ export default function StatisticsScreen() {
 
   /** 应用快捷天数区间（含今日）并触发查询。 */
   function applyQuickRange(days: number) {
-    const end = utcDateString(0);
-    const begin = utcDateString(-(days - 1));
+    const end = utcStatisticsDate(0);
+    const begin = utcStatisticsDate(-(days - 1));
     setBeginInput(begin);
     setEndInput(end);
     void loadAll(begin, end, siteCode);
@@ -299,8 +300,8 @@ export default function StatisticsScreen() {
 
   /** 恢复最近七天和全部站点，并重新查询。 */
   function resetQuery() {
-    const begin = utcDateString(-6);
-    const end = utcDateString(0);
+    const begin = utcStatisticsDate(-6);
+    const end = utcStatisticsDate(0);
     setBeginInput(begin);
     setEndInput(end);
     setDateField(null);
@@ -395,6 +396,7 @@ export default function StatisticsScreen() {
             mode="date"
             value={statisticsPickerDate(dateField === 'begin' ? beginInput : endInput)}
             accentColor={colors.info}
+            themeVariant={isDark ? 'dark' : 'light'}
             positiveButton={{ label: '确定' }}
             negativeButton={{ label: '取消' }}
             onDismiss={() => setDateField(null)}
@@ -519,7 +521,7 @@ export default function StatisticsScreen() {
                   <View
                     style={[
                       styles.barFill,
-                      { width: `${Math.max(ratioPercent(row.pageViewCount, viewMax), row.pageViewCount === '0' ? 0 : 4)}%`, backgroundColor: colors.info },
+                      { width: `${Math.max(ratioPercent(row.pageViewCount, viewMax), row.pageViewCount === '0' ? 0 : 4)}%`, backgroundColor: colors.textSecondary },
                     ]}
                   />
                 </View>

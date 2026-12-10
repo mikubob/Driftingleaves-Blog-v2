@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import {
@@ -113,6 +113,7 @@ function QueueScreen({
   const [userIdFilter, setUserIdFilter] = useState('');
   const [messageTime, setMessageTime] = useState({ begin: '', end: '' });
   const [filterOpen, setFilterOpen] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState(false);
 
   const [draftStatus, setDraftStatus] = useState<0 | 1 | 2 | null>(null);
   const [draftSecret, setDraftSecret] = useState<0 | 1 | null>(null);
@@ -268,6 +269,7 @@ function QueueScreen({
     setDraftRootOnly(rootOnly);
     setDraftArticleId(articleIdFilter);
     setDraftUserId(userIdFilter);
+    setAdvancedFilters(!!userIdFilter || (current.queue === 'comments' && !!articleIdFilter));
     setDraftTime(messageTime);
     setFilterError('');
     setFilterOpen(true);
@@ -278,10 +280,12 @@ function QueueScreen({
     const articleId = draftArticleId.trim();
     const userId = draftUserId.trim();
     if (articleId && !/^[1-9]\d{0,18}$/.test(articleId)) {
+      setAdvancedFilters(true);
       setFilterError('文章 ID 必须为正整数');
       return;
     }
     if (userId && !/^[1-9]\d{0,18}$/.test(userId)) {
+      setAdvancedFilters(true);
       setFilterError('用户 ID 必须为正整数');
       return;
     }
@@ -495,29 +499,40 @@ function QueueScreen({
     messages: summary?.pendingMessageCount,
   };
 
+  const batchToggle = canAnyBatch && (
+    <ToolbarButton
+      icon={selecting ? 'close' : 'select'}
+      label={selecting ? '退出多选' : '多选'}
+      active={selecting}
+      onPress={() => {
+        setSelecting((currentFlag) => !currentFlag);
+        setSelectedIds([]);
+      }}
+    />
+  );
+  const filterButton = mode === 'all' && (
+    <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={openFilterDrawer} />
+  );
+
   return (
     <>
     <AdminScreen
       title="审核"
       accessory={
         <View style={styles.headerActions}>
-          {canAnyBatch && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((currentFlag) => !currentFlag);
-                setSelectedIds([]);
-              }}
-            />
-          )}
+          {batchToggle}
           {mode === 'pending' && loadedPending && (
             <AdminBadge
               label={(loadedPending.scope === 'SELF' ? '我的文章' : '全部') + (loadedPending.canReview ? '' : ' · 只读')}
               pill
             />
           )}
+        </View>
+      }
+      floatingAccessory={
+        <View style={styles.headerActions}>
+          {batchToggle}
+          {filterButton}
         </View>
       }
       refreshing={refreshing}
@@ -552,9 +567,7 @@ function QueueScreen({
             ]}
           />
         </View>
-        {mode === 'all' && (
-          <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={openFilterDrawer} />
-        )}
+        {filterButton}
       </View>
 
       {activeSelecting && (
@@ -715,44 +728,61 @@ function QueueScreen({
             onChange={setDraftRootOnly}
             options={[
               { label: '全部层级', value: false },
-              { label: '仅根节点', value: true },
+              { label: '仅看主贴', value: true },
             ]}
           />
-          {current.queue === 'comments' && (
-            <View style={styles.fieldGroup}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                文章 ID（可选）
-              </ThemedText>
-              <TextInput
-                accessibilityLabel="文章 ID"
-                placeholder="输入十进制文章 ID"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad"
-                value={draftArticleId}
-                onChangeText={setDraftArticleId}
-                style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-              />
-            </View>
-          )}
-          <View style={styles.fieldGroup}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              用户 ID（可选）
-            </ThemedText>
-            <TextInput
-              accessibilityLabel="用户 ID"
-              placeholder="输入十进制用户 ID"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="number-pad"
-              value={draftUserId}
-              onChangeText={setDraftUserId}
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
-            />
-          </View>
           {current.queue === 'messages' && (
             <DateTimeRangeFields {...draftTime} onChange={(key, value) => {
               setDraftTime((current) => ({ ...current, [key]: value }));
               setFilterError('');
             }} />
+          )}
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityState={{ expanded: advancedFilters }}
+            onPress={() => setAdvancedFilters((current) => !current)}
+            style={[styles.advancedToggle, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <ThemedText type="smallBold">高级筛选</ThemedText>
+            <SymbolView
+              name={advancedFilters ? { ios: 'chevron.up', android: 'expand_less' } : { ios: 'chevron.down', android: 'expand_more' }}
+              size={16}
+              tintColor={colors.textMuted}
+              accessible={false}
+            />
+          </PressableScale>
+          {advancedFilters && (
+            <View style={styles.advancedFields}>
+              {current.queue === 'comments' && (
+                <View style={styles.fieldGroup}>
+                  <ThemedText type="smallBold" themeColor="textSecondary">
+                    文章 ID（可选）
+                  </ThemedText>
+                  <TextInput
+                    accessibilityLabel="文章 ID"
+                    placeholder="输入十进制文章 ID"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    value={draftArticleId}
+                    onChangeText={setDraftArticleId}
+                    style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                </View>
+              )}
+              <View style={styles.fieldGroup}>
+                <ThemedText type="smallBold" themeColor="textSecondary">
+                  用户 ID（可选）
+                </ThemedText>
+                <TextInput
+                  accessibilityLabel="用户 ID"
+                  placeholder="输入十进制用户 ID"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="number-pad"
+                  value={draftUserId}
+                  onChangeText={setDraftUserId}
+                  style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+                />
+              </View>
+            </View>
           )}
         </FilterDrawer>
       )}
@@ -923,7 +953,7 @@ function SwipeReviewRow({
 /** 待审队列单条记录卡片：展示作者、时间、待审徽标及内容预览（私密留言默认折叠）。 */
 function ReviewCard({ item, queue }: { item: ReviewItem; queue: Queue['queue'] }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const nickname = item.nickname || '站点用户';
   const avatarTint = queue === 'comments' ? colors.comment : colors.message;
   const avatarBg = queue === 'comments' ? colors.commentSoft : colors.messageSoft;
@@ -1009,7 +1039,7 @@ function AdminDiscussionCard({
   onLongPress: () => void;
 }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const nickname = node.author?.nickname || '站点用户';
   const isSecret = queue === 'messages' && node.isSecret === 1;
   const statusText = statusLabels[node.status] ?? '待审';
@@ -1162,6 +1192,20 @@ const styles = StyleSheet.create({
   secretText: {
     flex: 1,
     fontSize: 13,
+  },
+  advancedToggle: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radii.control,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  advancedFields: {
+    gap: 12,
   },
   fieldGroup: {
     gap: 6,

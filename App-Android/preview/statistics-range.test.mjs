@@ -5,8 +5,15 @@ import { validDateOnly } from '../src/lib/date-only.mjs'
 import {
   statisticsDateFromPicker,
   statisticsPickerDate,
+  utcStatisticsDate,
   validStatisticsRange,
 } from '../src/features/statistics/statistics-range.ts'
+
+test('七日预览按 UTC 计算首尾，跨月和闰日时仍包含今天', () => {
+  const now = Date.parse('2024-03-03T00:05:00Z')
+  assert.equal(utcStatisticsDate(0, now), '2024-03-03')
+  assert.equal(utcStatisticsDate(-6, now), '2024-02-26')
+})
 
 test('原生日历选中的日期直接作为 UTC 报表日期', () => {
   const value = '2026-03-08'

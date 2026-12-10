@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -350,22 +351,22 @@ const batchActions = computed(() => {
             </p>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="article" /></template>
         </el-table-column>
-        <el-table-column label="阅读量" width="90" align="center">
+        <el-table-column label="阅读量" width="90" align="right">
           <template #default="{ row }">{{ formatCount(row.viewCount) }}</template>
         </el-table-column>
-        <el-table-column label="点赞数" width="90" align="center">
+        <el-table-column label="点赞数" width="90" align="right">
           <template #default="{ row }">{{ formatCount(row.likeCount) }}</template>
         </el-table-column>
-        <el-table-column label="评论数" width="90" align="center">
+        <el-table-column label="评论数" width="90" align="right">
           <template #default="{ row }">{{ formatCount(row.commentCount) }}</template>
         </el-table-column>
-        <el-table-column label="更新时间" width="175">
+        <el-table-column label="更新时间" width="175" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" min-width="235" fixed="right">
+        <el-table-column label="操作" align="right" min-width="235" fixed="right">
           <template #default="{ row }">
             <el-button v-if="can('blog:article:query')" type="primary" link @click="view(row)">
               详情
@@ -378,39 +379,30 @@ const batchActions = computed(() => {
             >
               编辑
             </el-button>
-            <el-button
-              v-if="!trash && can('blog:article:publish')"
-              link
-              :type="row.status === 1 ? 'warning' : 'success'"
-              @click="action(row, row.status === 1 ? 'unpublish' : 'publish')"
-            >
-              {{ row.status === 1 ? '下架' : '发布' }}
-            </el-button>
-            <el-button
-              type="danger"
-              v-if="!trash && can('blog:article:delete')"
-              link
-              @click="action(row, 'recycle')"
-            >
-              回收
-            </el-button>
-            <el-button
-              type="success"
-              v-if="trash && can('blog:article:restore')"
-              link
-              @click="action(row, 'restore')"
-            >
-              恢复
-            </el-button>
-            <el-button
-              type="danger"
-              v-if="trash && can('blog:article:delete') && can('blog:article:purge')"
-              link
-              class="danger-text"
-              @click="action(row, 'purge')"
-            >
-              永久删除
-            </el-button>
+            <RowMoreActions :items="[
+              {
+                label: row.status === 1 ? '下架' : '发布',
+                allowed: !trash && can('blog:article:publish'),
+                run: () => action(row, row.status === 1 ? 'unpublish' : 'publish'),
+              },
+              {
+                label: '回收',
+                allowed: !trash && can('blog:article:delete'),
+                run: () => action(row, 'recycle'),
+                danger: true,
+              },
+              {
+                label: '恢复',
+                allowed: trash && can('blog:article:restore'),
+                run: () => action(row, 'restore'),
+              },
+              {
+                label: '永久删除',
+                allowed: trash && can('blog:article:delete') && can('blog:article:purge'),
+                run: () => action(row, 'purge'),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

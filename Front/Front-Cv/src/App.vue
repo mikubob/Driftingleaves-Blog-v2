@@ -48,6 +48,37 @@ const hasExpandedSections = computed(() => Object.keys(batchSizes).some((id) => 
 const isImageIcon = (icon) => /^https?:/i.test(icon || '')
 const isMailto = (url) => /^mailto:/i.test(url || '')
 
+const contactLinks = computed(() => {
+  const profile = resources.profile.data
+  const links = []
+  if (profile?.publicEmail) {
+    links.push({ name: profile.publicEmail, icon: 'mail', url: `mailto:${encodeURIComponent(profile.publicEmail)}` })
+  }
+  if (profile?.githubUrl) {
+    links.push({ name: 'GitHub', icon: 'github', url: profile.githubUrl })
+  }
+  if (profile?.website) {
+    links.push({ name: '个人网站', icon: 'globe', url: profile.website })
+  }
+
+  // 同一地址优先显示个人资料中的标签。
+  const seen = new Set()
+  return [...links, ...resources.socials.data].filter((link) => {
+    let key = link.url
+    if (!isMailto(link.url)) {
+      const url = new URL(link.url)
+      key = `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}${url.hash}`
+    } else if (link.socialId) {
+      key = `mailto:${encodeURIComponent(link.url.slice(7))}`
+    }
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
+})
+
 const experienceGroups = computed(() => [
   { id: 'education', title: '教育经历', icon: 'education', type: 0 },
   { id: 'work', title: '实习 & 工作经历', icon: 'work', type: 1 },
@@ -174,7 +205,6 @@ onBeforeUnmount(() => setRequestFailureHandler())
       </div>
 
       <header class="hero">
-        <p class="eyebrow">CURRICULUM VITAE</p>
         <template v-if="resources.profile.data">
           <img
             v-if="resources.profile.data.avatar && failedAvatar !== resources.profile.data.avatar"
@@ -187,18 +217,6 @@ onBeforeUnmount(() => setRequestFailureHandler())
           <h1>{{ resources.profile.data.nickname }}</h1>
           <p v-if="resources.profile.data.tagline" class="tagline">{{ resources.profile.data.tagline }}</p>
           <p v-if="resources.profile.data.description" class="description">{{ resources.profile.data.description }}</p>
-          <ul class="contact-list">
-            <li v-if="resources.profile.data.location"><CvIcon name="location" />{{ resources.profile.data.location }}</li>
-            <li v-if="resources.profile.data.publicEmail">
-              <a :href="`mailto:${encodeURIComponent(resources.profile.data.publicEmail)}`"><CvIcon name="mail" />{{ resources.profile.data.publicEmail }}</a>
-            </li>
-            <li v-if="resources.profile.data.githubUrl">
-              <a :href="resources.profile.data.githubUrl" target="_blank" rel="noopener noreferrer"><CvIcon name="github" />GitHub</a>
-            </li>
-            <li v-if="resources.profile.data.website">
-              <a :href="resources.profile.data.website" target="_blank" rel="noopener noreferrer"><CvIcon name="globe" />个人网站</a>
-            </li>
-          </ul>
         </template>
         <!-- 个人资料加载中显示骨架屏，避免内容突然出现。 -->
         <div v-else-if="resources.profile.loading" class="hero-skeleton no-print" aria-hidden="true">
@@ -211,28 +229,32 @@ onBeforeUnmount(() => setRequestFailureHandler())
           <h1>在线简历</h1>
           <p v-if="!resources.profile.error" class="muted">个人资料尚未公开</p>
         </template>
-        <ul v-if="resources.socials.data.length" class="contact-list social-list" aria-label="社交链接">
-          <li v-for="(social, index) in resources.socials.data" :key="social.socialId"
+        <ul v-if="resources.profile.data?.location || contactLinks.length || resources.socials.loading"
+          class="contact-list" aria-label="公开联系方式与社交链接">
+          <li v-if="resources.profile.data?.location">
+            <CvIcon name="location" />{{ resources.profile.data.location }}
+          </li>
+          <li v-for="(link, index) in contactLinks" :key="link.socialId ?? link.name"
             :style="{ '--reveal-index': Math.min(index, 10) }">
             <a
-              :href="social.url"
-              :target="isMailto(social.url) ? undefined : '_blank'"
-              :rel="isMailto(social.url) ? undefined : 'noopener noreferrer'"
+              :href="link.url"
+              :target="isMailto(link.url) ? undefined : '_blank'"
+              :rel="isMailto(link.url) ? undefined : 'noopener noreferrer'"
             >
               <img
-                v-if="isImageIcon(social.icon) && !failedSocialIcons.has(social.icon)"
-                :src="social.icon"
+                v-if="isImageIcon(link.icon) && !failedSocialIcons.has(link.icon)"
+                :src="link.icon"
                 alt=""
                 referrerpolicy="no-referrer"
-                @error="failedSocialIcons.add(social.icon)"
+                @error="failedSocialIcons.add(link.icon)"
               />
-              <CvIcon v-else :name="isImageIcon(social.icon) ? 'link' : (social.icon || 'link')" />{{ social.name }}
+              <CvIcon v-else :name="isImageIcon(link.icon) ? 'link' : (link.icon || 'link')" />{{ link.name }}
             </a>
           </li>
+          <template v-if="resources.socials.loading">
+            <li v-for="index in 4" :key="index" class="skeleton skeleton-pill no-print" aria-hidden="true"></li>
+          </template>
         </ul>
-        <div v-else-if="resources.socials.loading" class="contact-skeleton no-print" aria-hidden="true">
-          <span v-for="index in 4" :key="index" class="skeleton skeleton-pill"></span>
-        </div>
       </header>
 
       <div class="resource-status" aria-live="polite">
@@ -303,7 +325,18 @@ onBeforeUnmount(() => setRequestFailureHandler())
           :total="resources.skills.data.length" :batch-size="batchSizes.skills" />
       </section>
 
-      <footer v-reveal class="page-footer"><span>Drifting Leaves</span><span>在线简历</span></footer>
+      <footer v-reveal class="page-footer">
+        <span class="brand-mark-wrap">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="20" height="20">
+              <rect width="48" height="48" rx="12" fill="currentColor" />
+              <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="var(--brand-mark-stroke, #fafafa)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="sr-only">Drifting Leaves</span>
+        </span>
+        <span>在线简历</span>
+      </footer>
     </main>
   </div>
 </template>

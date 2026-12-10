@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { batchDeletePageViews, readPageViews, type PageViewItem } from '@/api/page-view';
 import type { SiteCode } from '@/api/statistics';
@@ -38,7 +38,7 @@ function formatLocalTime(iso?: string | null) {
 /** 浏览记录管理页面，支持按站点及多维条件筛选、查看明细与批量清理。 */
 export default function PageViewsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowsePageViews(state.account) ? state.account : undefined;
   const generation = account?.generation;

@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { Image, StyleSheet, TextInput, View } from 'react-native';
 
 import { readSiteOwnerProfile, saveSiteOwnerProfile, type SiteOwnerProfile } from '@/api/config';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
@@ -32,7 +32,7 @@ function resolvePreviewUrl(url: string) {
 /** 站长公开资料页面，支持头像上传、基础信息编辑与 412 并发冲突重读。 */
 export default function OwnerProfileScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseOwnerProfile(state.account) ? state.account : undefined;
   const generation = account?.generation;

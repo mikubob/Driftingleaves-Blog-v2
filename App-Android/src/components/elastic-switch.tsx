@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, useColorScheme } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   interpolateColor,
@@ -28,7 +28,7 @@ const TRAVEL = TRACK_WIDTH - KNOB_SIZE - 6;
 /** 弹性胶囊开关：切换时圆点横向拉成胶囊形，到位后回弹为标准正圆。 */
 export function ElasticSwitch({ value, onValueChange, disabled = false, accessibilityLabel }: ElasticSwitchProps) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const progress = useSharedValue(value ? 1 : 0);
   const scaleX = useSharedValue(1);
   const scaleY = useSharedValue(1);

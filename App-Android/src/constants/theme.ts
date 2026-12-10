@@ -3,14 +3,13 @@ import { Platform, type ViewStyle } from 'react-native';
 /** 浅色与深色主题色板，与 Web 管理端及移动端规范保持一致。 */
 export const Colors = {
   light: {
+    isDark: false,
     text: '#18181b',
     textSecondary: '#52525b',
-    textMuted: '#858892',
+    textMuted: '#71717a',
     textOnPrimary: '#ffffff',
-    action: '#2455d6',
+    action: '#18181b',
     actionText: '#ffffff',
-    selectionBorder: '#2455d6',
-    selectionSurface: '#f4f7ff',
     toastBackground: '#1e232d',
     toastText: '#f8fafc',
     toastBorder: 'rgba(255,255,255,0.08)',
@@ -19,6 +18,7 @@ export const Colors = {
     backgroundElement: '#eff1f5',
     backgroundSelected: '#e4e7ed',
     surface: '#ffffff',
+    secondaryAction: '#ffffff',
     input: '#f2f4f7',
     sheet: '#f5f7fa',
     glass: 'rgba(245,247,250,0.86)',
@@ -45,14 +45,13 @@ export const Colors = {
     privateBorder: '#d8b4fe',
   },
   dark: {
+    isDark: true,
     text: '#e4e7ee',
     textSecondary: '#9aa2b1',
-    textMuted: '#6d7584',
+    textMuted: '#8b93a3',
     textOnPrimary: '#f8fafc',
-    action: '#3b6de0',
-    actionText: '#f8fafc',
-    selectionBorder: '#4f80e8',
-    selectionSurface: '#1c2333',
+    action: '#f4f4f5',
+    actionText: '#111318',
     toastBackground: '#262c38',
     toastText: '#eef1f6',
     toastBorder: 'rgba(226,232,240,0.14)',
@@ -61,6 +60,7 @@ export const Colors = {
     backgroundElement: '#222732',
     backgroundSelected: '#2a303d',
     surface: '#191d24',
+    secondaryAction: '#222732',
     input: '#1f242e',
     sheet: '#151920',
     glass: 'rgba(17,19,24,0.88)',
@@ -89,7 +89,7 @@ export const Colors = {
 } as const;
 
 export type ThemePalette = (typeof Colors)[keyof typeof Colors];
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export type ThemeColor = Exclude<keyof ThemePalette, 'isDark'>;
 
 export const Fonts = Platform.select({
   ios: {

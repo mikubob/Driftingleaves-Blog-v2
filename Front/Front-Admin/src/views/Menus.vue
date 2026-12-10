@@ -377,7 +377,7 @@ const batchActions = computed(() => {
         <el-table-column label="组件键" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.component || '—' }}</template>
         </el-table-column>
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right">
           <template #default="{ row }">
             <el-button
               v-if="can('sys:menu:update')"
@@ -396,10 +396,10 @@ const batchActions = computed(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="enabled" /></template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="240">
+        <el-table-column label="操作" align="right" width="240">
           <template #default="{ row }">
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
             <el-button type="primary" v-if="can('sys:menu:update')" link @click="edit(row)">编辑</el-button>
@@ -555,8 +555,8 @@ const batchActions = computed(() => {
 <style scoped>
 /* 主题把 --el-color-primary 改成了黑色，type="primary" 的「页面」标签会渲染成灰白；这里单独给回蓝色 */
 .el-tag.el-tag--primary.tag-page {
-  --el-tag-bg-color: #ecf5ff;
-  --el-tag-border-color: #d9ecff;
+  --el-tag-bg-color: var(--admin-accent-bg);
+  --el-tag-border-color: var(--admin-border);
   --el-tag-text-color: #2b6cb0;
 }
 </style>

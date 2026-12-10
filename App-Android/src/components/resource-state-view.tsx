@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ActionButton } from '@/components/pressable-scale';
 import { SkeletonBox } from '@/components/skeleton';
@@ -15,7 +15,7 @@ type LoadingSkeletonProps = {
 /** 列表首次加载骨架屏。 */
 export function ResourceListSkeleton({ label = '正在加载', count = 3 }: LoadingSkeletonProps) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
 
   return (
     <View accessible accessibilityState={{ busy: true }} style={styles.stack} accessibilityLabel={label}>

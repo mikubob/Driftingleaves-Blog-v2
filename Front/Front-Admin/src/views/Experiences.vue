@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
 import ResourceDetail from '../components/ResourceDetail.vue'
@@ -234,8 +235,12 @@ const batchActions = computed(() => {
   const actions = []
   if (can('cv:experience:update', true)) {
     actions.push(
-      { label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      {
+        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+      },
+      {
+        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+      },
     )
   }
   if (can('cv:experience:delete', true)) {
@@ -352,32 +357,36 @@ const batchActions = computed(() => {
         >
           <template #default="{ row }">{{ row.subtitle || '—' }}</template>
         </el-table-column>
-        <el-table-column label="起止时间" min-width="200" align="center">
+        <el-table-column label="起止时间" min-width="200" align="right">
           <template #default="{ row }">{{ row.startDate || '—' }} ~ {{ row.endDate || '至今' }}</template>
         </el-table-column>
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="display" /></template>
         </el-table-column>
-        <el-table-column label="更新时间" width="180">
+        <el-table-column label="更新时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="280" fixed="right">
+        <el-table-column label="操作" align="right" width="280" fixed="right">
           <template #default="{ row }">
-            <el-button
-              v-if="can('cv:experience:query', true)"
-              type="primary"
-              link
-              :disabled="batch?.busy"
-              @click="detailId = row.experienceId"
-            >详情</el-button>
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
             <el-button type="primary" v-if="can('cv:experience:update', true)" link @click="edit(row)">
               编辑
             </el-button>
-            <el-button type="danger" v-if="can('cv:experience:delete', true)" link @click="remove(row)">
-              删除
-            </el-button>
+            <RowMoreActions :items="[
+              {
+                label: '详情',
+                allowed: can('cv:experience:query', true),
+                run: () => detailId = row.experienceId,
+                disabled: batch?.busy,
+              },
+              {
+                label: '删除',
+                allowed: can('cv:experience:delete', true),
+                run: () => remove(row),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import {
@@ -56,7 +56,7 @@ function parseSortOrder(raw: string): number | null {
 /** 社交链接管理页面，支持状态分段筛选、搜索、详情查看、新建编辑、排序及批量操作。 */
 export default function SocialsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseSocials(state.account) ? state.account : undefined;
   const generation = account?.generation;

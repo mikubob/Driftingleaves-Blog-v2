@@ -251,14 +251,14 @@ const batchActions = computed(() => {
         </el-table-column>
         <el-table-column prop="name" label="平台名称" min-width="150" show-overflow-tooltip />
         <el-table-column prop="url" label="链接地址" min-width="260" show-overflow-tooltip />
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="display" /></template>
         </el-table-column>
-        <el-table-column label="更新时间" width="180">
+        <el-table-column label="更新时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="240" fixed="right">
+        <el-table-column label="操作" align="right" width="240" fixed="right">
           <template #default="{ row }">
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
             <el-button type="primary" v-if="can('home:social:update', true)" link @click="edit(row)">

@@ -30,8 +30,11 @@ function pageData(records) {
   return { page: 1, pageSize: 100, total: String(records.length), totalPages: '1', records }
 }
 
-async function openResume(t, { width = 1280, totals = [12, 11, 8, 12], colorScheme = 'light', blockStorage = false } = {}) {
-  const page = await browser.newPage({ viewport: { width, height: 720 }, colorScheme })
+async function openResume(t, {
+  width = 1280, height = 720, totals = [12, 11, 8, 12], colorScheme = 'light',
+  blockStorage = false, profile = null, socials = [],
+} = {}) {
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme })
   t.after(() => page.close())
   if (blockStorage) {
     await page.addInitScript(() => {
@@ -49,7 +52,7 @@ async function openResume(t, { width = 1280, totals = [12, 11, 8, 12], colorSche
     skillId: String(index + 1), name: `技能 ${index + 1}`, description: null, icon: null, sortOrder: index,
   }))
   const responses = new Map([
-    ['profile', null], ['social-links', []], ['experiences', pageData(experiences)], ['skills', pageData(skills)],
+    ['profile', profile], ['social-links', socials], ['experiences', pageData(experiences)], ['skills', pageData(skills)],
     ['analytics/page-views', { recorded: true }],
   ])
 
@@ -135,6 +138,10 @@ test('全部收起适用于单个或多个区块，打印始终展示全部条�
     assert.equal(await page.locator(`#${id}-list > li:visible`).count(), counts.at(-1), id)
   }
   assert.equal(await page.locator('html').evaluate((root) => getComputedStyle(root).colorScheme), 'light')
+  assert.equal(await page.locator('body').evaluate((body) => getComputedStyle(body).backgroundColor), 'rgb(255, 255, 255)')
+  assert.equal(await page.locator('#projects .experience-card').first()
+    .evaluate((card) => getComputedStyle(card).breakInside), 'avoid')
+  assert.equal(await page.locator('#projects-title').evaluate((heading) => getComputedStyle(heading).breakAfter), 'avoid')
   const printedContent = await page.locator('#projects .experience-content').evaluate((element) => {
     const { overflow, maxHeight, paddingRight } = getComputedStyle(element)
     return {
@@ -157,6 +164,42 @@ test('全部收起适用于单个或多个区块，打印始终展示全部条�
 test('正好等于或低于上限的区块不显示展开按钮', async (t) => {
   const page = await openResume(t, { totals: [5, 4, 3, 1] })
   assert.equal(await page.locator('.batch-controls, .collapse-all').count(), 0)
+})
+
+test('合并重复联系入口，首屏展示第一段经历与对齐的日期', async (t) => {
+  const profile = {
+    nickname: '测试站长', tagline: '前端开发', description: '个人简介', avatar: null,
+    location: '长沙', publicEmail: 'hello@example.test', githubUrl: 'https://github.com/example',
+    website: 'https://example.test',
+  }
+  const socials = [
+    ['GitHub 镜像入口', 'https://github.com/example/'],
+    ['重复网站', 'https://example.test/'],
+    ['重复邮箱', 'mailto:hello@example.test'],
+    ['项目主页', 'https://example.test/project'],
+  ].map(([name, url], index) => ({ name, url, icon: null, socialId: String(index + 1), sortOrder: index }))
+  const page = await openResume(t, { width: 1440, height: 900, profile, socials })
+  const contacts = page.getByRole('list', { name: '公开联系方式与社交链接' })
+  await contacts.getByRole('link', { name: '项目主页' }).waitFor()
+  assert.deepEqual(await contacts.getByRole('link').allTextContents(), ['hello@example.test', 'GitHub', '个人网站', '项目主页'])
+  assert.equal(await page.getByText('CURRICULUM VITAE').count(), 0)
+
+  const firstItems = page.locator('#education .timeline-item').filter({ visible: true })
+  await firstItems.nth(1).and(page.locator('.is-visible')).waitFor()
+  const dates = await firstItems.evaluateAll(async (elements) => {
+    const items = elements.slice(0, 2)
+    await Promise.all(items.flatMap((item) => item.getAnimations().map((animation) => animation.finished)))
+    return items.map((item) => {
+      const element = item.querySelector('.date-range')
+      const { left, width } = element.getBoundingClientRect()
+      const { bottom } = item.getBoundingClientRect()
+      return { left, bottom, width, numerals: getComputedStyle(element).fontVariantNumeric }
+    })
+  })
+  assert.ok(dates[0].bottom < 900)
+  assert.equal(dates[0].numerals, 'tabular-nums')
+  assert.equal(dates[0].width, dates[1].width)
+  assert.equal(dates[0].left, dates[1].left)
 })
 
 async function assertBarLayout(page, { stacked, sticky }) {
@@ -296,11 +339,11 @@ test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题�
   await page.emulateMedia({ colorScheme: 'light' })
   await assertTheme(page, 'light')
   await page.getByRole('button', { name: '切换深色主题' }).click()
-  await assertThemeOnReload(page, 'dark', 'rgb(17, 17, 17)')
+  await assertThemeOnReload(page, 'dark', 'rgb(17, 19, 24)')
 
   await page.getByRole('button', { name: '切换浅色主题' }).click()
   await page.emulateMedia({ colorScheme: 'dark' })
-  await assertThemeOnReload(page, 'light', 'rgb(250, 250, 250)')
+  await assertThemeOnReload(page, 'light', 'rgb(245, 247, 250)')
   await page.emulateMedia({ colorScheme: 'light' })
   await page.evaluate(() => {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
@@ -314,7 +357,7 @@ test('主题初始跟随系统，手动选择在刷新前后覆盖系统主题�
 
 test('禁用存储时按系统绘制首屏，仍可在当前页面切换主题', async (t) => {
   const page = await openResume(t, { colorScheme: 'dark', blockStorage: true })
-  await assertThemeOnReload(page, 'dark', 'rgb(17, 17, 17)')
+  await assertThemeOnReload(page, 'dark', 'rgb(17, 19, 24)')
   await page.getByRole('button', { name: '切换浅色主题' }).click()
   await assertTheme(page, 'light')
 })

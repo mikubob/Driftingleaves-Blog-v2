@@ -43,9 +43,9 @@ const rssFeedUrl = apiRoot + '/blog/rss.xml'
 
 <style scoped>
 .site-footer {
-  background: var(--blog-card, #fff);
-  border-top: 1px solid var(--blog-border-light, #ebeef5);
-  color: var(--blog-text3, #909399);
+  background: var(--blog-card);
+  border-top: 1px solid var(--blog-border-light);
+  color: var(--blog-text3);
   margin-top: auto;
 }
 .footer-inner {
@@ -54,17 +54,17 @@ const rssFeedUrl = apiRoot + '/blog/rss.xml'
 }
 .footer-beian {
   font-size: 12px;
-  color: var(--blog-text3, #b0b0b0);
+  color: var(--blog-text3);
   margin-bottom: 4px;
 }
 .footer-beian a {
-  color: var(--blog-text3, #b0b0b0);
+  color: var(--blog-text3);
   text-decoration: none;
-  border-bottom: 1px dotted var(--blog-border, #dcdfe6);
+  border-bottom: 1px dotted var(--blog-border);
   transition: color 0.2s;
 }
 .footer-beian a:hover {
-  color: var(--blog-text2, #606266);
+  color: var(--blog-text2);
 }
 .divider {
   margin: 0 8px;
@@ -72,20 +72,20 @@ const rssFeedUrl = apiRoot + '/blog/rss.xml'
 }
 .footer-copy {
   font-size: 12px;
-  color: var(--blog-text3, #c0c4cc);
+  color: var(--blog-text3);
 }
 .footer-links {
   font-size: 12px;
   margin-top: 4px;
-  color: var(--blog-text3, #c0c4cc);
+  color: var(--blog-text3);
 }
 .footer-links a {
-  color: var(--blog-text3, #b0b0b0);
+  color: var(--blog-text3);
   text-decoration: none;
-  border-bottom: 1px dotted var(--blog-border, #dcdfe6);
+  border-bottom: 1px dotted var(--blog-border);
   transition: color 0.2s;
 }
 .footer-links a:hover {
-  color: var(--blog-text2, #606266);
+  color: var(--blog-text2);
 }
 </style>

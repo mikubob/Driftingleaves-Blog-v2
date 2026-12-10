@@ -2,7 +2,7 @@ import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   downloadAdminFile,
@@ -61,7 +61,7 @@ function inferLyricType(name: string): LyricType {
 /** 音乐管理页面，提供曲目检索筛选、音频试听、新建编辑、文件上传、排序及批量操作。 */
 export default function MusicScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseMusic(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -650,7 +650,7 @@ export default function MusicScreen() {
         <View
           style={[
             styles.searchBar,
-            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
             cardShadow(isDark),
           ]}>
           <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

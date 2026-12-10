@@ -136,9 +136,11 @@ async function sendEmailCode() {
     </div>
     <section class="login-panel">
       <div class="login-box">
-        <div class="brand-symbol login-brand">
-          D
-          <span>↗</span>
+        <div class="brand-symbol login-brand" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="48" height="48">
+            <rect width="48" height="48" rx="12" fill="currentColor" />
+            <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="var(--admin-action-text, #fafafa)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </div>
         <h1>管理控制台</h1>
         <el-radio-group v-model="emailLogin" class="login-methods" size="large" :disabled="busy" aria-label="登录方式">
@@ -183,7 +185,6 @@ async function sendEmailCode() {
           <CaptchaField ref="captcha" :request="request" endpoint="/admin/auth/captcha" :disabled="busy" />
           <el-button
             v-if="emailLogin"
-            type="primary"
             :disabled="busy || !captcha?.ready || secondsLeft > 0"
             @click="sendEmailCode"
           >

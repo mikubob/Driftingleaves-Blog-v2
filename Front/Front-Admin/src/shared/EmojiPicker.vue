@@ -88,14 +88,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: 8px;
   transition:
     color 0.15s,
     background 0.15s;
 }
 .emoji-trigger:hover {
-  color: #303133;
-  background: #f5f7fa;
+  color: var(--admin-text-1);
+  background: var(--admin-bg);
 }
 .emoji-trigger :slotted(.iconfont) {
   font-size: 20px;
@@ -107,8 +107,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   width: 320px;
   max-height: 220px;
   overflow-y: auto;
-  background: #fff;
-  border: 1px solid #e4e7ed;
+  background: var(--admin-card);
+  border: 1px solid var(--admin-border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
   padding: 8px;
@@ -129,13 +129,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   width: 36px;
   height: 36px;
   font-size: 22px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   transition: background 0.12s;
   user-select: none;
 }
 .emoji-item:hover {
-  background: #f0f2f5;
+  background: var(--admin-hover);
 }
 
 /* 过渡动画 */

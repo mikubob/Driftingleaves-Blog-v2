@@ -170,10 +170,10 @@ const batchActions = computed(() => {
           </template>
         </el-table-column>
         <el-table-column prop="slug" label="URL 标识" min-width="180" />
-        <el-table-column label="更新时间" min-width="180">
+        <el-table-column label="更新时间" min-width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="200">
+        <el-table-column label="操作" align="right" width="200">
           <template #default="{ row }">
             <el-button
               v-if="can('blog:tag:query')"

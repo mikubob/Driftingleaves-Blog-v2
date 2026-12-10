@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { MdPreview } from 'md-editor-v3'
 import { ElOption, ElSelect } from 'element-plus'
 import 'element-plus/es/components/option/style/css'
@@ -24,6 +24,9 @@ const themeLabels = {
   cyanosis: 'Cyanosis',
 }
 const source = computed(() => props.markdown)
+const imageDialog = ref(null)
+const previewImage = ref(null)
+watch(source, () => imageDialog.value?.close())
 const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(source, value => {
   const path = value.replace(/^https?:\/\/[^/]+(?=\/api\/v1\/blog\/articles\/)/, '')
   if (/^\/api\/v1\/blog\/articles\/[1-9]\d*\/files\/[1-9]\d*\/content$/.test(path)) {
@@ -34,6 +37,24 @@ const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(sourc
 
 async function contentRendered() {
   await onRendered()
+  // 保留带链接图片的跳转行为，只为独立图片添加键盘可操作的预览按钮。
+  const root = renderer.value?.$el
+  for (const image of root?.querySelectorAll('.md-editor-preview img[src]') || []) {
+    if (image.closest('a, button') || image.classList.contains('not-zoom')) {
+      continue
+    }
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'reader-image-trigger'
+    button.setAttribute('aria-haspopup', 'dialog')
+    button.setAttribute('aria-label', image.alt ? `放大图片：${image.alt}` : '放大图片')
+    button.addEventListener('click', () => {
+      previewImage.value = { src: image.currentSrc || image.src, alt: image.alt }
+      imageDialog.value.showModal()
+    })
+    image.replaceWith(button)
+    button.append(image)
+  }
   emit('rendered')
 }
 </script>
@@ -62,9 +83,19 @@ async function contentRendered() {
       no-mermaid
       no-katex
       no-echarts
+      no-img-zoom-in
       @on-html-changed="contentRendered"
     />
-
+    <dialog
+      ref="imageDialog"
+      class="reader-image-dialog"
+      aria-label="图片预览"
+      @click.self="imageDialog.close()"
+      @close="previewImage = null"
+    >
+      <button type="button" aria-label="关闭图片预览" autofocus @click="imageDialog.close()">×</button>
+      <img v-if="previewImage" :src="previewImage.src" :alt="previewImage.alt" />
+    </dialog>
   </div>
 </template>
 
@@ -117,12 +148,13 @@ async function contentRendered() {
   --md-theme-bg-color: var(--blog-card);
   --md-theme-bg-color-inset: var(--blog-hover);
   --md-theme-border-color: var(--blog-border);
+  --md-theme-link-color: var(--blog-accent);
   color: var(--blog-text);
 }
 
 .reader-markdown :deep(div.md-editor-preview) {
-  font-size: 15.5px;
-  line-height: 1.85;
+  font-size: 16px;
+  line-height: 1.8;
 }
 
 .reader-markdown :deep(.md-editor-dark div.mk-cute-theme) {
@@ -135,5 +167,71 @@ async function contentRendered() {
 .reader-markdown :deep(td) {
   min-width: 6em;
   overflow-wrap: normal;
+}
+
+/* 图片外层由 Markdown 生成，使用正文宽度，避免无尺寸 SVG 的容器缩成零宽。 */
+.reader-markdown :deep(figure:has(> .reader-image-trigger)) {
+  display: flex;
+  width: 100%;
+}
+
+.reader-markdown :deep(.reader-image-trigger) {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.reader-markdown :deep(.reader-image-trigger img) {
+  display: block;
+}
+
+.reader-image-dialog {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+}
+
+.reader-image-dialog[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.reader-image-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.reader-image-dialog img {
+  display: block;
+  max-block-size: 100%;
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+.reader-image-dialog button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--blog-border);
+  border-radius: 12px;
+  background: var(--blog-card);
+  color: var(--blog-text);
+  font: 24px/1 var(--blog-sans);
+  cursor: pointer;
+}
+
+:global(html:has(.reader-image-dialog[open])) {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
 }
 </style>

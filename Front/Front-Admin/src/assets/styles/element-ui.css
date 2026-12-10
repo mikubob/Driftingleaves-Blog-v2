@@ -1,138 +1,67 @@
-:root {
-  --el-color-primary: #000000;
-  --el-color-primary-light-3: #303133;
-  --el-color-primary-light-5: #606266;
-  --el-color-primary-light-7: #909399;
-  --el-color-primary-light-8: #c0c4cc;
-  --el-color-primary-light-9: #e4e7ed;
-  --el-color-primary-dark-2: #000000;
-  --el-color-success: #258552;
-  --el-color-warning: #b45309;
-  --el-color-danger: #c2413b;
+:root:root {
+  --el-color-primary: var(--admin-accent);
+  --el-color-primary-light-9: var(--admin-accent-bg);
+  --el-color-success: var(--admin-success);
+  --el-color-success-light-9: var(--admin-success-bg);
+  --el-color-warning: var(--admin-warning);
+  --el-color-warning-light-9: var(--admin-warning-bg);
+  --el-color-danger: var(--admin-danger);
+  --el-color-danger-light-9: var(--admin-danger-bg);
+  --el-color-info: var(--admin-text-3);
+  --el-color-info-light-9: var(--admin-hover);
+  --el-color-primary-light-3: color-mix(in srgb, var(--el-color-primary) 70%, var(--admin-card));
+  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, var(--admin-card));
+  --el-color-primary-light-7: color-mix(in srgb, var(--el-color-primary) 30%, var(--admin-card));
+  --el-color-primary-light-8: color-mix(in srgb, var(--el-color-primary) 20%, var(--admin-card));
+  --el-color-primary-dark-2: color-mix(in srgb, var(--el-color-primary) 80%, var(--admin-text-1));
+  --el-color-success-light-3: color-mix(in srgb, var(--el-color-success) 70%, var(--admin-card));
+  --el-color-success-light-5: color-mix(in srgb, var(--el-color-success) 50%, var(--admin-card));
+  --el-color-success-light-7: color-mix(in srgb, var(--el-color-success) 30%, var(--admin-card));
+  --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 20%, var(--admin-card));
+  --el-color-success-dark-2: color-mix(in srgb, var(--el-color-success) 80%, var(--admin-text-1));
+  --el-color-warning-light-3: color-mix(in srgb, var(--el-color-warning) 70%, var(--admin-card));
+  --el-color-warning-light-5: color-mix(in srgb, var(--el-color-warning) 50%, var(--admin-card));
+  --el-color-warning-light-7: color-mix(in srgb, var(--el-color-warning) 30%, var(--admin-card));
+  --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 20%, var(--admin-card));
+  --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning) 80%, var(--admin-text-1));
+  --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 70%, var(--admin-card));
+  --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, var(--admin-card));
+  --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, var(--admin-card));
+  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, var(--admin-card));
+  --el-color-danger-dark-2: color-mix(in srgb, var(--el-color-danger) 80%, var(--admin-text-1));
+  --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 70%, var(--admin-card));
+  --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, var(--admin-card));
+  --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, var(--admin-card));
+  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, var(--admin-card));
+  --el-color-info-dark-2: color-mix(in srgb, var(--el-color-info) 80%, var(--admin-text-1));
 
-  --el-text-color-primary: #303133;
-  --el-text-color-regular: #606266;
+  --el-text-color-primary: var(--admin-text-1);
+  --el-text-color-regular: var(--admin-text-2);
   --el-text-color-secondary: var(--admin-text-3);
   --el-text-color-placeholder: var(--admin-text-3);
+  --el-text-color-disabled: var(--el-color-info-light-5);
 
-  --el-border-color: #e4e7ed;
-  --el-border-color-light: #ebeef5;
-  --el-border-color-lighter: #f2f6fc;
+  --el-border-color: var(--admin-border);
+  --el-border-color-light: var(--admin-border);
+  --el-border-color-lighter: var(--admin-border-light);
+  --el-border-color-extra-light: var(--admin-border-light);
+  --el-border-color-dark: var(--el-color-info-light-7);
+  --el-border-color-darker: var(--el-color-info-light-5);
 
-  --el-bg-color: #ffffff;
-  --el-bg-color-page: #f5f7fa;
-  --el-fill-color: #f5f7fa;
-  --el-fill-color-light: #fafafa;
+  --el-bg-color: var(--admin-card);
+  --el-bg-color-page: var(--admin-bg);
+  --el-bg-color-overlay: var(--admin-card);
+  --el-fill-color: var(--admin-hover);
+  --el-fill-color-light: var(--admin-hover);
+  --el-fill-color-lighter: var(--admin-hover);
+  --el-fill-color-extra-light: var(--admin-bg);
+  --el-fill-color-dark: var(--el-color-info-light-8);
+  --el-fill-color-darker: var(--el-color-info-light-7);
+  --el-fill-color-blank: var(--admin-card);
+  --el-mask-color: color-mix(in srgb, var(--admin-card) 88%, transparent);
+  --el-mask-color-extra-light: color-mix(in srgb, var(--admin-card) 40%, transparent);
 
-  --el-border-radius-base: 6px;
-  --el-border-radius-small: 4px;
-  --el-border-radius-round: 12px;
-}
-
-.el-button {
-  font-weight: 500;
-}
-
-.el-card {
-  border-radius: 10px;
-  border-color: #e4e7ed;
-  box-shadow: none;
-}
-
-.el-table th {
-  font-weight: 600;
-}
-
-.el-tag {
-  font-weight: 500;
-}
-
-@media (max-width: 768px) {
-  .el-dialog {
-    width: min(var(--el-dialog-width, 560px), calc(100vw - 24px)) !important;
-    max-width: calc(100vw - 24px);
-    margin-top: 7vh !important;
-  }
-
-  .el-dialog__header {
-    padding: 16px 16px 8px !important;
-  }
-
-  .el-dialog__body {
-    max-height: 68vh;
-    overflow: auto;
-    padding: 14px 16px !important;
-  }
-
-  .el-dialog__footer {
-    padding: 8px 16px 16px !important;
-  }
-
-  .el-dialog__footer .el-button {
-    min-width: 78px;
-  }
-
-  .el-form-item {
-    display: block;
-  }
-
-  .el-form-item__label {
-    width: auto !important;
-    height: auto;
-    justify-content: flex-start;
-    margin-bottom: 6px;
-    padding: 0;
-    line-height: 1.4;
-  }
-
-  .el-form-item__content {
-    display: flex;
-    width: 100%;
-    margin-left: 0 !important;
-  }
-
-  .el-input,
-  .el-select,
-  .el-textarea,
-  .el-input-number,
-  .el-date-editor.el-input,
-  .el-date-editor.el-input__wrapper {
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  .el-table {
-    font-size: 13px;
-  }
-
-  .el-table .cell {
-    padding: 0 8px;
-  }
-
-  .el-pagination {
-    --el-pagination-button-width: 30px;
-    --el-pagination-button-height: 30px;
-    font-size: 13px;
-  }
-}
-
-@media (max-width: 520px) {
-  .el-message-box {
-    width: calc(100vw - 24px) !important;
-    max-width: 420px;
-  }
-
-  .el-dialog {
-    width: calc(100vw - 20px) !important;
-    max-width: calc(100vw - 20px);
-  }
-
-  .el-dialog__body {
-    max-height: 72vh;
-  }
-
-  .el-pagination__total {
-    width: 100%;
-    text-align: center;
-  }
+  --el-border-radius-base: 12px;
+  --el-border-radius-small: 8px;
+  --el-border-radius-round: 16px;
 }

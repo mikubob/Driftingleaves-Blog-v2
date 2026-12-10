@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchDeleteTags,
@@ -32,7 +32,7 @@ const SLUG_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 /** 标签管理页面：支持标签查询、详情查看、新建、编辑（含 412 冲突重读）及批量删除。 */
 export default function TagsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseTags(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -374,7 +374,7 @@ export default function TagsScreen() {
       <View
         style={[
           styles.searchBar,
-          { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+          { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
           cardShadow(isDark),
         ]}>
         <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

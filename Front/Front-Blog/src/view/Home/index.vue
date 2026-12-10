@@ -1,25 +1,14 @@
 <script setup>
-import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isId, request } from '@/api.js'
 import { useArticleList } from '@/composables/useArticleList.js'
 import ArticleCard from '@/components/ArticleCard.vue'
 import SidebarCard from '@/components/SidebarCard.vue'
 import ListPager from '@/components/ListPager.vue'
-const HomeTimeWidgets = defineAsyncComponent(() => import('@/components/HomeTimeWidgets.vue'))
 const route = useRoute()
 const router = useRouter()
 const { articleTitle, articleMeta } = inject('setHero')
-const showTimeWidgets = ref(false)
-const widgetMediaQuery = window.matchMedia('(min-width: 1221px)')
-const syncWidgets = (event) => {
-  showTimeWidgets.value = event.matches
-}
-onMounted(() => {
-  showTimeWidgets.value = widgetMediaQuery.matches
-  widgetMediaQuery.addEventListener('change', syncWidgets)
-})
-onUnmounted(() => widgetMediaQuery.removeEventListener('change', syncWidgets))
 const { searchKeyword, listing, articles, changePage } = useArticleList(6, async (signal) => {
   const filters = {}
   if (route.params.userId) {
@@ -64,9 +53,6 @@ function clearSearch() {
 <template>
   <div class="home-page">
     <div class="home-content">
-      <div v-if="showTimeWidgets" class="left-widget-col">
-        <HomeTimeWidgets />
-      </div>
       <div class="article-col">
         <header v-if="route.name === 'home'" class="article-toolbar">
           <h2>{{ searchKeyword ? '搜索结果' : '最新文章' }}</h2>
@@ -126,19 +112,11 @@ function clearSearch() {
 
 .home-content {
   display: grid;
-  grid-template-columns: minmax(220px, 240px) minmax(0, 1fr) minmax(
-      248px,
-      280px
-    );
-  gap: 28px;
-  align-items: flex-start;
-}
-
-.left-widget-col {
-  min-width: 0;
-  position: sticky;
-  top: 74px;
-  align-self: flex-start;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px;
+  align-items: start;
+  max-width: 1120px;
+  margin: 0 auto;
 }
 
 .article-col {
@@ -151,9 +129,9 @@ function clearSearch() {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border: 1px solid var(--blog-border);
-  border-radius: 8px;
+  border-radius: 16px;
   background: var(--blog-card);
 }
 
@@ -170,22 +148,22 @@ function clearSearch() {
   min-width: 0;
   min-height: 36px;
   border: 1px solid var(--blog-border);
-  border-radius: 6px;
+  border-radius: 12px;
   background: var(--blog-hover);
   font-size: 14px;
   transition: border-color 0.2s;
 }
 
 .article-search:focus-within {
-  border-color: var(--blog-text3);
+  border-color: var(--blog-accent);
 }
 
 .article-search input {
   flex: 1;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 5px 0 0 5px;
+  border-radius: 11px 0 0 11px;
   background: transparent;
   color: var(--blog-text);
   font: inherit;
@@ -196,10 +174,10 @@ function clearSearch() {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
   border-left: 1px solid var(--blog-border);
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 11px 11px 0;
   background: var(--blog-card);
   color: var(--blog-text);
   font: inherit;
@@ -215,10 +193,10 @@ function clearSearch() {
 .search-result-tip {
   padding: 12px 16px;
   font-size: 14px;
-  color: #606266;
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  color: var(--blog-text2);
+  background: var(--blog-card);
+  border-radius: 16px;
+  border: 1px solid var(--blog-border);
   margin-bottom: 16px;
   display: flex;
   flex-wrap: wrap;
@@ -234,13 +212,14 @@ function clearSearch() {
 }
 
 .search-count {
+  font-variant-numeric: tabular-nums;
   color: var(--blog-text3);
   font-size: 13px;
 }
 
 .clear-search {
   flex-shrink: 0;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--blog-border);
   border-radius: 4px;
   background: var(--blog-card);
@@ -255,23 +234,23 @@ function clearSearch() {
 .skeleton-card {
   display: flex;
   gap: 0;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--blog-card);
+  border-radius: 16px;
   overflow: hidden;
   margin-bottom: 16px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
 }
 
 .skeleton-cover {
   width: 230px;
   min-height: 170px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   flex-shrink: 0;
 }
 
 .skeleton-body {
   flex: 1;
-  padding: 16px 20px;
+  padding: 16px 24px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -279,9 +258,9 @@ function clearSearch() {
 
 .skeleton-line {
   height: 14px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   border-radius: 4px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .w60 {
@@ -297,7 +276,7 @@ function clearSearch() {
 }
 
 .pagination-wrap {
-  margin-top: 20px;
+  margin-top: 24px;
   display: flex;
   justify-content: center;
 }
@@ -307,62 +286,25 @@ function clearSearch() {
   text-align: center;
   color: var(--blog-text3);
   font-size: 14px;
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  background: var(--blog-card);
+  border-radius: 16px;
+  border: 1px solid var(--blog-border);
 }
 
 .article-toolbar:has(+ .empty-tip) {
   margin-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: 16px 16px 0 0;
 }
 
 .article-toolbar + .empty-tip {
   border-color: var(--blog-border);
   border-top: 0;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 16px 16px;
 }
 
-@media (max-width: 1440px) {
+@media (max-width: 880px) {
   .home-content {
-    grid-template-columns: minmax(208px, 224px) minmax(0, 1fr) minmax(
-        236px,
-        264px
-      );
-    gap: 22px;
-  }
-}
-
-@media (max-width: 1220px) {
-  .home-content {
-    grid-template-columns: minmax(0, 1fr) minmax(236px, 280px);
-    grid-template-areas:
-      'main right'
-      'left right';
-    align-items: start;
-  }
-
-  .article-col {
-    grid-area: main;
-  }
-
-  .left-widget-col {
-    grid-area: left;
-    position: static;
-  }
-
-  :deep(.sidebar) {
-    grid-area: right;
-  }
-}
-
-@media (max-width: 960px) {
-  .home-content {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'main'
-      'left'
-      'right';
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -382,7 +324,7 @@ function clearSearch() {
 
   .search-result-tip {
     font-size: 13px;
-    padding: 10px 12px;
+    padding: 8px 12px;
   }
 
   .skeleton-card {
@@ -391,7 +333,8 @@ function clearSearch() {
 
   .skeleton-cover {
     width: 100%;
-    height: 160px;
+    aspect-ratio: 3;
+    min-height: 0;
   }
 }
 </style>

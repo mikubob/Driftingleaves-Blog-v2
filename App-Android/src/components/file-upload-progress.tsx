@@ -12,7 +12,7 @@ export function FileUploadProgress({ progress, onDark = false }: { progress: Upl
   const { label, percentage } = progress;
   const status = percentage === 100 ? '等待服务器确认' : '上传中';
   const textColor = onDark ? '#ffffff' : colors.textSecondary;
-  const fillColor = onDark ? '#82b5fa' : colors.action;
+  const fillColor = onDark ? colors.textOnPrimary : colors.action;
   const trackColor = onDark ? '#292929' : colors.backgroundElement;
   return (
     <View

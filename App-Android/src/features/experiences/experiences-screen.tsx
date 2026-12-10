@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchDeleteExperiences,
@@ -70,7 +70,7 @@ function utf8ByteLength(text: string): number {
 /** 简历经历管理页面，支持按类型与状态筛选、新建编辑、批量变更状态、删除及手动排序。 */
 export default function ExperiencesScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseExperiences(state.account) ? state.account : undefined;
   const generation = account?.generation;

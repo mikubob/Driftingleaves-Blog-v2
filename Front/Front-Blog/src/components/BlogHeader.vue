@@ -8,6 +8,10 @@ import { logout, session } from '@/session.js'
 import { useBlogStore, useThemeStore } from '@/stores'
 import { loadLyrics } from '@/shared/lyrics.js'
 
+const props = defineProps({
+  /** 顶栏下方有封面时使用覆图配色。 */
+  overImage: Boolean,
+})
 const router = useRouter()
 const route = useRoute()
 const blogStore = useBlogStore()
@@ -186,6 +190,7 @@ const nextTrack = () => {
 }
 
 const toggleMusicList = () => {
+  openPopover.value = ''
   musicListVisible.value = !musicListVisible.value
 }
 
@@ -224,13 +229,24 @@ function closePopoverOnEscape(event) {
   }
 }
 
+function closeMusicOnEscape() {
+  if (musicListVisible.value) {
+    musicListVisible.value = false
+    miniPlayerWrapRef.value.querySelector('.mini-player').focus()
+  }
+}
+
 function closePopoverOnOutsideClick(event) {
+  if (musicListVisible.value && !miniPlayerWrapRef.value?.contains(event.target)) {
+    musicListVisible.value = false
+  }
   if (openPopover.value && !event.target.closest('[data-header-popover]')) {
     openPopover.value = ''
   }
 }
 
 function openMobileNav() {
+  musicListVisible.value = false
   openPopover.value = ''
   mobileNavVisible.value = true
 }
@@ -248,6 +264,7 @@ async function signOut() {
 }
 
 watch(() => route.fullPath, () => {
+  musicListVisible.value = false
   openPopover.value = ''
   mobileNavVisible.value = false
 })
@@ -303,7 +320,7 @@ onUnmounted(() => {
 <template>
   <header
     class="site-header"
-    :class="{ scrolled, dark: isDark, compact: compactNav }"
+    :class="{ solid: scrolled || !props.overImage, compact: compactNav }"
   >
     <svg class="nav-icon-definitions" width="0" height="0" aria-hidden="true">
       <symbol id="blog-nav-fire" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -313,7 +330,13 @@ onUnmounted(() => {
     </svg>
     <div ref="headerInnerRef" class="header-inner">
       <router-link ref="siteTitleRef" to="/" class="site-title">
-        {{ blogStore.site.title || 'DriftingLeaves Blog' }}
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="28" height="28">
+            <rect width="48" height="48" rx="12" fill="#242424" />
+            <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="#fafafa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+        <span class="site-name">{{ blogStore.site.title || 'DriftingLeaves Blog' }}</span>
       </router-link>
       <nav ref="navDesktopRef" class="nav-desktop" aria-label="博客导航" :inert="compactNav">
         <router-link v-for="item in readingLinks" :key="item.to" :to="item.to" class="nav-link">
@@ -366,33 +389,18 @@ onUnmounted(() => {
           v-if="currentTrack"
           ref="miniPlayerWrapRef"
           class="mini-player-wrap"
-          :inert="compactNav"
+          @keydown.esc.stop="closeMusicOnEscape"
         >
           <button
             type="button"
             class="mini-player"
-            aria-label="播放列表"
+            :class="{ 'is-playing': isPlaying }"
+            :aria-label="isPlaying ? '播放器（播放中）' : '播放器'"
+            aria-controls="blog-music-panel"
             :aria-expanded="musicListVisible"
             @click="toggleMusicList"
           >
-            <img
-              v-if="currentTrack.coverImage"
-              :src="currentTrack.coverImage"
-              alt=""
-              class="player-cover"
-              :class="{ spinning: isPlaying }"
-            />
-            <span class="player-title">{{ currentTrack.title }}</span>
-          </button>
-          <button class="player-btn" @click.stop="togglePlay" title="播放/暂停">
-            <i
-              aria-hidden="true"
-              class="iconfont"
-              :class="isPlaying ? 'icon-zanting' : 'icon-play-full'"
-            />
-          </button>
-          <button class="player-btn" @click.stop="nextTrack" title="下一首">
-            <i aria-hidden="true" class="iconfont icon-next" />
+            <i aria-hidden="true" class="iconfont icon-yinle" />
           </button>
           <audio
             ref="audioRef"
@@ -405,12 +413,27 @@ onUnmounted(() => {
             @error="isPlaying = false"
           />
           <transition name="fade">
-            <div v-show="musicListVisible" class="music-panel">
+            <div
+              v-show="musicListVisible"
+              id="blog-music-panel"
+              class="music-panel"
+              :inert="!musicListVisible"
+            >
               <div class="music-panel-header">
                 <span><i aria-hidden="true" class="iconfont icon-yinle" /> 播放列表</span>
                 <span class="music-panel-count">
                   {{ blogStore.musics.length }} 首
                 </span>
+              </div>
+              <div class="music-panel-controls">
+                <span class="music-panel-name">{{ currentTrack.title }}</span>
+                <button type="button" class="player-btn" @click="togglePlay">
+                  <i aria-hidden="true" class="iconfont" :class="isPlaying ? 'icon-zanting' : 'icon-play-full'" />
+                  {{ isPlaying ? '暂停' : '播放' }}
+                </button>
+                <button type="button" class="player-btn" @click="nextTrack">
+                  <i aria-hidden="true" class="iconfont icon-next" /> 下一首
+                </button>
               </div>
               <div v-if="currentTrack.lyricUrl" class="player-lyrics" aria-label="当前曲目歌词">
                 <p v-if="lyricLoading">正在加载歌词…</p>
@@ -626,7 +649,9 @@ onUnmounted(() => {
 
 <style scoped>
 .site-header {
-  --header-action: #fff;
+  --header-action: var(--blog-on-image);
+  --header-secondary: var(--blog-on-image);
+  --header-hover: rgba(255, 255, 255, 0.15);
   position: fixed;
   top: 0;
   left: 0;
@@ -638,19 +663,17 @@ onUnmounted(() => {
     background 0.3s,
     box-shadow 0.3s;
 }
-.site-header.scrolled {
+.site-header.solid {
   --header-action: var(--blog-text);
-  background: rgba(255, 255, 255, 0.95);
+  --header-secondary: var(--blog-text2);
+  --header-hover: var(--blog-hover);
+  background: color-mix(in srgb, var(--blog-card) 95%, transparent);
   backdrop-filter: blur(8px);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.06);
-}
-.site-header.dark.scrolled {
-  background: rgba(35, 35, 35, 0.95);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px var(--blog-hairline);
 }
 .header-inner {
-  --desktop-header-padding: 28px;
-  max-width: 1200px;
+  --desktop-header-padding: 24px;
+  max-width: 1168px;
   margin: 0 auto;
   padding: 0 var(--desktop-header-padding);
   height: 58px;
@@ -660,34 +683,40 @@ onUnmounted(() => {
   column-gap: 12px;
 }
 .site-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   justify-self: start;
   min-width: 0;
   max-width: min(100%, 240px);
+  font-family: var(--blog-serif);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--header-action);
+}
+.site-name {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--blog-serif);
-  font-size: 18px;
-  font-weight: 800;
-  color: #fff;
-  text-decoration: none;
-  letter-spacing: 0.5px;
   white-space: nowrap;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-  transition:
-    color 0.3s,
-    text-shadow 0.3s;
 }
-.scrolled .site-title {
-  color: #303133;
-  text-shadow: none;
+.brand-mark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  line-height: 0;
 }
-.dark.scrolled .site-title {
-  color: #e5e5e5;
+.brand-mark svg {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 .nav-desktop {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   width: max-content;
 }
 .nav-icon-definitions {
@@ -706,46 +735,25 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 13px;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--header-secondary);
   text-decoration: none;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 4px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 12px;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition:
     color 0.2s,
-    background 0.2s,
-    text-shadow 0.3s;
+    background 0.2s;
 }
 .nav-link:hover,
 .nav-link[aria-expanded='true'],
 .nav-link.router-link-exact-active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.15);
-}
-.scrolled .nav-link {
-  color: #606266;
-  text-shadow: none;
-}
-.scrolled .nav-link:hover,
-.scrolled .nav-link[aria-expanded='true'],
-.scrolled .nav-link.router-link-exact-active {
-  color: #303133;
-  background: #f5f7fa;
-}
-.dark.scrolled .nav-link {
-  color: #b0b0b0;
-}
-.dark.scrolled .nav-link:hover,
-.dark.scrolled .nav-link[aria-expanded='true'],
-.dark.scrolled .nav-link.router-link-exact-active {
-  color: #e5e5e5;
-  background: #333;
+  color: var(--header-action);
+  background: var(--header-hover);
 }
 .header-right {
   display: flex;
@@ -851,109 +859,43 @@ button.account-trigger .iconfont {
 
 /* 迷你播放器 */
 .mini-player-wrap {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   position: relative;
   flex-shrink: 0;
 }
 .mini-player {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--header-hover);
+  color: var(--header-action);
   font: inherit;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px 4px 4px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.25);
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  transition:
-    background 0.2s,
-    border-color 0.2s;
+  transition: border-color 0.2s;
 }
-.scrolled .mini-player {
-  background: #f5f7fa;
-  border-color: #e4e7ed;
+.mini-player:hover,
+.mini-player[aria-expanded='true'] {
+  border-color: currentColor;
 }
-.dark.scrolled .mini-player {
-  background: #333;
-  border-color: #444;
-}
-.mini-player:hover {
-  border-color: rgba(255, 255, 255, 0.5);
-}
-.scrolled .mini-player:hover {
-  border-color: #909399;
-}
-.dark.scrolled .mini-player:hover {
-  border-color: #666;
-}
-.player-cover {
-  width: 28px;
-  height: 28px;
+.mini-player.is-playing::after {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  flex-shrink: 0;
+  corner-shape: round;
+  background: var(--blog-success-text);
+  content: '';
+  animation: playback-pulse 2s ease-in-out infinite alternate;
 }
-.scrolled .player-cover {
-  border-color: #e4e7ed;
-}
-.dark.scrolled .player-cover {
-  border-color: #444;
-}
-.player-cover.spinning {
-  animation: spin 8s linear infinite;
-}
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-.player-title {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.9);
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 0.3s;
-}
-.scrolled .player-title {
-  color: #606266;
-}
-.dark.scrolled .player-title {
-  color: #b0b0b0;
-}
-.player-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 15px;
-  transition: color 0.2s;
-  display: flex;
-  align-items: center;
-}
-.player-btn:hover {
-  color: #fff;
-}
-.scrolled .player-btn {
-  color: #606266;
-}
-.scrolled .player-btn:hover {
-  color: #000;
-}
-.dark.scrolled .player-btn {
-  color: #b0b0b0;
-}
-.dark.scrolled .player-btn:hover {
-  color: #fff;
+@keyframes playback-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 /* 音乐列表 */
@@ -963,34 +905,60 @@ button.account-trigger .iconfont {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 280px;
-  max-height: 360px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(400px, calc(100dvh - 72px));
   background: var(--blog-card);
   border: 1px solid var(--blog-border);
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1);
   z-index: 200;
   overflow: hidden;
 }
 .music-panel-header {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 14px;
-  border-bottom: 1px solid #ebeef5;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--blog-border);
   font-size: 13px;
   font-weight: 600;
-  color: #303133;
-}
-.dark .music-panel-header {
-  border-bottom-color: #333;
-  color: #e5e5e5;
+  color: var(--blog-text);
 }
 .music-panel-header .iconfont {
   font-size: 14px;
   margin-right: 4px;
 }
+.music-panel-controls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--blog-border);
+}
+.music-panel-controls .music-panel-name {
+  flex: 1;
+}
+.player-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--blog-hover);
+  color: var(--blog-text);
+  font: 12px var(--blog-sans);
+  cursor: pointer;
+}
+.player-btn:hover {
+  color: var(--blog-accent);
+}
 .music-panel-count {
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--blog-text3);
   font-weight: 400;
@@ -1005,7 +973,7 @@ button.account-trigger .iconfont {
 }
 .player-lyrics {
   flex-shrink: 0;
-  padding: 8px 14px;
+  padding: 8px 12px;
   max-height: 120px;
   overflow: auto;
   color: var(--blog-text);
@@ -1027,29 +995,20 @@ button.account-trigger .iconfont {
   text-align: left;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 8px 12px;
   cursor: pointer;
   transition: background 0.12s;
 }
 .music-panel-item:hover {
-  background: #f5f7fa;
-}
-.dark .music-panel-item:hover {
-  background: #333;
+  background: var(--blog-hover);
 }
 .music-panel-item.active {
-  background: #f5f7fa;
-}
-.dark .music-panel-item.active {
-  background: #333;
+  background: var(--blog-hover);
 }
 .music-panel-item.active .music-panel-name {
-  color: #000;
+  color: var(--blog-accent);
   font-weight: 600;
-}
-.dark .music-panel-item.active .music-panel-name {
-  color: #fff;
 }
 .music-panel-cover {
   width: 36px;
@@ -1057,10 +1016,7 @@ button.account-trigger .iconfont {
   border-radius: 4px;
   object-fit: cover;
   flex-shrink: 0;
-  border: 1px solid #ebeef5;
-}
-.dark .music-panel-cover {
-  border-color: #444;
+  border: 1px solid var(--blog-border);
 }
 .music-panel-info {
   flex: 1;
@@ -1069,13 +1025,10 @@ button.account-trigger .iconfont {
 .music-panel-name {
   display: block;
   font-size: 13px;
-  color: #303133;
+  color: var(--blog-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.dark .music-panel-name {
-  color: #e5e5e5;
 }
 .music-panel-artist {
   display: block;
@@ -1087,11 +1040,8 @@ button.account-trigger .iconfont {
 }
 .playing-icon {
   font-size: 14px;
-  color: #000;
+  color: var(--blog-accent);
   flex-shrink: 0;
-}
-.dark .playing-icon {
-  color: #fff;
 }
 .fade-enter-active,
 .fade-leave-active {
@@ -1367,7 +1317,6 @@ button.account-trigger .iconfont {
 }
 
 .site-header.compact .nav-desktop,
-.site-header.compact .mini-player-wrap,
 .site-header.compact .theme-switch {
   position: absolute;
   visibility: hidden;
@@ -1375,7 +1324,15 @@ button.account-trigger .iconfont {
   pointer-events: none;
 }
 .site-header.compact .music-panel {
-  transition: none;
+  position: absolute;
+  top: 60px;
+  right: 12px;
+}
+.site-header.compact .mini-player-wrap {
+  position: static;
+}
+.site-header.compact .header-right {
+  gap: 4px;
 }
 .site-header.compact .mobile-menu-btn {
   display: block;
@@ -1507,7 +1464,6 @@ button.account-trigger .iconfont {
   .theme-switch *,
   .theme-switch *::before,
   .theme-switch *::after,
-  .player-cover,
   .account-trigger img,
   button.account-trigger .iconfont {
     corner-shape: round;

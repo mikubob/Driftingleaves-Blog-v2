@@ -328,14 +328,14 @@ function goTag(slug) {
   max-width: 280px;
   flex-shrink: 0;
   position: sticky;
-  top: 74px;
+  top: 80px;
 }
 .side-card {
   background: var(--blog-card);
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
   border: 1px solid var(--blog-border-light);
-  padding: 20px;
+  padding: 16px;
   margin-bottom: 16px;
 }
 
@@ -351,14 +351,14 @@ function goTag(slug) {
   height: 90px;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid #ebeef5;
+  border: 3px solid var(--blog-border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 .info-name {
   font-size: 17px;
   font-weight: 700;
   margin: 0 0 4px;
-  color: #303133;
+  color: var(--blog-text);
 }
 .info-tag {
   font-size: 12px;
@@ -371,7 +371,7 @@ function goTag(slug) {
   justify-content: center;
   gap: 3px;
   font-size: 12px;
-  color: #b0b0b0;
+  color: var(--blog-text3);
   margin: 0 0 14px;
 }
 .info-location .iconfont {
@@ -394,16 +394,17 @@ function goTag(slug) {
   border-radius: 4px;
 }
 .info-stat:hover {
-  background: #f5f7fa;
+  background: var(--blog-hover);
 }
 .info-stat + .info-stat {
-  border-left: 1px solid #ebeef5;
+  border-left: 1px solid var(--blog-border);
 }
 .stat-num {
+  font-variant-numeric: tabular-nums;
   display: block;
   font-size: 18px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
   font-family: var(--blog-serif);
 }
 .stat-label {
@@ -430,7 +431,7 @@ function goTag(slug) {
   height: 36px;
   border-radius: 50%;
   border: none;
-  color: #606266;
+  color: var(--blog-text2);
   cursor: pointer;
   background: none;
   transition:
@@ -438,21 +439,21 @@ function goTag(slug) {
     background 0.15s;
 }
 .social-link:hover {
-  color: #303133;
-  background: #f5f7fa;
+  color: var(--blog-text);
+  background: var(--blog-hover);
 }
 .social-link.subscribed {
-  color: #303133;
+  color: var(--blog-text);
 }
 
 /* 在线连接由主布局管理，切换侧栏时读取同一份在线人数。 */
 .online-stats {
-  border-top: 1px solid var(--blog-border-light, #ebeef5);
+  border-top: 1px solid var(--blog-border-light);
   margin-top: 12px;
   padding-top: 12px;
 }
 .online-scope {
-  color: var(--blog-text3, #909399);
+  color: var(--blog-text3);
   font-size: 12px;
 }
 .online-stats p {
@@ -464,7 +465,7 @@ function goTag(slug) {
   font-size: 14px;
   font-weight: 700;
   margin: 0 0 12px;
-  color: #303133;
+  color: var(--blog-text);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -482,7 +483,7 @@ function goTag(slug) {
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
 }
 .sg-icon {
   margin-right: 4px;
@@ -492,8 +493,9 @@ function goTag(slug) {
   flex: 1;
 }
 .sg-val {
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: #303133;
+  color: var(--blog-text);
   font-family: var(--blog-serif);
 }
 
@@ -507,13 +509,13 @@ function goTag(slug) {
   gap: 8px;
   padding: 10px 12px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 12px;
   transition: background 0.12s;
   font-size: 14px;
-  color: #303133;
+  color: var(--blog-text);
 }
 .modal-item:hover {
-  background: #f5f7fa;
+  background: var(--blog-hover);
 }
 .modal-item .iconfont {
   font-size: 15px;
@@ -536,10 +538,10 @@ function goTag(slug) {
 .modal-retry {
   margin-left: 8px;
   padding: 2px 10px;
-  border: 1px solid var(--blog-border, #e4e7ed);
+  border: 1px solid var(--blog-border);
   border-radius: 4px;
   background: transparent;
-  color: var(--blog-text, #303133);
+  color: var(--blog-text);
   font-size: 12px;
   cursor: pointer;
 }
@@ -557,23 +559,23 @@ function goTag(slug) {
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   border-radius: 16px;
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
   cursor: pointer;
   transition: all 0.15s;
 }
 .modal-tag:hover {
-  color: #303133;
-  border-color: #303133;
-  background: #f5f7fa;
+  color: var(--blog-text);
+  border-color: var(--blog-text);
+  background: var(--blog-hover);
 }
 .modal-tag .iconfont {
   font-size: 12px;
 }
 .tag-count {
-  background: #f5f7fa;
+  background: var(--blog-hover);
   border-radius: 8px;
   padding: 1px 6px;
   font-size: 11px;
@@ -603,16 +605,18 @@ function goTag(slug) {
 }
 .rss-form-input {
   width: 100%;
-  padding: 9px 12px;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--blog-card);
+  color: var(--blog-text);
+  border: 1px solid var(--blog-border);
+  border-radius: 12px;
   font-size: 13px;
   outline: none;
   font-family: inherit;
   box-sizing: border-box;
 }
 .rss-form-input:focus {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .rss-form-btns {
   display: flex;
@@ -623,15 +627,15 @@ function goTag(slug) {
   padding: 8px 0;
   font-size: 13px;
   border: none;
-  background: #303133;
-  color: #fff;
-  border-radius: 6px;
+  background: var(--el-color-primary);
+  color: var(--blog-primary-ink);
+  border-radius: 12px;
   cursor: pointer;
   font-family: inherit;
   transition: background 0.15s;
 }
 .rss-submit-btn:hover {
-  background: #000;
+  background: var(--el-color-primary-light-3);
 }
 .rss-submit-btn:disabled {
   opacity: 0.5;
@@ -666,26 +670,22 @@ function goTag(slug) {
   padding: 8px 0;
   font-size: 13px;
   border: none;
-  background: #f5f7fa;
+  background: var(--blog-hover);
   color: var(--blog-text3);
-  border-radius: 6px;
+  border-radius: 12px;
   cursor: pointer;
   font-family: inherit;
   transition: all 0.15s;
 }
 .rss-unsub-btn:hover {
-  background: #fee;
-  color: #c00;
+  background: var(--blog-error-bg);
+  color: var(--blog-error-text);
 }
 .rss-unsub-btn:disabled {
   opacity: 0.5;
 }
 
 @supports (corner-shape: squircle) {
-  .side-card {
-    border-radius: 12px;
-  }
-
   .info-avatar,
   .social-link {
     corner-shape: round;

@@ -2,7 +2,7 @@ import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchDeleteSubscriptions,
@@ -36,7 +36,7 @@ const statusTones: Record<SubscriptionStatus, BadgeTone> = { 0: 'pending', 1: 's
 /** 邮件订阅管理页面，支持按邮箱和状态筛选、查看详情以及批量切换订阅状态与删除。 */
 export default function SubscriptionsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseSubscriptions(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -368,7 +368,7 @@ export default function SubscriptionsScreen() {
         <View
           style={[
             styles.searchBar,
-            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
             cardShadow(isDark),
           ]}>
           <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

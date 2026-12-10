@@ -5,6 +5,20 @@ type AppBuildInfo = {
   buildNumber: string;
 };
 
+type AppBuildInfoModule = {
+  getBuildInfo(): AppBuildInfo;
+  getThemePreference(): Promise<string | null>;
+  setThemePreference(preference: string): Promise<void>;
+};
+
 export function getAppBuildInfo(): AppBuildInfo {
-  return requireNativeModule<{ getBuildInfo(): AppBuildInfo }>('AppBuildInfo').getBuildInfo();
+  return requireNativeModule<AppBuildInfoModule>('AppBuildInfo').getBuildInfo();
+}
+
+export async function getThemePreference() {
+  return requireNativeModule<AppBuildInfoModule>('AppBuildInfo').getThemePreference();
+}
+
+export async function setThemePreference(preference: string) {
+  await requireNativeModule<AppBuildInfoModule>('AppBuildInfo').setThemePreference(preference);
 }

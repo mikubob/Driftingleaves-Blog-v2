@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import ResourceDetail from '../components/ResourceDetail.vue'
 import UserDetail from '../components/UserDetail.vue'
 import ImagePreview from '../components/ImagePreview.vue'
@@ -246,9 +247,15 @@ const batchActions = computed(() => {
   const actions = []
   if (can('blog:link:update')) {
     actions.push(
-      { label: '批量通过', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量下架', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 2 } },
-      { label: '批量设为待审', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      {
+        label: '批量通过', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+      },
+      {
+        label: '批量下架', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 2 },
+      },
+      {
+        label: '批量设为待审', path: 'batch-status', method: 'PUT', body: { status: 0 },
+      },
     )
   }
   if (can('blog:link:delete')) {
@@ -370,25 +377,31 @@ const batchActions = computed(() => {
         <el-table-column label="介绍" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ row.description || '—' }}</template>
         </el-table-column>
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="link" /></template>
         </el-table-column>
-        <el-table-column label="更新时间" width="180">
+        <el-table-column label="更新时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="340" fixed="right">
+        <el-table-column label="操作" align="right" width="340" fixed="right">
           <template #default="{ row }">
-            <el-button
-              v-if="can('blog:link:query')"
-              type="primary"
-              link
-              :disabled="batch?.busy"
-              @click="detailId = row.linkId"
-            >详情</el-button>
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
             <el-button type="primary" v-if="can('blog:link:update')" link @click="edit(row)">编辑</el-button>
-            <el-button type="danger" v-if="can('blog:link:delete')" link @click="remove(row)">删除</el-button>
+            <RowMoreActions :items="[
+              {
+                label: '详情',
+                allowed: can('blog:link:query'),
+                run: () => detailId = row.linkId,
+                disabled: batch?.busy,
+              },
+              {
+                label: '删除',
+                allowed: can('blog:link:delete'),
+                run: () => remove(row),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

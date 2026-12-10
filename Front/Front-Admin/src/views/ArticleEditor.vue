@@ -1,4 +1,5 @@
 <script setup>
+import { isDark } from '../theme.js'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { Picture } from '@element-plus/icons-vue'
@@ -457,7 +458,7 @@ onBeforeUnmount(() => {
           ref="mdEditor"
           v-model="form.markdownContent"
           :preview-theme="previewTheme"
-          theme="light"
+          :theme="isDark ? 'dark' : 'light'"
           :md-heading-id="headingId"
           :toolbars-exclude="['mermaid', 'katex', 'github', 'save']"
           :sanitize="sanitize"
@@ -614,7 +615,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: #f0f2f5;
+  background: var(--admin-hover);
 }
 
 /* 文章编辑器顶部的标题和操作区。 */
@@ -623,23 +624,23 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 16px;
-  border-bottom: 1px solid #e4e7ed;
-  background: #fff;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-card);
 }
 
 .edit-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--admin-text-1);
 }
 
 .edit-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .save-state,
@@ -649,15 +650,15 @@ onBeforeUnmount(() => {
 }
 
 .editor-hint {
-  padding: 6px 12px;
-  background: #fff;
+  padding: 8px 12px;
+  background: var(--admin-card);
 }
 
 .title-row {
   flex-shrink: 0;
-  padding: 10px 16px;
-  border-bottom: 1px solid #e4e7ed;
-  background: #fff;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-card);
 }
 
 .title-input :deep(.el-input__inner) {
@@ -694,8 +695,8 @@ onBeforeUnmount(() => {
 }
 
 .editor-panel :deep(.md-editor-toolbar-wrapper) {
-  border-bottom: 1px solid #e4e7ed;
-  background: #fafafa;
+  border-bottom: 1px solid var(--admin-border);
+  background: var(--admin-hover);
 }
 
 .editor-upload-progress {
@@ -736,9 +737,9 @@ onBeforeUnmount(() => {
   width: 230px;
   flex-shrink: 0;
   overflow-y: auto;
-  padding: 14px 12px;
-  border-left: 1px solid #e4e7ed;
-  background: #fff;
+  padding: 16px 12px;
+  border-left: 1px solid var(--admin-border);
+  background: var(--admin-card);
 }
 
 .edit-aside .edit-form {
@@ -764,7 +765,7 @@ onBeforeUnmount(() => {
   .edit-aside {
     width: 100%;
     overflow: visible;
-    border-top: 1px solid #e4e7ed;
+    border-top: 1px solid var(--admin-border);
     border-left: none;
   }
 }
@@ -772,7 +773,7 @@ onBeforeUnmount(() => {
 @media (max-width: 768px) {
   .edit-topbar {
     flex-wrap: wrap;
-    padding: 8px 10px;
+    padding: 8px 12px;
   }
 
   .edit-actions {
@@ -788,16 +789,16 @@ onBeforeUnmount(() => {
   }
 
   .title-row {
-    padding: 10px 12px;
+    padding: 12px 12px;
   }
 
   .edit-body {
-    padding: 10px;
+    padding: 12px;
   }
 
   .editor-panel {
     height: 68vh;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--admin-border);
     border-radius: 8px;
   }
 
@@ -811,13 +812,13 @@ onBeforeUnmount(() => {
 
   .edit-aside {
     margin-top: 12px;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--admin-border);
     border-radius: 8px;
   }
 
   .aside-mobile-head {
     display: block;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
     font-weight: 600;
   }
 }

@@ -5,9 +5,9 @@
   flex-shrink: 0;
   gap: 10px;
   padding: 10px 14px;
-  border-bottom: 1px solid #ebeef5;
-  background: #fff;
-  color: #606266;
+  border-bottom: 1px solid var(--blog-border);
+  background: var(--blog-card);
+  color: var(--blog-text2);
   font-size: 13px;
 }
 .markdown-preferences label {
@@ -18,7 +18,7 @@
 .markdown-preferences .el-select {
   width: 154px;
   --el-border-radius-base: 8px;
-  --el-fill-color-blank: #f7f8fa;
+  --el-fill-color-blank: var(--blog-hover);
 }
 .markdown-preferences .el-select__wrapper {
   min-height: 32px;

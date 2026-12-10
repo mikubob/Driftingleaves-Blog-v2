@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -108,7 +107,7 @@ export default function CategoriesScreen() {
 /** 分类管理全流程页面：查询、筛选抽屉、多选批处理、详情、新建、编辑（含 412 冲突恢复）、删除与手动排序。 */
 function CategoriesContent() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseCategories(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -713,7 +712,7 @@ function CategoriesContent() {
               styles.searchBar,
               {
                 backgroundColor: colors.surface,
-                borderColor: searchFocused ? colors.selectionBorder : colors.hairline,
+                borderColor: searchFocused ? colors.info : colors.hairline,
               },
               cardShadow(isDark),
             ]}>

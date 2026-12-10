@@ -2,6 +2,11 @@ import { validDateOnly } from '../../lib/date-only.mjs';
 
 export { dateForPicker as statisticsPickerDate, dateFromPicker as statisticsDateFromPicker } from '../../lib/date-only.mjs';
 
+/** 返回相对指定时间偏移若干天后的 UTC 报表日期。 */
+export function utcStatisticsDate(offsetDays = 0, timestamp = Date.now()) {
+  return new Date(timestamp + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** 按服务端统计周期显示年份、月份或完整日期。 */
 export function statisticsPeriodLabel(row: { date: string; granularity?: string }, compact = false) {
   if (row.granularity === 'year') return row.date.slice(0, 4);

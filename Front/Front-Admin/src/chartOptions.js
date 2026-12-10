@@ -1,155 +1,133 @@
 import { formatCount, formatTrendDate } from './format.js'
 import { format } from 'echarts/core.js'
 
-// 外部标题先转义；提示与明细读取原始字符串，保留 BIGINT 精度。
-function countTooltip(params) {
-  const item = Array.isArray(params) ? params[0] : params
-  let text = `${format.encodeHTML(item.name)}<br/>${format.encodeHTML(item.seriesName)}：${formatCount(item.data.value)}`
-  if (item.seriesType === 'pie') {
-    text += ` (${item.percent}%)`
+/** 按 UTC 周期合并浏览量与新访客，缺少的周期数据保持为空。 */
+export function combineTrendRows(views, visitors) {
+  const periods = new Map()
+  for (const row of views) {
+    periods.set(row.date, { date: row.date, granularity: row.granularity, pageViewCount: row.pageViewCount })
   }
-  return text
+  for (const row of visitors) {
+    const period = periods.get(row.date) ?? { date: row.date, granularity: row.granularity }
+    periods.set(row.date, { ...period, newVisitorCount: row.newVisitorCount })
+  }
+  return [...periods.values()].sort((left, right) => left.date.localeCompare(right.date))
 }
 
-const tooltip = {
-  renderMode: 'html',
-  confine: true,
-  extraCssText: 'max-width: min(360px, 60vw); white-space: normal; overflow-wrap: anywhere;',
-  formatter: countTooltip,
+// 外部标题先转义，提示框直接读取原始计数字符串。
+function countTooltip(params) {
+  const items = Array.isArray(params) ? params : [params]
+  if (!items.length) return ''
+  const lines = items.map((item) => {
+    const count = formatCount(item.data?.value)
+    const percent = item.seriesType === 'pie' ? ` (${item.percent}%)` : ''
+    return `${format.encodeHTML(item.seriesName)}：${count}${percent}`
+  })
+  return [format.encodeHTML(items[0].name), ...lines].join('<br/>')
 }
 
-const valueAxis = {
-  type: 'value',
-  splitLine: { lineStyle: { color: '#f0f0f0' } },
-  axisLabel: { color: '#6b6e74', fontSize: 11 },
-}
-
-/** 生成趋势图，使用平滑折线、渐变面积和按日期联动的提示。 */
-export function makeTrendOption(rows, valueKey, label, color = '#2563eb') {
+function tooltip(palette) {
   return {
-    tooltip: { ...tooltip, trigger: 'axis' },
-    grid: { left: 12, right: 20, top: 30, bottom: 12, containLabel: true },
+    renderMode: 'html',
+    confine: true,
+    backgroundColor: palette.surface,
+    borderColor: palette.border,
+    textStyle: { color: palette.text },
+    extraCssText: 'max-width: min(360px, 60vw); white-space: normal; overflow-wrap: anywhere;',
+    formatter: countTooltip,
+  }
+}
+
+function valueAxis(palette) {
+  return {
+    type: 'value',
+    splitLine: { lineStyle: { color: palette.border, type: 'dashed' } },
+    axisLabel: { color: palette.muted, fontSize: 12 },
+  }
+}
+
+/** 生成双系列趋势图，按同一日期展示浏览量与新访客。 */
+export function makeTrendOption(rows, palette) {
+  const metrics = [
+    { name: '浏览量', key: 'pageViewCount', color: palette.accent },
+    { name: '新访客', key: 'newVisitorCount', color: palette.secondary },
+  ]
+  return {
+    tooltip: { ...tooltip(palette), trigger: 'axis' },
+    grid: { left: 12, right: 20, top: 24, bottom: 12, containLabel: true },
     xAxis: {
       type: 'category',
       data: rows.map(formatTrendDate),
-      axisLine: { lineStyle: { color: '#e4e7ed' } },
-      axisLabel: { color: '#6b6e74', fontSize: 12, hideOverlap: true },
+      axisLine: { lineStyle: { color: palette.border } },
+      axisLabel: { color: palette.muted, fontSize: 12, hideOverlap: true },
     },
-    yAxis: valueAxis,
-    series: [
-      {
-        name: label,
-        type: 'line',
-        data: rows.map((row) => ({ value: row[valueKey] })),
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 5,
-        lineStyle: { color, width: 2 },
-        itemStyle: { color },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: `${color}33` },
-              { offset: 1, color: `${color}00` },
-            ],
-          },
-        },
-      },
-    ],
+    yAxis: valueAxis(palette),
+    series: metrics.map(({ name, key, color }) => ({
+      name,
+      type: 'line',
+      data: rows.map((row) => ({ value: row[key] ?? null })),
+      smooth: true,
+      showSymbol: rows.length === 1,
+      symbol: 'circle',
+      symbolSize: 8,
+      lineStyle: { color, width: 2 },
+      itemStyle: { color },
+    })),
   }
 }
 
-/** 标题仅在坐标轴截断，悬停时保留完整标题和精确浏览量。 */
-export function makeArticleOption(rows) {
+/** 生成浏览量排行，提示框保留完整名称与精确计数。 */
+export function makeRankingOption(rows, labels, palette) {
   return {
     tooltip: {
-      ...tooltip,
+      ...tooltip(palette),
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
     },
     grid: { left: 12, right: 20, top: 16, bottom: 12, containLabel: true },
-    xAxis: valueAxis,
+    xAxis: valueAxis(palette),
     yAxis: {
       type: 'category',
       inverse: true,
-      data: rows.map((row) => row.title),
-      axisLabel: { color: '#606266', fontSize: 12, width: 110, overflow: 'truncate' },
-      axisLine: { lineStyle: { color: '#e4e7ed' } },
+      data: labels,
+      axisLabel: { color: palette.secondary, fontSize: 12, width: 108, overflow: 'truncate' },
+      axisLine: { lineStyle: { color: palette.border } },
     },
-    series: [
-      {
-        name: '浏览量',
-        type: 'bar',
-        data: rows.map((row) => ({ value: row.pageViewCount })),
-        barMaxWidth: 20,
-        itemStyle: { color: '#7c3aed', borderRadius: [0, 4, 4, 0] },
-      },
-    ],
+    series: [{
+      name: '浏览量',
+      type: 'bar',
+      data: rows.map((row) => ({ value: row.pageViewCount })),
+      barMaxWidth: 20,
+      itemStyle: { color: palette.secondary, borderRadius: [0, 4, 4, 0] },
+    }],
   }
 }
 
-/** 省份使用不同颜色区分，保留扇区高亮和图例筛选。 */
-export function makeProvinceOption(rows) {
+/** 生成省份分布，沿用图例筛选。 */
+export function makeProvinceOption(rows, palette) {
   return {
-    tooltip: { ...tooltip, trigger: 'item' },
-    color: [
-      '#2563eb', '#258552', '#7c3aed', '#d97706', '#0891b2',
-      '#db2777', '#0f766e', '#dc2626', '#4f46e5', '#64748b',
-    ],
+    tooltip: { ...tooltip(palette), trigger: 'item' },
+    color: [palette.accent, palette.secondary, palette.muted, palette.text, palette.subtle],
     legend: {
       type: 'scroll',
       orient: 'vertical',
       right: 0,
       top: 'center',
-      textStyle: { color: '#606266', fontSize: 12, width: 95, overflow: 'truncate' },
+      textStyle: { color: palette.secondary, fontSize: 12, width: 96, overflow: 'truncate' },
+      pageTextStyle: { color: palette.secondary },
+      pageIconColor: palette.secondary,
+      pageIconInactiveColor: palette.border,
       icon: 'circle',
     },
-    series: [
-      {
-        name: '访客数',
-        type: 'pie',
-        radius: ['40%', '68%'],
-        center: ['38%', '50%'],
-        avoidLabelOverlap: true,
-        label: { show: false },
-        labelLine: { show: false },
-        data: rows.map((row) => ({ name: row.province || '未知', value: row.visitorCount })),
-        itemStyle: { borderColor: '#fff', borderWidth: 2 },
-      },
-    ],
-  }
-}
-
-/** 按来源域名展示访问排行，无来源项显示为直接访问。 */
-export function makeRefererOption(rows) {
-  return {
-    tooltip: {
-      ...tooltip,
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-    },
-    grid: { left: 12, right: 20, top: 16, bottom: 12, containLabel: true },
-    xAxis: valueAxis,
-    yAxis: {
-      type: 'category',
-      inverse: true,
-      data: rows.map((row) => row.source || '直接访问'),
-      axisLabel: { color: '#606266', fontSize: 12, width: 130, overflow: 'truncate' },
-      axisLine: { lineStyle: { color: '#e4e7ed' } },
-    },
-    series: [
-      {
-        name: '浏览量',
-        type: 'bar',
-        data: rows.map((row) => ({ value: row.pageViewCount })),
-        barMaxWidth: 20,
-        itemStyle: { color: '#0891b2', borderRadius: [0, 4, 4, 0] },
-      },
-    ],
+    series: [{
+      name: '访客数',
+      type: 'pie',
+      radius: ['40%', '68%'],
+      center: ['34%', '50%'],
+      label: { show: false },
+      labelLine: { show: false },
+      data: rows.map((row) => ({ name: row.province || '未知', value: row.visitorCount })),
+      itemStyle: { borderColor: palette.surface, borderWidth: 2 },
+    }],
   }
 }

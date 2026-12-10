@@ -211,15 +211,15 @@ const batchActions = computed(() => {
         <el-table-column v-if="batchActions.length" type="selection" width="48" fixed="left" :selectable="batch?.selectable" />
         <el-table-column prop="email" label="订阅邮箱" min-width="230" />
         <el-table-column prop="userId" label="所属用户 ID" min-width="180" />
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }">
             <StatusTag :value="row.status" kind="subscription" />
           </template>
         </el-table-column>
-        <el-table-column label="订阅时间" width="180">
+        <el-table-column label="订阅时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.subscribeTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="230">
+        <el-table-column label="操作" align="right" width="230">
           <template #default="{ row }">
             <el-button type="primary" link @click="view(row)">详情</el-button>
             <el-button

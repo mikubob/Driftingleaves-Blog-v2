@@ -765,22 +765,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <style scoped>
 .links-page {
-  --link-pill-ok: #248a3d;
-  --link-pill-ok-bg: rgba(36, 138, 61, 0.1);
-  --link-pill-wait: #b25000;
-  --link-pill-wait-bg: rgba(255, 149, 0, 0.12);
-  --link-pill-no: #d70015;
-  --link-pill-no-bg: rgba(255, 59, 48, 0.1);
+  --link-pill-ok: var(--blog-success-text);
+  --link-pill-ok-bg: var(--blog-success-bg);
+  --link-pill-wait: var(--blog-warning-text);
+  --link-pill-wait-bg: var(--blog-warning-bg);
+  --link-pill-no: var(--blog-error-text);
+  --link-pill-no-bg: var(--blog-error-bg);
   width: 100%;
-}
-
-:global(html.dark) .links-page {
-  --link-pill-ok: #30d158;
-  --link-pill-ok-bg: rgba(48, 209, 88, 0.14);
-  --link-pill-wait: #ff9f0a;
-  --link-pill-wait-bg: rgba(255, 159, 10, 0.14);
-  --link-pill-no: #ff453a;
-  --link-pill-no-bg: rgba(255, 69, 58, 0.14);
 }
 
 .links-layout {
@@ -1371,7 +1362,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .form-input-error,
 .form-input-error:focus {
-  border-color: #f56c6c;
+  border-color: var(--blog-error-text);
   box-shadow: 0 0 0 2px rgba(245, 108, 108, 0.2);
 }
 

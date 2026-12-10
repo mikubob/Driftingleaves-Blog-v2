@@ -2,12 +2,13 @@ import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-rout
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { takeColdWidgetTarget } from '@/api/summary';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { Colors } from '@/constants/theme';
+import { AppearanceProvider, useAppearance } from '@/hooks/use-theme';
 import {
   canBrowseArticles,
   canBrowseCategories,
@@ -62,18 +63,25 @@ const NavThemes = {
 
 /** 应用根布局，装配深浅色导航主题、启动过渡层与会话上下文。 */
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
-  const appearance = colorScheme === 'dark' ? 'dark' : 'light';
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider value={NavThemes[appearance]}>
-        <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
-        <AnimatedSplashOverlay />
-        <SessionProvider>
-          <SessionRoutes backgroundColor={Colors[appearance].background} />
-        </SessionProvider>
-      </ThemeProvider>
+      <AppearanceProvider>
+        <ThemedRoutes />
+      </AppearanceProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function ThemedRoutes() {
+  const { scheme } = useAppearance();
+  return (
+    <ThemeProvider value={NavThemes[scheme]}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <AnimatedSplashOverlay />
+      <SessionProvider>
+        <SessionRoutes backgroundColor={Colors[scheme].background} />
+      </SessionProvider>
+    </ThemeProvider>
   );
 }
 

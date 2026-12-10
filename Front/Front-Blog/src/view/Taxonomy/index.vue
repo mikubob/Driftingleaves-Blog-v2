@@ -75,16 +75,16 @@ const { listing, articles, changePage } = useArticleList(10, async (signal) => {
 .skeleton-card {
   display: flex;
   gap: 0;
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
   overflow: hidden;
   margin-bottom: 16px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
 }
 .skeleton-cover {
   width: 230px;
   min-height: 170px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   flex-shrink: 0;
 }
 .skeleton-body {
@@ -96,7 +96,7 @@ const { listing, articles, changePage } = useArticleList(10, async (signal) => {
 }
 .skeleton-line {
   height: 14px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   border-radius: 4px;
   margin-bottom: 10px;
 }
@@ -117,9 +117,9 @@ const { listing, articles, changePage } = useArticleList(10, async (signal) => {
 }
 
 .empty-card {
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
 }
 .empty {
   text-align: center;

@@ -8,6 +8,7 @@ import { restoreSession, session } from './session.js'
 import './assets/styles/ali-iconfont.css'
 import './assets/styles/main.css'
 import './style.css'
+import './theme.js'
 import { installAdminMotion } from './utils/motion.js'
 
 installAdminMotion()

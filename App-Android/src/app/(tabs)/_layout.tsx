@@ -2,7 +2,7 @@ import { BlurTargetView, BlurView } from 'expo-blur';
 import { Tabs, TabList, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBarHeight } from '@/components/admin-screen';
@@ -59,7 +59,6 @@ function parseCount(raw?: string) {
 /** 底部毛玻璃四页签栏：仅展示当前账号有权访问的入口，并在审核图标右上角展示待审总数。 */
 export default function TabLayout() {
   const colors = useTheme();
-  const scheme = useColorScheme();
   const { bottom } = useSafeAreaInsets();
   const blurTarget = useRef<ComponentRef<typeof BlurTargetView>>(null);
   const [barHeight, setBarHeight] = useState(0);
@@ -96,13 +95,13 @@ export default function TabLayout() {
             styles.bar,
             {
               borderTopColor: colors.hairline,
-              paddingBottom: bottom > 0 ? 6 : 4,
+              paddingBottom: bottom > 0 ? 8 : 4,
             },
           ])}>
           <BlurView
             blurTarget={blurTarget}
             blurMethod="dimezisBlurViewSdk31Plus"
-            tint={scheme === 'dark' ? 'dark' : 'light'}
+            tint={colors.isDark ? 'dark' : 'light'}
             intensity={28}
             pointerEvents="none"
             style={StyleSheet.absoluteFill}>
@@ -157,11 +156,16 @@ function TabButton({
       onLongPress={onLongPress}
       style={styles.button}>
       <View style={styles.buttonContent}>
-        <View style={styles.iconWrap}>
+        <View style={[styles.iconWrap, isFocused && { backgroundColor: colors.primarySoft }]}>
           <SymbolView name={isFocused ? activeIcon : icon} size={22} tintColor={colors[color]} accessible={false} />
           {badgeCount > 0 && (
             <View style={[styles.badge, { backgroundColor: colors.badgeRed }]} accessible={false}>
-              <ThemedText style={[styles.badgeText, { color: Colors.light.textOnPrimary }]}>{badgeText}</ThemedText>
+              <ThemedText
+                maxFontSizeMultiplier={1.2}
+                numberOfLines={1}
+                style={[styles.badgeText, { color: Colors.light.textOnPrimary }]}>
+                {badgeText}
+              </ThemedText>
             </View>
           )}
         </View>
@@ -181,20 +185,21 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     flexDirection: 'row',
-    paddingTop: 6,
+    paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   button: { flex: 1, justifyContent: 'center' },
   buttonContent: {
     minHeight: 48,
-    paddingVertical: 3,
-    gap: 3,
+    paddingVertical: 4,
+    gap: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconWrap: {
-    width: 28,
-    height: 24,
+    width: 52,
+    height: 30,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -202,7 +207,8 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -12,
+    left: '58%',
+    maxWidth: 40,
     minWidth: 16,
     minHeight: 16,
     paddingHorizontal: 4,

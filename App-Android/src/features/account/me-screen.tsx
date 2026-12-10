@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -10,7 +10,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  useColorScheme,
   View,
 } from 'react-native';
 
@@ -24,22 +23,31 @@ import { ThemedText } from '@/components/themed-text';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import type { ReviewQueue } from '@/constants/review-queues';
 import { cardShadow, Radii } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearance, useTheme, type ThemePreference } from '@/hooks/use-theme';
 import { apiBaseUrl, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseReview, useSession } from '@/session/session';
 
 import { getAppBuildInfo } from '../../../modules/app-build-info';
 
+const appearanceLabels: Record<ThemePreference, string> = {
+  system: '跟随系统',
+  light: '浅色',
+  dark: '深色',
+};
+
 /** 我的页面：采用 Apple Inset Grouped 分组列表呈现账号、提醒、小组件与应用信息。 */
 export default function MeScreen() {
   const colors = useTheme();
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
+  const isDark = colors.isDark;
+  const { preference, changePreference } = useAppearance();
   const { versionName, buildNumber } = getAppBuildInfo();
   const { state, signOut, restore, summary, refreshing, refreshSummary, changeWidgetNumbers, changeReviewReminder } =
     useSession();
   const [saving, setSaving] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [savingAppearance, setSavingAppearance] = useState(false);
+  const [appearanceError, setAppearanceError] = useState('');
   const [toast, setToast] = useState<{ text: string; tone: ToastTone }>();
   const [widgetPlacement, setWidgetPlacement] = useState<ReturnType<typeof readWidgetPlacement> | null>(null);
   const [requestingWidget, setRequestingWidget] = useState(false);
@@ -124,6 +132,23 @@ export default function MeScreen() {
     }
   }
 
+  async function selectAppearance(value: ThemePreference) {
+    if (value === preference) {
+      setAppearanceOpen(false);
+      return;
+    }
+    setSavingAppearance(true);
+    setAppearanceError('');
+    try {
+      await changePreference(value);
+      setAppearanceOpen(false);
+    } catch {
+      setAppearanceError('未能保存外观主题，请重试');
+    } finally {
+      setSavingAppearance(false);
+    }
+  }
+
   if (state.phase !== 'ready') return null;
   let widgetStatus = '暂时无法读取桌面小组件状态';
   if (widgetPlacement?.registered) {
@@ -149,7 +174,10 @@ export default function MeScreen() {
   return (
     <View style={styles.root}>
       <AdminScreen title="我的">
-        <View
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`${accountName}，账号设置`}
+          onPress={() => router.push('/account-settings')}
           style={[
             styles.profileCard,
             { backgroundColor: colors.surface, borderColor: colors.hairline },
@@ -181,9 +209,13 @@ export default function MeScreen() {
               </View>
             )}
           </View>
-        </View>
-
-        <ActionButton label="账号设置" variant="secondary" onPress={() => router.push('/account-settings' as Href)} />
+          <SymbolView
+            name={{ ios: 'chevron.right', android: 'chevron_right' }}
+            size={16}
+            tintColor={colors.textMuted}
+            accessible={false}
+          />
+        </PressableScale>
 
         <View style={styles.section}>
           <ThemedText accessibilityRole="header" type="caption" themeColor="textSecondary" style={styles.heading}>
@@ -322,9 +354,23 @@ export default function MeScreen() {
               { backgroundColor: colors.surface, borderColor: colors.hairline },
               cardShadow(isDark),
             ]}>
-            <View style={styles.infoRow}>
-              <ThemedText type="small">系统外观 · {isDark ? '深色' : '浅色'}</ThemedText>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`外观主题，${appearanceLabels[preference]}`}
+              onPress={() => {
+                setAppearanceError('');
+                setAppearanceOpen(true);
+              }}
+              style={({ pressed }) => [styles.setting, pressed && { backgroundColor: colors.primarySoft }]}>
+              <ThemedText type="smallBold" style={styles.rowLabel}>外观主题</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{appearanceLabels[preference]}</ThemedText>
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                size={16}
+                tintColor={colors.textMuted}
+                accessible={false}
+              />
+            </Pressable>
             <View style={[styles.divider, { backgroundColor: colors.hairline }]} />
             <View style={styles.infoRow}>
               <ThemedText type="small">
@@ -348,6 +394,47 @@ export default function MeScreen() {
           </ThemedText>
         </PressableScale>
       </AdminScreen>
+
+      {appearanceOpen && (
+        <BottomSheet title="外观主题" compact close={() => setAppearanceOpen(false)} dismissDisabled={savingAppearance}>
+          {(Object.keys(appearanceLabels) as ThemePreference[]).map((value) => {
+            const selected = preference === value;
+            return (
+              <PressableScale
+                key={value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected, disabled: savingAppearance }}
+                disabled={savingAppearance}
+                onPress={() => void selectAppearance(value)}
+                style={[
+                  styles.setting,
+                  styles.themeOption,
+                  {
+                    backgroundColor: selected ? colors.infoSoft : colors.surface,
+                    borderColor: selected ? colors.info : colors.border,
+                  },
+                ]}>
+                <ThemedText type="smallBold" themeColor={selected ? 'info' : 'text'}>
+                  {appearanceLabels[value]}
+                </ThemedText>
+                {selected && (
+                  <SymbolView
+                    name={{ ios: 'checkmark', android: 'check' }}
+                    size={18}
+                    tintColor={colors.info}
+                    accessible={false}
+                  />
+                )}
+              </PressableScale>
+            );
+          })}
+          {!!appearanceError && (
+            <ThemedText accessibilityLiveRegion="polite" type="small" themeColor="danger">
+              {appearanceError}
+            </ThemedText>
+          )}
+        </BottomSheet>
+      )}
 
       {confirmSignOut && (
         <BottomSheet title="退出当前会话" compact close={() => setConfirmSignOut(false)}>
@@ -392,7 +479,7 @@ const styles = StyleSheet.create({
   profileCard: {
     borderRadius: Radii.card,
     borderWidth: 1,
-    padding: 13,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -455,6 +542,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: 1,
+  },
+  themeOption: {
+    borderRadius: Radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   rowLabel: {
     flex: 1,

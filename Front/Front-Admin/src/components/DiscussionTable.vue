@@ -50,7 +50,7 @@ defineExpose({ disabled })
         <template #default="{ row }">{{ row.replyTarget?.nickname || (row.parentId ? '已删除用户' : '—') }}</template>
       </el-table-column>
       <el-table-column v-if="!isMessage" prop="articleTitle" label="所属文章" min-width="140" show-overflow-tooltip />
-      <el-table-column v-if="isMessage" label="可见性" width="100">
+      <el-table-column v-if="isMessage" label="可见性" width="100" align="center">
         <template #default="{ row }">
           <span :class="['status-tag', { 'is-purple': row.isSecret }]">{{ row.isSecret ? '悄悄话' : '公开留言' }}</span>
         </template>
@@ -58,10 +58,10 @@ defineExpose({ disabled })
       <el-table-column label="状态" width="90" align="center">
         <template #default="{ row }"><StatusTag :value="row.status" kind="review" /></template>
       </el-table-column>
-      <el-table-column label="时间" width="180" align="center">
+      <el-table-column label="时间" width="180" align="right">
         <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" :width="isMessage ? 260 : 215" align="center" fixed="right">
+      <el-table-column label="操作" :width="isMessage ? 260 : 215" align="right" fixed="right">
         <template #default="{ row }">
           <slot name="actions" :row="row" :disabled="disabled" />
         </template>

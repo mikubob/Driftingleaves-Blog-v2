@@ -1,15 +1,17 @@
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useScrollToTop } from 'expo-router';
-import { createContext, use, useRef, type ComponentRef, type ReactNode } from 'react';
-import { RefreshControl, StyleSheet, useColorScheme, View } from 'react-native';
+import { createContext, use, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
+  useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth } from '@/constants/theme';
@@ -24,6 +26,7 @@ type AdminScreenProps = {
   titleNode?: ReactNode;
   leading?: ReactNode;
   accessory?: ReactNode;
+  floatingAccessory?: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   children: ReactNode;
@@ -35,17 +38,21 @@ export function AdminScreen({
   titleNode,
   leading,
   accessory,
+  floatingAccessory = accessory,
   refreshing = false,
   onRefresh,
   children,
 }: AdminScreenProps) {
   const colors = useTheme();
-  const scheme = useColorScheme();
   const { top, bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const barHeight = use(TabBarHeight);
   const blurTarget = useRef<ComponentRef<typeof BlurTargetView>>(null);
   const scrollView = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const scrollY = useSharedValue(0);
+  const [floatingActive, setFloatingActive] = useState(false);
+  const [accessoryWidth, setAccessoryWidth] = useState(0);
+  const titleInset = Math.min(accessoryWidth, Math.max(0, Math.min(width, MaxContentWidth) - accessoryWidth - 168));
   useScrollToTop(scrollView);
 
   const onScroll = useAnimatedScrollHandler({
@@ -53,6 +60,13 @@ export function AdminScreen({
       scrollY.value = event.contentOffset.y;
     },
   });
+
+  useAnimatedReaction(
+    () => scrollY.value >= 24,
+    (active, previous) => {
+      if (active !== previous) scheduleOnRN(setFloatingActive, active);
+    },
+  );
 
   const barOpacityStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [18, 42], [0, 1], Extrapolation.CLAMP),
@@ -76,8 +90,8 @@ export function AdminScreen({
                 refreshing={refreshing}
                 onRefresh={onRefresh}
                 progressViewOffset={top}
-                tintColor={colors.info}
-                colors={[colors.info]}
+                tintColor={colors.text}
+                colors={[colors.text]}
                 progressBackgroundColor={colors.surface}
               />
             ) : undefined
@@ -95,16 +109,23 @@ export function AdminScreen({
                 </ThemedText>
               )}
             </View>
-            {accessory}
+            {!!accessory && (
+              <View
+                pointerEvents={floatingActive ? 'none' : 'auto'}
+                importantForAccessibility={floatingActive ? 'no-hide-descendants' : 'auto'}
+                accessibilityElementsHidden={floatingActive}>
+                {accessory}
+              </View>
+            )}
           </View>
           {children}
         </Animated.ScrollView>
       </BlurTargetView>
 
       <Animated.View
-        pointerEvents="none"
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
+        pointerEvents={floatingActive ? 'auto' : 'none'}
+        importantForAccessibility={floatingActive ? 'auto' : 'no-hide-descendants'}
+        accessibilityElementsHidden={!floatingActive}
         style={[
           styles.floatingBar,
           { paddingTop: top, borderBottomColor: colors.hairline },
@@ -113,16 +134,33 @@ export function AdminScreen({
         <BlurView
           blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus"
-          tint={scheme === 'dark' ? 'dark' : 'light'}
+          tint={colors.isDark ? 'dark' : 'light'}
           intensity={26}
+          pointerEvents="none"
           style={StyleSheet.absoluteFill}>
           <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
         </BlurView>
-        <Animated.View style={[styles.floatingTitleWrap, titleMotionStyle]}>
-          <ThemedText type="heading" numberOfLines={1} style={styles.floatingTitle}>
-            {title}
-          </ThemedText>
-        </Animated.View>
+        <View style={styles.floatingContent}>
+          {!!floatingAccessory && titleInset > 0 && <View style={{ width: titleInset }} />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${title}，回到顶部`}
+            onPress={() => scrollView.current?.scrollTo({ y: 0, animated: true })}
+            style={styles.floatingTitleWrap}>
+            <Animated.View style={titleMotionStyle}>
+              <ThemedText type="heading" numberOfLines={1} style={styles.floatingTitle}>
+                {title}
+              </ThemedText>
+            </Animated.View>
+          </Pressable>
+          {!!floatingAccessory && (
+            <View
+              style={styles.floatingActions}
+              onLayout={(event) => setAccessoryWidth(event.nativeEvent.layout.width)}>
+              {floatingAccessory}
+            </View>
+          )}
+        </View>
       </Animated.View>
     </SafeAreaView>
   );
@@ -140,16 +178,28 @@ const styles = StyleSheet.create({
     zIndex: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  floatingTitleWrap: {
-    height: 44,
+  floatingContent: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+  },
+  floatingTitleWrap: {
+    flex: 1,
+    minHeight: 48,
     justifyContent: 'center',
-    paddingHorizontal: 24,
+  },
+  floatingActions: {
+    maxWidth: '64%',
   },
   floatingTitle: {
     fontSize: 16,
     fontWeight: '600',
     letterSpacing: -0.2,
+    textAlign: 'center',
   },
   content: {
     width: '100%',

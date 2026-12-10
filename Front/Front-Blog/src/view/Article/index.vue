@@ -6,7 +6,6 @@ import 'element-plus/es/components/message/style/css'
 import { request } from '@/api.js'
 import { articleView } from '@/shared/presentation.js'
 import { session, can } from '@/session.js'
-import { useThemeStore } from '@/stores'
 import { useResource } from '@/composables/useResource.js'
 import { useDiscussionForm } from '@/composables/useDiscussionForm.js'
 import { useArticleAnchors } from '@/composables/useArticleAnchors.js'
@@ -21,7 +20,6 @@ import EmojiPicker from '../../shared/EmojiPicker.vue'
 import RollingNumber from '@/components/RollingNumber.vue'
 const route = useRoute()
 const router = useRouter()
-const themeStore = useThemeStore()
 const { articleCover, articleTitle, articleMeta, articleDescription } = inject('setHero')
 const resource = useResource(() => route.params.slug, async (signal) => {
   const { data } = await request('/blog/articles/' + encodeURIComponent(route.params.slug), { signal })
@@ -37,7 +35,6 @@ const resource = useResource(() => route.params.slug, async (signal) => {
 const article = computed(() => resource.data)
 const loading = computed(() => resource.loading)
 const articleUnavailable = computed(() => resource.errorStatus === 404)
-const isDarkMode = computed(() => themeStore.isDark)
 const like = useResource(() => [article.value?.id, session.user?.userId], async (signal) => {
   if (!article.value || !session.user) {
     return null
@@ -162,12 +159,15 @@ onUnmounted(() => {
       <div v-for="i in 6" :key="i" class="skeleton-line w90" />
     </div>
     <template v-else-if="article">
-      <div class="reading-progress" :class="{ 'is-dark': isDarkMode }" aria-hidden="true">
+      <div class="reading-progress" aria-hidden="true">
         <div class="reading-progress-track">
           <div class="reading-progress-bar" :style="{ transform: `scaleX(${readingProgress / 100})` }" />
         </div>
       </div>
       <div class="article-layout">
+        <aside class="article-sidebar">
+          <TableOfContents :markdown="article.markdownContent" :progress="readingProgress" />
+        </aside>
         <!-- 左侧: 文章内容 -->
         <div class="article-main">
           <div class="article-card">
@@ -323,10 +323,6 @@ onUnmounted(() => {
             />
           </div>
         </div>
-        <!-- 右侧: 目录 -->
-        <aside class="article-sidebar">
-          <TableOfContents :markdown="article.markdownContent" :progress="readingProgress" />
-        </aside>
       </div>
     </template>
     <LoadFailure
@@ -357,7 +353,7 @@ onUnmounted(() => {
 .reading-progress-track {
   width: 100%;
   height: 100%;
-  background: rgba(17, 17, 17, 0.08);
+  background: var(--blog-hairline);
   backdrop-filter: blur(8px);
   overflow: hidden;
 }
@@ -366,18 +362,8 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   transform-origin: left center;
-  background: #111111;
-  box-shadow: 0 0 14px rgba(17, 17, 17, 0.18);
+  background: var(--blog-accent);
   transition: transform 0.12s linear;
-}
-
-.reading-progress.is-dark .reading-progress-track {
-  background: rgba(255, 255, 255, 0.1) !important;
-}
-
-.reading-progress.is-dark .reading-progress-bar {
-  background: #ffffff !important;
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.32) !important;
 }
 
 .loading-wrap {
@@ -385,7 +371,7 @@ onUnmounted(() => {
 }
 .skeleton-line {
   height: 14px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   border-radius: 4px;
   margin-bottom: 10px;
 }
@@ -399,53 +385,64 @@ onUnmounted(() => {
   width: 90%;
 }
 
-/* 双栏布局 */
+/* 正文在宽屏和目录并排，窄屏在正文前展示目录。 */
 .article-layout {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
   gap: 24px;
-  align-items: flex-start;
+  align-items: start;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.article-layout:not(:has(.toc-card)) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 784px;
 }
 .article-main {
-  flex: 1;
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
 }
 .article-sidebar {
-  width: 300px;
-  max-width: 300px;
-  flex-shrink: 0;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
   position: sticky;
-  top: 74px;
+  top: 80px;
+}
+.article-sidebar:not(:has(.toc-card)) {
+  display: none;
 }
 
 /* 卡片 */
 .article-card,
 .related-card,
 .comment-card {
-  background: #fff;
-  border-radius: 8px;
+  background: var(--blog-card);
+  border-radius: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
-  padding: 28px;
+  border: 1px solid var(--blog-border);
+  padding: 32px;
   margin-bottom: 16px;
 }
 
 /* 文章概要 */
 .article-summary-block {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
-  padding: 16px 20px;
-  background: var(--blog-hover, #f5f7fa);
+  padding: 16px;
+  background: var(--blog-hover);
   border-radius: 6px;
-  border-left: 3px solid var(--blog-text, #303133);
+  border-left: 3px solid var(--blog-accent);
   margin-bottom: 24px;
   font-size: 14px;
-  color: var(--blog-text2, #606266);
+  color: var(--blog-text2);
   line-height: 1.7;
 }
 .article-summary-block .iconfont {
   font-size: 16px;
-  color: var(--blog-text3, #909399);
+  color: var(--blog-text3);
   margin-top: 2px;
   flex-shrink: 0;
 }
@@ -454,11 +451,9 @@ onUnmounted(() => {
 }
 
 .article-content {
-  word-break: break-word;
-}
-
-.article-body {
-  font-size: 15.5px;
+  max-inline-size: 720px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
 }
 
 .article-content :deep(h1),
@@ -477,7 +472,7 @@ onUnmounted(() => {
   gap: 12px;
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--blog-border);
 }
 .action-icon {
   display: inline-flex;
@@ -496,8 +491,8 @@ onUnmounted(() => {
     background 0.15s;
 }
 .action-icon:hover {
-  color: #303133;
-  background: #f5f7fa;
+  color: var(--blog-text);
+  background: var(--blog-hover);
 }
 .action-icon .iconfont {
   font-size: 16px;
@@ -522,8 +517,8 @@ onUnmounted(() => {
   user-select: none;
 }
 .like-wrapper:hover {
-  color: #303133;
-  background: #f5f7fa;
+  color: var(--blog-text);
+  background: var(--blog-hover);
 }
 .like-wrapper.liked {
   color: var(--heart-color);
@@ -605,7 +600,7 @@ onUnmounted(() => {
   gap: 16px;
   margin-top: 20px;
   padding-top: 20px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--blog-border);
   font-size: 14px;
 }
 .nav-prev,
@@ -613,14 +608,14 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #606266;
+  color: var(--blog-text2);
   text-decoration: none;
   max-width: 48%;
   transition: color 0.15s;
 }
 .nav-prev:hover,
 .nav-next:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 .nav-next {
   margin-left: auto;
@@ -632,7 +627,7 @@ onUnmounted(() => {
   font-size: 16px;
   font-weight: 700;
   margin: 0 0 14px;
-  color: #303133;
+  color: var(--blog-text);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -647,15 +642,15 @@ onUnmounted(() => {
 }
 .related-list li {
   padding: 6px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--blog-border);
   font-size: 14px;
 }
 .related-list a {
-  color: #606266;
+  color: var(--blog-text2);
   text-decoration: none;
 }
 .related-list a:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 
 /* 评论表单 */
@@ -667,10 +662,10 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
   margin-bottom: 8px;
   padding: 8px 12px;
-  background: #f5f7fa;
+  background: var(--blog-hover);
   border-radius: 6px;
 }
 .reply-label {
@@ -736,19 +731,19 @@ onUnmounted(() => {
   transition: color 0.15s;
 }
 .captcha-refresh:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 .captcha-tip {
   position: absolute;
   top: -28px;
   left: 32px;
   font-size: 12px;
-  color: #303133;
-  background: #fff;
+  color: var(--blog-text);
+  background: var(--blog-card);
   padding: 2px 10px;
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   white-space: nowrap;
   z-index: 10;
   pointer-events: none;
@@ -756,28 +751,28 @@ onUnmounted(() => {
 }
 .form-input {
   flex: 1;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   border-radius: 6px;
   padding: 8px 12px;
   font-size: 13px;
   outline: none;
   font-family: inherit;
-  background: #fff;
+  background: var(--blog-card);
   box-sizing: border-box;
 }
 .form-input:focus {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .form-input-error,
 .form-input-error:focus {
-  border-color: #f56c6c;
+  border-color: var(--blog-error-text);
 }
 .textarea-wrap {
   margin-bottom: 8px;
 }
 .form-textarea {
   width: 100%;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 13px;
@@ -785,14 +780,14 @@ onUnmounted(() => {
   outline: none;
   font-family: inherit;
   box-sizing: border-box;
-  background: #fff;
+  background: var(--blog-card);
 }
 .form-textarea:focus {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .form-textarea-error,
 .form-textarea-error:focus {
-  border-color: #f56c6c;
+  border-color: var(--blog-error-text);
 }
 .error-text {
   color: var(--blog-error-text);
@@ -826,15 +821,15 @@ onUnmounted(() => {
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
   cursor: pointer;
 }
 .option-check input[type='checkbox'] {
-  accent-color: #303133;
+  accent-color: var(--blog-text);
 }
 .form-submit {
-  background: #303133;
-  color: #fff;
+  background: var(--el-color-primary);
+  color: var(--blog-primary-ink);
   border: none;
   padding: 8px 24px;
   font-size: 13px;
@@ -845,7 +840,7 @@ onUnmounted(() => {
   transition: background 0.15s;
 }
 .form-submit:hover {
-  background: #000;
+  background: var(--el-color-primary-light-3);
 }
 .form-submit:disabled {
   opacity: 0.5;
@@ -859,16 +854,16 @@ onUnmounted(() => {
   display: flex;
   gap: 12px;
   padding: 16px 0;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--blog-border);
 }
 .comment-item.child {
   padding: 12px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--blog-border);
 }
 .comment-children {
   margin-top: 8px;
   padding-left: 4px;
-  border-left: 2px solid #ebeef5;
+  border-left: 2px solid var(--blog-border);
 }
 
 /* 头像 */
@@ -886,7 +881,7 @@ onUnmounted(() => {
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ebeef5;
+  border: 2px solid var(--blog-border);
 }
 .c-avatar-letter {
   display: flex;
@@ -895,8 +890,8 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #e4e7ed;
-  color: #606266;
+  background: var(--blog-hover);
+  color: var(--blog-text2);
   font-size: 16px;
   font-weight: 700;
   font-family: var(--blog-serif);
@@ -919,12 +914,12 @@ onUnmounted(() => {
 .c-nick {
   font-size: 14px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
 }
 .c-badge {
   font-size: 10px;
-  background: #303133;
-  color: #fff;
+  background: var(--el-color-primary);
+  color: var(--blog-primary-ink);
   padding: 1px 5px;
   border-radius: 3px;
   font-weight: 600;
@@ -936,7 +931,7 @@ onUnmounted(() => {
 .c-pending {
   font-size: 10px;
   color: var(--blog-warning-text);
-  background: #fdf6ec;
+  background: var(--blog-warning-bg);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 500;
@@ -963,7 +958,7 @@ onUnmounted(() => {
 
 .c-body {
   font-size: 14px;
-  color: #444;
+  color: var(--blog-text);
   line-height: 1.65;
 }
 .c-body :deep(p) {
@@ -987,18 +982,18 @@ onUnmounted(() => {
   font-size: inherit;
 }
 .c-body :deep(code) {
-  background: #f5f7fa;
+  background: var(--blog-hover);
   padding: 2px 5px;
   border-radius: 3px;
   font-size: 13px;
-  color: #476582;
+  color: var(--blog-text2);
 }
 .c-body :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #dcdfe6;
-  background: #f5f7fa;
-  color: #606266;
+  border-left: 3px solid var(--blog-border);
+  background: var(--blog-hover);
+  color: var(--blog-text2);
 }
 .c-body :deep(ul),
 .c-body :deep(ol) {
@@ -1006,7 +1001,7 @@ onUnmounted(() => {
   margin: 4px 0;
 }
 .c-body :deep(a) {
-  color: #409eff;
+  color: var(--blog-accent);
   text-decoration: none;
 }
 .c-body :deep(a:hover) {
@@ -1018,7 +1013,7 @@ onUnmounted(() => {
 .c-body :deep(h4) {
   margin: 8px 0 4px;
   font-weight: 600;
-  color: #303133;
+  color: var(--blog-text);
 }
 .c-body :deep(h1) {
   font-size: 18px;
@@ -1062,10 +1057,10 @@ onUnmounted(() => {
   text-decoration: none;
 }
 .c-actions a:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 .c-actions a.danger:hover {
-  color: #c00;
+  color: var(--blog-error-text);
 }
 .c-edit-wrap {
   display: flex;
@@ -1075,7 +1070,7 @@ onUnmounted(() => {
 }
 .inline-btn {
   background: none;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   padding: 3px 10px;
   font-size: 12px;
   cursor: pointer;
@@ -1083,7 +1078,7 @@ onUnmounted(() => {
   font-family: inherit;
 }
 .inline-btn:hover {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .empty-comment {
   padding: 32px 0;
@@ -1093,15 +1088,16 @@ onUnmounted(() => {
 }
 @media (max-width: 960px) {
   .article-layout {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 784px;
+    gap: 16px;
   }
-  .article-main {
-    width: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
+  .article-main,
+  .article-sidebar {
+    grid-column: 1;
+    grid-row: auto;
   }
   .article-sidebar {
-    width: 100%;
     position: static;
   }
 }

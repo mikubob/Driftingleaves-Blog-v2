@@ -15,56 +15,78 @@ import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { request, queryString } from '../api.js'
-import { session } from '../session.js'
+import { can, session } from '../session.js'
+import { allowedPages } from '../navigation.js'
 import { formatCount, ratio } from '../format.js'
 import RequestError from '../components/RequestError.vue'
 import TrendChart from '../components/TrendChart.vue'
 import ReportChart from '../components/ReportChart.vue'
-import { makeArticleOption, makeProvinceOption, makeRefererOption } from '../chartOptions.js'
+import { combineTrendRows, makeProvinceOption, makeRankingOption } from '../chartOptions.js'
 import AdminIcon from '../components/AdminIcon.vue'
 import RollingNumber from '../components/RollingNumber.vue'
 import { validStatisticsRange } from '../shared/statisticsRange.mjs'
 
-const today = new Date().toISOString().slice(0, 10)
-const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10)
-const filters = reactive({ begin: weekAgo, end: today, siteCode: '' })
+const filters = reactive({ ...recentRange(7), siteCode: '' })
 const overview = ref(null)
 const views = ref([])
 const visitors = ref([])
 const provinces = ref([])
 const articles = ref([])
 const referers = ref([])
-const articleOption = computed(() => makeArticleOption(articles.value))
-const provinceOption = computed(() => makeProvinceOption(provinces.value))
-const refererOption = computed(() => makeRefererOption(referers.value))
 const loading = ref(false)
 const error = ref('')
-// 各图表卡片独立维护“图表 / 数据表”视图状态，保持卡片高度固定不互相拉伸。
-const tableView = reactive({
-  views: false,
-  visitors: false,
-  articles: false,
-  provinces: false,
-  referers: false,
-})
-let controller
-const cards = [
-  { key: 'pageViewCount', label: '区间浏览量', icon: 'chart', tone: 'blue' },
-  { key: 'visitorCount', label: '区间访客数', icon: 'user', tone: 'teal' },
-  { key: 'newVisitorCount', label: '区间新访客', icon: 'user', tone: 'green' },
-  { key: 'articleCount', label: '文章总数', icon: 'document', tone: 'purple' },
-  { key: 'publishedArticleCount', label: '公开文章', icon: 'document', tone: 'green' },
-  { key: 'commentCount', label: '评论总数', icon: 'chat', tone: 'blue' },
-  { key: 'messageCount', label: '留言总数', icon: 'mail', tone: 'teal' },
-  { key: 'pendingCommentCount', label: '待审评论', icon: 'chat', tone: 'orange' },
-  { key: 'pendingMessageCount', label: '待审留言', icon: 'mail', tone: 'orange' },
+const tableView = reactive({ trend: false, composition: false, articles: false, provinces: false, referers: false })
+const ranking = ref('provinces')
+const reviewQueues = [
+  { key: 'pendingCommentCount', label: '评论', component: 'content/comment/index', permission: 'blog:comment:review' },
+  { key: 'pendingMessageCount', label: '留言', component: 'content/message/index', permission: 'blog:message:review', all: true },
 ]
-const provinceMax = computed(() =>
-  provinces.value.reduce(
-    (maximum, item) => (BigInt(item.visitorCount) > BigInt(maximum) ? item.visitorCount : maximum),
-    '0',
-  ),
-)
+let controller
+
+const trend = computed(() => combineTrendRows(views.value, visitors.value))
+const pendingCount = computed(() => {
+  if (!overview.value) return undefined
+  return reviewQueues.reduce((total, queue) => total + BigInt(overview.value[queue.key]), 0n).toString()
+})
+const reviewPaths = computed(() => {
+  const pages = allowedPages(session.menus, session.capabilities)
+  return Object.fromEntries(reviewQueues.map((queue) => [
+    queue.key,
+    can(queue.permission, queue.all) ? pages.find((page) => page.component === queue.component)?.path : undefined,
+  ]))
+})
+const sourceComposition = computed(() => {
+  const total = overview.value?.pageViewCount || '0'
+  const items = referers.value.map((row) => ({ ...row, label: row.source || '直接访问' }))
+  const rankedCount = items.reduce((sum, row) => sum + BigInt(row.pageViewCount), 0n)
+  const otherCount = BigInt(total) - rankedCount
+  if (items.length && otherCount > 0n) {
+    items.push({ source: null, label: '其他来源', pageViewCount: otherCount.toString() })
+  }
+  // 取总览和已返回来源中的较大值，避免并行统计期间新增的访问把占比推过 100%。
+  const denominator = otherCount >= 0n ? total : rankedCount.toString()
+  return items.map((row) => ({ ...row, percent: ratio(row.pageViewCount, denominator) }))
+})
+
+/** 获取包含今天的 UTC 自然日区间。 */
+function recentRange(days) {
+  const now = Date.now()
+  return {
+    begin: new Date(now - (days - 1) * 86400000).toISOString().slice(0, 10),
+    end: new Date(now).toISOString().slice(0, 10),
+  }
+}
+
+/** 保留站点筛选并切换到指定的最近天数。 */
+function selectRecentRange(days) {
+  Object.assign(filters, recentRange(days))
+  load()
+}
+
+function isRecentRange(days) {
+  const { begin, end } = recentRange(days)
+  return filters.begin === begin && filters.end === end
+}
 
 async function load() {
   controller?.abort()
@@ -113,9 +135,7 @@ async function load() {
 }
 /** 恢复最近七天和全部站点，并重新查询。 */
 function resetQuery() {
-  const now = Date.now()
-  filters.begin = new Date(now - 6 * 86400000).toISOString().slice(0, 10)
-  filters.end = new Date(now).toISOString().slice(0, 10)
+  Object.assign(filters, recentRange(7))
   filters.siteCode = ''
   load()
 }
@@ -144,7 +164,6 @@ onBeforeUnmount(() => controller?.abort())
           <span class="greeting-dot">.</span>
         </h1>
       </div>
-      <span class="date-caption">站点数据概览</span>
     </div>
     <div class="page-tabs">
       <button
@@ -156,6 +175,7 @@ onBeforeUnmount(() => controller?.abort())
         ]"
         :key="tab.value"
         :class="{ active: filters.siteCode === tab.value }"
+        :aria-pressed="filters.siteCode === tab.value"
         @click="switchSite(tab.value)"
       >
         {{ tab.label }}
@@ -164,6 +184,10 @@ onBeforeUnmount(() => controller?.abort())
     <el-card class="filter-card" shadow="never">
       <form class="filter-form" @submit.prevent="load">
         <span class="filter-label">统计区间</span>
+        <div class="date-presets" role="group" aria-label="快捷日期">
+          <el-button :aria-pressed="isRecentRange(7)" @click="selectRecentRange(7)">近 7 天</el-button>
+          <el-button :aria-pressed="isRecentRange(30)" @click="selectRecentRange(30)">近 30 天</el-button>
+        </div>
         <el-date-picker
           v-model="filters.begin"
           type="date"
@@ -186,72 +210,103 @@ onBeforeUnmount(() => controller?.abort())
     <RequestError :message="error" title="统计报表暂不可用" retry-label="重置查询条件" @retry="resetQuery" />
     <div v-if="!error" v-loading="loading">
       <div class="stats-grid">
-        <article v-for="card in cards" :key="card.key" :class="['stat-card', `tone-${card.tone}`]">
-          <span class="stat-icon"><AdminIcon :name="card.icon" /></span>
-          <div class="stat-info">
-            <strong class="stat-value"><RollingNumber :value="overview?.[card.key]" /></strong>
-            <p class="stat-label">{{ card.label }}</p>
+        <article class="stat-card">
+          <h2 class="stat-heading"><span class="stat-icon"><AdminIcon name="chart" /></span>区间浏览量（PV）</h2>
+          <strong class="stat-value"><RollingNumber :value="overview?.pageViewCount" /></strong>
+        </article>
+        <article class="stat-card">
+          <h2 class="stat-heading"><span class="stat-icon"><AdminIcon name="user" /></span>区间访客数（UV）</h2>
+          <strong class="stat-value"><RollingNumber :value="overview?.visitorCount" /></strong>
+          <p class="stat-detail">新访客 {{ formatCount(overview?.newVisitorCount) }}</p>
+        </article>
+        <article class="stat-card" :class="{ 'has-pending': pendingCount && pendingCount !== '0' }">
+          <h2 class="stat-heading"><span class="stat-icon"><AdminIcon name="chat" /></span>待审事项</h2>
+          <strong class="stat-value"><RollingNumber :value="pendingCount" /></strong>
+          <div class="stat-detail">
+            <template v-for="queue in reviewQueues" :key="queue.key">
+              <router-link
+                v-if="reviewPaths[queue.key]"
+                :to="{ path: reviewPaths[queue.key], query: { status: '0' } }"
+                :aria-label="`审核${queue.label}，待审 ${formatCount(overview?.[queue.key])} 条`"
+              >{{ queue.label }} {{ formatCount(overview?.[queue.key]) }}</router-link>
+              <span v-else>{{ queue.label }} {{ formatCount(overview?.[queue.key]) }}</span>
+            </template>
           </div>
         </article>
+        <article class="stat-card">
+          <h2 class="stat-heading"><span class="stat-icon"><AdminIcon name="document" /></span>公开文章</h2>
+          <strong class="stat-value"><RollingNumber :value="overview?.publishedArticleCount" /></strong>
+          <p class="stat-detail">
+            <span>文章 {{ formatCount(overview?.articleCount) }}</span>
+            <span>评论 {{ formatCount(overview?.commentCount) }}</span>
+            <span>留言 {{ formatCount(overview?.messageCount) }}</span>
+          </p>
+        </article>
       </div>
-      <div class="charts-grid">
+      <div class="charts-grid is-primary">
         <el-card shadow="never">
           <div class="card-heading">
-            <div>
-              <h2>浏览趋势</h2>
-            </div>
-            <div class="card-heading-actions">
-              <span class="chart-legend">
-                <i></i>
-                浏览量
-              </span>
+            <h2>访问趋势</h2>
+            <div v-if="trend.length" class="card-heading-actions">
+              <span class="chart-legend"><i></i>浏览量</span>
+              <span class="chart-legend is-visitors"><i></i>新访客</span>
               <button
-                v-if="views.length"
                 type="button"
                 class="chart-view-toggle"
-                :aria-pressed="tableView.views"
-                @click="toggleTableView('views')"
-              >
-                {{ tableView.views ? '返回图表' : '查看数据' }}
-              </button>
+                :aria-pressed="tableView.trend"
+                @click="toggleTableView('trend')"
+              >{{ tableView.trend ? '返回图表' : '查看数据' }}</button>
             </div>
           </div>
-          <TrendChart
-            :rows="views"
-            value-key="pageViewCount"
-            label="浏览量"
-            color="#2563eb"
-            :show-table="tableView.views"
-          />
+          <TrendChart :rows="trend" :show-table="tableView.trend" />
         </el-card>
         <el-card shadow="never">
           <div class="card-heading">
-            <div>
-              <h2>新访客趋势</h2>
-            </div>
-            <div class="card-heading-actions">
-              <span class="chart-legend is-visitors">
-                <i></i>
-                新访客
-              </span>
-              <button
-                v-if="visitors.length"
-                type="button"
-                class="chart-view-toggle"
-                :aria-pressed="tableView.visitors"
-                @click="toggleTableView('visitors')"
-              >
-                {{ tableView.visitors ? '返回图表' : '查看数据' }}
-              </button>
-            </div>
+            <h2>访问来源占比</h2>
+            <button
+              v-if="sourceComposition.length"
+              type="button"
+              class="chart-view-toggle"
+              :aria-pressed="tableView.composition"
+              @click="toggleTableView('composition')"
+            >{{ tableView.composition ? '返回图表' : '查看数据' }}</button>
           </div>
-          <TrendChart
-            :rows="visitors"
-            value-key="newVisitorCount"
-            label="新访客数"
-            color="#258552"
-            :show-table="tableView.visitors"
-          />
+          <template v-if="sourceComposition.length">
+            <Transition name="chart-swap" mode="out-in">
+              <div v-if="!tableView.composition" class="composition-pane">
+                <div class="composition-track" aria-hidden="true">
+                  <span
+                    v-for="(item, index) in sourceComposition"
+                    :key="item.source"
+                    :class="{ 'is-leading': index === 0 }"
+                    :style="{ flexBasis: `${item.percent}%` }"
+                  ></span>
+                </div>
+                <ul class="composition-list">
+                  <li v-for="(item, index) in sourceComposition" :key="item.source">
+                    <span class="composition-name" :title="item.label">
+                      <i :class="{ 'is-leading': index === 0 }"></i>{{ item.label }}
+                    </span>
+                    <strong>{{ item.percent }}%</strong>
+                  </li>
+                </ul>
+              </div>
+              <div v-else class="chart-table-pane">
+                <table class="data-table">
+                  <thead><tr><th>来源</th><th>浏览量</th><th>占比</th></tr></thead>
+                  <tbody>
+                    <tr v-for="item in sourceComposition" :key="item.source">
+                      <td>{{ item.label }}</td>
+                      <td>{{ formatCount(item.pageViewCount) }}</td>
+                      <td>{{ item.percent }}%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Transition>
+            <p class="chart-summary">浏览量最高的来源占 {{ sourceComposition[0].percent }}%</p>
+          </template>
+          <el-empty v-else description="暂无来源数据" :image-size="72" />
         </el-card>
       </div>
       <div class="charts-grid">
@@ -275,107 +330,90 @@ onBeforeUnmount(() => controller?.abort())
             <Transition name="chart-swap" mode="out-in">
               <ReportChart
                 v-if="!tableView.articles"
-                :option="articleOption"
+                :option="(palette) => makeRankingOption(articles, articles.map((row) => row.title), palette)"
                 label="文章访问排行柱状图"
               />
               <div v-else class="chart-table-pane">
                 <el-table :data="articles">
-                  <el-table-column type="index" label="#" width="50" />
+                  <el-table-column type="index" label="#" width="48" />
                   <el-table-column
                     prop="title"
                     label="文章标题"
                     min-width="180"
                     show-overflow-tooltip
                   />
-                  <el-table-column label="浏览量" width="110" align="center">
+                  <el-table-column label="浏览量" width="108" align="right">
                     <template #default="{ row }">{{ formatCount(row.pageViewCount) }}</template>
                   </el-table-column>
                 </el-table>
               </div>
             </Transition>
           </template>
-          <el-empty v-else description="暂无文章访问数据" :image-size="70" />
+          <el-empty v-else description="暂无文章访问数据" :image-size="72" />
         </el-card>
         <el-card shadow="never">
           <div class="card-heading">
-            <h2>访客省份分布</h2>
-            <div v-if="provinces.length" class="card-heading-actions">
-              <button
-                type="button"
-                class="chart-view-toggle"
-                :aria-pressed="tableView.provinces"
-                @click="toggleTableView('provinces')"
-              >
-                {{ tableView.provinces ? '返回图表' : '查看数据' }}
-              </button>
+            <div class="ranking-options" role="group" aria-label="排行维度">
+              <button type="button" class="chart-view-toggle" :aria-pressed="ranking === 'provinces'" @click="ranking = 'provinces'">访客地区</button>
+              <button type="button" class="chart-view-toggle" :aria-pressed="ranking === 'referers'" @click="ranking = 'referers'">访问来源</button>
             </div>
+            <button
+              v-if="(ranking === 'provinces' ? provinces : referers).length"
+              type="button"
+              class="chart-view-toggle"
+              :aria-pressed="tableView[ranking]"
+              @click="toggleTableView(ranking)"
+            >{{ tableView[ranking] ? '返回图表' : '查看数据' }}</button>
           </div>
-          <template v-if="provinces.length">
-            <Transition name="chart-swap" mode="out-in">
-              <ReportChart
-                v-if="!tableView.provinces"
-                :option="provinceOption"
-                label="访客省份分布环形图"
-              />
-              <div v-else class="chart-table-pane">
-                <div class="province-list">
-                  <div
-                    v-for="province in provinces"
-                    :key="province.province || 'unknown'"
-                    class="province-row"
-                  >
-                    <span>{{ province.province || '未知' }}</span>
-                    <span class="province-track">
-                      <span :style="{ width: `${ratio(province.visitorCount, provinceMax)}%` }"></span>
-                    </span>
-                    <strong>{{ formatCount(province.visitorCount) }}</strong>
-                  </div>
+          <template v-if="ranking === 'provinces'">
+            <template v-if="provinces.length">
+              <Transition name="chart-swap" mode="out-in">
+                <ReportChart
+                  v-if="!tableView.provinces"
+                  :option="(palette) => makeProvinceOption(provinces, palette)"
+                  label="访客省份分布环形图"
+                />
+                <div v-else class="chart-table-pane">
+                  <table class="data-table">
+                    <thead><tr><th>省份</th><th>访客数</th></tr></thead>
+                    <tbody>
+                      <tr v-for="province in provinces" :key="province.province || 'unknown'">
+                        <td>{{ province.province || '未知' }}</td>
+                        <td>{{ formatCount(province.visitorCount) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
-              </div>
-            </Transition>
+              </Transition>
+            </template>
+            <el-empty v-else description="暂无地域数据" :image-size="72" />
           </template>
-          <el-empty v-else description="暂无地域数据" :image-size="70" />
-        </el-card>
-      </div>
-      <div class="charts-grid">
-        <el-card shadow="never">
-          <div class="card-heading">
-            <h2>访问来源排行</h2>
-            <div v-if="referers.length" class="card-heading-actions">
-              <button
-                type="button"
-                class="chart-view-toggle"
-                :aria-pressed="tableView.referers"
-                @click="toggleTableView('referers')"
-              >
-                {{ tableView.referers ? '返回图表' : '查看数据' }}
-              </button>
-            </div>
-          </div>
-          <template v-if="referers.length">
-            <Transition name="chart-swap" mode="out-in">
-              <ReportChart
-                v-if="!tableView.referers"
-                :option="refererOption"
-                label="访问来源排行柱状图"
-              />
-              <div v-else class="chart-table-pane">
-                <el-table :data="referers">
-                  <el-table-column type="index" label="#" width="50" />
-                  <el-table-column label="来源域名" min-width="180" show-overflow-tooltip>
-                    <template #default="{ row }">{{ row.source || '直接访问' }}</template>
-                  </el-table-column>
-                  <el-table-column label="浏览量" width="100" align="center">
-                    <template #default="{ row }">{{ formatCount(row.pageViewCount) }}</template>
-                  </el-table-column>
-                  <el-table-column label="访客数" width="100" align="center">
-                    <template #default="{ row }">{{ formatCount(row.visitorCount) }}</template>
-                  </el-table-column>
-                </el-table>
-              </div>
-            </Transition>
+          <template v-else>
+            <template v-if="referers.length">
+              <Transition name="chart-swap" mode="out-in">
+                <ReportChart
+                  v-if="!tableView.referers"
+                  :option="(palette) => makeRankingOption(referers, referers.map((row) => row.source || '直接访问'), palette)"
+                  label="访问来源排行柱状图"
+                />
+                <div v-else class="chart-table-pane">
+                  <el-table :data="referers">
+                    <el-table-column type="index" label="#" width="48" />
+                    <el-table-column label="来源域名" min-width="180" show-overflow-tooltip>
+                      <template #default="{ row }">{{ row.source || '直接访问' }}</template>
+                    </el-table-column>
+                    <el-table-column label="浏览量" width="100" align="right">
+                      <template #default="{ row }">{{ formatCount(row.pageViewCount) }}</template>
+                    </el-table-column>
+                    <el-table-column label="访客数" width="100" align="right">
+                      <template #default="{ row }">{{ formatCount(row.visitorCount) }}</template>
+                    </el-table-column>
+                  </el-table>
+                </div>
+              </Transition>
+            </template>
+            <el-empty v-else description="暂无来源数据" :image-size="72" />
           </template>
-          <el-empty v-else description="暂无来源数据" :image-size="70" />
         </el-card>
       </div>
     </div>

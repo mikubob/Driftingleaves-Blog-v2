@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import AccountEmailField from '../components/AccountEmailField.vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import UserDetail from '../components/UserDetail.vue'
@@ -53,7 +54,9 @@ const batchActions = computed(() => {
   const actions = []
   if (can('sys:user:update')) {
     actions.push(
-      { label: '批量启用', type: 'success', path: 'batch-enable', method: 'PUT', targetStatus: 1 },
+      {
+        label: '批量启用', type: 'success', path: 'batch-enable', method: 'PUT', targetStatus: 1,
+      },
       {
         label: '批量禁用', type: 'warning', path: 'batch-disable', method: 'PUT', targetStatus: 0,
         warning: '将撤销目标账号的全部会话，必须保留至少一个有效管理员。',
@@ -394,7 +397,7 @@ function switchStatus(status) {
         </el-table-column>
         <el-table-column prop="userId" label="用户 ID" min-width="180" />
         <el-table-column prop="email" label="联系邮箱" min-width="210" show-overflow-tooltip />
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="enabled" /></template>
         </el-table-column>
         <el-table-column label="最近登录" width="180">
@@ -406,15 +409,8 @@ function switchStatus(status) {
         <el-table-column label="最近登录地域" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ row.lastLoginLocation || '未知' }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="320">
+        <el-table-column label="操作" align="right" width="320">
           <template #default="{ row }">
-            <el-button
-              v-if="can('sys:user:query')"
-              type="primary"
-              link
-              :disabled="deleting || batch?.busy"
-              @click="detailUserId = row.userId"
-            >详情</el-button>
             <el-button
               type="primary"
               v-if="can('sys:user:update')"
@@ -429,22 +425,27 @@ function switchStatus(status) {
               :target-label="`用户「${row.username}」`"
               :disabled="loading || deleting"
             />
-            <el-button
-              type="primary"
-              v-if="can('sys:user:assignRole') && can('sys:role:query')"
-              link
-              :disabled="deleting || batch?.busy"
-              @click="assignRoles(row)"
-            >
-              分配角色
-            </el-button>
-            <el-button
-              v-if="can('sys:user:delete')"
-              link
-              type="danger"
-              :disabled="deleting || batch?.busy"
-              @click="remove(row)"
-            >删除</el-button>
+            <RowMoreActions :items="[
+              {
+                label: '详情',
+                allowed: can('sys:user:query'),
+                run: () => detailUserId = row.userId,
+                disabled: deleting || batch?.busy,
+              },
+              {
+                label: '分配角色',
+                allowed: can('sys:user:assignRole') && can('sys:role:query'),
+                run: () => assignRoles(row),
+                disabled: deleting || batch?.busy,
+              },
+              {
+                label: '删除',
+                allowed: can('sys:user:delete'),
+                run: () => remove(row),
+                danger: true,
+                disabled: deleting || batch?.busy,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

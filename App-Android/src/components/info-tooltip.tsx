@@ -40,7 +40,7 @@ export function InfoTooltip({ title, message }: { title: string; message: string
   }
 
   return (
-    <Host matchContents>
+    <Host matchContents colorScheme={colors.isDark ? 'dark' : 'light'}>
       <TooltipBox ref={tooltip} focusable isPersistent enableUserInput={false}>
         <TooltipBox.RichTooltip containerColor={colors.surface} contentColor={colors.text}>
           <TooltipBox.RichTooltip.Text>

@@ -1,73 +1,39 @@
-import { StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, View } from 'react-native';
 
-import { Colors, Fonts } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 type BrandMarkProps = {
   size?: number;
   invertInDark?: boolean;
 };
 
-/** 漂流叶 D↗ 品牌标志，沿用 Web 管理端圆角墨黑底与衬线字母基因。 */
+/** 漂流叶官方落叶品牌标志，与四端网站 favicon 保持一致。 */
 export function BrandMark({ size = 48, invertInDark = true }: BrandMarkProps) {
-  const isDark = useColorScheme() === 'dark';
-  const inverted = isDark && invertInDark;
+  const inverted = useTheme().isDark && invertInDark;
+  const bg = inverted ? Colors.dark.action : Colors.light.action;
+  const stroke = inverted ? Colors.dark.actionText : Colors.light.actionText;
   const radius = Math.round(size * 0.25);
-  const letterSize = Math.round(size * 0.56);
-  const arrowSize = Math.max(10, Math.round(size * 0.24));
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">` +
+    `<rect width="48" height="48" rx="12" fill="${bg}"/>` +
+    `<path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" ` +
+    `fill="none" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `</svg>`;
+  const uri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 
   return (
-    <View
-      accessible={false}
-      style={[
-        styles.box,
-        {
-          width: size,
-          height: size,
-          borderRadius: radius,
-          backgroundColor: inverted ? Colors.dark.text : Colors.light.text,
-        },
-      ]}>
-      <Text
-        style={[
-          styles.letter,
-          {
-            fontSize: letterSize,
-            lineHeight: Math.round(letterSize * 1.15),
-            color: inverted ? Colors.dark.textOnPrimary : Colors.light.textOnPrimary,
-          },
-        ]}>
-        D
-      </Text>
-      <Text
-        style={[
-          styles.arrow,
-          {
-            fontSize: arrowSize,
-            top: Math.max(2, Math.round(size * 0.06)),
-            right: Math.max(4, Math.round(size * 0.1)),
-            color: inverted ? Colors.dark.textMuted : Colors.dark.textSecondary,
-          },
-        ]}>
-        ↗
-      </Text>
+    <View accessible={false} style={[styles.box, { width: size, height: size, borderRadius: radius }]}>
+      <Image source={{ uri }} style={{ width: size, height: size }} contentFit="contain" accessible={false} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   box: {
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-  },
-  letter: {
-    fontFamily: Fonts.serif,
-    fontWeight: '600',
-    marginRight: 3,
-  },
-  arrow: {
-    position: 'absolute',
-    fontFamily: Fonts.sans,
-    fontWeight: '500',
   },
 });

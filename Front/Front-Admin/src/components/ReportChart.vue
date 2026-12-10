@@ -4,6 +4,7 @@ import * as echarts from 'echarts/core'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
+import { isDark } from '../theme.js'
 
 echarts.use([
   BarChart,
@@ -16,14 +17,30 @@ echarts.use([
 ])
 
 /** 复用旧管理端的图表引擎，随容器尺寸变化重绘，卸载时释放实例和监听。 */
-const props = defineProps({ option: Object, label: String })
+const props = defineProps({ option: { type: Function, required: true }, label: String })
 const element = ref(null)
 let chart
 let observer
 
+function updateOption() {
+  const styles = getComputedStyle(document.documentElement)
+  function token(name) {
+    return styles.getPropertyValue(`--admin-${name}`).trim()
+  }
+  chart.setOption(props.option({
+    surface: token('card'),
+    subtle: token('hover'),
+    border: token('border'),
+    text: token('text-1'),
+    secondary: token('text-2'),
+    muted: token('text-3'),
+    accent: token('accent'),
+  }), true)
+}
+
 onMounted(() => {
   chart = echarts.init(element.value)
-  chart.setOption(props.option)
+  updateOption()
   observer = new ResizeObserver(() => {
     // 首次观察也会回调，尺寸未变时重绘会中断 ECharts 的入场动画。
     if (
@@ -36,12 +53,7 @@ onMounted(() => {
   observer.observe(element.value)
 })
 
-watch(
-  () => props.option,
-  (option) => {
-    chart?.setOption(option, true)
-  },
-)
+watch([() => props.option, isDark], updateOption, { flush: 'post' })
 
 onBeforeUnmount(() => {
   observer?.disconnect()
@@ -56,7 +68,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .report-chart {
   width: 100%;
-  height: 260px;
+  height: var(--report-height);
   min-width: 0;
 }
 </style>

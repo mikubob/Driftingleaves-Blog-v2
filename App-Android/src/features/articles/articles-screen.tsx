@@ -2,7 +2,7 @@ import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchPermanentDeleteArticles,
@@ -48,7 +48,7 @@ type ConfirmAction =
 /** 文章管理页面：支持正常文章与回收站切换、搜索筛选、多选批处理、详情预览及状态流转。 */
 export default function ArticlesScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseArticles(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -413,38 +413,53 @@ export default function ArticlesScreen() {
 
   if (!account) return null;
 
+  const headerActions = (
+    <>
+      {canAnyBatch && (
+        <ToolbarButton
+          icon={selecting ? 'close' : 'select'}
+          label={selecting ? '退出多选' : '多选'}
+          active={selecting}
+          onPress={() => {
+            setSelecting((current) => !current);
+            setSelectedIds([]);
+          }}
+        />
+      )}
+      {canCreate && !trash && (
+        <ActionButton
+          label="新建"
+          onPress={() => router.push('/article-editor')}
+          leading={
+            <SymbolView
+              name={{ ios: 'plus', android: 'add' }}
+              size={16}
+              tintColor={colors.actionText}
+              accessible={false}
+            />
+          }
+          style={styles.createButton}
+        />
+      )}
+    </>
+  );
+  const filterButton = (
+    <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={() => setFilterOpen(true)} />
+  );
+
   return (
     <>
     <AdminScreen
       title="文章"
       accessory={
         <View style={styles.headerActions}>
-          {canAnyBatch && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((current) => !current);
-                setSelectedIds([]);
-              }}
-            />
-          )}
-          {canCreate && !trash && (
-            <ActionButton
-              label="新建"
-              onPress={() => router.push('/article-editor')}
-              leading={
-                <SymbolView
-                  name={{ ios: 'plus', android: 'add' }}
-                  size={16}
-                  tintColor={colors.actionText}
-                  accessible={false}
-                />
-              }
-              style={styles.createButton}
-            />
-          )}
+          {headerActions}
+        </View>
+      }
+      floatingAccessory={
+        <View style={styles.headerActions}>
+          {headerActions}
+          {filterButton}
         </View>
       }
       refreshing={refreshing}
@@ -464,7 +479,7 @@ export default function ArticlesScreen() {
             styles.searchBar,
             {
               backgroundColor: colors.surface,
-              borderColor: searchFocused ? colors.selectionBorder : colors.hairline,
+              borderColor: searchFocused ? colors.info : colors.hairline,
             },
             cardShadow(isDark),
           ]}>
@@ -509,7 +524,7 @@ export default function ArticlesScreen() {
           )}
         </View>
 
-        <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={() => setFilterOpen(true)} />
+        {filterButton}
       </View>
 
       {activeSelecting && (

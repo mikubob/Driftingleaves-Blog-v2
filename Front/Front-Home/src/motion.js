@@ -2,7 +2,7 @@
  * 主页端交互动效：按压回弹（96% -> 103% -> 100%）与波纹跟手。
  */
 
-const INTERACTIVE_SELECTOR = '.link, .feedback button'
+const INTERACTIVE_SELECTOR = '.link, .theme-button, .feedback button'
 const reboundHandlers = new WeakMap()
 let installed = false
 

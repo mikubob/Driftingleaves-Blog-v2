@@ -94,8 +94,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
     background 0.15s;
 }
 .emoji-trigger:hover {
-  color: #303133;
-  background: #f5f7fa;
+  color: var(--blog-text);
+  background: var(--blog-hover);
 }
 .emoji-trigger :slotted(.iconfont) {
   font-size: 20px;
@@ -107,8 +107,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   width: 320px;
   max-height: 220px;
   overflow-y: auto;
-  background: #fff;
-  border: 1px solid #e4e7ed;
+  background: var(--blog-card);
+  border: 1px solid var(--blog-border);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
   padding: 8px;
@@ -135,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   user-select: none;
 }
 .emoji-item:hover {
-  background: #f0f2f5;
+  background: var(--blog-hover);
 }
 
 /* 过渡动画 */

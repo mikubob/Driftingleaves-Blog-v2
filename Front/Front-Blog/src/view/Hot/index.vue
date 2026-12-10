@@ -184,7 +184,7 @@ const fmtDate = formatDate
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #ff6b6b;
+  color: var(--blog-error-text);
 }
 .header-title {
   font-size: 16px;
@@ -313,7 +313,7 @@ const fmtDate = formatDate
 .sk-rank {
   width: 48px;
   height: 48px;
-  background: linear-gradient(90deg, #f1f3f6 25%, #fafbfc 37%, #f1f3f6 63%);
+  background: linear-gradient(90deg, var(--blog-hover) 25%, var(--blog-card) 37%, var(--blog-hover) 63%);
   background-size: 400% 100%;
   animation: sk-loading 1.4s ease infinite;
   border-radius: 8px;
@@ -322,7 +322,7 @@ const fmtDate = formatDate
 .sk-cover {
   width: 140px;
   height: 100px;
-  background: linear-gradient(90deg, #f1f3f6 25%, #fafbfc 37%, #f1f3f6 63%);
+  background: linear-gradient(90deg, var(--blog-hover) 25%, var(--blog-card) 37%, var(--blog-hover) 63%);
   background-size: 400% 100%;
   animation: sk-loading 1.4s ease infinite;
   border-radius: 6px;
@@ -333,7 +333,7 @@ const fmtDate = formatDate
   min-width: 0;
 }
 .sk-line {
-  background: linear-gradient(90deg, #f1f3f6 25%, #fafbfc 37%, #f1f3f6 63%);
+  background: linear-gradient(90deg, var(--blog-hover) 25%, var(--blog-card) 37%, var(--blog-hover) 63%);
   background-size: 400% 100%;
   animation: sk-loading 1.4s ease infinite;
   border-radius: 4px;
@@ -385,13 +385,13 @@ const fmtDate = formatDate
 .hot-item:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
-  border-color: #d5d8df;
+  border-color: var(--blog-text3);
 }
 .hot-item.is-top {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.98),
-    rgba(255, 255, 255, 0.94)
+    var(--blog-card),
+    var(--blog-hover)
   );
 }
 
@@ -407,16 +407,16 @@ const fmtDate = formatDate
   font-weight: 700;
 }
 .rank-1 {
-  background: #fdf2f2;
-  color: #c0392b;
+  background: var(--blog-error-bg);
+  color: var(--blog-error-text);
 }
 .rank-2 {
-  background: #fef5eb;
-  color: #a74400;
+  background: var(--blog-warning-bg);
+  color: var(--blog-warning-text);
 }
 .rank-3 {
-  background: #fffbeb;
-  color: #795e08;
+  background: var(--blog-warning-bg);
+  color: var(--blog-warning-text);
 }
 .rank-badge {
   font-size: 20px;

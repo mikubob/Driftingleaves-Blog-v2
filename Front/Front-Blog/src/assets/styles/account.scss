@@ -426,12 +426,12 @@ fieldset {
 /* === 个人中心 Bento + 时间线 + 瀑布流 === */
 .v2-page .account-page {
   --acc-surface: var(--blog-bg);
-  --acc-pill-ok: #248a3d;
-  --acc-pill-ok-bg: rgba(36, 138, 61, 0.1);
-  --acc-pill-wait: #b25000;
-  --acc-pill-wait-bg: rgba(255, 149, 0, 0.12);
-  --acc-pill-no: #d70015;
-  --acc-pill-no-bg: rgba(255, 59, 48, 0.1);
+  --acc-pill-ok: var(--blog-success-text);
+  --acc-pill-ok-bg: var(--blog-success-bg);
+  --acc-pill-wait: var(--blog-warning-text);
+  --acc-pill-wait-bg: var(--blog-warning-bg);
+  --acc-pill-no: var(--blog-error-text);
+  --acc-pill-no-bg: var(--blog-error-bg);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1098,15 +1098,6 @@ fieldset {
 }
 
 /* 暗色模式语义色适配 */
-html.dark .v2-page .account-page {
-  --acc-pill-ok: #30d158;
-  --acc-pill-ok-bg: rgba(48, 209, 88, 0.14);
-  --acc-pill-wait: #ff9f0a;
-  --acc-pill-wait-bg: rgba(255, 159, 10, 0.14);
-  --acc-pill-no: #ff453a;
-  --acc-pill-no-bg: rgba(255, 69, 58, 0.14);
-}
-
 /* 苹果连续曲率圆角渐进增强，正圆元素显式保持 round。 */
 @supports (corner-shape: squircle) {
   .v2-page .account-page .bento-card,

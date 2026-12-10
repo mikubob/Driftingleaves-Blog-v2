@@ -1,45 +1,98 @@
-/* === 博客 CSS 变量（与管理端保持黑白配色一致） === */
-:root {
+/* 博客主题及 Element Plus 基础色。 */
+html:root {
+  color-scheme: light;
   --blog-bg: #f5f7fa;
   --blog-card: #ffffff;
-  --blog-text: #303133;
-  --blog-text2: #606266;
-  --blog-text3: #6b6e74;
-  --blog-error-text: #a93030;
-  --blog-success-text: #386c23;
-  --blog-warning-text: #865000;
+  --blog-hover: #eff1f5;
   --blog-border: #e4e7ed;
-  --blog-border-light: #ebeef5;
-  --blog-hover: #f5f7fa;
+  --blog-border-light: var(--blog-border);
+  --blog-hairline: rgba(24, 24, 27, 0.08);
+  --blog-text: #18181b;
+  --blog-text2: #52525b;
+  --blog-text3: #71717a;
+  --blog-accent: #2563eb;
+  --blog-accent-bg: #edf3ff;
+  --blog-primary-ink: #ffffff;
+  --blog-on-image: #ffffff;
+  --blog-success-text: #247e4e;
+  --blog-success-bg: #eaf7f0;
+  --blog-warning-text: #b45309;
+  --blog-warning-bg: #fff3e6;
+  --blog-error-text: #c2413b;
+  --blog-error-bg: #fff0f0;
+  --blog-private-text: #7c3aed;
+  --blog-private-bg: #f3e8ff;
   --blog-serif: 'Noto Serif SC', Georgia, 'Times New Roman', serif;
   --blog-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 
-  /* Element Plus 全局覆盖 — 黑白简约 */
-  --el-color-primary: #000000;
-  --el-color-primary-light-3: #303133;
-  --el-color-primary-light-5: #606266;
-  --el-color-primary-light-7: #909399;
-  --el-color-primary-light-8: #c0c4cc;
-  --el-color-primary-light-9: #e4e7ed;
-  --el-color-primary-dark-2: #000000;
-
-  --el-text-color-primary: #303133;
-  --el-text-color-regular: #606266;
+  --el-color-primary: #18181b;
+  --el-color-primary-dark-2: var(--el-color-primary);
+  --el-text-color-primary: var(--blog-text);
+  --el-text-color-regular: var(--blog-text2);
   --el-text-color-secondary: var(--blog-text3);
   --el-text-color-placeholder: var(--blog-text3);
+  --el-text-color-disabled: var(--blog-text3);
+  --el-border-color: var(--blog-border);
+  --el-border-color-light: var(--blog-border);
+  --el-border-color-lighter: var(--blog-border);
+  --el-border-color-extra-light: var(--blog-border);
+  --el-border-color-dark: var(--blog-text3);
+  --el-bg-color: var(--blog-card);
+  --el-bg-color-page: var(--blog-bg);
+  --el-bg-color-overlay: var(--blog-card);
+  --el-fill-color-blank: var(--blog-card);
+  --el-fill-color-darker: var(--blog-border);
+  --el-fill-color-dark: var(--blog-border);
+  --el-fill-color: var(--blog-hover);
+  --el-fill-color-light: var(--blog-hover);
+  --el-fill-color-lighter: var(--blog-bg);
+  --el-fill-color-extra-light: var(--blog-bg);
+  --el-color-success: var(--blog-success-text);
+  --el-color-success-light-9: var(--blog-success-bg);
+  --el-color-warning: var(--blog-warning-text);
+  --el-color-warning-light-9: var(--blog-warning-bg);
+  --el-color-danger: var(--blog-error-text);
+  --el-color-danger-light-9: var(--blog-error-bg);
+  --el-color-error: var(--blog-error-text);
+  --el-color-error-light-9: var(--blog-error-bg);
+  --el-color-info: var(--blog-accent);
+  --el-color-info-light-9: var(--blog-accent-bg);
+  --el-border-radius-base: 12px;
+  --el-border-radius-small: 8px;
+  --el-border-radius-round: 16px;
 
-  --el-border-color: #e4e7ed;
-  --el-border-color-light: #ebeef5;
-  --el-border-color-lighter: #f2f6fc;
+  @each $tone in 3, 5, 7, 8, 9 {
+    --el-color-primary-light-#{$tone}: color-mix(in srgb, var(--el-color-primary), var(--blog-card) #{$tone * 10%});
+  }
 
-  --el-bg-color: #ffffff;
-  --el-bg-color-page: #f5f7fa;
-  --el-fill-color: #f5f7fa;
-  --el-fill-color-light: #fafafa;
+  @each $color in success, warning, danger, error, info {
+    --el-color-#{$color}-light-8: color-mix(in srgb, var(--el-color-#{$color}) 24%, var(--blog-card));
+  }
+}
 
-  --el-border-radius-base: 6px;
-  --el-border-radius-small: 4px;
-  --el-border-radius-round: 12px;
+html.dark {
+  color-scheme: dark;
+  --blog-bg: #111318;
+  --blog-card: #191d24;
+  --blog-hover: #222732;
+  --blog-border: #2b313e;
+  --blog-hairline: rgba(226, 232, 240, 0.09);
+  --blog-text: #e4e7ee;
+  --blog-text2: #9aa2b1;
+  --blog-text3: #8b93a3;
+  --blog-accent: #6ea3f8;
+  --blog-accent-bg: rgba(59, 109, 224, 0.16);
+  --blog-primary-ink: #111318;
+  --blog-success-text: #4cc38a;
+  --blog-success-bg: rgba(76, 195, 138, 0.14);
+  --blog-warning-text: #e5ae4d;
+  --blog-warning-bg: rgba(229, 174, 77, 0.14);
+  --blog-error-text: #e87373;
+  --blog-error-bg: rgba(232, 115, 115, 0.14);
+  --blog-private-text: #b794f4;
+  --blog-private-bg: rgba(183, 148, 244, 0.14);
+  --el-color-primary: #f4f4f5;
+  --el-mask-color: rgba(0, 0, 0, 0.6);
 }
 
 /* === 全局重置 === */
@@ -92,7 +145,7 @@ label,
 }
 
 :focus-visible {
-  outline: 2px solid var(--blog-text);
+  outline: 2px solid var(--blog-accent);
   outline-offset: 2px;
 }
 
@@ -101,114 +154,87 @@ img {
   height: auto;
 }
 
-/* === 滚动条 === */
+/* 滚动条与文字选择使用当前主题。 */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
-}
 ::-webkit-scrollbar-thumb {
-  background: #c0c4cc;
-  border-radius: 3px;
+  background: color-mix(in srgb, var(--blog-text3) 48%, var(--blog-bg));
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #909399;
+  background: var(--blog-text3);
 }
-
-/* === 文本选择 === */
 ::selection {
-  background: #303133;
-  color: #fff;
+  color: var(--blog-text);
+  background: var(--blog-accent-bg);
 }
 
-/* === Element Plus 覆盖 — 黑白简约风 === */
 .el-button {
   font-weight: 500;
 }
-
-.el-card {
-  border-radius: 10px;
-  border-color: #e4e7ed;
+.el-button.el-button--primary {
+  --el-button-text-color: var(--blog-primary-ink);
+  --el-button-hover-text-color: var(--blog-primary-ink);
+  --el-button-active-text-color: var(--blog-primary-ink);
+}
+.el-card.el-card,
+.el-dialog.el-dialog,
+.el-message-box.el-message-box {
+  border-radius: 16px;
+}
+.el-card.el-card {
+  border-color: var(--blog-border);
   box-shadow: none;
 }
 
-.el-table th {
-  font-weight: 600;
-}
-
-/* Tag 黑白灰 */
-.el-tag {
-  --el-tag-bg-color: #f5f7fa;
-  --el-tag-border-color: #909399;
-  --el-tag-text-color: #303133;
-  --el-tag-hover-color: #606266;
+.el-tag.el-tag {
   font-weight: 500;
+  border-radius: 8px;
 }
-.el-tag--success {
-  --el-tag-bg-color: #f5f7fa;
-  --el-tag-border-color: #606266;
-  --el-tag-text-color: #303133;
+.el-tag.el-tag--primary {
+  --el-tag-bg-color: var(--blog-hover);
+  --el-tag-border-color: var(--blog-border);
+  --el-tag-text-color: var(--blog-text2);
 }
-.el-tag--warning {
-  --el-tag-bg-color: #f5f7fa;
-  --el-tag-border-color: #909399;
-  --el-tag-text-color: #303133;
-}
-.el-tag--danger {
-  --el-tag-bg-color: #f5f7fa;
-  --el-tag-border-color: #606266;
-  --el-tag-text-color: #606266;
-}
-.el-tag--info {
-  --el-tag-bg-color: #f5f7fa;
-  --el-tag-border-color: #c0c4cc;
-  --el-tag-text-color: #606266;
+@each $status in success, warning, danger, info {
+  .el-tag.el-tag--#{$status} {
+    --el-tag-bg-color: var(--el-color-#{$status}-light-9);
+    --el-tag-border-color: var(--el-color-#{$status}-light-8);
+    --el-tag-text-color: var(--el-color-#{$status});
+    --el-tag-hover-color: var(--el-color-#{$status});
+  }
 }
 
-/* 分页 */
-.el-pagination {
-  --el-pagination-bg-color: transparent;
-  --el-pagination-button-bg-color: transparent;
-}
 .el-pagination .btn-prev,
 .el-pagination .btn-next,
 .el-pagination .el-pager li {
-  border: 1px solid var(--blog-border-light) !important;
-  border-radius: 4px !important;
-  background: var(--blog-card) !important;
-  color: var(--blog-text2) !important;
-  font-family: var(--blog-serif) !important;
+  border: 1px solid var(--blog-border);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
 }
 .el-pagination .el-pager li.is-active {
-  background: #303133 !important;
-  color: #fff !important;
-  border-color: #303133 !important;
-}
-.el-message-box {
-  border-radius: 6px !important;
+  color: var(--blog-accent);
+  border-color: var(--blog-accent);
 }
 .el-overlay {
   backdrop-filter: blur(2px);
 }
-
-/* === Element Plus Dialog 黑白风 === */
-.el-dialog {
-  border-radius: 10px !important;
+.el-dialog.el-dialog {
+  max-width: calc(100vw - 32px);
 }
 .el-dialog__header {
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--blog-hairline);
 }
-.el-dialog__title {
-  font-weight: 700 !important;
-  font-size: 16px !important;
+.el-dialog .el-dialog__title {
+  font-size: 16px;
+  font-weight: 700;
 }
 
-/* 阻止 Element Plus 弹窗补偿滚动条宽度（已由 html overflow-y:scroll 处理） */
+/* 页面由 html 滚动，避免弹窗再补偿 body 宽度。 */
 body.el-popup-parent--hidden {
   width: 100% !important;
-  overflow: hidden !important;
 }
 
 /* === 页面过渡 === */
@@ -221,643 +247,10 @@ body.el-popup-parent--hidden {
   opacity: 0;
 }
 
-/* === 暗色模式 === */
-html.dark {
-  color-scheme: dark;
-
-  --blog-bg: #181818;
-  --blog-card: #232323;
-  --blog-text: #e5e5e5;
-  --blog-text2: #b0b0b0;
-  --blog-text3: #a0a0a0;
-  --blog-error-text: #ff8080;
-  --blog-success-text: #9ed581;
-  --blog-warning-text: #e6a23c;
-  --blog-border: #333;
-  --blog-border-light: #2c2c2c;
-  --blog-hover: #2a2a2a;
-
-  --el-bg-color: #232323;
-  --el-bg-color-page: #181818;
-  --el-bg-color-overlay: #2a2a2a;
-  --el-fill-color: #2a2a2a;
-  --el-fill-color-light: #303030;
-  --el-fill-color-blank: #232323;
-  --el-text-color-primary: #e5e5e5;
-  --el-text-color-regular: #b0b0b0;
-  --el-text-color-secondary: var(--blog-text3);
-  --el-text-color-placeholder: var(--blog-text3);
-  --el-border-color: #3a3a3a;
-  --el-border-color-light: #333;
-  --el-border-color-lighter: #2c2c2c;
-  --el-color-primary: #e5e5e5;
-  --el-color-primary-light-3: #b0b0b0;
-  --el-color-primary-light-5: #808080;
-  --el-color-primary-light-7: #555;
-  --el-color-primary-light-8: #3a3a3a;
-  --el-color-primary-light-9: #2c2c2c;
-  --el-color-primary-dark-2: #fff;
-  --el-mask-color: rgba(0, 0, 0, 0.6);
-}
-
-html.dark body {
-  background-color: var(--blog-bg);
-  color: var(--blog-text);
-}
-
-html.dark .el-dialog {
-  background: var(--blog-card) !important;
-}
-html.dark .el-dialog__header {
-  border-bottom-color: var(--blog-border) !important;
-}
-html.dark .el-dialog__title {
-  color: var(--blog-text) !important;
-}
-html.dark .el-dialog__headerbtn .el-dialog__close {
-  color: var(--blog-text3) !important;
-}
-html.dark .el-overlay {
-  background-color: rgba(0, 0, 0, 0.55) !important;
-}
-html.dark .el-pagination .btn-prev,
-html.dark .el-pagination .btn-next,
-html.dark .el-pagination .el-pager li {
-  background: var(--blog-card) !important;
-  color: var(--blog-text2) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .el-pagination .el-pager li.is-active {
-  background: #e5e5e5 !important;
-  color: #181818 !important;
-  border-color: #e5e5e5 !important;
-}
-
-/* 暗色模式 - 滚动条 */
-html.dark ::-webkit-scrollbar-thumb {
-  background: #555;
-}
-html.dark ::-webkit-scrollbar-thumb:hover {
-  background: #777;
-}
-
-/* 暗色模式 - 文本选择 */
-html.dark ::selection {
-  background: #e5e5e5;
-  color: #181818;
-}
-
-/* 暗色模式 - Message / MessageBox */
-html.dark .el-message {
-  background: var(--blog-card) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .el-message-box {
-  background: var(--blog-card) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .el-message-box__title {
-  color: var(--blog-text) !important;
-}
-html.dark .el-message-box__content {
-  color: var(--blog-text2) !important;
-}
-html.dark .el-input__inner {
-  background: var(--blog-card) !important;
-  color: var(--blog-text) !important;
-}
-html.dark .el-input__wrapper {
-  background: var(--blog-card) !important;
-  box-shadow: 0 0 0 1px var(--blog-border) inset !important;
-}
-
-/* === 暗色模式 — 全局 scoped 组件覆盖 === */
-html.dark .side-card,
-html.dark .article-card,
-html.dark .hot-section,
-html.dark .hot-lead,
-html.dark .hot-item,
-html.dark .content-card,
-html.dark .about-card,
-html.dark .search-result-tip,
-html.dark .empty-tip,
-html.dark .empty-card,
-html.dark .comment-card,
-html.dark .form-card,
-html.dark .skeleton-card,
-html.dark .related-card,
-html.dark .article-content-card,
-html.dark .article-nav,
-html.dark .msg-item-card {
-  background: var(--blog-card) !important;
-  border-color: var(--blog-border) !important;
-}
-
-html.dark .info-name,
-html.dark .card-title,
-html.dark .hot-title,
-html.dark .hot-lead-title,
-html.dark .hot-item-title,
-html.dark .hot-rank,
-html.dark .stat-num,
-html.dark .sg-val,
-html.dark .clock-digital,
-html.dark .modal-item,
-html.dark .link-name,
-html.dark .profile-name,
-html.dark .stat-val,
-html.dark .archive-item .item-title,
-html.dark .year-label,
-html.dark .music-panel-name {
-  color: var(--blog-text) !important;
-}
-
-html.dark .info-tag,
-html.dark .stat-label,
-html.dark .sg-label,
-html.dark .hot-kicker,
-html.dark .hot-title-note,
-html.dark .hot-item-rank,
-html.dark .card-meta,
-html.dark .card-date,
-html.dark .clock-date,
-html.dark .card-summary,
-html.dark .modal-count,
-html.dark .link-desc,
-html.dark .item-date,
-html.dark .profile-tag,
-html.dark .meta-item,
-html.dark .card-top,
-html.dark .profile-desc,
-html.dark .music-panel-artist,
-html.dark .music-panel-count,
-html.dark .card-header {
-  color: var(--blog-text3) !important;
-}
-
-html.dark .card-category,
-html.dark .hot-category,
-html.dark .hot-item-category,
-html.dark .nav-mobile-link,
-html.dark .social-link,
-html.dark .card-tag {
-  color: var(--blog-text2) !important;
-}
-
-html.dark .info-stat + .info-stat,
-html.dark .card-header,
-html.dark .music-panel-header {
-  border-color: var(--blog-border) !important;
-}
-html.dark .year-dot {
-  border-color: var(--blog-card) !important;
-}
-
-html.dark .info-stat:hover,
-html.dark .modal-item:hover,
-html.dark .archive-item:hover,
-html.dark .music-panel-item:hover,
-html.dark .music-panel-item.active {
-  background: var(--blog-hover) !important;
-}
-
-html.dark .link-card {
-  background: var(--blog-hover) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .link-card:hover {
-  border-color: #555 !important;
-}
-html.dark .link-avatar {
-  border-color: var(--blog-border) !important;
-}
-html.dark .link-avatar-letter {
-  background: #333 !important;
-  color: #aaa !important;
-}
-
-html.dark .modal-tag {
-  border-color: var(--blog-border) !important;
-  color: var(--blog-text2) !important;
-}
-html.dark .modal-tag:hover {
-  border-color: var(--blog-text3) !important;
-  color: var(--blog-text) !important;
-  background: var(--blog-hover) !important;
-}
-html.dark .tag-count {
-  background: #333 !important;
-  color: var(--blog-text3) !important;
-}
-
-html.dark .skeleton-cover,
-html.dark .skeleton-line,
-html.dark .sk-card,
-html.dark .sk-line {
-  background: linear-gradient(90deg, #2d2d2d 25%, #383838 37%, #2d2d2d 63%) !important;
-  background-size: 400% 100% !important;
-}
-
-html.dark .card-tag {
-  background: #333 !important;
-}
-html.dark .hot-switch {
-  background: #2a2a2a !important;
-}
-html.dark .hot-lead-wrap,
-html.dark .hot-item {
-  background: var(--blog-card) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .hot-switch-btn.active {
-  background: #303030 !important;
-  color: var(--blog-text) !important;
-}
-html.dark .hot-metric {
-  background: #2f2f2f !important;
-  color: var(--blog-text2) !important;
-}
-html.dark .hot-lead-cover {
-  background: linear-gradient(135deg, #2e2e2e, #262626) !important;
-}
-html.dark .hot-section {
-  border-color: var(--blog-border) !important;
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
-}
-html.dark .hot-section::after {
-  opacity: 0.2 !important;
-}
-html.dark .hot-header {
-  border-bottom-color: var(--blog-border) !important;
-}
-html.dark .hot-item-score {
-  background: #2b2b2b !important;
-}
-html.dark .hot-title-sparkle {
-  color: #c4b5fd !important;
-}
-html.dark .hot-lead-cover-fallback {
-  color: rgba(229, 229, 229, 0.4) !important;
-}
-html.dark .hot-skeleton-lead,
-html.dark .hot-skeleton-item {
-  background: linear-gradient(90deg, #2f2f2f 25%, #383838 37%, #2f2f2f 63%) !important;
-}
-html.dark .timeline {
-  border-left-color: var(--blog-border) !important;
-}
-html.dark .item-dot {
-  background: #555 !important;
-}
-html.dark .archive-item:hover .item-dot {
-  background: #e5e5e5 !important;
-}
-
-html.dark .form-input,
-html.dark .form-textarea,
-html.dark .msg-form-input,
-html.dark .msg-form-textarea,
-html.dark .rss-form-input,
-html.dark .rss-feed-url {
-  background: #2a2a2a !important;
-  border-color: var(--blog-border) !important;
-  color: var(--blog-text) !important;
-}
-html.dark .form-input:focus,
-html.dark .form-textarea:focus,
-html.dark .msg-form-input:focus,
-html.dark .msg-form-textarea:focus {
-  border-color: var(--blog-text3) !important;
-}
-
-/* 深色通用边框使用了 !important，错误状态需保留同等优先级。 */
-html.dark .form-input-error,
-html.dark .form-input-error:focus,
-html.dark .form-textarea-error,
-html.dark .form-textarea-error:focus {
-  border-color: #f56c6c !important;
-}
-
-html.dark .c-body,
-html.dark .msg-body {
-  color: var(--blog-text2) !important;
-}
-html.dark .c-nick,
-html.dark .msg-nick {
-  color: var(--blog-text) !important;
-}
-html.dark .c-children,
-html.dark .msg-children {
-  border-left-color: var(--blog-border) !important;
-}
-html.dark .c-child + .c-child,
-html.dark .msg-child + .msg-child {
-  border-top-color: var(--blog-border) !important;
-}
-
-html.dark .rss-submit-btn {
-  background: #e5e5e5 !important;
-  color: #181818 !important;
-}
-html.dark .rss-submit-btn:hover {
-  background: #fff !important;
-}
-html.dark .rss-copy-btn {
-  background: #2a2a2a !important;
-  border-color: var(--blog-border) !important;
-  color: var(--blog-text2) !important;
-}
-html.dark .rss-unsub-btn {
-  background: #2a2a2a !important;
-  color: var(--blog-text3) !important;
-}
-html.dark .rss-unsub-btn:hover {
-  background: #3a2020 !important;
-  color: var(--blog-error-text) !important;
-}
-
-html.dark .profile-avatar,
-html.dark .info-avatar {
-  border-color: var(--blog-border) !important;
-}
-
-html.dark .site-footer {
-  background: #111 !important;
-}
-
-@media (hover: hover) {
-  html.dark .article-card:hover {
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
-  }
-}
-
-html.dark .article-card:active {
-  background: #2b2b2b !important;
-  border-color: #444 !important;
-}
-
-html.dark .nav-item:hover {
-  background: var(--blog-hover) !important;
-}
-
-html.dark .captcha-box,
-html.dark .captcha-inner {
-  background: #2a2a2a !important;
-  border-color: var(--blog-border) !important;
-}
-
-html.dark .form-submit-btn,
-html.dark .msg-submit-btn {
-  background: #e5e5e5 !important;
-  color: #181818 !important;
-}
-html.dark .form-submit-btn:hover,
-html.dark .msg-submit-btn:hover {
-  background: #fff !important;
-}
-
-/* 深色模式下，阅读进度条和目录使用单色强调。 */
-html.dark .reading-progress .reading-progress-track,
-.reading-progress.is-dark .reading-progress-track {
-  background: rgba(255, 255, 255, 0.12) !important;
-}
-
-html.dark .reading-progress .reading-progress-bar,
-.reading-progress.is-dark .reading-progress-bar {
-  background: #fff !important;
-  box-shadow: 0 0 16px rgba(255, 255, 255, 0.35) !important;
-}
-
-html.dark .toc-wrap .toc-title,
-html.dark .toc-wrap .toc-title .iconfont,
-.toc-wrap.is-dark .toc-title,
-.toc-wrap.is-dark .toc-title .iconfont {
-  color: #fff !important;
-}
-
-html.dark .toc-wrap .toc-progress,
-.toc-wrap.is-dark .toc-progress {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #fff !important;
-}
-
-html.dark .toc-wrap .toc-item,
-.toc-wrap.is-dark .toc-item {
-  color: rgba(255, 255, 255, 0.68) !important;
-}
-
-html.dark .toc-wrap .toc-item:hover,
-.toc-wrap.is-dark .toc-item:hover {
-  color: #fff !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-}
-
-html.dark .toc-wrap .toc-item.active,
-.toc-wrap.is-dark .toc-item.active {
-  color: #fff !important;
-  background: rgba(255, 255, 255, 0.1) !important;
-}
-
-html.dark .toc-wrap .toc-item.active::before,
-.toc-wrap.is-dark .toc-item.active::before {
-  background: #fff !important;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.3) !important;
-}
-
-/* === 全局响应式适配 === */
-@media (max-width: 480px) {
-  .el-dialog {
-    --el-dialog-width: 92vw !important;
-    width: 92vw !important;
-  }
-}
-
-/* === 暗色模式 — 关键组件可见性统一修复 === */
-
-/* 1. Element Plus 主色按钮：确认弹窗“确定”等 */
-html.dark .el-button--primary {
-  --el-button-text-color: #181818;
-  --el-button-hover-text-color: #181818;
-  --el-button-active-text-color: #181818;
-}
-
-/* 2. 表单提交按钮：发表评论 / 留言 */
-html.dark .form-submit,
-html.dark .btn-submit {
-  background: #e5e5e5 !important;
-  color: #181818 !important;
-}
-html.dark .form-submit:hover,
-html.dark .btn-submit:hover {
-  background: #ffffff !important;
-}
-
-/* 3. 区块标题与相关文章 */
-html.dark .section-title,
-html.dark .form-title {
-  color: #ffffff !important;
-}
-html.dark .related-list a {
-  color: #ffffff !important;
-}
-html.dark .related-list a:hover {
-  color: #ffffff !important;
-  opacity: 0.85;
-}
-html.dark .related-list li {
-  border-bottom-color: var(--blog-border) !important;
-}
-
-/* 4. 评论/留言元信息、操作链接 */
-html.dark .c-nick,
-html.dark .msg-nick {
-  color: var(--blog-text) !important;
-}
-html.dark .c-reply-to,
-html.dark .reply-to,
-html.dark .c-actions a,
-html.dark .c-actions button,
-html.dark .msg-actions .act,
-html.dark .c-date,
-html.dark .msg-date,
-html.dark .c-meta-item,
-html.dark .msg-meta-item,
-html.dark .msg-count,
-html.dark .char-counter-line,
-html.dark .input-icon {
-  color: var(--blog-text2) !important;
-}
-html.dark .c-actions a:hover,
-html.dark .c-actions button:hover,
-html.dark .msg-actions .act:hover {
-  color: #ffffff !important;
-}
-html.dark .msg-actions .act.del:hover,
-html.dark .c-actions a.danger:hover,
-html.dark .c-actions button.danger:hover {
-  color: #ff6b6b !important;
-}
-
-/* 5. 表单选项与占位符 */
-html.dark .option-check {
-  color: var(--blog-text) !important;
-}
-html.dark .option-check input[type='checkbox'] {
-  accent-color: var(--blog-text);
-}
-html.dark .form-input::placeholder,
-html.dark .form-textarea::placeholder {
-  color: rgba(255, 255, 255, 0.7) !important;
-}
-
-/* 6. 徽章、提示、验证码 */
-html.dark .badge-admin {
-  background: var(--blog-text) !important;
-  color: var(--blog-bg) !important;
-}
-html.dark .c-pending,
-html.dark .msg-pending {
-  color: var(--blog-warning-text) !important;
-  background: #3a2e1a !important;
-}
-html.dark .reply-hint,
-html.dark .reply-tip {
-  background: var(--blog-hover) !important;
-  color: var(--blog-text) !important;
-  border-color: var(--blog-border) !important;
-}
-html.dark .captcha-refresh:hover {
-  color: #ffffff !important;
-}
-html.dark .captcha-tip {
-  background: var(--blog-card) !important;
-  color: var(--blog-text) !important;
-  border-color: var(--blog-border) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
-}
-
-/* 7. 评论/留言内容（Markdown 渲染后的 HTML）暗色适配 */
-html.dark .c-body,
-html.dark .msg-body {
-  color: var(--blog-text) !important;
-}
-html.dark .c-body h1,
-html.dark .c-body h2,
-html.dark .c-body h3,
-html.dark .c-body h4,
-html.dark .msg-body h1,
-html.dark .msg-body h2,
-html.dark .msg-body h3,
-html.dark .msg-body h4 {
-  color: #ffffff !important;
-}
-html.dark .c-body p,
-html.dark .msg-body p {
-  color: var(--blog-text) !important;
-}
-html.dark .c-body code,
-html.dark .msg-body code {
-  background: #333333 !important;
-  color: #e5e5e5 !important;
-}
-html.dark .c-body pre,
-html.dark .msg-body pre {
-  background: #1e1e1e !important;
-  color: #d4d4d4 !important;
-}
-html.dark .c-body pre code,
-html.dark .msg-body pre code {
-  background: transparent !important;
-  color: inherit !important;
-}
-html.dark .c-body blockquote,
-html.dark .msg-body blockquote {
-  background: #2a2a2a !important;
-  border-left-color: #555555 !important;
-  color: var(--blog-text2) !important;
-}
-html.dark .c-body a,
-html.dark .msg-body a {
-  color: #7ec1ff !important;
-}
-html.dark .c-body a:hover,
-html.dark .msg-body a:hover {
-  color: #a8d6ff !important;
-}
-html.dark .c-body table th,
-html.dark .msg-body table th {
-  background: #2a2a2a !important;
-  color: var(--blog-text) !important;
-}
-html.dark .c-body table td,
-html.dark .msg-body table td {
-  border-color: var(--blog-border) !important;
-  color: var(--blog-text2) !important;
-}
-
-/* 8. 头像与嵌套分割线 */
-html.dark .c-avatar-letter,
-html.dark .msg-avatar-letter {
-  background: var(--blog-hover) !important;
-  color: var(--blog-text) !important;
-}
-html.dark .c-avatar-img,
-html.dark .msg-avatar-img {
-  border-color: var(--blog-border) !important;
-}
-html.dark .comment-children {
-  border-left-color: var(--blog-border) !important;
-}
-html.dark .comment-item.child {
-  border-bottom-color: var(--blog-border) !important;
-}
-
-/* === 骨架屏流光与减弱动态效果 === */
+/* === 骨架屏流光 === */
 .skeleton-cover,
 .skeleton-line {
-  background: linear-gradient(90deg, #ebeef5 25%, #f5f7fa 37%, #ebeef5 63%);
+  background: linear-gradient(90deg, var(--blog-hover) 25%, var(--blog-card) 37%, var(--blog-hover) 63%);
   background-size: 400% 100%;
   animation: blog-shimmer 1.4s ease infinite;
 }
@@ -873,12 +266,6 @@ html.dark .comment-item.child {
 
 /* 苹果式连续曲率圆角（Squircle），不支持的浏览器自动回退普通圆角。 */
 @supports (corner-shape: squircle) {
-  :root {
-    --el-border-radius-base: 8px;
-    --el-border-radius-small: 6px;
-    --el-border-radius-round: 16px;
-  }
-
   *,
   *::before,
   *::after {
@@ -902,14 +289,7 @@ html.dark .comment-item.child {
     corner-shape: round;
   }
 
-  /* 连续曲率下适度放大卡片与弹窗圆角，保持苹果视觉饱满度。 */
-  .el-card {
-    border-radius: 14px;
-  }
 
-  .el-dialog {
-    border-radius: 16px;
-  }
 }
 
 /* === 交互微动效：按压回弹、跟手波纹、弹性开关、手写勾选 === */

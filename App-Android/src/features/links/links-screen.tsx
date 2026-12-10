@@ -2,7 +2,7 @@ import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import {
@@ -49,7 +49,7 @@ const sourceLabels: Record<LinkSource, string> = { APPLICATION: '用户申请', 
 /** 友链管理页面，提供搜索筛选、详情查看、新建编辑、状态审核、排序及批量删除功能。 */
 export default function LinksScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseLinks(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -588,7 +588,7 @@ export default function LinksScreen() {
         <View
           style={[
             styles.searchBar,
-            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
             cardShadow(isDark),
           ]}>
           <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

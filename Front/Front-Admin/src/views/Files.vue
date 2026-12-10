@@ -313,14 +313,14 @@ const batchActions = computed(() => {
         <el-table-column label="用途" width="100">
           <template #default="{ row }">{{ fileUsage(row) }}</template>
         </el-table-column>
-        <el-table-column label="大小" width="130">
+        <el-table-column label="大小" width="130" align="right">
           <template #default="{ row }">{{ formatCount(row.sizeBytes) }} B</template>
         </el-table-column>
         <el-table-column prop="storageType" label="存储" width="90" />
-        <el-table-column label="上传时间" width="180">
+        <el-table-column label="上传时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="140">
+        <el-table-column label="操作" align="right" width="140">
           <template #default="{ row }">
             <el-button type="primary" link @click="openDetail(row.fileId)">详情</el-button>
             <el-button type="danger" v-if="can('blog:file:delete')" link @click="remove(row)">删除</el-button>

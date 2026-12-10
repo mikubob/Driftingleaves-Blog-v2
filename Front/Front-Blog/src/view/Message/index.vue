@@ -158,17 +158,17 @@ async function handleSubmit() {
 
 /* 表单卡片 */
 .form-card {
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   padding: 20px 24px;
 }
 .form-title {
   font-size: 16px;
   font-weight: 700;
   margin: 0 0 14px;
-  color: #303133;
+  color: var(--blog-text);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -178,10 +178,10 @@ async function handleSubmit() {
 }
 .reply-tip {
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
   margin-bottom: 10px;
   padding: 8px 12px;
-  background: #f5f7fa;
+  background: var(--blog-hover);
   border-radius: 6px;
   display: flex;
   align-items: center;
@@ -239,19 +239,19 @@ async function handleSubmit() {
   transition: color 0.15s;
 }
 .captcha-refresh:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 .captcha-tip {
   position: absolute;
   top: -28px;
   left: 32px;
   font-size: 12px;
-  color: #303133;
-  background: #fff;
+  color: var(--blog-text);
+  background: var(--blog-card);
   padding: 2px 10px;
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   white-space: nowrap;
   z-index: 10;
   pointer-events: none;
@@ -260,16 +260,16 @@ async function handleSubmit() {
 .form-input {
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
-  background: #fff;
+  background: var(--blog-card);
   font-family: inherit;
   box-sizing: border-box;
 }
 .form-input:focus {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .textarea-wrap {
   margin-bottom: 8px;
@@ -277,21 +277,21 @@ async function handleSubmit() {
 .form-textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--blog-border);
   border-radius: 6px;
   font-size: 13px;
   outline: none;
   resize: vertical;
   font-family: inherit;
-  background: #fff;
+  background: var(--blog-card);
   box-sizing: border-box;
 }
 .form-textarea:focus {
-  border-color: #303133;
+  border-color: var(--blog-text);
 }
 .form-textarea-error,
 .form-textarea-error:focus {
-  border-color: #f56c6c;
+  border-color: var(--blog-error-text);
 }
 .error-text {
   color: var(--blog-error-text);
@@ -310,7 +310,7 @@ async function handleSubmit() {
 }
 .form-input-error,
 .form-input-error:focus {
-  border-color: #f56c6c;
+  border-color: var(--blog-error-text);
 }
 .form-options {
   display: flex;
@@ -329,18 +329,18 @@ async function handleSubmit() {
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--blog-text2);
   cursor: pointer;
 }
 .option-check input[type='checkbox'] {
-  accent-color: #303133;
+  accent-color: var(--blog-text);
 }
 .btn-submit {
   padding: 8px 24px;
   font-size: 13px;
   border: none;
-  background: #303133;
-  color: #fff;
+  background: var(--el-color-primary);
+  color: var(--blog-primary-ink);
   border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
@@ -348,7 +348,7 @@ async function handleSubmit() {
   transition: background 0.15s;
 }
 .btn-submit:hover {
-  background: #000;
+  background: var(--el-color-primary-light-3);
 }
 .btn-submit:disabled {
   opacity: 0.5;
@@ -366,10 +366,10 @@ async function handleSubmit() {
 .msg-item-card {
   display: flex;
   gap: 12px;
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   padding: 18px 22px;
   margin-bottom: 12px;
 }
@@ -389,7 +389,7 @@ async function handleSubmit() {
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ebeef5;
+  border: 2px solid var(--blog-border);
 }
 .msg-avatar-letter {
   display: flex;
@@ -398,8 +398,8 @@ async function handleSubmit() {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #e4e7ed;
-  color: #606266;
+  background: var(--blog-hover);
+  color: var(--blog-text2);
   font-size: 16px;
   font-weight: 700;
   font-family: var(--blog-serif);
@@ -422,13 +422,13 @@ async function handleSubmit() {
 .msg-nick {
   font-size: 14px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
 }
 .badge-admin {
   font-size: 10px;
   padding: 1px 6px;
-  background: #303133;
-  color: #fff;
+  background: var(--el-color-primary);
+  color: var(--blog-primary-ink);
   border-radius: 3px;
   font-weight: 600;
 }
@@ -439,7 +439,7 @@ async function handleSubmit() {
 .msg-pending {
   font-size: 10px;
   color: var(--blog-warning-text);
-  background: #fdf6ec;
+  background: var(--blog-warning-bg);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 500;
@@ -472,7 +472,7 @@ async function handleSubmit() {
 
 .msg-body {
   font-size: 14px;
-  color: #444;
+  color: var(--blog-text);
   line-height: 1.7;
 }
 .msg-body :deep(p) {
@@ -496,18 +496,18 @@ async function handleSubmit() {
   font-size: inherit;
 }
 .msg-body :deep(code) {
-  background: #f5f7fa;
+  background: var(--blog-hover);
   padding: 2px 5px;
   border-radius: 3px;
   font-size: 13px;
-  color: #476582;
+  color: var(--blog-text2);
 }
 .msg-body :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #dcdfe6;
-  background: #f5f7fa;
-  color: #606266;
+  border-left: 3px solid var(--blog-border);
+  background: var(--blog-hover);
+  color: var(--blog-text2);
 }
 .msg-body :deep(ul),
 .msg-body :deep(ol) {
@@ -515,7 +515,7 @@ async function handleSubmit() {
   margin: 4px 0;
 }
 .msg-body :deep(a) {
-  color: #409eff;
+  color: var(--blog-accent);
   text-decoration: none;
 }
 .msg-body :deep(a:hover) {
@@ -527,7 +527,7 @@ async function handleSubmit() {
 .msg-body :deep(h4) {
   margin: 8px 0 4px;
   font-weight: 600;
-  color: #303133;
+  color: var(--blog-text);
 }
 .msg-body :deep(h1) {
   font-size: 18px;
@@ -566,17 +566,17 @@ async function handleSubmit() {
   transition: color 0.15s;
 }
 .act:hover {
-  color: #303133;
+  color: var(--blog-text);
 }
 .act.del:hover {
-  color: #c00;
+  color: var(--blog-error-text);
 }
 
 /* 子留言 */
 .msg-children {
   margin-top: 8px;
   padding-left: 4px;
-  border-left: 2px solid #ebeef5;
+  border-left: 2px solid var(--blog-border);
 }
 .msg-child {
   display: flex;
@@ -584,7 +584,7 @@ async function handleSubmit() {
   padding: 10px 0;
 }
 .msg-child + .msg-child {
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed var(--blog-border);
 }
 
 .placeholder {
@@ -592,7 +592,7 @@ async function handleSubmit() {
 }
 .sk-line {
   height: 14px;
-  background: #ebeef5;
+  background: var(--blog-hover);
   border-radius: 4px;
   margin-bottom: 12px;
   width: 60%;

@@ -1,5 +1,7 @@
 <script setup>
-import { onMounted, reactive, ref, computed } from 'vue'
+import RowMoreActions from '../components/RowMoreActions.vue'
+import { onMounted, reactive, ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   ElButton,
   ElCard,
@@ -22,6 +24,8 @@ import { useList } from '../composables/useList.js'
 import DiscussionTable from '../components/DiscussionTable.vue'
 import DiscussionDetail from '../components/DiscussionDetail.vue'
 
+const route = useRoute()
+const listRoute = route.name
 const initialFilters = { articleId: '', userId: '', status: '' }
 const list = useList('/admin/comments', initialFilters)
 const { error, load } = list
@@ -95,7 +99,20 @@ async function remove(row) {
     busy.value = false
   }
 }
-onMounted(load)
+onMounted(() => {
+  if (route.query.status === '0') {
+    switchStatus(0)
+    return
+  }
+  load()
+})
+
+// 从仪表盘进入已缓存的列表时，也应用待审筛选。
+watch(() => [route.name, route.query.status], ([name, status]) => {
+  if (name === listRoute && status === '0') {
+    switchStatus(0)
+  }
+})
 
 const batchActions = computed(() => {
   const actions = []
@@ -144,6 +161,7 @@ const batchActions = computed(() => {
         ]"
         :key="String(tab.value)"
         :class="{ active: filters.status === tab.value }"
+        :aria-pressed="filters.status === tab.value"
         @click="switchStatus(tab.value)"
       >
         {{ tab.label }}
@@ -177,13 +195,19 @@ const batchActions = computed(() => {
           v-if="can('blog:comment:review') && row.status !== 1"
           link type="success" :disabled="disabled" @click="review(row, 1)"
         >通过</el-button>
-        <el-button
-          v-if="can('blog:comment:review') && row.status !== 2"
-          link type="warning" :disabled="disabled" @click="review(row, 2)"
-        >驳回</el-button>
-        <el-button
-          v-if="can('blog:comment:moderate')" link type="danger" :disabled="disabled" @click="remove(row)"
-        >删除</el-button>
+        <RowMoreActions :disabled="disabled" :items="[
+          {
+            label: '驳回',
+            allowed: can('blog:comment:review') && row.status !== 2,
+            run: () => review(row, 2),
+          },
+          {
+            label: '删除',
+            allowed: can('blog:comment:moderate'),
+            run: () => remove(row),
+            danger: true,
+          },
+        ]" />
       </template>
     </DiscussionTable>
     <el-dialog v-model="detailVisible" title="评论详情" width="580px" destroy-on-close :close-on-click-modal="false">

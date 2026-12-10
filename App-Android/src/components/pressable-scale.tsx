@@ -108,7 +108,7 @@ export function ActionButton({
 
   const appearance = {
     primary: { text: colors.actionText, background: colors.action, border: colors.action },
-    secondary: { text: colors.info, background: colors.infoSoft, border: colors.hairline },
+    secondary: { text: colors.text, background: colors.secondaryAction, border: colors.border },
     danger: { text: colors.danger, background: colors.dangerSoft, border: colors.dangerBorder },
     warning: { text: colors.comment, background: colors.commentSoft, border: colors.commentBorder },
     success: { text: colors.success, background: colors.successSoft, border: colors.successBorder },

@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchDeleteFiles,
@@ -63,7 +63,7 @@ function formatFileUsage(usages: readonly string[] | undefined, publicImage: boo
 /** 文件管理页面，支持文件检索筛选、附件与公开展示图上传、流式预览及批量删除。 */
 export default function FilesScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseFiles(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -446,7 +446,7 @@ export default function FilesScreen() {
         <View
           style={[
             styles.searchBar,
-            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.selectionBorder : colors.hairline },
+            { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
             cardShadow(isDark),
           ]}>
           <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

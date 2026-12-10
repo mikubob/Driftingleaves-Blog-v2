@@ -1,5 +1,6 @@
 package xyz.driftingleaves.admin.buildinfo
 
+import android.content.Context
 import androidx.core.content.pm.PackageInfoCompat
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -19,5 +20,17 @@ class AppBuildInfoModule : Module() {
         "buildNumber" to PackageInfoCompat.getLongVersionCode(packageInfo).toString()
       )
     }
+
+    AsyncFunction("getThemePreference") {
+      preferences().getString("appearance", null)
+    }
+
+    AsyncFunction("setThemePreference") { preference: String ->
+      require(preference == "system" || preference == "light" || preference == "dark")
+      check(preferences().edit().putString("appearance", preference).commit())
+    }
   }
+
+  private fun preferences() =
+    checkNotNull(appContext.reactContext).getSharedPreferences("app-preferences", Context.MODE_PRIVATE)
 }

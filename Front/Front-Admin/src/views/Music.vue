@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import { Headset } from '@element-plus/icons-vue'
 import ImagePreview from '../components/ImagePreview.vue'
 import ImageUploadField from '../components/ImageUploadField.vue'
@@ -303,8 +304,12 @@ const batchActions = computed(() => {
   const actions = []
   if (can('blog:music:update', true)) {
     actions.push(
-      { label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      {
+        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+      },
+      {
+        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+      },
     )
   }
   if (can('blog:music:delete', true)) {
@@ -400,20 +405,20 @@ const batchActions = computed(() => {
         <el-table-column label="歌手" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.artist || '—' }}</template>
         </el-table-column>
-        <el-table-column label="时长" width="80" align="center">
+        <el-table-column label="时长" width="80" align="right">
           <template #default="{ row }">{{ formatDuration(row.durationSeconds) }}</template>
         </el-table-column>
         <el-table-column label="歌词" width="85" align="center">
           <template #default="{ row }">{{ row.lyricUrl ? (row.lyricType || '有').toUpperCase() : '—' }}</template>
         </el-table-column>
-        <el-table-column prop="sortOrder" label="排序" width="80" align="center" />
-        <el-table-column label="状态" width="110">
+        <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="display" /></template>
         </el-table-column>
-        <el-table-column label="更新时间" width="180">
+        <el-table-column label="更新时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="280" fixed="right">
+        <el-table-column label="操作" align="right" width="280" fixed="right">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -424,12 +429,19 @@ const batchActions = computed(() => {
               {{ playingId === row.musicId ? '暂停' : '试听' }}
             </el-button>
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
-            <el-button type="primary" v-if="can('blog:music:update', true)" link @click="edit(row)">
-              编辑
-            </el-button>
-            <el-button type="danger" v-if="can('blog:music:delete', true)" link @click="remove(row)">
-              删除
-            </el-button>
+            <RowMoreActions :items="[
+              {
+                label: '编辑',
+                allowed: can('blog:music:update', true),
+                run: () => edit(row),
+              },
+              {
+                label: '删除',
+                allowed: can('blog:music:delete', true),
+                run: () => remove(row),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

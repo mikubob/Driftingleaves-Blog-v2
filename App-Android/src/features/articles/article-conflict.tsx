@@ -104,14 +104,14 @@ export function ArticleConflict({
                 style={[
                   styles.choice,
                   {
-                    backgroundColor: selected ? colors.action : colors.backgroundElement,
-                    borderColor: selected ? colors.action : colors.border,
+                    backgroundColor: selected ? colors.infoSoft : colors.backgroundElement,
+                    borderColor: selected ? colors.info : colors.border,
                   },
                 ]}>
                 <ThemedText
                   style={[
                     styles.choiceText,
-                    { color: selected ? colors.actionText : colors.text },
+                    { color: selected ? colors.info : colors.text },
                   ]}>
                   {label}
                 </ThemedText>

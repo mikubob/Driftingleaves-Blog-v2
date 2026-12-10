@@ -48,7 +48,7 @@ function formatDate(date) {
             </div>
             <p class="date-range">
               <time :datetime="item.startDate">{{ formatDate(item.startDate) }}</time>
-              <span aria-hidden="true"> — </span><span class="sr-only"> 至 </span>
+              <span aria-hidden="true">—</span><span class="sr-only"> 至 </span>
               <time v-if="item.endDate" :datetime="item.endDate">{{ formatDate(item.endDate) }}</time>
               <span v-else>至今</span>
             </p>

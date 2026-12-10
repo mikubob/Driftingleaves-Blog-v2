@@ -50,8 +50,8 @@ type SelectionBarProps = {
 /** 统一多选卡片的选中态边框与浅底色，深浅色均采用低眩光品牌蓝高亮。 */
 export function selectionCardStyle(colors: ThemePalette, selected: boolean): ViewStyle {
   return {
-    backgroundColor: selected ? colors.selectionSurface : colors.surface,
-    borderColor: selected ? colors.selectionBorder : colors.hairline,
+    backgroundColor: selected ? colors.infoSoft : colors.surface,
+    borderColor: selected ? colors.info : colors.hairline,
     borderWidth: selected ? 1.5 : 1,
   };
 }
@@ -64,8 +64,8 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
       style={[
         styles.checkbox,
         {
-          backgroundColor: selected ? colors.action : 'transparent',
-          borderColor: selected ? colors.action : colors.textMuted,
+          backgroundColor: selected ? colors.info : 'transparent',
+          borderColor: selected ? colors.info : colors.textMuted,
           opacity: disabled ? 0.4 : 1,
         },
       ]}>
@@ -73,7 +73,7 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
         <SymbolView
           name={{ ios: 'checkmark', android: 'check' }}
           size={12}
-          tintColor={colors.actionText}
+          tintColor={colors.isDark ? colors.background : colors.textOnPrimary}
           accessible={false}
         />
       ) : null}

@@ -1,7 +1,9 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
+import { readViewTrend, type ViewTrendRow } from '@/api/statistics';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
@@ -13,8 +15,10 @@ import { ToolbarButton } from '@/components/toolbar-button';
 import { reviewQueues } from '@/constants/review-queues';
 import { CATEGORIES_HREF, managePageHref } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
+import { utcStatisticsDate } from '@/features/statistics/statistics-range';
 import { useTheme } from '@/hooks/use-theme';
-import type { PageComponentKey } from '@/session/navigation';
+import { isSessionEnded } from '@/lib/api-client';
+import type { PageComponentKey, ResolvedPage } from '@/session/navigation';
 import {
   canBrowseArticles,
   canBrowseReview,
@@ -44,11 +48,65 @@ function openManagementPage(component: PageComponentKey) {
   router.push(managePageHref(component));
 }
 
+const shortcutPriority = [
+  'content/category/index',
+  'content/tag/index',
+  'content/file/index',
+  'content/link/index',
+  'statistics/view/index',
+  'home/profile/index',
+] satisfies PageComponentKey[];
+
+const shortcutLimit = 6;
+
 /** 工作台首页：承接 Web 看板问候与语义色，聚焦待审入口、写作快捷与今日访问。 */
 export default function DashboardScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
-  const { state, summary, refreshing, refreshSummary } = useSession();
+  const isDark = colors.isDark;
+  const { state, summary, refreshing, refreshSummary, restore } = useSession();
+  const [showAll, setShowAll] = useState(false);
+  const [statisticsRefresh, setStatisticsRefresh] = useState(0);
+  const [today, setToday] = useState(() => utcStatisticsDate());
+  const generation = state.phase === 'ready' && canBrowseStatistics(state.account)
+    ? state.account.generation
+    : undefined;
+  const [trend, setTrend] = useState<{ generation: string; date: string; rows: ViewTrendRow[]; failed?: boolean }>();
+
+  useFocusEffect(useCallback(() => {
+    setToday(utcStatisticsDate());
+  }, []));
+
+  useEffect(() => {
+    if (!generation) return;
+    let active = true;
+    const begin = utcStatisticsDate(-6, Date.parse(today));
+    void readViewTrend(generation, { begin, end: today }).then(
+      (rows) => {
+        if (active) setTrend({ generation, date: today, rows });
+      },
+      (failure) => {
+        if (!active) return;
+        if (isSessionEnded(failure)) {
+          void restore();
+          return;
+        }
+        setTrend((previous) => ({
+          generation,
+          date: today,
+          rows: previous?.generation === generation && previous.date === today ? previous.rows : [],
+          failed: true,
+        }));
+      },
+    );
+    return () => { active = false; };
+  }, [generation, restore, statisticsRefresh, today]);
+
+  function refreshDashboard() {
+    setToday(utcStatisticsDate());
+    setStatisticsRefresh((current) => current + 1);
+    void refreshSummary();
+  }
+
   if (state.phase !== 'ready') return null;
 
   const { account } = state;
@@ -66,21 +124,51 @@ export default function DashboardScreen() {
   const syncedTime = summary?.lastSuccessAt ? `${summary.lastSuccessAt.slice(11, 19)} UTC` : undefined;
   const canCreateArticle =
     canBrowseArticles(account) && account.capabilities.permissionCodes.includes('blog:article:create');
-  const canViewStatistics = canBrowseStatistics(account);
-  const menuGroups = getVisibleMenuGroups(account);
-  const groupColors = {
-    content: { foreground: colors.info, background: colors.infoSoft },
-    site: { foreground: colors.message, background: colors.messageSoft },
-    statistics: { foreground: colors.comment, background: colors.commentSoft },
-    system: { foreground: colors.privateText, background: colors.privateSoft },
-  };
+  const canViewStatistics = generation !== undefined;
+  const currentTrend = trend && trend.generation === generation && trend.date === today ? trend : undefined;
+  const rows = currentTrend?.rows ?? [];
+  const todayRow = rows.find((row) => row.date === today);
+  const summaryViews = !summary?.statisticsDate || summary.statisticsDate === today ? summary?.pageViewCount : undefined;
+  const todayViews = summaryViews ?? todayRow?.pageViewCount;
+  const todayVisitors = todayRow?.visitorCount;
+  const managementItems = getVisibleMenuGroups(account).flatMap((group) => group.items);
+  const priorityItems = shortcutPriority.flatMap((key) => managementItems.filter((item) => item.component === key));
+  const shortcuts = [
+    ...priorityItems,
+    ...managementItems.filter((item) => !priorityItems.includes(item)),
+  ];
+
+  function renderShortcut(item: ResolvedPage) {
+    return (
+      <PressableScale
+        key={item.component}
+        accessibilityRole="button"
+        accessibilityLabel={item.title}
+        onPress={() => openManagementPage(item.component)}
+        style={[
+          styles.menuCard,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+          cardShadow(isDark),
+        ]}>
+        <View style={[styles.iconChip, { backgroundColor: colors.backgroundElement }]}>
+          <SymbolView
+            name={item.entry.icon as SymbolViewProps['name']}
+            size={16}
+            tintColor={colors.textSecondary}
+            accessible={false}
+          />
+        </View>
+        <ThemedText type="smallBold" style={styles.menuTitle}>{item.title}</ThemedText>
+      </PressableScale>
+    );
+  }
 
   const refreshButton = (
     <ToolbarButton
       icon="refresh"
       label="刷新摘要"
       loading={updating}
-      onPress={() => void refreshSummary()}
+      onPress={refreshDashboard}
     />
   );
 
@@ -97,7 +185,7 @@ export default function DashboardScreen() {
       }
       accessory={refreshButton}
       refreshing={refreshing}
-      onRefresh={() => void refreshSummary()}>
+      onRefresh={refreshDashboard}>
       <View style={styles.statusRow}>
         {pendingQueues.length > 0 && (
           <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">
@@ -123,7 +211,7 @@ export default function DashboardScreen() {
         <ResourceErrorCard
           message="摘要同步失败，请检查网络后重试"
           retryLabel="重新同步"
-          onRetry={() => void refreshSummary()}
+          onRetry={refreshDashboard}
         />
       )}
 
@@ -192,7 +280,7 @@ export default function DashboardScreen() {
             <SymbolView
               name={{ ios: 'square.and.pencil', android: 'edit_square' }}
               size={18}
-              tintColor={colors.textOnPrimary}
+              tintColor={colors.actionText}
               accessible={false}
             />
           }
@@ -200,111 +288,136 @@ export default function DashboardScreen() {
         />
       )}
 
-      {summary?.pageViewCount !== undefined && (
+      {(todayViews !== undefined || canViewStatistics) && (
         <View style={styles.section}>
           <View style={styles.sectionHeading}>
             <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">
               今日访问
             </ThemedText>
-            {summary.statisticsDate && (
-              <ThemedText type="code" themeColor="textMuted" style={styles.utcLabel}>
-                {summary.statisticsDate} UTC
-              </ThemedText>
-            )}
+            <ThemedText type="code" themeColor="textMuted" style={styles.utcLabel}>
+              {today} UTC
+            </ThemedText>
           </View>
-          <PressableScale
-            accessibilityRole={canViewStatistics ? 'button' : undefined}
-            accessibilityLabel={canViewStatistics ? `今日浏览 ${summary.pageViewCount}，查看统计报表` : undefined}
-            disabled={!canViewStatistics}
-            dimWhenDisabled={false}
-            onPress={() => router.push('/statistics')}
-            style={[
-              styles.kpiCard,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
-              cardShadow(isDark),
-            ]}>
-            <View style={[styles.iconChip, { backgroundColor: colors.infoSoft }]}>
+          <View style={styles.cards}>
+            <TrafficMetric label="今日浏览（PV）" value={todayViews} />
+            {canViewStatistics && <TrafficMetric label="今日访客（UV）" value={todayVisitors} />}
+          </View>
+          {currentTrend?.failed && (
+            <ResourceErrorCard
+              message="统计数据加载失败"
+              onRetry={() => setStatisticsRefresh((current) => current + 1)}
+            />
+          )}
+          {canViewStatistics && (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={rows.length > 1 ? '近 7 日浏览与访客趋势，查看统计报表' : '查看统计报表'}
+              onPress={() => router.push('/statistics')}
+              style={[
+                styles.trendCard,
+                { backgroundColor: colors.surface, borderColor: colors.hairline },
+                cardShadow(isDark),
+              ]}>
+              <View style={styles.sectionHeading}>
+                <ThemedText type="smallBold">{rows.length > 1 ? '近 7 日趋势' : '统计报表'}</ThemedText>
+                <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                  size={16} tintColor={colors.textMuted} accessible={false} />
+              </View>
+              {rows.length > 1 && <TrafficTrend rows={rows} />}
+            </PressableScale>
+          )}
+        </View>
+      )}
+
+      {shortcuts.length > 0 && (
+        <View style={styles.section}>
+          <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">
+            快捷管理
+          </ThemedText>
+          <View style={styles.cards}>
+            {shortcuts.slice(0, shortcutLimit).map(renderShortcut)}
+          </View>
+          {shortcuts.length > shortcutLimit && (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showAll }}
+              onPress={() => setShowAll((current) => !current)}
+              style={[styles.moreButton, { borderColor: colors.border, backgroundColor: colors.secondaryAction }]}>
+              <ThemedText type="smallBold">{showAll ? '收起管理入口' : '更多管理'}</ThemedText>
               <SymbolView
-                name={{ ios: 'chart.bar', android: 'bar_chart' }}
-                size={19}
-                tintColor={colors.info}
-                accessible={false}
-              />
-            </View>
-            <View style={styles.kpiBody}>
-              <ThemedText type="caption" themeColor="textSecondary">
-                今日浏览
-              </ThemedText>
-              <RollingNumber value={summary.pageViewCount} style={styles.kpiNumber} />
-            </View>
-            {canViewStatistics && (
-              <SymbolView
-                name={{ ios: 'chevron.right', android: 'chevron_right' }}
+                name={showAll ? { ios: 'chevron.up', android: 'expand_less' } : { ios: 'chevron.down', android: 'expand_more' }}
                 size={16}
                 tintColor={colors.textMuted}
                 accessible={false}
               />
-            )}
-          </PressableScale>
-        </View>
-      )}
-
-      {menuGroups.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeading}>
-            <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">
-              全部管理
-            </ThemedText>
-          </View>
-          <View style={styles.groupList}>
-            {menuGroups.map((group) => (
-              <View key={group.key} style={styles.groupBlock}>
-                <ThemedText accessibilityRole="header" type="caption" themeColor="textSecondary" style={styles.groupLabel}>
-                  {group.title}
-                </ThemedText>
-                <View
-                  style={[
-                    styles.groupCard,
-                    { backgroundColor: colors.surface, borderColor: colors.hairline },
-                    cardShadow(isDark),
-                  ]}>
-                  {group.items.map((item, index) => (
-                    <View key={item.component}>
-                      {index > 0 && <View style={[styles.menuDivider, { backgroundColor: colors.hairline }]} />}
-                      <PressableScale
-                        accessibilityRole="button"
-                        accessibilityLabel={item.title}
-                        pressedScale={0.98}
-                        reboundScale={1}
-                        onPress={() => openManagementPage(item.component)}
-                        style={styles.menuRow}>
-                        <View style={[styles.menuIconWrap, { backgroundColor: groupColors[group.key].background }]}>
-                          <SymbolView
-                            name={item.entry.icon as SymbolViewProps['name']}
-                            size={16}
-                            tintColor={groupColors[group.key].foreground}
-                            accessible={false}
-                          />
-                        </View>
-                        <ThemedText style={styles.menuTitle}>
-                          {item.title}
-                        </ThemedText>
-                        <SymbolView
-                          name={{ ios: 'chevron.right', android: 'chevron_right' }}
-                          size={15}
-                          tintColor={colors.textMuted}
-                          accessible={false}
-                        />
-                      </PressableScale>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ))}
-          </View>
+            </PressableScale>
+          )}
+          {showAll && shortcuts.length > shortcutLimit && (
+            <View style={styles.cards}>{shortcuts.slice(shortcutLimit).map(renderShortcut)}</View>
+          )}
         </View>
       )}
     </AdminScreen>
+  );
+}
+
+function TrafficMetric({ label, value }: { label: string; value: string | undefined }) {
+  const colors = useTheme();
+  return (
+    <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.hairline }, cardShadow(colors.isDark)]}>
+      <ThemedText type="caption" themeColor="textSecondary">{label}</ThemedText>
+      {value === undefined
+        ? <ThemedText style={styles.kpiNumber} accessibilityLabel="暂无数据">—</ThemedText>
+        : <RollingNumber value={value} style={styles.kpiNumber} />}
+    </View>
+  );
+}
+
+const chartHeight = 48;
+
+/** 用同一数值范围绘制最近七个 UTC 自然日的 PV 和 UV。 */
+function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
+  const colors = useTheme();
+  const [width, setWidth] = useState(0);
+  const series = [
+    { label: 'PV', color: colors.info, counts: rows.map((row) => Number(row.pageViewCount)) },
+    { label: 'UV', color: colors.textSecondary, counts: rows.map((row) => Number(row.visitorCount)) },
+  ];
+  const max = Math.max(1, ...series.flatMap(({ counts }) => counts));
+  const step = width / (rows.length - 1);
+
+  return (
+    <View aria-hidden style={styles.trendContent}>
+      <View style={styles.legend}>
+        {series.map(({ label, color }) => (
+          <View style={styles.legendItem} key={label}>
+            <View style={[styles.legendSwatch, { backgroundColor: color }]} />
+            <ThemedText type="caption" themeColor="textSecondary">{label}</ThemedText>
+          </View>
+        ))}
+      </View>
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.chart}>
+        {width > 0 && series.flatMap(({ label, color, counts }) => counts.slice(1).map((count, index) => {
+          const fromY = chartHeight - chartHeight * (counts[index] / max);
+          const toY = chartHeight - chartHeight * (count / max);
+          const rise = toY - fromY;
+          const length = Math.hypot(step, rise);
+          const angle = Math.atan2(rise, step);
+          return (
+            <View key={`${label}-${rows[index].date}`} style={[
+              styles.trendLine,
+              {
+                backgroundColor: color,
+                left: (index + 0.5) * step - length / 2,
+                top: (fromY + toY) / 2,
+                width: length,
+                transform: [{ rotate: `${angle}rad` }],
+              },
+            ]} />
+          );
+        }))}
+      </View>
+    </View>
   );
 }
 
@@ -330,7 +443,7 @@ const styles = StyleSheet.create({
   cards: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 12,
   },
   todoCard: {
     flexBasis: 150,
@@ -374,8 +487,8 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   section: {
-    gap: 10,
-    marginTop: 2,
+    gap: 12,
+    marginTop: 4,
   },
   sectionHeading: {
     flexDirection: 'row',
@@ -390,62 +503,77 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   kpiCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
     padding: 16,
     borderRadius: Radii.card,
-    borderWidth: 1,
-  },
-  kpiBody: {
-    flex: 1,
-    gap: 2,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   kpiNumber: {
     fontFamily: Fonts.mono,
+    fontVariant: ['tabular-nums'],
     fontSize: 24,
-    lineHeight: 30,
+    lineHeight: 32,
     fontWeight: '700',
-    letterSpacing: -0.5,
   },
-  groupList: {
+  trendCard: {
+    minHeight: 48,
+    justifyContent: 'center',
+    padding: 12,
+    gap: 12,
+    borderRadius: Radii.card,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  trendContent: {
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
-  groupBlock: {
-    gap: 6,
-  },
-  groupLabel: {
-    paddingHorizontal: 4,
-    fontWeight: '600',
-  },
-  groupCard: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  menuDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 60,
-  },
-  menuRow: {
-    minHeight: 52,
+  legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    gap: 4,
   },
-  menuIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: Radii.inner,
+  legendSwatch: {
+    width: 8,
+    height: 2,
+  },
+  chart: {
+    height: chartHeight,
+  },
+  trendLine: {
+    position: 'absolute',
+    height: 2,
+  },
+  menuCard: {
+    flexBasis: '46%',
+    flexGrow: 1,
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8,
+    padding: 8,
+    borderRadius: Radii.card,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   menuTitle: {
     flex: 1,
     minWidth: 0,
-    fontSize: 15,
-    fontWeight: '500',
+  },
+  moreButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 8,
+    borderRadius: Radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 });

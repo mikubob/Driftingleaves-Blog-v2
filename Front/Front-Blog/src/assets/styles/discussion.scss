@@ -30,7 +30,7 @@
 }
 .comment-item.child {
   padding: 12px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--blog-border);
 }
 .comment-children {
   margin-top: 8px;
@@ -53,7 +53,7 @@
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ebeef5;
+  border: 2px solid var(--blog-border);
 }
 .c-avatar-letter {
   display: flex;
@@ -62,8 +62,8 @@
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #e4e7ed;
-  color: #606266;
+  background: var(--blog-hover);
+  color: var(--blog-text2);
   font-size: 16px;
   font-weight: 700;
   font-family: var(--blog-serif);
@@ -86,11 +86,11 @@
 .c-nick {
   font-size: 14px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
 }
 .c-badge {
   font-size: 11px;
-  color: #fff;
+  color: var(--blog-on-image);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 600;
@@ -112,7 +112,7 @@
 .c-pending {
   font-size: 10px;
   color: var(--blog-warning-text);
-  background: #fdf6ec;
+  background: var(--blog-warning-bg);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 500;
@@ -120,7 +120,7 @@
 
 .c-body {
   font-size: 14px;
-  color: #444;
+  color: var(--blog-text);
   line-height: 1.65;
 }
 .c-body :deep(p) {
@@ -144,18 +144,18 @@
   font-size: inherit;
 }
 .c-body :deep(code) {
-  background: #f5f7fa;
+  background: var(--blog-hover);
   padding: 2px 5px;
   border-radius: 3px;
   font-size: 13px;
-  color: #476582;
+  color: var(--blog-text2);
 }
 .c-body :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #dcdfe6;
-  background: #f5f7fa;
-  color: #606266;
+  border-left: 3px solid var(--blog-border);
+  background: var(--blog-hover);
+  color: var(--blog-text2);
 }
 .c-body :deep(ul),
 .c-body :deep(ol) {
@@ -163,7 +163,7 @@
   margin: 4px 0;
 }
 .c-body :deep(a) {
-  color: #409eff;
+  color: var(--blog-accent);
   text-decoration: none;
 }
 .c-body :deep(a:hover) {
@@ -175,7 +175,7 @@
 .c-body :deep(h4) {
   margin: 8px 0 4px;
   font-weight: 600;
-  color: #303133;
+  color: var(--blog-text);
 }
 .c-body :deep(h1) {
   font-size: 18px;
@@ -228,7 +228,7 @@
   color: var(--blog-text);
 }
 .c-actions button.danger:hover {
-  color: #c00;
+  color: var(--blog-error-text);
 }
 .c-edit-wrap {
   display: flex;
@@ -252,10 +252,10 @@
 .msg-item-card {
   display: flex;
   gap: 12px;
-  background: #fff;
+  background: var(--blog-card);
   border-radius: 8px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   padding: 18px 22px;
   margin-bottom: 12px;
 }
@@ -275,7 +275,7 @@
   height: 100%;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ebeef5;
+  border: 2px solid var(--blog-border);
 }
 .msg-avatar-letter {
   display: flex;
@@ -284,8 +284,8 @@
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #e4e7ed;
-  color: #606266;
+  background: var(--blog-hover);
+  color: var(--blog-text2);
   font-size: 16px;
   font-weight: 700;
   font-family: var(--blog-serif);
@@ -308,12 +308,12 @@
 .msg-nick {
   font-size: 14px;
   font-weight: 700;
-  color: #303133;
+  color: var(--blog-text);
 }
 .msg-pending {
   font-size: 10px;
   color: var(--blog-warning-text);
-  background: #fdf6ec;
+  background: var(--blog-warning-bg);
   padding: 1px 6px;
   border-radius: 3px;
   font-weight: 500;
@@ -329,7 +329,7 @@
 
 .msg-body {
   font-size: 14px;
-  color: #444;
+  color: var(--blog-text);
   line-height: 1.7;
 }
 .msg-body :deep(p) {
@@ -353,18 +353,18 @@
   font-size: inherit;
 }
 .msg-body :deep(code) {
-  background: #f5f7fa;
+  background: var(--blog-hover);
   padding: 2px 5px;
   border-radius: 3px;
   font-size: 13px;
-  color: #476582;
+  color: var(--blog-text2);
 }
 .msg-body :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid #dcdfe6;
-  background: #f5f7fa;
-  color: #606266;
+  border-left: 3px solid var(--blog-border);
+  background: var(--blog-hover);
+  color: var(--blog-text2);
 }
 .msg-body :deep(ul),
 .msg-body :deep(ol) {
@@ -372,7 +372,7 @@
   margin: 4px 0;
 }
 .msg-body :deep(a) {
-  color: #409eff;
+  color: var(--blog-accent);
   text-decoration: none;
 }
 .msg-body :deep(a:hover) {
@@ -384,7 +384,7 @@
 .msg-body :deep(h4) {
   margin: 8px 0 4px;
   font-weight: 600;
-  color: #303133;
+  color: var(--blog-text);
 }
 .msg-body :deep(h1) {
   font-size: 18px;
@@ -412,7 +412,7 @@
   padding: 10px 0;
 }
 .msg-child + .msg-child {
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed var(--blog-border);
 }
 @media (max-width: 600px) {
   .form-card,

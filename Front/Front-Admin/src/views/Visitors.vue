@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import { onMounted, ref, computed } from 'vue'
 import {
   ElButton,
@@ -268,7 +269,7 @@ const batchActions = computed(() => {
         <el-table-column prop="country" label="国家" min-width="100" show-overflow-tooltip />
         <el-table-column prop="province" label="省份" min-width="100" show-overflow-tooltip />
         <el-table-column prop="city" label="城市" min-width="100" show-overflow-tooltip />
-        <el-table-column label="浏览次数" min-width="100" align="center">
+        <el-table-column label="浏览次数" min-width="100" align="right">
           <template #default="{ row }">{{ formatCount(row.totalViews) }}</template>
         </el-table-column>
         <el-table-column label="本条封禁" width="110" align="center">
@@ -293,23 +294,25 @@ const batchActions = computed(() => {
             <span v-else>永久</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" align="center" fixed="right">
+        <el-table-column label="操作" width="220" align="right" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="view(row)">详情</el-button>
             <el-button type="warning" v-if="can('blog:visitor:block', true) && blockTarget(row)" link @click="view(row, true)">
               封禁 IP
             </el-button>
-            <el-button
-              type="success"
-              v-if="can('blog:visitor:unblock', true) && isBlocked(row)"
-              link
-              @click="action(row, 'unblock')"
-            >
-              解封
-            </el-button>
-            <el-button type="danger" v-if="can('blog:visitor:delete', true)" link @click="action(row, 'delete')">
-              删除
-            </el-button>
+            <RowMoreActions :items="[
+              {
+                label: '解封',
+                allowed: can('blog:visitor:unblock', true) && isBlocked(row),
+                run: () => action(row, 'unblock'),
+              },
+              {
+                label: '删除',
+                allowed: can('blog:visitor:delete', true),
+                run: () => action(row, 'delete'),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>

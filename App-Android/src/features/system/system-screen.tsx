@@ -3,7 +3,7 @@ import { DropdownMenu, DropdownMenuItem, Host, RNHostView, Text } from '@expo/ui
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import {
   readMenuOrder, readSystemList, readSystemPage, saveMenuOrder, submitSystemBatch, type SystemMenu,
@@ -48,7 +48,7 @@ const menuTypes: Record<string, { label: string; tone: BadgeTone }> = {
 /** 系统管理通用列表页面，统一承接用户、角色、权限、菜单和操作日志的查询、筛选、批处理与抽屉编辑。 */
 export default function SystemScreen({ resource, account, title }: { resource: SystemResource; account: Account; title: string }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { generation } = account;
   const { restore, revalidateAccount } = useSession();
   const spec = resources[resource];
@@ -272,7 +272,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           </View>
         </PressableScale>
         {options.length > 1 && (
-          <Host matchContents>
+          <Host matchContents colorScheme={isDark ? 'dark' : 'light'}>
             <DropdownMenu
               expanded={menuActionsId === id}
               onDismissRequest={() => setMenuActionsId(null)}

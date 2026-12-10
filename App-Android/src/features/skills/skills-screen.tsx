@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import {
@@ -56,7 +56,7 @@ function parseSortOrder(raw: string): number | null {
 /** 简历技能管理页面，支持状态筛选、关键词搜索、新建编辑、批量变更状态、删除及手动排序。 */
 export default function SkillsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseSkills(state.account) ? state.account : undefined;
   const generation = account?.generation;

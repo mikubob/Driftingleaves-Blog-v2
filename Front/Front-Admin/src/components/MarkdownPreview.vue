@@ -1,4 +1,5 @@
 <script setup>
+import { isDark } from '../theme.js'
 import { ElOption, ElSelect } from 'element-plus'
 import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
@@ -28,7 +29,7 @@ const { renderer, error, sanitize, headingId, onRendered } = useMarkdownRenderin
       id="saved-article-preview"
       :model-value="markdown"
       :preview-theme="previewTheme"
-      theme="light"
+      :theme="isDark ? 'dark' : 'light'"
       :sanitize="sanitize"
       :md-heading-id="headingId"
       no-mermaid

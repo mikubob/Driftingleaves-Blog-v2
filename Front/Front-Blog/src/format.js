@@ -13,12 +13,23 @@ export function formatDate(value) {
   return dateFormatter.format(new Date(value))
 }
 
+/** 把 UTC 时间显示为 YYYY-MM-DD 格式的本地日期。 */
+export function formatIsoDate(value) {
+  if (!value) {
+    return ''
+  }
+  return dateFormatter.formatToParts(new Date(value))
+    .filter(part => part.type !== 'literal')
+    .map(part => part.value)
+    .join('-')
+}
+
 /** 用文章 slug 生成详情路径，对路径中的 slug 做编码。 */
 export function articlePath(article) {
   return `/articles/${encodeURIComponent(article.slug)}`
 }
 
-/** 显示时间时把 UTC 转成本地时间，保留卡片上的日期和分钟。 */
+/** 显示时间时把 UTC 转成本地时间，保留日期和分钟。 */
 export function formatDateTime(value) {
   if (!value) {
     return '—'

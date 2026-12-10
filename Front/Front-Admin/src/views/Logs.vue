@@ -231,7 +231,7 @@ const batchActions = computed(() => {
         empty-text="暂无记录"
       >
         <el-table-column v-if="batchActions.length" type="selection" width="48" fixed="left" :selectable="batch?.selectable" />
-        <el-table-column prop="logId" label="ID" min-width="100" align="center" show-overflow-tooltip />
+        <el-table-column prop="logId" label="ID" min-width="100" align="right" show-overflow-tooltip />
         <el-table-column label="操作类型" width="150" align="center">
           <template #default="{ row }">
             <el-tag
@@ -265,10 +265,10 @@ const batchActions = computed(() => {
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="操作时间" width="180">
+        <el-table-column label="操作时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.operationTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="150">
+        <el-table-column label="操作" align="right" width="150">
           <template #default="{ row }">
             <el-button type="primary" link @click="view(row)">详情</el-button>
             <el-button type="danger" v-if="can('sys:log:delete', true)" link @click="remove(row)">删除</el-button>
@@ -315,7 +315,7 @@ const batchActions = computed(() => {
 <style scoped>
 .operation-type.el-tag--primary {
   --el-tag-text-color: #409eff;
-  --el-tag-bg-color: #ecf5ff;
-  --el-tag-border-color: #b3d8ff;
+  --el-tag-bg-color: var(--admin-accent-bg);
+  --el-tag-border-color: var(--admin-border);
 }
 </style>

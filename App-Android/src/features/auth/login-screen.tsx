@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,7 +28,7 @@ import { useSession } from '@/session/session';
 export default function LoginScreen() {
   const { state, restore, signOut } = useSession();
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
 
   if (state.phase === 'login') {
     return <LoginForm key={state.generation} initialNotice={state.notice} />;

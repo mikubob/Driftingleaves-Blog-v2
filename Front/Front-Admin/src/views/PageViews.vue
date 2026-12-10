@@ -227,10 +227,10 @@ const batchActions = computed(() => {
         <el-table-column label="来源" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ row.referer || '—' }}</template>
         </el-table-column>
-        <el-table-column label="浏览时间" width="180" align="center">
+        <el-table-column label="浏览时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.viewTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="150" align="center" fixed="right">
+        <el-table-column label="操作" width="150" align="right" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="view(row)">详情</el-button>
             <el-button type="danger" v-if="can('blog:view:delete', true)" link @click="remove(row)">

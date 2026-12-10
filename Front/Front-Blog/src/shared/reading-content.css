@@ -1,8 +1,8 @@
 .rendered-content {
-  --reading-text: #303133;
-  --reading-muted: #606266;
-  --reading-fill: #f5f7fa;
-  --reading-border: #dcdfe6;
+  --reading-text: var(--blog-text);
+  --reading-muted: var(--blog-text2);
+  --reading-fill: var(--blog-hover);
+  --reading-border: var(--blog-border);
   --reading-keyword: #a626a4;
   --reading-string: #267d22;
   --reading-number: #986801;
@@ -10,15 +10,11 @@
   min-width: 0;
   max-width: 100%;
   color: var(--reading-text);
-  line-height: 1.85;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 
 html.dark .rendered-content {
-  --reading-text: #dcdfe6;
-  --reading-muted: #adb2bd;
-  --reading-fill: #262a33;
-  --reading-border: #49505e;
   --reading-keyword: #d8a0df;
   --reading-string: #a4cf8c;
   --reading-number: #e6bb85;
@@ -26,7 +22,7 @@ html.dark .rendered-content {
 }
 
 .rendered-content :is(h1, h2, h3, h4, h5, h6) {
-  margin: 28px 0 12px;
+  margin: 24px 0 12px;
   color: inherit;
   scroll-margin-top: 90px;
 }
@@ -38,7 +34,7 @@ html.dark .rendered-content {
 .rendered-content img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: 8px;
   margin: 8px 0;
 }
 
@@ -47,7 +43,7 @@ html.dark .rendered-content {
   max-width: 100%;
   overflow-x: auto;
   border-collapse: collapse;
-  margin: 14px 0;
+  margin: 16px 0;
   font-size: 14px;
 }
 
@@ -70,8 +66,8 @@ html.dark .rendered-content {
 }
 
 .rendered-content blockquote {
-  margin: 14px 0;
-  padding: 10px 16px;
+  margin: 16px 0;
+  padding: 12px 16px;
   border-left: 3px solid var(--reading-muted);
   color: var(--reading-muted);
   background: var(--reading-fill);
@@ -80,7 +76,7 @@ html.dark .rendered-content {
 .rendered-content .reading-code {
   margin: 16px 0;
   border: 1px solid var(--reading-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--reading-fill);
   color: var(--reading-text);
   overflow: hidden;
@@ -128,7 +124,7 @@ html.dark .rendered-content {
 }
 
 .reading-code :is(summary, button, pre):focus-visible {
-  outline: 2px solid var(--reading-title);
+  outline: 2px solid var(--blog-accent);
   outline-offset: -2px;
 }
 

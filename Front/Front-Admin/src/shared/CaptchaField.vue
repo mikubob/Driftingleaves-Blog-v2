@@ -88,7 +88,7 @@ onBeforeUnmount(() => controller?.abort())
 <style scoped>
 .captcha-field {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 12px 0;
   min-width: 0;
   font-size: 14px;
@@ -97,16 +97,16 @@ onBeforeUnmount(() => controller?.abort())
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .captcha-controls input {
   box-sizing: border-box;
   flex: 1;
   min-width: 100px;
   width: 120px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--el-border-color, #c5c8ce);
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--el-text-color-primary, #303133);
   background: var(--el-bg-color, #fff);
   font: inherit;
@@ -121,14 +121,14 @@ onBeforeUnmount(() => controller?.abort())
   min-width: 125px;
   min-height: 50px;
   border: 1px solid var(--el-border-color, #c5c8ce);
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--el-text-color-primary, #303133);
   background: var(--el-bg-color, #fff);
   cursor: pointer;
   overflow: hidden;
 }
 .captcha-question {
-  padding: 10px;
+  padding: 12px;
   font-size: 18px;
 }
 .captcha-controls img {
@@ -138,6 +138,6 @@ onBeforeUnmount(() => controller?.abort())
 }
 .captcha-error {
   margin: 0;
-  color: #c0392b;
+  color: var(--admin-danger);
 }
 </style>

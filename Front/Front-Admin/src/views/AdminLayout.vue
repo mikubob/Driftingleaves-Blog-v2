@@ -1,13 +1,16 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElBreadcrumb, ElBreadcrumbItem, ElMessage, ElMessageBox } from 'element-plus'
+import { ElBreadcrumb, ElBreadcrumbItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage, ElMessageBox } from 'element-plus'
+import { Moon, Sunny } from '@element-plus/icons-vue'
 import 'element-plus/es/components/breadcrumb/style/css'
 import 'element-plus/es/components/breadcrumb-item/style/css'
+import 'element-plus/es/components/dropdown/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import { session, logout } from '../session.js'
 import { allowedPages } from '../navigation.js'
+import { isDark, setThemeMode, themeMode, themeModes } from '../theme.js'
 import NavMenu from '../components/NavMenu.vue'
 
 const route = useRoute()
@@ -106,10 +109,13 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
     <!-- 左侧菜单 -->
     <aside :class="['sidebar', { collapsed, 'mobile-open': mobileOpen }]" aria-label="后台导航">
       <div class="sidebar-logo">
-        <span v-if="!collapsed || isMobile" class="logo-text">管理控制台</span>
-        <span v-else class="logo-icon">
-          <span class="iconfont icon-guanliduan" aria-hidden="true" />
+        <span class="brand-symbol" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="28" height="28">
+            <rect width="48" height="48" rx="12" fill="currentColor" />
+            <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="var(--admin-action-text, #fafafa)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </span>
+        <span v-if="!collapsed || isMobile" class="logo-text">管理控制台</span>
       </div>
 
       <nav class="sidebar-nav">
@@ -161,6 +167,24 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
         </div>
         <div class="topbar-title">{{ $route.meta.title }}</div>
         <div class="topbar-right">
+          <el-dropdown trigger="click" @command="setThemeMode">
+            <button
+              class="theme-button"
+              type="button"
+              :aria-label="`切换主题，当前${themeModes[themeMode]}`"
+              title="切换主题"
+            >
+              <Moon v-if="isDark" aria-hidden="true" />
+              <Sunny v-else aria-hidden="true" />
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-for="(label, mode) in themeModes" :key="mode" :command="mode">
+                  {{ label }}{{ themeMode === mode ? '（当前）' : '' }}
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <router-link class="user-name" to="/account">
             <span class="iconfont icon-user" aria-hidden="true" />
             {{ session.user?.nickname || '管理员' }}
@@ -200,7 +224,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   display: flex;
   height: 100vh;
   height: 100dvh;
-  background-color: #f5f7fa;
+  background-color: var(--admin-bg);
   overflow: hidden;
 }
 
@@ -211,8 +235,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 /* 侧边栏 */
 .sidebar {
   width: 220px;
-  background-color: #ffffff;
-  border-right: 1px solid #e4e7ed;
+  background-color: var(--admin-card);
+  border-right: 1px solid var(--admin-border);
   display: flex;
   flex-direction: column;
   transition: width 0.25s ease;
@@ -224,21 +248,25 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .sidebar-logo {
-  height: 60px;
+  height: 64px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-bottom: 1px solid #e4e7ed;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--admin-border-light);
   font-size: 16px;
   font-weight: 700;
-  color: #303133;
+  color: var(--admin-text-1);
   letter-spacing: 1px;
   white-space: nowrap;
   overflow: hidden;
 }
 
-.logo-icon .iconfont {
-  font-size: 22px;
+
+.sidebar.collapsed .sidebar-logo {
+  justify-content: center;
+  padding: 0;
 }
 
 .sidebar-nav {
@@ -247,12 +275,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   overflow-y: auto;
 }
 
-.nav-item {
+.sidebar :deep(.nav-item) {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  color: #606266;
+  color: var(--admin-text-2);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -264,18 +292,19 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   overflow: hidden;
 }
 
-.nav-item:hover {
-  background-color: #f5f7fa;
-  color: #303133;
+.sidebar :deep(.nav-item:hover) {
+  background-color: var(--admin-hover);
+  color: var(--admin-text-1);
 }
 
-.nav-item.active {
-  background-color: #f5f7fa;
-  color: #000000;
+.sidebar :deep(.nav-item.active) {
+  background-color: var(--admin-accent-bg);
+  color: var(--admin-accent);
   font-weight: 600;
 }
 
-.nav-item .iconfont {
+.sidebar :deep(.nav-item .iconfont),
+.sidebar :deep(.nav-item .el-icon) {
   width: 20px;
   height: 20px;
   font-size: 20px;
@@ -291,7 +320,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   align-items: center;
   justify-content: center;
   border: none;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--admin-border);
   background: transparent;
   cursor: pointer;
   color: var(--admin-text-3);
@@ -299,7 +328,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .collapse-btn:hover {
-  color: #303133;
+  color: var(--admin-text-1);
 }
 
 /* 顶部栏 */
@@ -312,9 +341,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .topbar {
-  height: 60px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #e4e7ed;
+  height: 64px;
+  background-color: var(--admin-card);
+  border-bottom: 1px solid var(--admin-border-light);
   padding: 0 24px;
   display: flex;
   align-items: center;
@@ -328,6 +357,29 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   display: none;
 }
 
+.theme-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  color: var(--admin-text-2);
+  background: var(--admin-card);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.theme-button:hover {
+  background: var(--admin-hover);
+  color: var(--admin-text-1);
+}
+
+.theme-button svg {
+  width: 20px;
+  height: 20px;
+}
+
 .topbar-right {
   display: flex;
   align-items: center;
@@ -339,47 +391,47 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   align-items: center;
   height: 40px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 12px;
   gap: 8px;
   font-size: 14px;
-  color: #606266;
+  color: var(--admin-text-2);
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .user-name:hover {
-  background-color: #f5f7fa;
-  color: #303133;
+  background-color: var(--admin-hover);
+  color: var(--admin-text-1);
 }
 
 .user-name .iconfont {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .logout-btn {
   display: inline-flex;
   align-items: center;
   height: 40px;
-  gap: 6px;
+  gap: 8px;
   background: none;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  padding: 6px 12px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  padding: 0 12px;
   font-size: 13px;
-  color: #606266;
+  color: var(--admin-text-2);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .logout-btn:hover {
-  border-color: #000000;
-  color: #000000;
+  border-color: var(--admin-danger);
+  color: var(--admin-danger);
 }
 
 /* 主内容 */
 .page-main {
   flex: 1;
   overflow-y: auto;
-  padding: clamp(16px, 2vw, 24px);
+  padding: 24px;
 }
 
 .page-main.editor-page {
@@ -424,12 +476,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
     width: 56px;
   }
 
-  .nav-item {
-    padding: 11px 18px;
-  }
-
   .topbar {
-    padding: 0 18px;
+    padding: 0 16px;
   }
 }
 
@@ -456,13 +504,10 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
     transform: translateX(0);
   }
 
+  .sidebar.collapsed .sidebar-logo,
   .sidebar-logo {
     justify-content: flex-start;
-    padding: 0 18px;
-  }
-
-  .nav-item {
-    padding: 12px 18px;
+    padding: 0 16px;
   }
 
   .collapse-btn {
@@ -471,21 +516,21 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 
   .topbar {
     height: 56px;
-    padding: 0 14px;
+    padding: 0 12px;
   }
 
   .mobile-menu-btn {
     position: relative;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    border: 1px solid #e4e7ed;
-    border-radius: 8px;
-    background: #fff;
-    color: #303133;
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
+    background: var(--admin-card);
+    color: var(--admin-text-1);
   }
 
   .hamburger-bar,
@@ -508,11 +553,11 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   }
 
   .hamburger-bar::before {
-    top: -5px;
+    top: -4px;
   }
 
   .hamburger-bar::after {
-    top: 5px;
+    top: 4px;
   }
 
   .mobile-menu-btn.is-open .hamburger-bar {
@@ -520,11 +565,11 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   }
 
   .mobile-menu-btn.is-open .hamburger-bar::before {
-    transform: translateY(5px) rotate(45deg);
+    transform: translateY(4px) rotate(45deg);
   }
 
   .mobile-menu-btn.is-open .hamburger-bar::after {
-    transform: translateY(-5px) rotate(-45deg);
+    transform: translateY(-4px) rotate(-45deg);
   }
 
   .topbar-breadcrumb {
@@ -536,7 +581,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    color: #303133;
+    color: var(--admin-text-1);
     font-size: 15px;
     font-weight: 700;
     text-overflow: ellipsis;
@@ -555,8 +600,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   }
 
   .logout-btn {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     justify-content: center;
     padding: 0;
   }
@@ -566,7 +611,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   }
 
   .page-main {
-    padding: 14px;
+    padding: 16px;
   }
 
   .page-main.editor-page {
@@ -576,15 +621,16 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 
 @media (max-width: 520px) {
   .topbar {
-    padding: 0 10px;
+    gap: 8px;
+    padding: 0 8px;
   }
 
   .user-name {
-    max-width: 86px;
+    max-width: 88px;
   }
 
   .page-main {
-    padding: 10px;
+    padding: 12px;
   }
 
   .page-main.editor-page {
@@ -593,7 +639,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .sidebar :deep(.nav-group-title) {
-  padding: 12px 20px 6px;
+  padding: 12px 16px 8px;
   color: var(--admin-text-3);
   font-size: 11px;
 }
@@ -604,7 +650,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
 }
 
 .account-link {
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--admin-border);
 }
 
 .sidebar-scrim {

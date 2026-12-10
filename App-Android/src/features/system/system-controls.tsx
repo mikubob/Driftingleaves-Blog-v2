@@ -1,7 +1,7 @@
 import { ActionRow } from '@/components/action-row';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { systemRequest, type SystemRecord } from '@/api/system';
 import { FilterOptionGroup } from '@/components/filter-drawer';
@@ -52,7 +52,7 @@ export function toggleId(ids: readonly string[], id: string) {
 /** 系统管理通用卡片容器。 */
 export function Panel({ children }: { children: ReactNode }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   return (
     <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.hairline }, cardShadow(isDark)]}>
       {children}
@@ -92,7 +92,7 @@ export function Fields({
               multiline && styles.multilineInput,
               {
                 color: colors.text,
-                borderColor: focusedKey === key ? colors.selectionBorder : colors.border,
+                borderColor: focusedKey === key ? colors.info : colors.border,
                 backgroundColor: colors.background,
               },
             ]}

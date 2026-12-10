@@ -105,10 +105,10 @@ onBeforeUnmount(() => controller?.abort())
   min-width: 100px;
   width: 120px;
   padding: 10px 12px;
-  border: 1px solid var(--el-border-color, #c5c8ce);
+  border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  color: var(--el-text-color-primary, #303133);
-  background: var(--el-bg-color, #fff);
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
   font: inherit;
 }
 .captcha-controls input:focus,
@@ -120,10 +120,10 @@ onBeforeUnmount(() => controller?.abort())
   padding: 0;
   min-width: 125px;
   min-height: 50px;
-  border: 1px solid var(--el-border-color, #c5c8ce);
+  border: 1px solid var(--el-border-color);
   border-radius: 6px;
-  color: var(--el-text-color-primary, #303133);
-  background: var(--el-bg-color, #fff);
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
   cursor: pointer;
   overflow: hidden;
 }

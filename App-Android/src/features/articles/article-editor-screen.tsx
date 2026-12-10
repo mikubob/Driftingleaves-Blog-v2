@@ -10,7 +10,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -102,7 +101,7 @@ export default function ArticleEditorRoute() {
 /** 文章编辑器主体：支持新建草稿、编辑保存、并发冲突合并、插图上传、原生预览与发布。 */
 function ArticleEditor({ id }: { id?: string }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const focused = useIsFocused();
   const { state, restore } = useSession();
   const account = state.phase === 'ready' ? state.account : undefined;

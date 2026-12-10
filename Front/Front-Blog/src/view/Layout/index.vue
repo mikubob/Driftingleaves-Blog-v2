@@ -87,7 +87,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 <template>
   <div class="blog-layout">
-    <BlogHeader />
+    <BlogHeader :over-image="route.name !== 'article' || Boolean(articleCover)" />
     <HeroBanner :cover-image="articleCover" :title="articleTitle" :meta="articleMeta" />
     <div v-if="blogStore.loadError" role="alert">
       {{ blogStore.loadError }}
@@ -199,7 +199,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 
 @media (max-width: 768px) {
   .main-inner {
-    padding: 20px 16px;
+    padding: 16px;
   }
   .back-to-top {
     right: 16px;

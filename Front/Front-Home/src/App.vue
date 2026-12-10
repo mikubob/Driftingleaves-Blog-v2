@@ -26,10 +26,38 @@ const failedAvatar = ref('')
 const failedIcons = reactive(new Set())
 const currentYear = new Date().getFullYear()
 const isMailto = (url) => /^mailto:/i.test(url || '')
+const themeStorageKey = 'dl-home-theme'
+const colorScheme = window.matchMedia('(prefers-color-scheme: dark)')
+let preferredTheme
+try {
+  const savedTheme = localStorage.getItem(themeStorageKey)
+  if (savedTheme === 'light' || savedTheme === 'dark') {
+    preferredTheme = savedTheme
+  }
+} catch {
+  // 禁用存储时仍允许在当前页面切换。
+}
+const theme = ref(preferredTheme ?? (colorScheme.matches ? 'dark' : 'light'))
 
 const profile = computed(() => resources.profile.data)
 const site = computed(() => resources.config.data)
 const displayName = computed(() => profile.value?.nickname || site.value?.title || 'DriftingLeaves')
+const linkGroups = computed(() => {
+  const website = profile.value?.website
+  const socials = resources.socials.data.filter((item) => item.url !== website)
+  const coreLinks = socials.filter((item) =>
+    /博客|简历|\b(?:blog|cv)\b/i.test(item.name) || /^(?:blog|boke|cv|jianli)$/i.test(item.icon || ''),
+  )
+  const mainLinks = (coreLinks.length ? coreLinks : socials).slice(0, 2)
+  const primary = website
+    ? [...mainLinks, { socialId: 'website', name: '个人网站', icon: 'globe', url: website }]
+    : mainLinks
+
+  return [
+    { name: '主要入口', primary: true, items: primary },
+    { name: '社交与外部链接', primary: false, items: socials.filter((item) => !mainLinks.includes(item)) },
+  ]
+})
 const copyrightYears = computed(() => {
   const startYear = site.value?.startDate?.slice(0, 4)
   if (startYear && Number(startYear) < currentYear) {
@@ -64,7 +92,30 @@ async function loadResource(name) {
   }
 }
 
+function applyTheme(value) {
+  theme.value = value
+  document.documentElement.dataset.theme = value
+}
+
+function toggleTheme() {
+  preferredTheme = theme.value === 'dark' ? 'light' : 'dark'
+  applyTheme(preferredTheme)
+  try {
+    localStorage.setItem(themeStorageKey, preferredTheme)
+  } catch {
+    // 写入失败时仍保留本页偏好。
+  }
+}
+
+function followSystemTheme(event) {
+  if (!preferredTheme) {
+    applyTheme(event.matches ? 'dark' : 'light')
+  }
+}
+
 onMounted(async () => {
+  applyTheme(theme.value)
+  colorScheme.addEventListener('change', followSystemTheme)
   await Promise.all(Object.keys(loaders).map(loadResource))
   if (controller.signal.aborted) {
     return
@@ -86,7 +137,10 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => controller.abort())
+onBeforeUnmount(() => {
+  controller.abort()
+  colorScheme.removeEventListener('change', followSystemTheme)
+})
 setRequestFailureHandler((error) => {
   requestFailure.value ??= error
   connection.stop()
@@ -100,6 +154,11 @@ onBeforeUnmount(() => setRequestFailureHandler())
     <a class="skip-link" href="#home">跳至主页内容</a>
     <div class="home-container">
       <main id="home" class="card" tabindex="-1" aria-label="个人主页">
+        <button type="button" class="theme-button"
+          :aria-label="theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+          :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
+          <HomeIcon :name="theme === 'dark' ? 'sun' : 'moon'" />
+        </button>
         <section class="profile" aria-label="个人介绍" :aria-busy="resources.profile.loading">
           <div class="avatar-container" :class="{ skeleton: resources.profile.loading }">
             <img v-if="profile?.avatar && failedAvatar !== profile.avatar"
@@ -131,10 +190,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
             <p v-if="profile.location" class="location">
               <HomeIcon name="location" />{{ profile.location }}
             </p>
-            <div v-if="profile.website || profile.githubUrl || profile.publicEmail" class="contacts" aria-label="公开联系方式">
-              <a v-if="profile.website" :href="profile.website" target="_blank" rel="noopener noreferrer">
-                <HomeIcon name="globe" />个人网站
-              </a>
+            <div v-if="profile.githubUrl || profile.publicEmail" class="contacts" aria-label="公开联系方式">
               <a v-if="profile.githubUrl" :href="profile.githubUrl" target="_blank" rel="noopener noreferrer">
                 <HomeIcon name="github" />GitHub
               </a>
@@ -149,31 +205,38 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </template>
         </section>
 
-        <section class="social-section" aria-label="社交链接" :aria-busy="resources.socials.loading">
+        <section class="social-section" aria-label="站点与社交链接" :aria-busy="resources.socials.loading">
+          <template v-for="group in linkGroups" :key="group.name">
+            <nav v-if="group.items.length" :class="group.primary ? 'primary-links' : 'links'" :aria-label="group.name">
+              <a v-for="(item, index) in group.items" :key="item.socialId"
+                class="link" :class="{ 'primary-link': group.primary }" :href="item.url"
+                :target="isMailto(item.url) ? undefined : '_blank'"
+                :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
+                :style="{ '--link-index': Math.min(index, 10) }">
+                <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
+                  class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
+                  @error="failedIcons.add(item.icon)" />
+                <HomeIcon v-else :name="item.icon || 'link'" />
+                <span>{{ item.name }}</span>
+              </a>
+            </nav>
+          </template>
           <template v-if="resources.socials.loading">
             <p class="sr-only" role="status">正在加载社交链接…</p>
+            <div v-if="!profile?.website" class="primary-links" aria-hidden="true">
+              <span v-for="index in 2" :key="index" class="skeleton skeleton-primary-link"></span>
+            </div>
             <div class="links" aria-hidden="true">
-              <span v-for="index in 4" :key="index" class="skeleton skeleton-link"></span>
+              <span v-for="index in 2" :key="index" class="skeleton skeleton-link"></span>
             </div>
           </template>
           <div v-else-if="resources.socials.error" class="feedback" role="status">
             <p>社交链接加载失败：{{ resources.socials.error }}</p>
             <button type="button" @click="loadResource('socials')">重新加载社交链接</button>
           </div>
-          <nav v-else-if="resources.socials.data.length" class="links" aria-label="站点与社交导航">
-            <a v-for="(item, index) in resources.socials.data" :key="item.socialId"
-              class="link" :href="item.url"
-              :target="isMailto(item.url) ? undefined : '_blank'"
-              :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
-              :style="{ '--link-index': Math.min(index, 10) }">
-              <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
-                class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
-                @error="failedIcons.add(item.icon)" />
-              <HomeIcon v-else :name="item.icon || 'link'" />
-              <span>{{ item.name }}</span>
-            </a>
-          </nav>
-          <p v-else class="empty-state" role="status">暂无公开社交链接。</p>
+          <p v-else-if="!resources.socials.data.length && !profile?.website" class="empty-state" role="status">
+            暂无公开站点与社交链接。
+          </p>
         </section>
 
         <footer :aria-busy="resources.config.loading">
@@ -183,6 +246,12 @@ onBeforeUnmount(() => setRequestFailureHandler())
             <button type="button" @click="loadResource('config')">重新加载站点信息</button>
           </div>
           <div class="beian-info">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="20" height="20">
+                <rect width="48" height="48" rx="12" fill="currentColor" />
+                <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="var(--brand-mark-stroke, #fafafa)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
             <span v-if="site?.publicSecurityRecord">{{ site.publicSecurityRecord }}</span>
             <a v-if="site?.icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
               {{ site.icp }}

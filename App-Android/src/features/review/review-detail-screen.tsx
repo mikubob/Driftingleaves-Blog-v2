@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -75,7 +74,7 @@ function Conversation({
   canModerate: boolean;
 }) {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { restore, reviewChanged, replyDrafts } = useSession();
   const [detail, setDetail] = useState<Detail>();
   const [busy, setBusy] = useState(false);
@@ -237,7 +236,7 @@ function Conversation({
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.hairline, backgroundColor: colors.glass }]}>
+      <View style={[styles.header, { borderBottomColor: colors.hairline, backgroundColor: colors.surface }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={goBack} style={styles.back}>
           <SymbolView
             name={{ ios: 'chevron.left', android: 'chevron_left' }}
@@ -340,8 +339,8 @@ function Conversation({
                   style={[
                     styles.card,
                     {
-                      backgroundColor: selected ? colors.selectionSurface : colors.surface,
-                      borderColor: selected ? colors.selectionBorder : colors.hairline,
+                      backgroundColor: selected ? colors.infoSoft : colors.surface,
+                      borderColor: selected ? colors.info : colors.hairline,
                       borderWidth: selected ? 1.5 : 1,
                     },
                     cardShadow(isDark),
@@ -350,12 +349,12 @@ function Conversation({
                     <View
                       style={[
                         styles.avatar,
-                        { backgroundColor: selected ? colors.action : colors.backgroundElement },
+                        { backgroundColor: selected ? colors.info : colors.backgroundElement },
                       ]}>
                       <ThemedText
                         style={[
                           styles.avatarText,
-                          { color: selected ? colors.actionText : colors.text },
+                          { color: selected ? (isDark ? colors.background : colors.textOnPrimary) : colors.text },
                         ]}>
                         {Array.from(nickname)[0]}
                       </ThemedText>
@@ -416,7 +415,7 @@ function Conversation({
                   styles.replyInput,
                   {
                     backgroundColor: colors.background,
-                    borderColor: replyFocused ? colors.selectionBorder : colors.border,
+                    borderColor: replyFocused ? colors.info : colors.border,
                     color: colors.text,
                   },
                 ]}

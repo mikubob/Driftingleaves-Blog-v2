@@ -1,17 +1,19 @@
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  PanResponder,
+  Platform,
   Pressable,
-  ScrollView,
-  StyleSheet,
   useWindowDimensions,
+  StyleSheet,
   View,
 } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, useNativeGesture, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -24,6 +26,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { MaxContentWidth, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { sheetDestination } from '@/lib/sheet-destination';
 import { hapticLight } from '@/lib/haptics';
 
 type BottomSheetProps = {
@@ -44,23 +47,31 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const [availableHeight, setAvailableHeight] = useState(height);
   const [expanded, setExpanded] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(0);
+  const panelHeight = Math.round(availableHeight * 0.9);
+  const collapsedHeight = Math.round(availableHeight * 0.66);
+  const collapsedOffset = panelHeight - collapsedHeight;
+  const detent = compact || expanded ? 0 : collapsedOffset;
+
   const closing = useSharedValue(false);
   const scrimOpacity = useSharedValue(0);
   const translateY = useSharedValue(height);
-  const sheetHeight = useSharedValue(Math.round(height * 0.66));
+  const scrollY = useSharedValue(0);
+  const headerHeight = useSharedValue(0);
+  const startsOnHeader = useSharedValue(false);
+  const dragOrigin = useSharedValue<number | null>(null);
+  const dragStart = useSharedValue(0);
 
   useEffect(() => {
     scrimOpacity.set(withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) }));
-    translateY.set(withSpring(0, { damping: 24, stiffness: 260, mass: 0.85 }));
-  }, [scrimOpacity, translateY]);
+  }, [scrimOpacity]);
 
   useEffect(() => {
-    if (compact) return;
-    const targetHeight = Math.round(height * (expanded ? 0.9 : 0.66));
-    sheetHeight.set(withSpring(targetHeight, { damping: 24, stiffness: 260, mass: 0.85 }));
-  }, [compact, expanded, height, sheetHeight]);
+    if (!closing.get()) translateY.set(withSpring(detent, { damping: 24, stiffness: 260, mass: 0.85 }));
+  }, [closing, detent, translateY]);
 
   const dismiss = useCallback(() => {
     if (dismissDisabled || closing.get()) return;
@@ -68,14 +79,12 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
     setDismissing(true);
     scrimOpacity.set(withTiming(0, { duration: 160, easing: Easing.in(Easing.quad) }));
     translateY.set(
-      withTiming(height, { duration: 180, easing: Easing.in(Easing.cubic) }, (finished) => {
+      withTiming(availableHeight, { duration: 180, easing: Easing.in(Easing.cubic) }, (finished) => {
         'worklet';
-        if (finished) {
-          scheduleOnRN(close);
-        }
+        if (finished) scheduleOnRN(close);
       }),
     );
-  }, [close, closing, dismissDisabled, height, scrimOpacity, translateY]);
+  }, [availableHeight, close, closing, dismissDisabled, scrimOpacity, translateY]);
 
   const scrimStyle = useAnimatedStyle(() => ({
     opacity: scrimOpacity.value,
@@ -83,140 +92,178 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
 
   const panelStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
-    ...(compact ? {} : { height: sheetHeight.value }),
   }));
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          !dismissDisabled && !dismissing && !closing.get() && Math.abs(gesture.dy) > 8,
-        onPanResponderMove: (_, gesture) => {
-          if (closing.get()) return;
-          if (gesture.dy > 0) {
-            translateY.set(gesture.dy);
-          } else if (!compact) {
-            translateY.set(Math.max(-28, gesture.dy * 0.25));
-          }
-        },
-        onPanResponderRelease: (_, { dy, vy }) => {
-          if (closing.get()) return;
-          if (dismissDisabled || dismissing) {
-            translateY.set(withSpring(0, { damping: 24, stiffness: 280 }));
-            return;
-          }
-          if (!compact && dy < -35) {
-            if (!expanded) hapticLight();
-            setExpanded(true);
-            translateY.set(withSpring(0, { damping: 24, stiffness: 280 }));
-            return;
-          }
-          if (!compact && expanded) {
-            if (dy > height * 0.45 || (vy > 1.5 && dy > 160)) {
-              dismiss();
-              return;
-            }
-            if (dy > 45) {
-              hapticLight();
-              setExpanded(false);
-            }
-            translateY.set(withSpring(0, { damping: 24, stiffness: 280 }));
-            return;
-          }
-          const dismissThreshold = Math.min(200, height * 0.25);
-          if (dy > dismissThreshold || (vy > 1.1 && dy > 60)) {
-            dismiss();
-            return;
-          }
-          translateY.set(withSpring(0, { damping: 24, stiffness: 280 }));
-        },
-        onPanResponderTerminate: () => {
-          if (closing.get()) return;
-          translateY.set(withSpring(0, { damping: 24, stiffness: 280 }));
-        },
-      }),
-    [closing, compact, dismiss, dismissDisabled, dismissing, expanded, height, translateY],
-  );
+  const footerStyle = useAnimatedStyle(() => ({
+    // 抵消停靠点之间的位移，底部操作栏保持贴住安全区。
+    transform: [{ translateY: -Math.min(translateY.value, collapsedOffset) }],
+  }));
 
-  const heightStyle = compact ? styles.compactSheet : undefined;
+  const onScroll = useAnimatedScrollHandler(({ contentOffset }) => {
+    scrollY.value = contentOffset.y;
+  });
+
+  function changeDetent(nextExpanded: boolean) {
+    hapticLight();
+    setExpanded(nextExpanded);
+  }
+
+  const nativeScroll = useNativeGesture({});
+  const pan = usePanGesture({
+    enabled: !dismissDisabled && !dismissing,
+    activeOffsetY: [-8, 8],
+    failOffsetX: [-16, 16],
+    simultaneousWith: nativeScroll,
+    onBegin: ({ y }) => {
+      'worklet';
+      startsOnHeader.value = y <= headerHeight.value;
+      dragOrigin.value = null;
+    },
+    onUpdate: ({ translationY, changeY }) => {
+      'worklet';
+      if (closing.value) return;
+      if (dragOrigin.value === null) {
+        // 内容先正常滚动，到顶后向下继续拖动时才移动抽屉。
+        if (!startsOnHeader.value && (scrollY.value > 0 || changeY <= 0)) return;
+        cancelAnimation(translateY);
+        dragStart.value = translateY.value;
+        dragOrigin.value = translationY - changeY;
+      }
+      const position = dragStart.value + translationY - dragOrigin.value;
+      translateY.set(Math.max(0, position));
+    },
+    onDeactivate: ({ translationY, velocityY, canceled }) => {
+      'worklet';
+      if (dragOrigin.value === null || closing.value) return;
+      const dy = translationY - dragOrigin.value;
+      dragOrigin.value = null;
+      if (!canceled) {
+        const destination = sheetDestination(compact, expanded, dy, velocityY, availableHeight);
+        if (destination === 'dismiss') {
+          scheduleOnRN(dismiss);
+          return;
+        }
+        if (destination === 'expand' || destination === 'collapse') {
+          scheduleOnRN(changeDetent, destination === 'expand');
+          return;
+        }
+      }
+      translateY.set(withSpring(detent, { damping: 24, stiffness: 260, mass: 0.85 }));
+    },
+  });
+
+  const footerContent = footer && <View style={[styles.footer, { borderTopColor: colors.hairline }]}>{footer}</View>;
 
   return (
-    <Modal transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
-      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}>
-          <Pressable accessible={false} disabled={dismissDisabled || dismissing} style={StyleSheet.absoluteFill} onPress={dismiss} />
-        </Animated.View>
-        <Animated.View
-          pointerEvents={dismissing ? 'none' : 'auto'}
-          style={[
-            styles.sheetFrame,
-            heightStyle,
-            { backgroundColor: colors.sheet, borderTopColor: colors.hairline },
-            panelStyle,
-          ]}>
+    <Modal transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
+      <GestureHandlerRootView style={styles.root}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.root}>
           <View
-            style={[
-              compact ? styles.compactInner : styles.fullInner,
-              { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
-            ]}
-            accessibilityViewIsModal>
-            <View {...panResponder.panHandlers} style={[styles.dragRegion, { borderBottomColor: colors.hairline }]}>
+            style={styles.overlay}
+            accessibilityViewIsModal
+            onLayout={(event) => setAvailableHeight(event.nativeEvent.layout.height)}>
+            <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }, scrimStyle]}>
               <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={compact ? '关闭抽屉' : expanded ? '缩小抽屉' : '展开抽屉'}
-                accessibilityState={{ disabled: dismissDisabled || dismissing }}
-                hitSlop={{ top: 12, bottom: 16, left: 24, right: 24 }}
+                accessible={false}
                 disabled={dismissDisabled || dismissing}
-                onPress={() => {
-                  if (compact) dismiss();
-                  else {
-                    hapticLight();
-                    setExpanded((current) => !current);
-                  }
-                }}
-                style={styles.handleRow}>
-                <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
-              </Pressable>
-              <View style={styles.headerRow}>
-                <ThemedText accessibilityRole="header" type="heading" style={styles.heading}>
-                  {title}
-                </ThemedText>
-                {headerAction}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="关闭"
-                  accessibilityState={{ disabled: dismissDisabled || dismissing }}
-                  disabled={dismissDisabled || dismissing}
-                  onPress={dismiss}
-                  style={styles.closeHit}>
-                  <View style={[styles.closeCircle, { backgroundColor: colors.backgroundElement }]}>
-                    <SymbolView
-                      name={{ ios: 'xmark', android: 'close' }}
-                      size={15}
-                      tintColor={dismissDisabled ? colors.textMuted : colors.textSecondary}
-                      accessible={false}
-                    />
+                style={StyleSheet.absoluteFill}
+                onPress={dismiss}
+              />
+            </Animated.View>
+            <GestureDetector gesture={pan}>
+              <Animated.View
+                pointerEvents={dismissing ? 'none' : 'auto'}
+                style={[
+                  styles.sheetFrame,
+                  compact ? styles.compactSheet : { height: panelHeight },
+                  { backgroundColor: colors.sheet, borderTopColor: colors.hairline },
+                  panelStyle,
+                ]}>
+                <View style={[
+                  compact ? styles.compactInner : { height: expanded ? panelHeight : collapsedHeight },
+                  { paddingLeft: insets.left, paddingRight: insets.right },
+                ]}>
+                  <View
+                    onLayout={(event) => headerHeight.set(event.nativeEvent.layout.height)}
+                    style={[styles.dragRegion, { borderBottomColor: colors.hairline }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={compact ? '关闭抽屉' : expanded ? '缩小抽屉' : '展开抽屉'}
+                      accessibilityState={{ disabled: dismissDisabled || dismissing }}
+                      hitSlop={{ top: 12, bottom: 16, left: 24, right: 24 }}
+                      disabled={dismissDisabled || dismissing}
+                      onPress={() => {
+                        if (compact) dismiss();
+                        else {
+                          changeDetent(!expanded);
+                        }
+                      }}
+                      style={styles.handleRow}>
+                      <View style={[styles.handle, { backgroundColor: colors.textMuted }]} />
+                    </Pressable>
+                    <View style={styles.headerRow}>
+                      <ThemedText accessibilityRole="header" type="heading" style={styles.heading}>
+                        {title}
+                      </ThemedText>
+                      {headerAction}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="关闭"
+                        accessibilityState={{ disabled: dismissDisabled || dismissing }}
+                        disabled={dismissDisabled || dismissing}
+                        onPress={dismiss}
+                        style={styles.closeHit}>
+                        <View style={[styles.closeCircle, { backgroundColor: colors.backgroundElement }]}>
+                          <SymbolView
+                            name={{ ios: 'xmark', android: 'close' }}
+                            size={15}
+                            tintColor={dismissDisabled ? colors.textMuted : colors.textSecondary}
+                            accessible={false}
+                          />
+                        </View>
+                      </Pressable>
+                    </View>
                   </View>
-                </Pressable>
-              </View>
-            </View>
-            <ScrollView
-              style={styles.scroll}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.content}
-              showsVerticalScrollIndicator={false}>
-              {children}
-            </ScrollView>
-            {footer && <View style={[styles.footer, { borderTopColor: colors.hairline }]}>{footer}</View>}
+                  <GestureDetector gesture={nativeScroll}>
+                    <Animated.ScrollView
+                      style={[styles.scroll, !compact && styles.fullScroll]}
+                      onScroll={onScroll}
+                      scrollEventThrottle={16}
+                      keyboardShouldPersistTaps="handled"
+                      contentContainerStyle={styles.content}
+                      bounces={false}
+                      overScrollMode="never"
+                      showsVerticalScrollIndicator={false}>
+                      {children}
+                    </Animated.ScrollView>
+                  </GestureDetector>
+                  {compact && footerContent}
+                  <View style={{ height: !compact && footer ? footerHeight : insets.bottom }} />
+                </View>
+                {!compact && footerContent && (
+                  <Animated.View
+                    onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+                    style={[styles.fixedFooter, {
+                      backgroundColor: colors.sheet,
+                      paddingBottom: insets.bottom,
+                      paddingLeft: insets.left,
+                      paddingRight: insets.right,
+                    }, footerStyle]}>
+                    {footerContent}
+                  </Animated.View>
+                )}
+              </Animated.View>
+            </GestureDetector>
           </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
-      {toast ? <ToastPill message={toast.message} tone={toast.tone} /> : null}
+        </KeyboardAvoidingView>
+        {toast ? <ToastPill message={toast.message} tone={toast.tone} /> : null}
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -238,9 +285,6 @@ const styles = StyleSheet.create({
   compactSheet: {
     maxHeight: '84%',
   },
-  fullInner: {
-    flex: 1,
-  },
   compactInner: {
     flexShrink: 1,
   },
@@ -250,8 +294,8 @@ const styles = StyleSheet.create({
   },
   handleRow: {
     minHeight: 32,
-    paddingTop: 10,
-    paddingBottom: 6,
+    paddingTop: 12,
+    paddingBottom: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -266,13 +310,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingLeft: 18,
-    paddingRight: 6,
+    paddingHorizontal: 16,
     gap: 8,
   },
   heading: {
     flex: 1,
-    fontSize: 17,
+    fontSize: 16,
     lineHeight: 22,
     fontWeight: '600',
   },
@@ -283,25 +326,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   closeCircle: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scroll: {
     flexShrink: 1,
   },
+  fullScroll: {
+    flex: 1,
+  },
   content: {
-    gap: 14,
-    paddingHorizontal: 18,
-    paddingTop: 16,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 24,
+  },
+  fixedFooter: {
+    position: 'absolute',
+    bottom: 0,
+    width: '100%',
   },
   footer: {
     flexShrink: 0,
-    paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
   },

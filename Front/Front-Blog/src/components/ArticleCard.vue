@@ -1,28 +1,22 @@
 <script setup>
-import { formatDateTime } from '@/format.js'
-defineProps({
+import { computed } from 'vue'
+import { articlePath, formatIsoDate } from '@/format.js'
+const props = defineProps({
   article: { type: Object, required: true }
 })
-const fmtDate = formatDateTime
+const publishDate = computed(() => formatIsoDate(props.article.publishTime))
 </script>
 
 <template>
-  <router-link :to="`/articles/${article.slug}`" class="article-card">
+  <router-link :to="articlePath(article)" class="article-card">
     <div v-if="article.coverImage" class="card-cover">
-      <img :src="article.coverImage" :alt="article.title" loading="lazy" />
+      <img :src="article.coverImage" alt="" loading="lazy" />
     </div>
     <div class="card-body">
-      <span v-if="article.isTop" class="card-pin">
-        <i class="iconfont icon-zhiding" />
-      </span>
       <div class="card-top">
-        <span v-if="article.categoryName" class="card-category">
-          <i class="iconfont icon-folder" /> {{ article.categoryName }}
-        </span>
-        <span class="card-date"
-          ><i class="iconfont icon-time" />
-          {{ fmtDate(article.publishTime) }}</span
-        >
+        <span v-if="article.isTop" class="card-pin">置顶</span>
+        <span v-if="article.categoryName" class="card-category">{{ article.categoryName }}</span>
+        <time v-if="publishDate" :datetime="publishDate">{{ publishDate }}</time>
       </div>
       <h3 class="card-title">{{ article.title }}</h3>
       <p v-if="article.summary" class="card-summary">{{ article.summary }}</p>
@@ -32,17 +26,23 @@ const fmtDate = formatDateTime
         >
       </div>
       <div class="card-meta">
-        <span
-          ><i class="iconfont icon-eye" /> {{ article.viewCount ?? 0 }}</span
-        >
-        <span
-          ><i class="iconfont icon-pinglun" />
-          {{ article.commentCount ?? 0 }}</span
-        >
-        <span class="card-like">
+        <span v-if="article.readingTime">
+          <i class="iconfont icon-time" aria-hidden="true" /> {{ article.readingTime }} 分钟
+        </span>
+        <span :title="'浏览 ' + (article.viewCount ?? 0)">
+          <i class="iconfont icon-eye" aria-hidden="true" />
+          <span class="sr-only">浏览</span>{{ article.viewCount ?? 0 }}
+        </span>
+        <span :title="'评论 ' + (article.commentCount ?? 0)">
+          <i class="iconfont icon-pinglun" aria-hidden="true" />
+          <span class="sr-only">评论</span>{{ article.commentCount ?? 0 }}
+        </span>
+        <span class="card-like" :title="'点赞 ' + (article.likeCount ?? 0)">
+          <span class="sr-only">点赞</span>
           <svg
             viewBox="0 0 24 24"
             class="card-like-icon"
+            aria-hidden="true"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
@@ -51,12 +51,6 @@ const fmtDate = formatDateTime
           </svg>
           {{ article.likeCount ?? 0 }}
         </span>
-        <span v-if="article.wordCount"
-          ><i class="iconfont icon-guidang" /> {{ article.wordCount }} 字</span
-        >
-        <span v-if="article.readingTime"
-          ><i class="iconfont icon-time" /> {{ article.readingTime }} 分钟</span
-        >
       </div>
     </div>
   </router-link>
@@ -66,10 +60,10 @@ const fmtDate = formatDateTime
 .article-card {
   display: flex;
   gap: 0;
-  background: #fff;
-  border-radius: 8px;
+  background: var(--blog-card);
+  border-radius: 16px;
   overflow: hidden;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--blog-border);
   text-decoration: none;
   color: inherit;
   transition:
@@ -88,8 +82,8 @@ const fmtDate = formatDateTime
   }
 }
 .article-card:active {
-  background: #f5f7fa;
-  border-color: #dcdfe6;
+  background: var(--blog-hover);
+  border-color: var(--blog-border);
   transform: scale(0.988);
 }
 
@@ -123,7 +117,7 @@ const fmtDate = formatDateTime
 .card-body {
   flex: 1;
   min-width: 0;
-  padding: 16px 20px;
+  padding: 16px 24px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -133,46 +127,40 @@ const fmtDate = formatDateTime
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--blog-text3);
 }
-.card-top .iconfont {
-  font-size: 12px;
-  margin-right: 2px;
-}
+
 .card-category {
-  color: #606266;
+  color: var(--blog-text2);
   font-weight: 500;
 }
 .card-pin {
-  position: absolute;
-  top: 10px;
-  right: 12px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--blog-hover);
+  color: var(--blog-text2);
+  font-size: 12px;
   font-weight: 600;
-  font-size: 25px;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.card-pin .iconfont {
-  font-size: 25px;
 }
 .card-title {
   font-family: var(--blog-serif);
   font-size: 18px;
   font-weight: 700;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   line-height: 1.4;
-  color: #303133;
+  color: var(--blog-text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .card-summary {
-  font-size: 13.5px;
-  color: #606266;
+  font-size: 14px;
+  color: var(--blog-text2);
   margin: 0 0 8px;
   line-height: 1.65;
   display: -webkit-box;
@@ -183,31 +171,40 @@ const fmtDate = formatDateTime
 .card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 8px;
 }
 .card-tag {
   font-size: 11px;
   color: var(--blog-text3);
-  padding: 1px 6px;
-  background: #f5f7fa;
-  border-radius: 3px;
+  padding: 0 8px;
+  background: var(--blog-hover);
+  border-radius: 8px;
 }
 .card-meta {
   display: flex;
-  gap: 14px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--blog-text3);
   margin-top: auto;
 }
 .card-meta .iconfont {
   font-size: 12px;
-  margin-right: 3px;
+  margin-right: 4px;
 }
 .card-like {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .card-like-icon {
   width: 12px;
@@ -222,16 +219,14 @@ const fmtDate = formatDateTime
   .article-card {
     flex-direction: column;
   }
+  .card-body {
+    padding: 16px;
+  }
   .card-cover {
     width: 100%;
-    min-height: 180px;
+    min-height: 0;
+    aspect-ratio: 3;
   }
 }
 
-@supports (corner-shape: squircle) {
-  /* 连续曲率下适度放大文章卡片圆角。 */
-  .article-card {
-    border-radius: 12px;
-  }
-}
 </style>

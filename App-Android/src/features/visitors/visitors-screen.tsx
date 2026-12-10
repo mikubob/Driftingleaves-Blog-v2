@@ -3,7 +3,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
 import {
   batchBlockVisitors,
@@ -53,7 +53,7 @@ function formatRegion(item: VisitorItem) {
 /** 访客管理页面，支持按封禁状态与地域筛选、查看详情、封禁解封 IP 及删除统计记录。 */
 export default function VisitorsScreen() {
   const colors = useTheme();
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseVisitors(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -726,7 +726,11 @@ export default function VisitorsScreen() {
               {blockTargetHint}
             </ThemedText>
             <View style={styles.field}>
-              <Host matchContents={{ vertical: true }} seedColor={colors.info} style={styles.permanentCheck}>
+              <Host
+                matchContents={{ vertical: true }}
+                seedColor={colors.info}
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={styles.permanentCheck}>
                 <Checkbox label="永久封禁" value={permanentBlock} disabled={busy} onValueChange={(value) => {
                   setPermanentBlock(value);
                   setBlockFormError('');
@@ -762,6 +766,7 @@ export default function VisitorsScreen() {
                   minimumDate={blockPicker.minimumDate}
                   is24Hour
                   accentColor={colors.info}
+                  themeVariant={isDark ? 'dark' : 'light'}
                   positiveButton={{ label: '确定' }}
                   negativeButton={{ label: '取消' }}
                   onDismiss={() => setBlockPicker(null)}

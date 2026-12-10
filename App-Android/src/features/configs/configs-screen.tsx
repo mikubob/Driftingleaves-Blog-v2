@@ -2,7 +2,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 
 import {
   readConfigDetail,
@@ -57,7 +57,7 @@ export default function ConfigsScreen() {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();
   const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
-  const isDark = useColorScheme() === 'dark';
+  const isDark = colors.isDark;
   const { state, restore } = useSession();
   const account = state.phase === 'ready' && canBrowseConfigs(state.account) ? state.account : undefined;
   const generation = account?.generation;
@@ -486,6 +486,7 @@ export default function ConfigsScreen() {
                         presentation="dialog"
                         value={validDateOnly(startDateInput) ? dateForPicker(startDateInput) : new Date()}
                         accentColor={colors.info}
+                        themeVariant={isDark ? 'dark' : 'light'}
                         positiveButton={{ label: '确定' }}
                         negativeButton={{ label: '取消' }}
                         onDismiss={() => setDatePickerOpen(false)}

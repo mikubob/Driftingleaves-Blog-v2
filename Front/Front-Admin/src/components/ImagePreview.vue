@@ -109,10 +109,10 @@ function onImageError() {
   width: 128px;
   max-width: 100%;
   height: 96px;
-  padding: 6px;
-  border: 1px solid #e4e7ed;
-  border-radius: 6px;
-  background: #fafafa;
+  padding: 8px;
+  border: 1px solid var(--admin-border);
+  border-radius: 8px;
+  background: var(--admin-hover);
   color: var(--admin-text-3);
   font-size: 12px;
   text-align: center;
@@ -125,7 +125,7 @@ function onImageError() {
   width: 36px;
   height: 36px;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .image-preview-trigger {

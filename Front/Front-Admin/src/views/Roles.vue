@@ -1,4 +1,5 @@
 <script setup>
+import RowMoreActions from '../components/RowMoreActions.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed } from 'vue'
 import {
   ElAlert,
@@ -230,8 +231,12 @@ const batchActions = computed(() => {
   const actions = []
   if (can('sys:role:update')) {
     actions.push(
-      { label: '批量启用', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量禁用', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。' },
+      {
+        label: '批量启用', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+      },
+      {
+        label: '批量禁用', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。',
+      },
     )
   }
   if (can('sys:role:delete')) {
@@ -318,22 +323,26 @@ const batchActions = computed(() => {
             {{ row.dataScope === 'ALL' ? '全部数据' : '本人数据' }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="110" align="center">
           <template #default="{ row }"><StatusTag :value="row.status" kind="enabled" /></template>
         </el-table-column>
-        <el-table-column label="操作" align="center" width="240">
+        <el-table-column label="操作" align="right" width="240">
           <template #default="{ row }">
             <RowStatusActions :row="row" :actions="batchActions" :batch="batch" :disabled="loading" />
             <el-button type="primary" v-if="can('sys:role:update')" link @click="edit(row)">编辑</el-button>
-            <el-button
-              type="primary"
-              v-if="can('sys:role:grant') && can('sys:permission:query') && can('sys:menu:query')"
-              link
-              @click="grant(row)"
-            >
-              授权
-            </el-button>
-            <el-button type="danger" v-if="can('sys:role:delete')" link @click="remove(row)">删除</el-button>
+            <RowMoreActions :items="[
+              {
+                label: '授权',
+                allowed: can('sys:role:grant') && can('sys:permission:query') && can('sys:menu:query'),
+                run: () => grant(row),
+              },
+              {
+                label: '删除',
+                allowed: can('sys:role:delete'),
+                run: () => remove(row),
+                danger: true,
+              },
+            ]" />
           </template>
         </el-table-column>
       </el-table>
