@@ -1,6 +1,7 @@
 package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.result.Result;
 import com.xuan.service.ICaptchaService;
 import com.xuan.vo.ArithmeticCaptchaVO;
@@ -29,7 +30,7 @@ public class CaptchaController {
      * @return 图形验证码结果
      */
     @GetMapping({"/admin/auth/captcha", "/blog/auth/captcha", "/mobile-admin/auth/captcha"})
-    @RateLimit(value = "captcha", limit = 30)
+    @RateLimit(value = RateLimitDefaults.CAPTCHA, limit = RateLimitDefaults.CAPTCHA_LIMIT)
     public ResponseEntity<Result<CaptchaVO>> create(HttpServletRequest request) {
         log.info("生成登录图形验证码");
         boolean mobile = "/mobile-admin/auth/captcha".equals(request.getServletPath());
@@ -45,7 +46,7 @@ public class CaptchaController {
      * @return 算术验证码结果
      */
     @GetMapping("/blog/auth/math-captcha")
-    @RateLimit(value = "captcha", limit = 30)
+    @RateLimit(value = RateLimitDefaults.CAPTCHA, limit = RateLimitDefaults.CAPTCHA_LIMIT)
     public ResponseEntity<Result<ArithmeticCaptchaVO>> arithmetic() {
         log.info("生成算术验证码");
         ArithmeticCaptchaVO captcha = captchaService.createArithmeticCaptcha();

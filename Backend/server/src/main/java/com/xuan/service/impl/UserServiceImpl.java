@@ -8,7 +8,14 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.AccessManagementMessages;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.BuiltInRole;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.LoginMethod;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
@@ -25,6 +32,7 @@ import com.xuan.dto.UserRolesDTO;
 import com.xuan.entity.SysRole;
 import com.xuan.entity.SysUser;
 import com.xuan.entity.SysUserOauth;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.location.IpLocationResolver;
 import com.xuan.mapper.AuthorizationMapper;
@@ -40,8 +48,8 @@ import com.xuan.result.Result;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.FileReferences;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.session.SessionManager.MobileDevice;
+import com.xuan.session.SessionManager;
 import com.xuan.store.EmailCodeStore;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -63,6 +71,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -142,7 +151,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         requireAdmin("sys:user:query");
         SysUser user = userMapper.selectById(userId);
         if (user == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
         }
         return adminProfile(user);
     }
@@ -152,7 +161,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     public List<MobileDevice> adminMobileDevices(long userId) {
         requireAdmin("sys:user:update");
         if (userMapper.selectById(userId) == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
         }
         return sessionManager.mobileDevices(userId);
     }
@@ -160,7 +169,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     /** 锁住目标账号并复核权限后，按设备或账号撤销会话。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "revoke-sessions", target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.REVOKE_SESSIONS, target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
     public void adminRevokeSessions(long userId, String sessionId) {
         lockAdminTarget(userId, "sys:user:update");
         if (sessionId == null) {
@@ -178,7 +187,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "sys:user", permission = "sys:user:create")
+    @OperationLog(type = OperationLogType.CREATE, target = "sys:user", permission = "sys:user:create")
     public UserAdminVO adminCreate(AdminUserCreateDTO request) {
         // 1. 管理写入先拿保护锁，再锁操作者，锁内重新检查身份和权限。
         lockAdminTarget(sessionManager.currentUserId(), "sys:user:create");
@@ -213,14 +222,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.UPDATE, target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
     @Caching(evict = {
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "comments", allEntries = true),
-            @CacheEvict(cacheNames = "messages", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     })
     public AdminUserProfileVO adminUpdate(long userId, AdminUserUpdateDTO request, String revision) {
         // 1. 先锁保护点，再按 ID 锁用户，然后重查身份、权限和版本，管理入口的检查才不会并发漏掉。
@@ -249,7 +258,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     public void sendAdminEmailChangeCode(long userId, String email, HttpServletRequest request) {
         requireAdmin("sys:user:update");
         if (userMapper.selectById(userId) == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
         }
         authRateLimiter.email(request, email);
         emailCodeStore.send(email, emailChangePurpose(userId));
@@ -265,8 +274,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = {"comments", "messages"}, allEntries = true)
-    @OperationLog(type = "grant", target = "sys:user", permission = "sys:user:assignRole", targetIdArgument = 0)
+    @CacheEvict(cacheNames = {CacheNames.COMMENTS, CacheNames.MESSAGES}, allEntries = true)
+    @OperationLog(type = OperationLogType.GRANT, target = "sys:user", permission = "sys:user:assignRole", targetIdArgument = 0)
     public AdminUserProfileVO adminAssignRoles(long userId, UserRolesDTO request, String revision) {
         // 1. 先拿固定保护锁和升序用户锁，再查当前权限及整体版本。
         SysUser user = lockAdminTarget(userId, "sys:user:assignRole");
@@ -276,8 +285,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 用户锁之后按 ID 升序锁角色，有缺失或禁用项就整笔失败。
         if (CollUtil.isNotEmpty(next)) {
             List<SysRole> roles = userMapper.lockRoles(next);
-            if (roles.size() != next.size() || roles.stream().anyMatch(role -> role.getStatus() != 1)) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "roleIds须全部存在且启用");
+            if (roles.size() != next.size() || roles.stream().anyMatch(role -> role.getStatus() != EnabledStatus.ENABLED)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.INVALID_ROLE_IDS);
             }
         }
         List<Long> previous = authorizationMapper.roleIds(userId);
@@ -287,7 +296,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             if (CollUtil.isNotEmpty(next)) {
                 userMapper.insertRoles(userId, next);
             }
-            if (user.getStatus() == 1 && previous.contains(1L) && !next.contains(1L)) {
+            if (user.getStatus() == EnabledStatus.ENABLED && previous.contains(BuiltInRole.ADMIN_ID) && !next.contains(BuiltInRole.ADMIN_ID)) {
                 requireRemainingAdmin();
             }
 
@@ -303,14 +312,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "sys:user", permission = "sys:user:update")
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:user", permission = "sys:user:update")
     @Caching(evict = {
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "comments", allEntries = true),
-            @CacheEvict(cacheNames = "messages", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     })
     public BatchVersionsVO adminSetStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点、操作者及全部目标用户，复核权限与逐项版本。
@@ -323,13 +332,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             if (user.getStatus() != status) {
                 user.setStatus(status);
                 userMapper.updateStatus(user.getUserId(), status);
-                if (status == 0) {
+                if (status == EnabledStatus.DISABLED) {
                     revoked.add(user.getUserId());
                 }
             }
             versions.put(user.getUserId(), profile(user).getRevision());
         }
-        if (status == 0) {
+        if (status == EnabledStatus.DISABLED) {
             requireRemainingAdmin();
         }
 
@@ -347,14 +356,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "sys:user", permission = "sys:user:delete")
-    @CacheEvict(cacheNames = "statistics", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:user", permission = "sys:user:delete")
+    @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
     public void adminDeleteBatch(List<BatchItemDTO> items) {
         // 1. 锁住整批用户并校验版本。只要有一个用户仍被内容引用，整批都不能删。
         Map<Long, SysUser> targets = lockAdminTargets(items, "sys:user:delete");
         for (long userId : targets.keySet()) {
             if (userMapper.hasContentReferences(userId)) {
-                throw new BusinessException(409, "RESOURCE_IN_USE", "用户仍被文章、评论、文件或留言引用");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AuthMessages.USER_IN_USE);
             }
         }
         // 2. 删除账号附属数据，清空友链、浏览明细和操作日志的用户引用，再删除账号。
@@ -388,7 +397,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private Map<Long, SysUser> lockAdminTargets(List<BatchItemDTO> items, String permission) {
         // 1. 锁定管理员保护检查点，并将操作者与全部目标用户按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         Set<Long> ids = new TreeSet<>();
         for (BatchItemDTO item : items) {
@@ -407,7 +416,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             long userId = IdUtils.parse(item.getId());
             SysUser user = locked.get(userId);
             if (user == null) {
-                throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
             }
             checkRevision(user, item.getRevision());
             targets.put(userId, user);
@@ -423,7 +432,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private void requireAdmin(String permission) {
         long actor = requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, permission);
     }
 
@@ -436,7 +445,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private SysUser lockAdminTarget(long userId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         long actor = sessionManager.currentUserId();
         SysUser target = null;
@@ -448,7 +457,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
         requireAdmin(permission);
         if (target == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "用户不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
         }
         return target;
     }
@@ -460,7 +469,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void requireRemainingAdmin() {
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
     }
 
@@ -541,7 +550,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 .nickname(request.getNickname())
                 .email(request.getEmail())
                 .passwordHash(bcryptPasswordEncoder.encode(request.getPassword()))
-                .status(1)
+                .status(EnabledStatus.ENABLED)
                 .build();
 
         // 2. 用户和 member 关联在同一事务创建，初始化角色缺了就全部回滚。
@@ -567,15 +576,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 用户不存在、没密码或密码输错统一报失败，不能透露账号类型。
         if (user == null || user.getPasswordHash() == null
                 || !bcryptPasswordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new BusinessException(401, "AUTH_FAILED", "账号或密码错误");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.INVALID_CREDENTIALS);
         }
 
         // 3. 凭据确认后再查账号启用状态，然后发会话、更新登录时间。
         enabled(user);
-        String method = "PASSWORD";
+        String method = LoginMethod.PASSWORD;
         if (mobile || timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS) {
-            authorizationProvider.requireScope(user.getUserId(), "admin:access");
-            method = mobile ? SessionManager.MOBILE_PASSWORD : "ADMIN_PASSWORD";
+            authorizationProvider.requireScope(user.getUserId(), PermissionCodes.ADMIN_ACCESS);
+            method = mobile ? SessionManager.MOBILE_PASSWORD : LoginMethod.ADMIN_PASSWORD;
         }
         return createSession(user, clock.millis(), method, timeoutSeconds);
     }
@@ -608,7 +617,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             throw unregisteredEmail();
         }
         enabled(user);
-        authorizationProvider.requireScope(user.getUserId(), "admin:access");
+        authorizationProvider.requireScope(user.getUserId(), PermissionCodes.ADMIN_ACCESS);
         emailCodeStore.send(user.getEmail(), EmailCodeStore.ADMIN_LOGIN);
     }
 
@@ -628,10 +637,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         emailCodeStore.verify(request.getEmail(), purpose, request.getEmailCode());
         enabled(user);
-        String method = "EMAIL";
+        String method = LoginMethod.EMAIL;
         if (admin) {
-            authorizationProvider.requireScope(user.getUserId(), "admin:access");
-            method = mobile ? SessionManager.MOBILE_EMAIL : "ADMIN_EMAIL";
+            authorizationProvider.requireScope(user.getUserId(), PermissionCodes.ADMIN_ACCESS);
+            method = mobile ? SessionManager.MOBILE_EMAIL : LoginMethod.ADMIN_EMAIL;
         }
         return createSession(user, clock.millis(), method, timeoutSeconds);
     }
@@ -640,7 +649,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * 提示邮箱未注册，仍按登录失败计数。
      */
     private BusinessException unregisteredEmail() {
-        return new BusinessException(401, "AUTH_FAILED", "该邮箱未注册");
+        return new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.EMAIL_NOT_REGISTERED);
     }
 
     /**
@@ -662,7 +671,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void logoutMobile() {
         SysUser user = lockCurrent();
-        authorizationProvider.requireScope(user.getUserId(), "admin:access");
+        authorizationProvider.requireScope(user.getUserId(), PermissionCodes.ADMIN_ACCESS);
         sessionManager.logout();
     }
 
@@ -696,12 +705,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Caching(evict = {
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "comments", allEntries = true),
-            @CacheEvict(cacheNames = "messages", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     })
     public UserProfileVO patch(ProfilePatchDTO request, String revision) {
         // 1. 先确认本人身份并锁住用户，再读取这次写入要检查的版本。
@@ -743,7 +752,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         String currentEmail = user.getEmail();
         if (email == null) {
             if (currentEmail != null) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请填写要绑定的新邮箱");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.NEW_EMAIL_REQUIRED);
             }
             return;
         }
@@ -752,7 +761,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             return;
         }
         if (code == null) {
-            throw new BusinessException(400, "EMAIL_CODE_INVALID", "请填写新邮箱中的验证码");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.EMAIL_CODE_INVALID, AuthMessages.NEW_EMAIL_CODE_REQUIRED);
         }
         emailCodeStore.verify(newEmail, emailChangePurpose(user.getUserId()), code);
         user.setEmail(newEmail);
@@ -787,7 +796,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 按原来有没有密码分别检查，已有密码时不能靠漏传旧密码绕过验证。
         if (user.getPasswordHash() == null) {
             if (request.hasCurrentPassword()) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "当前账号尚未设置密码，请清空当前密码后再设置新密码。");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.CURRENT_PASSWORD_UNEXPECTED);
             }
         } else {
             verifyPassword(user, request.getCurrentPassword());
@@ -811,13 +820,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         SysUser user = lockCurrent();
         sessionManager.requireRecent(sessionManager.currentToken(), user.getUserId(), false);
         if (user.getPasswordHash() == null) {
-            throw new BusinessException(409, "STATE_CONFLICT", "尚未设置密码");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AuthMessages.PASSWORD_NOT_SET);
         }
         verifyPassword(user, request.getCurrentPassword());
 
         // 2. 只有配置可用的平台绑定才算其他登录方式，不能清掉最后一种。
         if (!hasAvailableBinding(user.getUserId(), null)) {
-            throw new BusinessException(409, "LAST_LOGIN_METHOD", "至少保留一种可用登录方式");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", AuthMessages.LOGIN_METHOD_REQUIRED);
         }
 
         // 3. 密码要真正清成 NULL，数据库提交前再撤销全部本站会话。
@@ -856,10 +865,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 锁内确认绑定还在，移除后也得有可用登录方式。
         if (oauthBindingMapper.findByUser(user.getUserId()).stream().noneMatch(binding -> source.equals(binding.getSource()))) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "未绑定该平台");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.OAUTH_BINDING_NOT_FOUND);
         }
         if (user.getPasswordHash() == null && !hasAvailableBinding(user.getUserId(), source)) {
-            throw new BusinessException(409, "LAST_LOGIN_METHOD", "至少保留一种可用登录方式");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", AuthMessages.LOGIN_METHOD_REQUIRED);
         }
 
         // 3. 用户和平台一起限制删除目标，全部会话撤销成功后才能提交。
@@ -881,13 +890,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     public long resolveOAuth(String source, String uuid, String nickname, String avatar) {
         SysUserOauth existing = oauthBindingMapper.findIdentity(source, uuid);
         if (existing == null) {
-            throw new BusinessException(403, "OAUTH_NOT_BOUND", "请先使用邮箱注册，再到个人设置绑定第三方账号");
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), "OAUTH_NOT_BOUND", AuthMessages.OAUTH_REGISTRATION_REQUIRED);
         }
         SysUser user = userMapper.lockById(existing.getUserId());
         enabled(user);
         SysUserOauth current = oauthBindingMapper.findIdentity(source, uuid);
         if (current == null || !current.getUserId().equals(user.getUserId())) {
-            throw new BusinessException(409, "STATE_CONFLICT", "绑定已变化，请重新发起");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AuthMessages.OAUTH_BINDING_CHANGED);
         }
         return user.getUserId();
     }
@@ -916,7 +925,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 if (uuid.equals(binding.getUuid())) {
                     return OAuthBindingVO.builder().source(source).createTime(binding.getCreateTime()).build();
                 }
-                throw new BusinessException(409, "OAUTH_BIND_CONFLICT", "该平台身份已被绑定");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", AuthMessages.OAUTH_IDENTITY_ALREADY_BOUND);
             }
         }
 
@@ -924,7 +933,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         try {
             insertBinding(userId, source, uuid);
         } catch (DuplicateKeyException exception) {
-            throw new BusinessException(409, "OAUTH_BIND_CONFLICT", "该平台身份已被绑定");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", AuthMessages.OAUTH_IDENTITY_ALREADY_BOUND);
         }
 
         // 4. 只返回平台和数据库生成的绑定时间，不带 uuid。
@@ -953,15 +962,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 再查原身份是否仍属于这个用户，旧票据不能恢复已经解绑的身份。
         SysUserOauth binding = oauthBindingMapper.findIdentity(source, uuid);
         if (binding == null || !binding.getUserId().equals(userId)) {
-            throw new BusinessException(400, "OAUTH_STATE_INVALID", "授权身份已解绑，请重新发起");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "OAUTH_STATE_INVALID", AuthMessages.OAUTH_IDENTITY_UNBOUND);
         }
 
         boolean admin = timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS;
         if (admin) {
-            authorizationProvider.requireScope(userId, "admin:access");
+            authorizationProvider.requireScope(userId, PermissionCodes.ADMIN_ACCESS);
         }
         // 认证时间用平台验证成功的时间，兑换等待不能刷新最近认证窗口。
-        return createSession(user, authenticatedAt, admin ? "ADMIN_OAUTH" : "OAUTH", timeoutSeconds);
+        return createSession(user, authenticatedAt, admin ? LoginMethod.ADMIN_OAUTH : LoginMethod.OAUTH, timeoutSeconds);
     }
 
     /**
@@ -1017,7 +1026,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 只分配启用的 member，初始化不完整就让整个注册失败。
         if (userMapper.assignMember(user.getUserId()) != 1) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "member角色未正确初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AuthMessages.MEMBER_ROLE_UNAVAILABLE);
         }
     }
 
@@ -1036,16 +1045,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         List<Result.FieldError> errors = new ArrayList<>();
         if (fields.contains("username")) {
-            errors.add(new Result.FieldError("username", "用户名已被使用"));
+            errors.add(new Result.FieldError("username", AuthMessages.USERNAME_ALREADY_USED));
         }
         if (fields.contains("email")) {
-            errors.add(new Result.FieldError("email", "邮箱已被使用"));
+            errors.add(new Result.FieldError("email", AuthMessages.EMAIL_ALREADY_USED));
         }
         String message = errors.getFirst().message();
         if (errors.size() == 2) {
-            message = "用户名和邮箱均已被使用";
+            message = AuthMessages.USERNAME_AND_EMAIL_ALREADY_USED;
         }
-        return new BusinessException(409, "UNIQUE_CONFLICT", message, null, errors);
+        return new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.UNIQUE_CONFLICT, message, null, errors);
     }
 
     /**
@@ -1086,10 +1095,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void verifyPassword(SysUser user, String password) {
         if (password == null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "必须提供currentPassword");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.CURRENT_PASSWORD_REQUIRED);
         }
         if (!bcryptPasswordEncoder.matches(password, user.getPasswordHash())) {
-            throw new BusinessException(401, "AUTH_FAILED", "账号或密码错误");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.INVALID_CREDENTIALS);
         }
     }
 
@@ -1101,10 +1110,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void enabled(SysUser user) {
         if (user == null) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
-        if (user.getStatus() != 1) {
-            throw new BusinessException(403, "ACCOUNT_DISABLED", "账号已禁用");
+        if (user.getStatus() != EnabledStatus.ENABLED) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.ACCOUNT_DISABLED, AuthMessages.ACCOUNT_DISABLED);
         }
     }
 

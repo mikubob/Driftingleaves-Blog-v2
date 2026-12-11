@@ -1,6 +1,7 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.HttpConstants;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.InetAddress;
@@ -31,7 +32,7 @@ public final class IpUtils {
         if (remote == null || !trusted(remote, trustedProxies)) {
             return remote;
         }
-        String header = request.getHeader("X-Forwarded-For");
+        String header = request.getHeader(HttpConstants.HEADER_X_FORWARDED_FOR);
         if (StrUtil.nullToEmpty(header).isBlank()) {
             return remote;
         }

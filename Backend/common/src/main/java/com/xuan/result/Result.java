@@ -1,6 +1,7 @@
 package com.xuan.result;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RequestMessages;
 
 import java.util.List;
 
@@ -13,7 +14,7 @@ public record Result<T>(String code, String msg, T data, List<FieldError> errors
      * 生成成功响应，没有业务结果就传 null。
      */
     public static <T> Result<T> ok(T data) {
-        return new Result<>(ErrorCode.OK, "成功", data, List.of());
+        return new Result<>(ErrorCode.OK, RequestMessages.SUCCESS, data, List.of());
     }
 
     /**

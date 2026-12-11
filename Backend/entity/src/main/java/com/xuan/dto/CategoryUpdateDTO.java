@@ -30,7 +30,7 @@ public class CategoryUpdateDTO implements Serializable {
 
     // URL别名
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "只能使用字母、数字及分隔词语的单个连字符，不能包含空格或连续连字符")
+    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     @TextLength(max = 100)
     private String slug;
 
@@ -63,7 +63,7 @@ public class CategoryUpdateDTO implements Serializable {
     /**
      * 检查是否提交了分类描述，显式传空可清除原值。
      */
-    @AssertTrue(message = "描述未完整提交，请重新打开编辑窗口后重试；描述留空可清除已有内容。")
+    @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {
         return descriptionPresent;
     }

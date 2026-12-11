@@ -4,15 +4,19 @@ import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.LoginMethod;
 import com.xuan.exception.BusinessException;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -33,6 +37,9 @@ public class SessionManager {
     public static final String MOBILE_PASSWORD = "MOBILE_ADMIN_PASSWORD";
     public static final String MOBILE_EMAIL = "MOBILE_ADMIN_EMAIL";
     // 已签发的浏览器登录会话继续沿用原到期时间。
+    private static final String AUTHENTICATED_AT_KEY = "authenticatedAt";
+    private static final String LOGIN_METHOD_KEY = "method";
+    private static final long REAUTH_TIMEOUT_MILLIS = Duration.ofMinutes(5).toMillis();
     private static final String MOBILE_BROWSER = "MOBILE_ADMIN_BROWSER";
     private static final String MOBILE_BROWSER_OAUTH = "MOBILE_ADMIN_BROWSER_OAUTH";
     private static final String MOBILE_TOKEN_PREFIX = "mobile-admin.";
@@ -68,8 +75,8 @@ public class SessionManager {
 
         // 4. 认证时间和方式跟着各自的 Token 保存，不能用一端登录刷新另一端的认证时间。
         SaSession session = StpUtil.getStpLogic().getTokenSessionByToken(token);
-        session.set("authenticatedAt", authenticatedAt);
-        session.set("method", method);
+        session.set(AUTHENTICATED_AT_KEY, authenticatedAt);
+        session.set(LOGIN_METHOD_KEY, method);
         return token;
     }
 
@@ -93,9 +100,10 @@ public class SessionManager {
     public void requireAdminAuthentication() {
         String token = currentToken();
         SaSession session = token == null ? null : StpUtil.getStpLogic().getTokenSessionByToken(token, false);
-        Object method = session == null ? null : session.get("method");
-        if (!"ADMIN_PASSWORD".equals(method) && !"ADMIN_EMAIL".equals(method) && !"ADMIN_OAUTH".equals(method)) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "请重新登录后台");
+        Object method = session == null ? null : session.get(LOGIN_METHOD_KEY);
+        if (!LoginMethod.ADMIN_PASSWORD.equals(method) && !LoginMethod.ADMIN_EMAIL.equals(method)
+                && !LoginMethod.ADMIN_OAUTH.equals(method)) {
+            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.FORBIDDEN, AuthMessages.ADMIN_LOGIN_REQUIRED);
         }
     }
 
@@ -127,14 +135,14 @@ public class SessionManager {
         if (!belongsToUser(token, userId)
                 || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS)
                 && mobileIssuedAt(token) == null)) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
     }
 
     /** 检查本次请求使用有效的手机后台认证。 */
     public void requireMobileAuthentication() {
         if (mobileIssuedAt(currentToken()) == null) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
     }
 
@@ -161,7 +169,7 @@ public class SessionManager {
                 return;
             }
         }
-        throw new BusinessException(404, ErrorCode.NOT_FOUND, "手机会话不存在");
+        throw new BusinessException(HttpServletResponse.SC_NOT_FOUND, ErrorCode.NOT_FOUND, AuthMessages.MOBILE_SESSION_NOT_FOUND);
     }
 
     /**
@@ -174,17 +182,18 @@ public class SessionManager {
         boolean webToken = isWebToken(token, BLOG_TIMEOUT_SECONDS) || isWebToken(token, ADMIN_TIMEOUT_SECONDS);
         if (loginId == null || !Objects.equals(loginId.toString(), Long.toString(userId)) || session == null
                 || (!webToken && mobileIssuedAt(token) == null)) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
 
         // 2. 再看这枚 Token 是否在五分钟内认证过，需要时还要确认它来自 OAuth 登录。
-        Object value = session.get("authenticatedAt");
+        Object value = session.get(AUTHENTICATED_AT_KEY);
         long at = value instanceof Number number ? number.longValue() : 0;
         long age = clock.millis() - at;
-        Object method = session.get("method");
-        boolean oauth = "OAUTH".equals(method) || "ADMIN_OAUTH".equals(method) || MOBILE_BROWSER_OAUTH.equals(method);
-        if (age < 0 || age > 300_000 || (requireOAuth && !oauth)) {
-            throw new BusinessException(403, "REAUTH_REQUIRED", "请在五分钟内重新认证");
+        Object method = session.get(LOGIN_METHOD_KEY);
+        boolean oauth = LoginMethod.OAUTH.equals(method) || LoginMethod.ADMIN_OAUTH.equals(method)
+                || MOBILE_BROWSER_OAUTH.equals(method);
+        if (age < 0 || age > REAUTH_TIMEOUT_MILLIS || (requireOAuth && !oauth)) {
+            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.REAUTH_REQUIRED, AuthMessages.RECENT_AUTH_REQUIRED);
         }
         return at;
     }
@@ -201,7 +210,7 @@ public class SessionManager {
                 return token;
             }
         }
-        throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+        throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
     }
 
     /**
@@ -209,7 +218,7 @@ public class SessionManager {
      */
     public void requireOriginalActive(long userId, String tokenHash, long expiresAt) {
         if (clock.millis() >= expiresAt) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             if (TokenUtils.digest(token).equals(tokenHash)) {
@@ -217,7 +226,7 @@ public class SessionManager {
                 return;
             }
         }
-        throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+        throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
     }
 
     /**
@@ -257,10 +266,10 @@ public class SessionManager {
             return null;
         }
         SaSession session = StpUtil.getStpLogic().getTokenSessionByToken(token, false);
-        if (session == null || !isMobileMethod(session.get("method"))) {
+        if (session == null || !isMobileMethod(session.get(LOGIN_METHOD_KEY))) {
             return null;
         }
-        String timestamp = isNativeMobileMethod(session.get("method")) ? "authenticatedAt" : "issuedAt";
+        String timestamp = isNativeMobileMethod(session.get(LOGIN_METHOD_KEY)) ? AUTHENTICATED_AT_KEY : "issuedAt";
         if (!(session.get(timestamp) instanceof Number value)) {
             return null;
         }

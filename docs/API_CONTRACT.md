@@ -40,7 +40,7 @@
 | data | T 或 null | 错误和无返回值操作均为 null |
 | errors | `{field:string,message:string}[]` | 固定存在；字段校验或已识别的唯一字段冲突时非空，field 保留请求字段名，不回显密码等输入 |
 
-错误 `msg` 直接提供可展示的中文说明。字段校验包含中文字段名、限制或修正方式；唯一冲突指出具体字段。各端直接展示 `msg`，不再追加英文字段名或重复的 `errors` 文案；`errors` 可用于关联表单字段。状态码、错误码、鉴权失败的隐私限制、事务回滚和版本检查保持不变。数据库错误只匹配已声明的唯一键，不将 SQL、约束名或冲突值作为用户提示。
+错误 `msg` 和 `errors[].message` 使用可直接展示的中文说明。字段校验包含中文字段名、限制或修正方式；唯一冲突指出具体字段。各端直接展示 `msg`，表单需要定位输入项时使用 `errors[].field`，该字段仍采用接口字段名。状态码、错误码、鉴权失败的隐私限制、事务回滚和版本检查保持不变。数据库错误只匹配已声明的唯一键，不将 SQL、约束名或冲突值作为用户提示。
 
 `Page<T>` 使用旧分页命名：`{page:number,pageSize:number,total:string,totalPages:string,records:T[]}`。`page` 默认 1、范围 1..100000；`pageSize` 默认 10、范围 1..100，评论上限 50；越界报 400，不静默纠正。`totalPages=ceil(total/pageSize)`；零记录为 `"0"`，超末页 records 为空但保留请求页码。查询与 total 使用同一过滤/数据范围。分页不承诺跨请求快照；相同排序值追加主键确定顺序。
 
@@ -723,7 +723,7 @@ PV是保留的page_view条数；UV是所选区间内不同非null visitorId数�
 | `OperationLogDetail` | `logId`:ID（操作日志ID）；`userId`:ID&#124;null（操作人；物理清理后为空）；`operationType`:string（≤32，ASCII操作类型）；`operationTarget`:string（≤100，ASCII模块或资源）；`targetId`:ID&#124;null（目标数字ID，其他情况为空）；`permissionCode`:string&#124;null（本次检查的权限码快照）；`result`:integer（0失败 1成功）；`errorMessage`:string&#124;null（≤500，脱敏错误摘要）；`ipAddress`:string&#124;null（操作IP）；`operationTime`:Time（操作时间）；`operationData`:object&#124;null（按业务方法参数名组织的操作数据，登记的业务字段保留完整原值，不掩码或截断；历史未记录时为null） |
 | `OperationLogType` | `code`:string（唯一 ASCII 类型码）；`label`:string（中文名称）；`tone`:string（`success`、`primary`、`warning`、`danger` 或 `info`） |
 
-Web 管理端与安卓端从[操作类型字典](API_ADMIN.md#operation-log-types)读取筛选项和中文名称。列表和详情用保存的 `operationType` 匹配字典，未知类型原样展示，Web 标签使用 `info`。列表按类型码精确筛选。新增或修改 `@OperationLog` 类型时同步更新字典和测试，批量类型还需覆盖只选一条时去掉 `batch-` 后写入的类型。
+Web 管理端与安卓端从[操作类型字典](API_ADMIN.md#operation-log-types)读取筛选项和中文名称。列表和详情用保存的 `operationType` 匹配字典，未知类型原样展示，Web 标签使用 `info`。列表按类型码精确筛选。操作类型枚举按接口返回顺序声明，`@OperationLog` 使用枚举值。新增或修改类型时同步更新字典测试，批量类型需明确关联只选一条时写入的单条类型。
 
 仅服务端写日志，记录实际会话操作人、模块、动作、目标、权限码快照和结果；不接受客户端创建、修改日志。列表不返回操作数据，详情向具有sys:log:query及ALL范围的管理员返回operationData JSON对象或null。服务端按明确登记的业务字段记录参数快照，正文、邮箱等业务值完整保留；配置对象仅记录site/comment/message声明的业务键，上传只记录文件名、类型和字节数。密码、授权头、OAuth code/state/ticket、RSS票据、密钥、文件二进制、原始SQL或异常堆栈不进入日志。删除账号时清除日志中的 user_id，保留日志；日志不承担授权凭据作用。
 

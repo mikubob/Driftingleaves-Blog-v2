@@ -34,7 +34,7 @@ public class RoleUpdateDTO implements Serializable {
 
     // 数据范围 ALL-全部 SELF-本人
     @NotNull
-    @Pattern(regexp = "ALL|SELF", message = "请选择全部数据或本人数据")
+    @Pattern(regexp = "ALL|SELF", message = "{validation.dataScope}")
     private String dataScope;
 
     // 是否传入描述
@@ -58,7 +58,7 @@ public class RoleUpdateDTO implements Serializable {
     /**
      * 检查是否提交了角色描述，显式传空可清除原值。
      */
-    @AssertTrue(message = "描述未完整提交，请重新打开编辑窗口后重试；描述留空可清除已有内容。")
+    @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {
         return descriptionPresent;
     }

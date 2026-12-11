@@ -25,7 +25,7 @@ public class AdminUserCreateDTO implements Serializable {
 
     // 用户名
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "须为3至64位字母、数字或下划线")
+    @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "{validation.username}")
     private String username;
 
     // 密码

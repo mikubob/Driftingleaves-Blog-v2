@@ -3,6 +3,7 @@ package com.xuan.controller.blog;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RequestMessages;
 import com.xuan.dto.CommentOwnQueryDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.ResourceVersion;
@@ -14,6 +15,7 @@ import com.xuan.vo.CommentOwnVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -72,7 +74,7 @@ public class MyCommentController {
     public Result<Void> delete(@PathVariable String commentId, @RequestBody(required = false) String body) {
         log.info("删除本人评论: commentId={}", commentId);
         if (body != null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "本接口不接受请求体");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.BODY_NOT_ALLOWED);
         }
         commentService.deleteOwn(IdUtils.parse(commentId));
         return Result.ok(null);

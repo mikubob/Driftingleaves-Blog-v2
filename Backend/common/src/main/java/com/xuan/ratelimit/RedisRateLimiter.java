@@ -1,7 +1,11 @@
 package com.xuan.ratelimit;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.HttpConstants;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
+import com.xuan.utils.RedisScripts;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -18,31 +22,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RedisRateLimiter {
 
-    private static final DefaultRedisScript<Long> HIT = new DefaultRedisScript<>("""
-            local ttl = 0
-            for i, key in ipairs(KEYS) do
-                local current = tonumber(redis.call('GET', key) or '0')
-                if current >= tonumber(ARGV[i + 1]) then
-                    ttl = math.max(ttl, redis.call('TTL', key), 1)
-                end
-            end
-            if ttl > 0 then
-                return ttl
-            end
-            for _, key in ipairs(KEYS) do
-                local n = redis.call('INCR', key)
-                if n == 1 then redis.call('EXPIRE', key, ARGV[1]) end
-            end
-            return 0
-            """, Long.class);
-    private static final DefaultRedisScript<Long> CHECK = new DefaultRedisScript<>("""
-            local ttl = 0
-            for _, key in ipairs(KEYS) do
-                local n = tonumber(redis.call('GET', key) or '0')
-                if n >= tonumber(ARGV[1]) then ttl = math.max(ttl, redis.call('TTL', key), 1) end
-            end
-            return ttl
-            """, Long.class);
+    private static final DefaultRedisScript<Long> HIT =
+            RedisScripts.load("lua/ratelimit/fixed-window-hit.lua", Long.class);
+    private static final DefaultRedisScript<Long> CHECK =
+            RedisScripts.load("lua/ratelimit/fixed-window-check.lua", Long.class);
     private final StringRedisTemplate stringRedisTemplate;
 
     /**
@@ -77,10 +60,10 @@ public class RedisRateLimiter {
      */
     private void reject(Long retryAfter) {
         if (retryAfter == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
+            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
         }
         if (retryAfter > 0) {
-            throw new BusinessException(429, "RATE_LIMITED", "请求过于频繁", Math.toIntExact(retryAfter));
+            throw new BusinessException(HttpConstants.STATUS_TOO_MANY_REQUESTS, ErrorCode.RATE_LIMITED, TrafficMessages.RATE_LIMITED, Math.toIntExact(retryAfter));
         }
     }
 }

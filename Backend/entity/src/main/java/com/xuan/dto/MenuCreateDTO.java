@@ -30,7 +30,7 @@ public class MenuCreateDTO implements Serializable {
 
     // 菜单编码
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9:_-]{1,64}", message = "只能包含字母、数字、冒号、下划线或连字符，最多64位")
+    @Pattern(regexp = "[A-Za-z0-9:_-]{1,64}", message = "{validation.code64}")
     private String menuCode;
 
     // 菜单名称
@@ -40,11 +40,11 @@ public class MenuCreateDTO implements Serializable {
 
     // 菜单类型
     @NotNull
-    @Pattern(regexp = "D|M|B", message = "请选择目录、页面或按钮")
+    @Pattern(regexp = "D|M|B", message = "{validation.menuType}")
     private String menuType;
 
     // 路由名称
-    @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "须以字母开头，只能包含字母、数字或下划线，最多64位")
+    @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "{validation.letterCode64}")
     private String routeName;
 
     // 路由路径
@@ -142,7 +142,7 @@ public class MenuCreateDTO implements Serializable {
     /**
      * 检查是否提交了上级菜单；可见状态可以省略，但传入时必须有值。
      */
-    @AssertTrue(message = "上级菜单和显示设置未完整提交，请重新打开菜单编辑窗口后重试。")
+    @AssertTrue(message = "{validation.menuParentAndVisibility}")
     public boolean isCompleteCreate() {
         return parentPresent && (!visiblePresent || isVisible != null);
     }

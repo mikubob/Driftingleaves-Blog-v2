@@ -2,6 +2,7 @@ package com.xuan.service.impl.mobile;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xuan.constant.DataScope;
 import com.xuan.mapper.mobile.MobileReviewMapper;
 import com.xuan.mapper.mobile.MobileStatisticsMapper;
 import com.xuan.policy.MobileReviewScope;
@@ -44,7 +45,7 @@ public class MobileSummaryServiceImpl implements IMobileSummaryService {
         LocalDate statisticsDate = asOf.toLocalDate();
 
         String pageViewCount = null;
-        if ("ALL".equals(scopes.get("blog:statistics:query"))) {
+        if (DataScope.ALL.equals(scopes.get("blog:statistics:query"))) {
             pageViewCount = mobileStatisticsMapper.pageViewCount(
                     statisticsDate.atStartOfDay(), statisticsDate.plusDays(1).atStartOfDay(), null);
         }
@@ -52,7 +53,7 @@ public class MobileSummaryServiceImpl implements IMobileSummaryService {
         String commentScope = MobileReviewScope.comments(scopes);
         IPage<PendingItem> comments = null;
         if (commentScope != null) {
-            Long author = "SELF".equals(commentScope) ? userId : null;
+            Long author = DataScope.SELF.equals(commentScope) ? userId : null;
             comments = mobileReviewMapper.pendingCommentWindow(new Page<>(1, WINDOW_SIZE), author);
         }
 
@@ -65,7 +66,7 @@ public class MobileSummaryServiceImpl implements IMobileSummaryService {
         return new MobileSummaryVO(userId, asOf, statisticsDate, pageViewCount,
                 commentScope, comments == null ? null : Long.toString(comments.getTotal()),
                 comments == null ? null : comments.getRecords(),
-                canReviewMessages ? "ALL" : null, messages == null ? null : Long.toString(messages.getTotal()),
+                canReviewMessages ? DataScope.ALL : null, messages == null ? null : Long.toString(messages.getTotal()),
                 messages == null ? null : messages.getRecords());
     }
 }

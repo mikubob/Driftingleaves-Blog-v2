@@ -5,7 +5,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.AccessManagementMessages;
+import com.xuan.constant.BuiltInRole;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.MenuType;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
@@ -13,6 +19,7 @@ import com.xuan.dto.RoleQueryDTO;
 import com.xuan.dto.RoleUpdateDTO;
 import com.xuan.entity.SysMenu;
 import com.xuan.entity.SysRole;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.RoleMapper;
 import com.xuan.mapper.UserMapper;
@@ -30,6 +37,7 @@ import com.xuan.vo.RoleProfileVO;
 import com.xuan.vo.RoleVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,7 +101,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "sys:role", permission = "sys:role:create")
+    @OperationLog(type = OperationLogType.CREATE, target = "sys:role", permission = "sys:role:create")
     public RoleVO create(RoleCreateDTO request) {
         lockUsers(null, "sys:role:create");
         SysRole role = SysRole.builder()
@@ -117,7 +125,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "sys:role", permission = "sys:role:update", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.UPDATE, target = "sys:role", permission = "sys:role:update", targetIdArgument = 0)
     public RoleProfileVO update(long roleId, RoleUpdateDTO request, String revision) {
         // 1. 先锁受影响用户，再锁角色；锁内重查当前身份、后台和业务权限、版本。
         List<Long> affected = lockUsers(roleId, "sys:role:update");
@@ -150,7 +158,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "grant", target = "sys:role", permission = "sys:role:grant", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.GRANT, target = "sys:role", permission = "sys:role:grant", targetIdArgument = 0)
     public RoleProfileVO grants(long roleId, RoleGrantDTO request, String revision) {
         // 1. 固定保护锁、升序用户锁之后再锁角色，重新检查身份和整体版本。
         List<Long> affected = lockUsers(roleId, "sys:role:grant");
@@ -160,7 +168,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         checkRevision(role, revision);
         List<Long> permissions = request.getPermissionIds().stream().sorted().toList();
         if (CollUtil.isNotEmpty(permissions) && roleMapper.lockEnabledPermissions(permissions).size() != permissions.size()) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "permissionIds须全部存在且启用");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_PERMISSION_IDS);
         }
         List<Long> menus = completeMenus(request.getMenuIds(), new HashSet<>(permissions));
         // 权限行锁也可能等待，拿齐锁后再确认原 Token 和本次授权权限。
@@ -192,7 +200,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private void requireAdmin(String permission) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, permission);
     }
 
@@ -205,7 +213,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private List<Long> lockUsers(Long roleId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         List<Long> affected = roleId == null ? List.of() : roleMapper.userIds(roleId);
         Set<Long> ids = new TreeSet<>(affected);
@@ -235,21 +243,21 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             Set<Long> chain = new HashSet<>();
             SysMenu node = nodes.get(id);
             while (true) {
-                if (node == null || node.getStatus() != 1 || !chain.add(node.getMenuId())
-                        || (!"D".equals(node.getMenuType()) && !permissions.contains(node.getPermissionId()))) {
-                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单及祖先须存在、启用且显式配置门禁权限");
+                if (node == null || node.getStatus() != EnabledStatus.ENABLED || !chain.add(node.getMenuId())
+                        || (!MenuType.DIRECTORY.equals(node.getMenuType()) && !permissions.contains(node.getPermissionId()))) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_PERMISSIONS);
                 }
                 result.add(node.getMenuId());
                 if (node.getParentId() == null) {
-                    if ("B".equals(node.getMenuType())) {
-                        throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮必须属于页面");
+                    if (MenuType.BUTTON.equals(node.getMenuType())) {
+                        throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.BUTTON_REQUIRES_PAGE);
                     }
                     break;
                 }
                 SysMenu parent = nodes.get(node.getParentId());
-                if (parent == null || !("B".equals(node.getMenuType())
-                        ? "M".equals(parent.getMenuType()) : "D".equals(parent.getMenuType()))) {
-                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单祖先类型无效");
+                if (parent == null || !(MenuType.BUTTON.equals(node.getMenuType())
+                        ? MenuType.MENU.equals(parent.getMenuType()) : MenuType.DIRECTORY.equals(parent.getMenuType()))) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_ANCESTOR);
                 }
                 node = parent;
             }
@@ -265,7 +273,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private void protectAdmin(long roleId) {
         if (roleId == 1 && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
     }
 
@@ -289,7 +297,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private SysRole requireRole(SysRole role) {
         if (role == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "角色不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AccessManagementMessages.ROLE_NOT_FOUND);
         }
         return role;
     }
@@ -301,7 +309,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @param revision 客户端原样携带的单个带引号版本
      */
     private void checkRevision(SysRole role, String revision) {
-        RevisionUtils.check(profile(role).getRevision(), revision, "角色已修改，请重新获取");
+        RevisionUtils.check(profile(role).getRevision(), revision, AccessManagementMessages.ROLE_REVISION_CONFLICT);
     }
 
     /**
@@ -346,11 +354,11 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "sys:role", permission = "sys:role:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:role", permission = "sys:role:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，按 ID 升序锁定全部受影响用户。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:role:delete");
         var sorted = BatchUtils.sorted(items);
@@ -372,8 +380,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             requireAdmin("sys:role:delete");
             role = requireRole(role);
             checkRevision(role, revision);
-            if (Set.of("admin", "author", "member").contains(role.getRoleCode())) {
-                throw new BusinessException(409, "STATE_CONFLICT", "内置角色禁止删除");
+            if (Set.of(BuiltInRole.ADMIN, BuiltInRole.AUTHOR, BuiltInRole.MEMBER).contains(role.getRoleCode())) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_ROLE_CANNOT_DELETE);
             }
         }
 
@@ -387,7 +395,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         }
         // 4. 确认还有有效管理员，再撤销受影响用户的会话。
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
         revoke(new ArrayList<>(affected));
     }
@@ -397,12 +405,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = {"comments", "messages"}, allEntries = true)
-    @OperationLog(type = "batch-status", target = "sys:role", permission = "sys:role:update")
+    @CacheEvict(cacheNames = {CacheNames.COMMENTS, CacheNames.MESSAGES}, allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:role", permission = "sys:role:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标角色并检查版本。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:role:update");
         var sorted = BatchUtils.sorted(items);
@@ -441,8 +449,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             }
             versions.put(id, profile(row).getRevision());
         }
-        if (changed.contains(1L) && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+        if (changed.contains(BuiltInRole.ADMIN_ID) && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
 
         // 3. 撤销受影响用户会话并按原请求顺序返回新版本。

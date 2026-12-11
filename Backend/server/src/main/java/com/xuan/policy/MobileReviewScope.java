@@ -1,5 +1,7 @@
 package com.xuan.policy;
 
+import com.xuan.constant.DataScope;
+
 import java.util.Map;
 
 /** 计算手机可审核的待审范围，供摘要和列表共用。 */
@@ -15,12 +17,12 @@ public final class MobileReviewScope {
         if (query == null || review == null) {
             return null;
         }
-        return "ALL".equals(query) && "ALL".equals(review) ? "ALL" : "SELF";
+        return DataScope.ALL.equals(query) && DataScope.ALL.equals(review) ? DataScope.ALL : DataScope.SELF;
     }
 
     /** 留言查询与审核都必须为 ALL。 */
     public static boolean canReviewMessages(Map<String, String> scopes) {
-        return "ALL".equals(scopes.get("blog:message:query"))
-                && "ALL".equals(scopes.get("blog:message:review"));
+        return DataScope.ALL.equals(scopes.get("blog:message:query"))
+                && DataScope.ALL.equals(scopes.get("blog:message:review"));
     }
 }

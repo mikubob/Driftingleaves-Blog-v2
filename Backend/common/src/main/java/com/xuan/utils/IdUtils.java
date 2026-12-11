@@ -2,7 +2,9 @@ package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * id校验工具，路径、查询和 JSON 参数都使用正十进制字符串。
@@ -23,9 +25,9 @@ public final class IdUtils {
             try {
                 return Long.valueOf(value);
             } catch (NumberFormatException exception) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "所选记录的编号超出范围，请从列表重新进入或选择。");
+                throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_OUT_OF_RANGE);
             }
         }
-        throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "所选记录的编号无效，请从列表重新进入或选择。");
+        throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_INVALID);
     }
 }

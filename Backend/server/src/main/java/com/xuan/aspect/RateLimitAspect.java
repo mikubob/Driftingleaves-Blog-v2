@@ -1,6 +1,7 @@
 package com.xuan.aspect;
 
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.MessagePublicQueryDTO;
@@ -74,7 +75,7 @@ public class RateLimitAspect {
             }
         }
 
-        // 3. 按公开路径匹配基础读、搜索、详情、XML 与附件的梯度限流规则。
+        // 3. 按访问路径计数。搜索、文章详情、订阅和站点地图还有各自的次数限制。
         String path = request.getServletPath();
         if (PUBLIC_ARTICLE_FILE.matcher(path).matches()) {
             hitIp("public-file", 120, request);
@@ -99,7 +100,7 @@ public class RateLimitAspect {
     private void hitIp(String operation, int limit, HttpServletRequest request) {
         String clientIp = String.valueOf(IpUtils.clientIp(request, authProperties.getTrustedProxies()));
         String key = authProperties.getRedisPrefix() + "rate:interface:" + operation + ":ip:" + TokenUtils.digest(clientIp);
-        redisRateLimiter.hit(List.of(key), 60, limit);
+        redisRateLimiter.hit(List.of(key), RateLimitDefaults.WINDOW_SECONDS, limit);
     }
 
     /**
@@ -107,6 +108,7 @@ public class RateLimitAspect {
      */
     @Around("@annotation(rule)")
     public Object around(ProceedingJoinPoint point, RateLimit rule) throws Throwable {
+        // 1. 检查限流配置，只给实际 HTTP 请求计数。
         if (!RULE_NAME.matcher(rule.value()).matches() || rule.limit() < 1 || rule.windowSeconds() < 1) {
             throw new IllegalStateException("限流注解配置无效");
         }
@@ -115,6 +117,8 @@ public class RateLimitAspect {
         if (attributes == null) {
             return point.proceed();
         }
+
+        // 2. 每次都按可信客户端 IP 计数，再按配置补上用户或会话维度。
         HttpServletRequest request = attributes.getRequest();
         String prefix = authProperties.getRedisPrefix() + "rate:interface:" + rule.value() + ":";
         List<String> keys = new ArrayList<>();
@@ -126,6 +130,8 @@ public class RateLimitAspect {
                     userId) : sessionManager.currentToken();
             keys.add(prefix + rule.dimension().name() + ":" + TokenUtils.digest(identity));
         }
+
+        // 3. 所有维度都通过后才执行具体操作。
         redisRateLimiter.hit(keys, rule.windowSeconds(), rule.limit());
         return point.proceed();
     }

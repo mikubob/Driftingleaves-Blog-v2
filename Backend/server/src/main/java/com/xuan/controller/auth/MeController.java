@@ -2,6 +2,7 @@ package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.EmailChangeCodeDTO;
 import com.xuan.dto.PasswordClearDTO;
 import com.xuan.dto.PasswordSetDTO;
@@ -83,7 +84,8 @@ public class MeController {
      * @return 成功结果
      */
     @PutMapping("/password")
-    @RateLimit(value = "me.password", limit = 10, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.OWN_PASSWORD, limit = RateLimitDefaults.OWN_PASSWORD_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public Result<Void> password(@Valid @RequestBody PasswordSetDTO body) {
         log.info("设置或修改当前用户密码");
         userService.setPassword(body);
@@ -97,7 +99,8 @@ public class MeController {
      * @return 成功结果
      */
     @DeleteMapping("/password")
-    @RateLimit(value = "me.password", limit = 10, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.OWN_PASSWORD, limit = RateLimitDefaults.OWN_PASSWORD_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public Result<Void> clearPassword(@Valid @RequestBody PasswordClearDTO body) {
         log.info("清除当前用户密码");
         userService.clearPassword(body);

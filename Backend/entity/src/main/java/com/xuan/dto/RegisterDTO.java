@@ -26,7 +26,7 @@ public class RegisterDTO implements Serializable {
 
     // 用户名
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "须为3至64位字母、数字或下划线")
+    @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "{validation.username}")
     private String username;
 
     // 密码
@@ -47,7 +47,7 @@ public class RegisterDTO implements Serializable {
 
     // 邮箱验证码
     @NotNull
-    @Pattern(regexp = "[0-9]{6}", message = "须为6位数字，请填写邮件中的验证码")
+    @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
     private String emailCode;
 
     public void setUsername(String username) {

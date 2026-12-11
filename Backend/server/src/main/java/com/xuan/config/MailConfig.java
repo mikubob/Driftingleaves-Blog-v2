@@ -2,6 +2,7 @@ package com.xuan.config;
 
 import com.xuan.client.MailClient;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.SiteMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.properties.MailProperties;
@@ -9,6 +10,7 @@ import jakarta.mail.MessagingException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -110,6 +112,6 @@ public class MailConfig {
      * 返回邮件服务不可用错误，不带发送异常详情。
      */
     private static BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "邮件服务暂不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.MAIL_UNAVAILABLE);
     }
 }

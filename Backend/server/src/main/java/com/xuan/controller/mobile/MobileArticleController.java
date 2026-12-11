@@ -3,7 +3,9 @@ package com.xuan.controller.mobile;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.AdminArticleQueryDTO;
 import com.xuan.dto.ArticleWriteDTO;
 import com.xuan.dto.BatchStatusDTO;
@@ -28,6 +30,7 @@ import com.xuan.vo.FileVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -99,11 +102,12 @@ public class MobileArticleController {
     /** 上传普通文章插图或封面，正文保存后建立文章引用。 */
     @PostMapping(value = "/article-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SaCheckPermission("blog:file:upload")
-    @RateLimit(value = "file-upload", limit = 10, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.FILE_UPLOAD, limit = RateLimitDefaults.FILE_UPLOAD_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<FileVO>> uploadImage(@RequestParam("file") MultipartFile file,
             @RequestParam("usage") String usage) {
         if (!"ARTICLE_IMAGE".equals(usage) && !"ARTICLE_COVER".equals(usage)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请选择正文插图或文章封面用途。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_MOBILE_IMAGE_USAGE);
         }
         FileVO uploaded = fileService.upload(file, false, usage);
         return ResponseEntity.status(201).body(Result.ok(uploaded));

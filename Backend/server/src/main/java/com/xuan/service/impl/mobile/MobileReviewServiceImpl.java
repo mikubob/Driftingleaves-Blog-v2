@@ -1,6 +1,8 @@
 package com.xuan.service.impl.mobile;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xuan.constant.CommunityMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.mobile.MobileReviewMapper;
@@ -10,6 +12,7 @@ import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.service.mobile.IMobileReviewService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,11 +36,11 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
         Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
         String queryScope = scopes.get("blog:comment:query");
         if (queryScope == null) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有评论查询权限");
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, CommunityMessages.REVIEW_COMMENT_QUERY_FORBIDDEN);
         }
         String reviewScope = MobileReviewScope.comments(scopes);
         String scope = reviewScope == null ? queryScope : reviewScope;
-        Long author = "SELF".equals(scope) ? userId : null;
+        Long author = DataScope.SELF.equals(scope) ? userId : null;
         var items = mobileReviewMapper.pendingCommentPage(new Page<>(page, pageSize), author);
         return new QueuePage(scope, reviewScope != null, PageResult.from(items));
     }
@@ -48,11 +51,11 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
     public QueuePage messages(int page, int pageSize) {
         long userId = userService.requireCurrent();
         Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
-        if (!"ALL".equals(scopes.get("blog:message:query"))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有留言查询权限");
+        if (!DataScope.ALL.equals(scopes.get("blog:message:query"))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, CommunityMessages.REVIEW_MESSAGE_QUERY_FORBIDDEN);
         }
         boolean canReview = MobileReviewScope.canReviewMessages(scopes);
         var items = mobileReviewMapper.pendingMessagePage(new Page<>(page, pageSize));
-        return new QueuePage("ALL", canReview, PageResult.from(items));
+        return new QueuePage(DataScope.ALL, canReview, PageResult.from(items));
     }
 }

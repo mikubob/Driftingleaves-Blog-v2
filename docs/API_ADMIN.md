@@ -724,6 +724,8 @@ Content-Type: application/json
 
 最近认证；有密码验证 currentPassword，无密码必须由最近第三方登录证明身份。成功撤销本人全部会话。
 
+已有密码但未填写当前密码时，返回 400 和 `VALIDATION_ERROR`，提示“必须提供正确密码”。
+
 ---
 
 <a id="admin-api-11"></a>
@@ -6178,7 +6180,7 @@ Content-Type: application/json
 普通整批错误示例：HTTP 412，全部数据库写入回滚，不自动获取新版本重试：
 
 ```json
-{"code":"REVISION_CONFLICT","msg":"资料已修改，请重新获取","data":null,"errors":[]}
+{"code":"REVISION_CONFLICT","msg":"资料已有更新，请刷新详情后再操作。","data":null,"errors":[]}
 ```
 
 所有入口均沿用[错误码](API.md#errors)：未认证 401，无权限或缺少规定的 ALL 为 403，不存在/范围外 404，状态或引用冲突 409，旧版本 412，缺版本 428，请求超限 413，限流 429，数据库/Redis/存储不可用 503；未预期异常 500。权限检查不因目标已处于同状态而省略。超时或响应丢失先重新查询确认；删除后重放返回 404，旧版本重放返回 412，不承诺通用幂等键。
@@ -6366,7 +6368,7 @@ Content-Type: application/json
 ```
 
 ```json
-{"code":"OK","msg":"成功","data":{"results":[{"id":"601","httpStatus":200,"code":"OK","msg":"成功"},{"id":"602","httpStatus":409,"code":"RESOURCE_IN_USE","msg":"文件仍被站内内容引用"}]},"errors":[]}
+{"code":"OK","msg":"成功","data":{"results":[{"id":"601","httpStatus":200,"code":"OK","msg":"成功"},{"id":"602","httpStatus":409,"code":"RESOURCE_IN_USE","msg":"此文件仍被站内内容使用，请先移除相关引用。"}]},"errors":[]}
 ```
 
 请求超时或连接中断可能拿不到已完成项结果，先按原文件详情确认，不盲目重发全部 ID，也不能把重试时的 404 当成证明上次全部成功。

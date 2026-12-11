@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleLikeMapper;
@@ -11,6 +12,7 @@ import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
 import com.xuan.vo.LikeStateVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -97,7 +99,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     private void requirePublic(long article) {
         if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
         }
     }
 }

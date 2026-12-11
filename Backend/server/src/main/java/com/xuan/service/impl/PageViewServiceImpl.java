@@ -3,9 +3,15 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.dto.PageViewQueryDTO;
 import com.xuan.entity.BlogPageView;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.PageViewMapper;
 import com.xuan.mapper.UserMapper;
@@ -20,6 +26,7 @@ import com.xuan.utils.QueryTimeUtils;
 import com.xuan.utils.SitePathUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +58,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
         if (query.getPagePath() != null && !query.getPagePath().equals(SitePathUtils.path(query.getPagePath()))) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "查询路径须为不含参数的规范路径");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_PAGE_VIEW_PATH);
         }
         return PageResult.from(
                 pageViewMapper.viewPage(new Page<>(query.getPage(), query.getPageSize()), query, IdUtils.parse(query.getVisitorId()),
@@ -64,9 +71,9 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -75,8 +82,8 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:view", permission = "blog:view:delete")
-    @CacheEvict(cacheNames = "statistics", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:view", permission = "blog:view:delete")
+    @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
     public void deleteBatch(List<String> ids) {
         var sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
@@ -85,7 +92,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
             BlogPageView row = pageViewMapper.lockById(id);
             requireAdmin("delete");
             if (row == null) {
-                throw new BusinessException(404, ErrorCode.NOT_FOUND, "浏览记录不存在");
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.PAGE_VIEW_NOT_FOUND);
             }
         }
         for (long id : sorted) {

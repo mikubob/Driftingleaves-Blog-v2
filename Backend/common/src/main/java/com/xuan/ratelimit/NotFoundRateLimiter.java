@@ -1,9 +1,12 @@
 package com.xuan.ratelimit;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -19,19 +22,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotFoundRateLimiter {
 
-    private static final DefaultRedisScript<Long> CHECK = new DefaultRedisScript<>("""
-            local remaining = redis.call('TTL', KEYS[2])
-            if remaining ~= -2 then return math.max(remaining, 1) end
-            if ARGV[1] == 'record' then
-                local count = redis.call('INCR', KEYS[1])
-                if count == 1 then redis.call('EXPIRE', KEYS[1], 60) end
-                if count > 20 then
-                    redis.call('SET', KEYS[2], '1', 'EX', 86400)
-                    return 86400
-                end
-            end
-            return 0
-            """, Long.class);
+    private static final DefaultRedisScript<Long> CHECK =
+            RedisScripts.load("lua/ratelimit/not-found-check.lua", Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
@@ -55,20 +47,20 @@ public class NotFoundRateLimiter {
      */
     private void execute(String ip, String operation) {
         if (ip == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "无法确认访问地址");
+            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.IP_UNAVAILABLE);
         }
         String prefix = authProperties.getRedisPrefix() + "abuse:ip:" + TokenUtils.digest(ip);
         Long remaining;
         try {
             remaining = stringRedisTemplate.execute(CHECK, List.of(prefix + ":404", prefix + ":blocked"), operation);
         } catch (DataAccessException exception) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
+            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
         }
         if (remaining == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用");
+            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
         }
         if (remaining > 0) {
-            throw new BusinessException(403, "ACCESS_BLOCKED", "访问暂时受限", Math.toIntExact(remaining));
+            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.ACCESS_BLOCKED, TrafficMessages.ACCESS_TEMPORARILY_BLOCKED, Math.toIntExact(remaining));
         }
     }
 }

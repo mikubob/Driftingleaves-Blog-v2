@@ -1,8 +1,11 @@
 package com.xuan.store;
 
+import com.xuan.constant.AuthMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import me.zhyd.oauth.cache.AuthStateCache;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -18,8 +21,8 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class RedisOAuthStore implements AuthStateCache {
-    private static final DefaultRedisScript<Long> CONSUME = new DefaultRedisScript<>(
-            "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end", Long.class);
+    private static final DefaultRedisScript<Long> CONSUME =
+            RedisScripts.load("lua/ticket/oauth-consume.lua", Long.class);
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
 
@@ -111,6 +114,6 @@ public class RedisOAuthStore implements AuthStateCache {
      * 返回授权流程失效错误，不区分格式错误、过期或重复使用。
      */
     public static BusinessException invalid() {
-        return new BusinessException(400, "OAUTH_STATE_INVALID", "授权流程已失效，请重新发起");
+        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, "OAUTH_STATE_INVALID", AuthMessages.OAUTH_FLOW_EXPIRED);
     }
 }

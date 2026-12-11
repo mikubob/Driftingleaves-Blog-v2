@@ -1,5 +1,6 @@
 package com.xuan.policy;
 
+import com.xuan.constant.ReviewStatus;
 import com.xuan.mapper.ArticleMapper.CommentNode;
 
 import java.util.ArrayList;
@@ -43,7 +44,7 @@ public final class CommentVisibilityPolicy {
                     break;
                 }
                 if (!seen.add(node.getCommentId())
-                        || (node.getStatus() != 1 && (viewer == null || !Objects.equals(viewer, node.getUserId())))) {
+                        || (node.getStatus() != ReviewStatus.APPROVED && (viewer == null || !Objects.equals(viewer, node.getUserId())))) {
                     allowed = false;
                     break;
                 }

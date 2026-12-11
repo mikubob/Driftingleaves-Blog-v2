@@ -1,5 +1,6 @@
 package com.xuan.properties;
 
+import com.xuan.constant.RateLimitDefaults;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -48,7 +49,7 @@ public class AuthProperties {
     public static class Rate {
 
         @Min(1)
-        private int windowSeconds = 60;
+        private int windowSeconds = RateLimitDefaults.WINDOW_SECONDS;
 
         @Min(1)
         private int loginFailures = 10;

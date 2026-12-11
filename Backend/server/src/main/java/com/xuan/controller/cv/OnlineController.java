@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,7 +39,7 @@ public class OnlineController {
     public Result<OnlineTicketVO> issue(@Valid @RequestBody OnlineTicketCreateDTO body,
             HttpServletRequest request) {
         log.info("生成简历端在线统计票据: pagePath={}", body.getPagePath());
-        String origin = request.getHeader("Origin");
+        String origin = request.getHeader(HttpHeaders.ORIGIN);
         OnlineTicketVO ticket = onlineService.issueForSite("cv", body, origin, request);
         return Result.ok(ticket);
     }

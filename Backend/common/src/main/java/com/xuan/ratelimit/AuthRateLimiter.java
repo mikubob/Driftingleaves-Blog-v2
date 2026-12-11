@@ -18,6 +18,9 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class AuthRateLimiter {
 
+    private static final String LOGIN_OPERATION = "login";
+    private static final int FIXED_WINDOW_SECONDS = 60;
+
     private final RedisRateLimiter redisRateLimiter;
     private final AuthProperties authProperties;
 
@@ -25,7 +28,7 @@ public class AuthRateLimiter {
      * 检查登录失败次数，按 IP 和用户名限制，此处不增加次数。
      */
     public void checkLogin(HttpServletRequest request, String username) {
-        redisRateLimiter.check(keys("login", request, username.toLowerCase(Locale.ROOT)),
+        redisRateLimiter.check(keys(LOGIN_OPERATION, request, username.toLowerCase(Locale.ROOT)),
                 authProperties.getRate().getLoginFailures());
     }
 
@@ -33,7 +36,7 @@ public class AuthRateLimiter {
      * 记录登录失败，分别增加 IP 和用户名的失败次数。
      */
     public void loginFailed(HttpServletRequest request, String username) {
-        hit("login", request, username.toLowerCase(Locale.ROOT), authProperties.getRate().getLoginFailures());
+        hit(LOGIN_OPERATION, request, username.toLowerCase(Locale.ROOT), authProperties.getRate().getLoginFailures());
     }
 
     /**
@@ -47,7 +50,7 @@ public class AuthRateLimiter {
      * 限制第三方登录发起次数，两端和各平台共用 IP、浏览器各自的每分钟三次额度。
      */
     public void oauthLogin(HttpServletRequest request, String browser) {
-        redisRateLimiter.hit(keys("oauth-login", request, browser), 60, 3);
+        redisRateLimiter.hit(keys("oauth-login", request, browser), FIXED_WINDOW_SECONDS, 3);
     }
 
     /**
@@ -61,7 +64,8 @@ public class AuthRateLimiter {
      * 检查邮件发送频率，所有用途共用限制：同一 IP 每分钟五次，同一邮箱每分钟一次。
      */
     public void email(HttpServletRequest request, String email) {
-        redisRateLimiter.hit(keys("email", request, email.strip().toLowerCase(Locale.ROOT)), 60, List.of(5, 1));
+        redisRateLimiter.hit(keys("email", request, email.strip().toLowerCase(Locale.ROOT)),
+                FIXED_WINDOW_SECONDS, List.of(5, 1));
     }
 
     /**
@@ -79,14 +83,14 @@ public class AuthRateLimiter {
             keys.add(prefix + "user:" + TokenUtils.digest(actor.toString()));
             limits.add(60);
         }
-        redisRateLimiter.hit(keys, 60, limits);
+        redisRateLimiter.hit(keys, FIXED_WINDOW_SECONDS, limits);
     }
 
     /**
      * 检查后台报表请求频率，五类报表共用 IP 和用户次数限制。
      */
     public void report(HttpServletRequest request, long actor) {
-        redisRateLimiter.hit(keys("report", request, Long.toString(actor)), 60, 30);
+        redisRateLimiter.hit(keys("report", request, Long.toString(actor)), FIXED_WINDOW_SECONDS, 30);
     }
 
     /**
@@ -107,7 +111,7 @@ public class AuthRateLimiter {
         String prefix = authProperties.getRedisPrefix() + "rate:" + operation + ":";
         String dimension = identity == null ? ip : identity;
         return List.of(prefix + "ip:" + TokenUtils.digest(ip),
-                prefix + "identity:" + TokenUtils.digest("login".equals(operation) ? ip + ":" + dimension : dimension));
+                prefix + "identity:" + TokenUtils.digest(LOGIN_OPERATION.equals(operation) ? ip + ":" + dimension : dimension));
     }
 
 }

@@ -1,6 +1,8 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.dto.OnlineTicketCreateDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.OnlineBinding;
@@ -17,6 +19,7 @@ import com.xuan.utils.TokenUtils;
 import com.xuan.vo.OnlineTicketVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -51,7 +54,7 @@ public class OnlineServiceImpl implements IOnlineService {
     public OnlineTicketVO issueForSite(String expectedSiteCode, OnlineTicketCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "站点必须与接口所属端一致");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
         }
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         return issue(request, origin, clientIp);
@@ -64,7 +67,7 @@ public class OnlineServiceImpl implements IOnlineService {
     public OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip) {
         // 1. 校验页面路径与所属站点来源是否匹配。
         if (request.getPagePath().contains("?") || request.getPagePath().contains("#")) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "在线路径不能包含查询参数或片段");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PATH_WITH_QUERY_OR_FRAGMENT);
         }
         publicSiteProperties.requireSite(request.getSiteCode(), origin, SitePathUtils.path(request.getPagePath()));
 
@@ -78,7 +81,7 @@ public class OnlineServiceImpl implements IOnlineService {
             sessionManager.requireActive(token, userId);
             long remaining = sessionManager.remainingSeconds(token);
             if (remaining <= 0) {
-                throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+                throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
             }
             tokenHash = TokenUtils.digest(token);
             expiresAt = clock.millis() + remaining * 1000;

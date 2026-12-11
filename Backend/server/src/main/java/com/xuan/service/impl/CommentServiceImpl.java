@@ -6,7 +6,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.PublicCacheRead;
+import com.xuan.constant.ArticleCodes;
+import com.xuan.constant.ArticleMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.CommunityMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.ReviewStatus;
+import com.xuan.constant.SiteConfigKeys;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.CommentAdminQueryDTO;
 import com.xuan.dto.CommentCreateDTO;
@@ -15,12 +23,13 @@ import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogSiteConfig;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.location.IpLocationResolver;
 import com.xuan.mapper.ArticleMapper.CommentNode;
 import com.xuan.mapper.ArticleMapper;
-import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
+import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.CommentMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleRow;
@@ -56,6 +65,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,7 +112,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @PublicCacheRead("comments")
+    @PublicCacheRead(CacheNames.COMMENTS)
     public PageResult<CommentPublicVO> publicComments(long article, CommentPublicQueryDTO query) {
         requirePublic(article);
         Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
@@ -126,7 +136,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 缓存公开评论，外层已检查文章公开状态和全部上级评论，缓存只保存所有人都能看到的结果。
      */
     @Override
-    @Cacheable(cacheNames = "comments", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.COMMENTS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<CommentPublicVO> cachedPublicComments(long article, CommentPublicQueryDTO query) {
         return readPublicComments(article, query, null);
     }
@@ -270,7 +280,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = "comments", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
     public CommentOwnVO create(long article, CommentCreateDTO request, String ip, String userAgent) {
         // 1. 按固定顺序锁定操作者、评论配置和文章，避免与审核、下架或配置变更并发冲突。
         long actor = requireMember("blog:comment:create");
@@ -295,8 +305,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         requireMember("blog:comment:create");
         ArticleRow current = requirePublic(article);
         JsonNode policy = policy(config);
-        if (!policy.get("enabled").asBoolean() || current.getAllowComment() != 1) {
-            throw conflict("评论已关闭");
+        if (!policy.get(SiteConfigKeys.ENABLED).asBoolean() || current.getAllowComment() != ArticleCodes.COMMENTS_ALLOWED) {
+            throw conflict(CommunityMessages.COMMENTS_CLOSED);
         }
         Long rootId = null;
         if (parentId != null) {
@@ -305,9 +315,9 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                 throw missing();
             }
             rootId = resolveRootId(parent);
-            if (parent.getStatus() != 1
+            if (parent.getStatus() != ReviewStatus.APPROVED
                     || !CommentVisibilityPolicy.visible(commentMapper.treeNodes(article, rootId)).contains(parentId)) {
-                throw conflict("父评论已不可回复");
+                throw conflict(CommunityMessages.PARENT_COMMENT_NOT_REPLYABLE);
             }
         }
 
@@ -324,10 +334,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         comment.setUserAgentOs(UserAgentUtils.operatingSystem(userAgent));
         comment.setUserAgentBrowser(UserAgentUtils.browser(userAgent));
         List<String> roles = authorizationProvider.getRoleList(actor, null);
-        boolean reviewRequired = policy.get("reviewRequired").asBoolean()
+        boolean reviewRequired = policy.get(SiteConfigKeys.REVIEW_REQUIRED).asBoolean()
                 && !roles.contains("admin")
                 && !(roles.contains("author") && current.getAuthorId() == actor);
-        comment.setStatus(reviewRequired ? 0 : 1);
+        comment.setStatus(reviewRequired ? ReviewStatus.PENDING : ReviewStatus.APPROVED);
         commentMapper.insert(comment);
         fileReferences.replace("COMMENT", comment.getCommentId(), images);
         return ownView(commentMapper.scoped(comment.getCommentId(), null, actor, false), new CommentOwnVO());
@@ -370,7 +380,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                 value.setArticleTitle(row.getArticleTitle());
                 value.setArticleSlug(row.getArticleSlug());
                 value.setRootParentId(row.getParentId() == null ? null : rootId);
-                if (publicArticle && row.getStatus() == 1 && visible.contains(row.getCommentId())) {
+                if (publicArticle && row.getStatus() == ReviewStatus.APPROVED && visible.contains(row.getCommentId())) {
                     value.setPage(rootPages.computeIfAbsent(rootId, id -> {
                         CommentNode rootNode = index.get(id);
                         if (rootNode == null) {
@@ -402,7 +412,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = "comments", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
     public void deleteOwn(long id) {
         CommentRow row = lockComment(id, "deleteOwn", true);
         deleteTree(row, true);
@@ -495,7 +505,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private BlogSiteConfig lockConfig() {
         BlogSiteConfig config = commentMapper.lockConfig();
         if (config == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "评论配置不可用");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, CommunityMessages.COMMENT_CONFIG_UNAVAILABLE);
         }
         return config;
     }
@@ -504,7 +514,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 只接受现有两项布尔策略，错误配置拒绝新增，不把内部 JSON 回显给用户。
      */
     private JsonNode policy(BlogSiteConfig config) {
-        return DiscussionConfigPolicy.parse(config, jsonMapper, "评论配置不可用");
+        return DiscussionConfigPolicy.parse(config, jsonMapper, CommunityMessages.COMMENT_CONFIG_UNAVAILABLE);
     }
 
     /**
@@ -552,16 +562,16 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 后台两项权限都要满足，返回本次操作自己的文章作者范围。
      */
     private Long requireAdmin(String operation) {
-        long actor = requireMember("admin:access");
+        long actor = requireMember(PermissionCodes.ADMIN_ACCESS);
         String scope = authorizationProvider.requireScope(actor, "blog:comment:" + operation);
         // 手机审核要同时命中查询范围，把交集带进锁前、锁后及更新时的 SQL。
         if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())) {
             String queryScope = authorizationProvider.requireScope(actor, "blog:comment:query");
-            if ("SELF".equals(queryScope)) {
+            if (DataScope.SELF.equals(queryScope)) {
                 return actor;
             }
         }
-        return "ALL".equals(scope) ? null : actor;
+        return DataScope.ALL.equals(scope) ? null : actor;
     }
 
     /**
@@ -570,7 +580,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private ArticleRow requirePublic(long id) {
         ArticleRow row = articleMapper.publicById(id, LocalDateTime.now(ZoneOffset.UTC));
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
         }
         return row;
     }
@@ -645,7 +655,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         }
         // 3. 还有评论未处理说明父子关系异常，抛错让本次永久删除回滚。
         if (deleted != lockedComments.size()) {
-            throw new BusinessException(409, "STATE_CONFLICT", "评论关系异常，无法删除文章");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.COMMENT_RELATIONSHIP_INVALID);
         }
     }
 
@@ -661,7 +671,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 范围确认后才报版本错误，旧版本不能借同目标审核绕过检查。
      */
     private void checkRevision(BlogComment row, String expected) {
-        RevisionUtils.check(revision(row), expected, "评论已修改，请重新获取");
+        RevisionUtils.check(revision(row), expected, CommunityMessages.COMMENT_REVISION_CONFLICT);
     }
 
     /**
@@ -751,14 +761,14 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 统一返回评论不存在，避免暴露范围外记录。
      */
     private BusinessException missing() {
-        return new BusinessException(404, ErrorCode.NOT_FOUND, "评论不存在");
+        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.COMMENT_NOT_FOUND);
     }
 
     /**
      * 当前评论状态不允许操作时返回 409。
      */
     private BusinessException conflict(String message) {
-        return new BusinessException(409, "STATE_CONFLICT", message);
+        return new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, message);
     }
 
     /**
@@ -766,8 +776,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-review", target = "blog:comment", permission = "blog:comment:review")
-    @CacheEvict(cacheNames = "comments", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_REVIEW, target = "blog:comment", permission = "blog:comment:review")
+    @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
     public BatchVersionsVO reviewBatch(List<BatchItemDTO> items, int status) {
         List<BatchItemDTO> sortedItems = BatchUtils.sorted(items);
         lockBatchArticles(items.stream().map(item -> IdUtils.parse(item.getId())).toList(), "review");
@@ -796,8 +806,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:comment", permission = "blog:comment:moderate")
-    @CacheEvict(cacheNames = "comments", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:comment", permission = "blog:comment:moderate")
+    @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
     public void moderateBatch(List<String> ids) {
         List<Long> sortedCommentIds = BatchUtils.ids(ids);
         lockBatchArticles(sortedCommentIds, "moderate");

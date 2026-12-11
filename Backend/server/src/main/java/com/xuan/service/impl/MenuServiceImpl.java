@@ -3,11 +3,15 @@ package com.xuan.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AccessManagementMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.MenuType;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.entity.SysMenu;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
 import com.xuan.mapper.ManualOrderScope;
@@ -30,6 +34,7 @@ import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.MenuProfileVO;
 import com.xuan.vo.MenuVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,7 +116,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "sys:menu", permission = "sys:menu:create")
+    @OperationLog(type = OperationLogType.CREATE, target = "sys:menu", permission = "sys:menu:create")
     public MenuVO create(MenuCreateDTO request) {
         Map<Long, SysMenu> nodes = lockStructure(null);
         requireAdmin("sys:menu:create");
@@ -146,7 +151,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "sys:menu", permission = "sys:menu:update", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.UPDATE, target = "sys:menu", permission = "sys:menu:update", targetIdArgument = 0)
     public MenuProfileVO update(long menuId, MenuUpdateDTO request, String revision) {
         // 1. 依次锁结构检查点、升序用户、目标菜单，按最新提交的树查版本和结构。
         Map<Long, SysMenu> nodes = lockStructure(menuId);
@@ -186,7 +191,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     private void requireAdmin(String permission) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, permission);
     }
 
@@ -198,7 +203,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private Map<Long, SysMenu> lockStructure(Long menuId) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
         menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
@@ -244,31 +249,31 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @throws BusinessException 类型形状、路径、组件、图标或权限引用无效时返回 400
      */
     private void validateFields(SysMenu menu) {
-        boolean button = "B".equals(menu.getMenuType());
-        boolean directory = "D".equals(menu.getMenuType());
+        boolean button = MenuType.BUTTON.equals(menu.getMenuType());
+        boolean directory = MenuType.DIRECTORY.equals(menu.getMenuType());
         if (button && (menu.getRouteName() != null || menu.getPath() != null || menu.getComponent() != null)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮不能配置路由名称、路由路径或页面组件，请清空这些设置。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.BUTTON_ROUTE_NOT_ALLOWED);
         }
         if (button && menu.getIsVisible() != 0) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮不能显示在导航菜单中，请关闭显示设置。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.BUTTON_NAVIGATION_NOT_ALLOWED);
         }
         if (!button && (menu.getRouteName() == null || menu.getPath() == null)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "目录和页面必须填写路由名称及路由路径。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.MENU_ROUTE_REQUIRED);
         }
         if (!button && !COMPONENTS.contains(menu.getComponent() == null ? "" : menu.getComponent())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "页面组件无效，请从组件列表重新选择。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_PAGE_COMPONENT);
         }
-        if (!"M".equals(menu.getMenuType()) && menu.getKeepAlive() != 0) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "只有页面支持缓存，目录和按钮请关闭缓存设置。");
+        if (!MenuType.MENU.equals(menu.getMenuType()) && menu.getKeepAlive() != 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.PAGE_ONLY_CACHING);
         }
         if (menu.getIcon() != null && !ICONS.contains(menu.getIcon())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单图标无效，请从图标列表重新选择。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_ICON);
         }
         if (directory && menu.getPermissionId() != null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "目录不需要绑定权限，请清空权限设置。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.DIRECTORY_PERMISSION_NOT_ALLOWED);
         }
         if (!directory && (menu.getPermissionId() == null || permissionMapper.selectById(menu.getPermissionId()) == null)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "页面和按钮必须绑定有效权限，请重新选择权限。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.MENU_PERMISSION_REQUIRED);
         }
         if (!button) {
             validatePath(menu.getPath());
@@ -286,13 +291,13 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         try {
             decoded = URI.create(path).getPath();
         } catch (IllegalArgumentException exception) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "路由路径格式无效，请填写以 / 开头的站内路径，例如 /articles。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_INTERNAL_ROUTE_PATH);
         }
         for (String value : Arrays.asList(path, decoded)) {
             if (value == null || !value.startsWith("/") || value.startsWith("//") || value.contains("..")
                     || value.contains("\\") || value.contains(":") || value.contains("?") || value.contains("#")
                     || value.chars().anyMatch(character -> character < 33 || character > 126)) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "路由路径须以 / 开头，只能使用英文字符，不能包含空格、查询参数、锚点或上级目录。");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_ROUTE_PATH);
             }
         }
     }
@@ -309,18 +314,18 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         SysMenu node = menu;
         while (true) {
             if (!seen.add(node.getMenuId())) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "菜单不能自引用或移入后代");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.MENU_CYCLE);
             }
             if (node.getParentId() == null) {
-                if ("B".equals(node.getMenuType())) {
-                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "按钮必须属于页面");
+                if (MenuType.BUTTON.equals(node.getMenuType())) {
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.BUTTON_REQUIRES_PAGE);
                 }
                 return;
             }
             SysMenu parent = nodes.get(node.getParentId());
-            if (parent == null || !("B".equals(node.getMenuType())
-                    ? "M".equals(parent.getMenuType()) : "D".equals(parent.getMenuType()))) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "父节点不存在或类型无效");
+            if (parent == null || !(MenuType.BUTTON.equals(node.getMenuType())
+                    ? MenuType.MENU.equals(parent.getMenuType()) : MenuType.DIRECTORY.equals(parent.getMenuType()))) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_PARENT);
             }
             node = parent;
         }
@@ -368,7 +373,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private SysMenu requireMenu(SysMenu menu) {
         if (menu == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "菜单不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AccessManagementMessages.MENU_NOT_FOUND);
         }
         return menu;
     }
@@ -380,7 +385,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param revision 客户端原样传递的详情版本
      */
     private void checkRevision(SysMenu menu, String revision) {
-        RevisionUtils.check(profile(menu).getRevision(), revision, "菜单已修改，请重新获取");
+        RevisionUtils.check(profile(menu).getRevision(), revision, AccessManagementMessages.MENU_REVISION_CONFLICT);
     }
 
     /**
@@ -432,11 +437,11 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "sys:menu", permission = "sys:menu:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:menu", permission = "sys:menu:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         requireAdmin("sys:menu:delete");
         var sorted = BatchUtils.sorted(items);
@@ -457,7 +462,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             menu = requireMenu(menu);
             checkRevision(menu, item.getRevision());
             if (nodes.values().stream().anyMatch(node -> Long.valueOf(menuId).equals(node.getParentId()))) {
-                throw new BusinessException(409, "RESOURCE_IN_USE", "菜单仍有子节点");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.MENU_HAS_CHILDREN);
             }
         }
 
@@ -473,11 +478,11 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "sys:menu", permission = "sys:menu:update")
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:menu", permission = "sys:menu:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "菜单结构检查点未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         requireAdmin("sys:menu:update");
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
@@ -525,7 +530,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "sys:menu", permission = "sys:menu:update")
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "sys:menu", permission = "sys:menu:update")
     public void saveManualOrder(Long parentId, List<String> orderedIds, String revision) {
         lockStructure(null);
         requireAdmin("sys:menu:update");

@@ -37,11 +37,11 @@ public class MenuUpdateDTO implements Serializable {
 
     // 菜单类型
     @NotNull
-    @Pattern(regexp = "D|M|B", message = "请选择目录、页面或按钮")
+    @Pattern(regexp = "D|M|B", message = "{validation.menuType}")
     private String menuType;
 
     // 路由名称
-    @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "须以字母开头，只能包含字母、数字或下划线，最多64位")
+    @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "{validation.letterCode64}")
     private String routeName;
 
     // 路由路径
@@ -120,7 +120,7 @@ public class MenuUpdateDTO implements Serializable {
     /**
      * 检查更新菜单时是否显式提交了全部可空字段，避免漏传后清空原值。
      */
-    @AssertTrue(message = "菜单设置未完整提交，请重新打开菜单编辑窗口后重试。")
+    @AssertTrue(message = "{validation.menuReopen}")
     public boolean isCompleteReplace() {
         return present.size() == 6;
     }

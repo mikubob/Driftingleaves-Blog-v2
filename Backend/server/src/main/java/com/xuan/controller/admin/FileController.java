@@ -2,6 +2,7 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.model.FileContent;
@@ -76,7 +77,8 @@ public class FileController {
      */
     @PostMapping(value = "/admin/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SaCheckPermission("blog:file:upload")
-    @RateLimit(value = "file-upload", limit = 10, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.FILE_UPLOAD, limit = RateLimitDefaults.FILE_UPLOAD_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<FileVO>> upload(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
         log.info("上传文件: fileName={}, usage={}", file.getOriginalFilename(), usage);
@@ -94,7 +96,8 @@ public class FileController {
      */
     @PostMapping(value = "/admin/files/display-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SaCheckPermission("blog:file:upload")
-    @RateLimit(value = "file-upload", limit = 10, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.FILE_UPLOAD, limit = RateLimitDefaults.FILE_UPLOAD_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<String>> uploadDisplayImage(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
         log.info("上传公开展示图片: fileName={}, usage={}", file.getOriginalFilename(), usage);

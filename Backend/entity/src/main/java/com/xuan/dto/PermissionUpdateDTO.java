@@ -30,7 +30,7 @@ public class PermissionUpdateDTO implements Serializable {
 
     // 所属模块
     @NotNull
-    @Pattern(regexp = "[a-z][a-z0-9_]{0,31}", message = "须以小写字母开头，只能包含小写字母、数字或下划线，最多32位")
+    @Pattern(regexp = "[a-z][a-z0-9_]{0,31}", message = "{validation.lowercaseCode32}")
     private String module;
 
     // 描述
@@ -58,7 +58,7 @@ public class PermissionUpdateDTO implements Serializable {
     /**
      * 检查是否提交了权限描述，显式传空可清除原值。
      */
-    @AssertTrue(message = "描述未完整提交，请重新打开编辑窗口后重试；描述留空可清除已有内容。")
+    @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {
         return descriptionPresent;
     }

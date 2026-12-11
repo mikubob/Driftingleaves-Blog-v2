@@ -2,9 +2,14 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.entity.BlogSiteConfig;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.mapper.UserMapper;
@@ -21,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +49,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSiteConfig> implements ISiteConfigService {
-    private static final Set<String> KEYS = Set.of("site", "comment", "message");
+    private static final Set<String> KEYS = Set.of(SiteConfigKeys.SITE, SiteConfigKeys.COMMENT, SiteConfigKeys.MESSAGE);
     private final SiteConfigMapper siteConfigMapper;
     private final UserMapper userMapper;
     private final IUserService userService;
@@ -57,7 +63,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "configs", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.CONFIGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public List<ConfigVO> publicConfigs() {
         return siteConfigMapper.configs(true).stream().map(this::view).toList();
     }
@@ -88,11 +94,11 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "blog:config", permission = "blog:config:update")
+    @OperationLog(type = OperationLogType.UPDATE, target = "blog:config", permission = "blog:config:update")
     @Caching(evict = {
-            @CacheEvict(cacheNames = "configs", allEntries = true, condition = "#key == 'site'"),
-            @CacheEvict(cacheNames = "rss", allEntries = true, condition = "#key == 'site'"),
-            @CacheEvict(cacheNames = "sitemap", allEntries = true, condition = "#key == 'site'")
+            @CacheEvict(cacheNames = CacheNames.CONFIGS, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'"),
+            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'"),
+            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'")
     })
     public ConfigProfileVO update(String key, ConfigWriteDTO request, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
@@ -118,7 +124,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, "blog:config:" + operation);
     }
 
@@ -127,7 +133,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private void requireKey(String key) {
         if (!KEYS.contains(key)) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "配置不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.CONFIG_NOT_FOUND);
         }
     }
 
@@ -136,7 +142,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private BlogSiteConfig requireConfig(BlogSiteConfig row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "配置不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.CONFIG_NOT_FOUND);
         }
         return row;
     }
@@ -146,45 +152,46 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private Map<String, Object> policy(String key, Map<String, Object> value, int isPublic) {
         // 1. 限制单条配置 JSON 总大小不超过 16 KiB。
-        if (jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > 16 * 1024) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "配置内容不能超过 16 KiB，请缩短后重试。");
+        if (jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > SiteConfigKeys.MAX_JSON_BYTES) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.CONFIG_TOO_LARGE);
         }
 
         // 2. 按配置键校验白名单字段与类型，并按固定顺序组装有序 Map。
         Map<String, Object> result = new LinkedHashMap<>();
-        if ("site".equals(key)) {
+        if (SiteConfigKeys.SITE.equals(key)) {
             if (!value.keySet().equals(Set.of("title", "description", "icp", "publicSecurityRecord", "startDate"))) {
                 throw invalid();
             }
-            result.put("title", text("站点标题", value.get("title"), 1, 100));
-            result.put("description", text("站点描述", value.get("description"), 0, 500));
-            result.put("icp", text("ICP备案号", value.get("icp"), 0, 100));
-            result.put("publicSecurityRecord", text("公安备案号", value.get("publicSecurityRecord"), 0, 100));
+            result.put("title", text(SiteMessages.SITE_TITLE, value.get("title"), 1, 100));
+            result.put("description", text(SiteMessages.SITE_DESCRIPTION, value.get("description"), 0, 500));
+            result.put("icp", text(SiteMessages.ICP_RECORD, value.get("icp"), 0, 100));
+            result.put("publicSecurityRecord", text(SiteMessages.PUBLIC_SECURITY_RECORD, value.get("publicSecurityRecord"), 0, 100));
             Object date = value.get("startDate");
             if (date != null) {
-                String parsed = text("建站日期", date, 10, 10);
+                String parsed = text(SiteMessages.SITE_START_DATE, date, 10, 10);
                 try {
                     if (!parsed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(parsed).getYear() < 1) {
-                        throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "建站日期无效，请选择有效日期，格式为年-月-日。");
+                        throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_START_DATE_FORMAT);
                     }
                 } catch (DateTimeParseException exception) {
-                    throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "建站日期无效，请选择真实存在的日期。");
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_START_DATE);
                 }
                 date = parsed;
             }
             result.put("startDate", date);
         } else {
-            if (isPublic != 0) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "评论和留言配置不能公开，请关闭公开设置。");
+            if (isPublic != SiteConfigKeys.PRIVATE) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.PRIVATE_DISCUSSION_CONFIG);
             }
-            if (!value.keySet().equals(Set.of("enabled", "reviewRequired"))) {
+            if (!value.keySet().equals(Set.of(SiteConfigKeys.ENABLED, SiteConfigKeys.REVIEW_REQUIRED))) {
                 throw invalid();
             }
-            if (!(value.get("enabled") instanceof Boolean) || !(value.get("reviewRequired") instanceof Boolean)) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "启用和审核设置必须为开启或关闭，请重新选择。");
+            if (!(value.get(SiteConfigKeys.ENABLED) instanceof Boolean)
+                    || !(value.get(SiteConfigKeys.REVIEW_REQUIRED) instanceof Boolean)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_DISCUSSION_SWITCH);
             }
-            result.put("enabled", value.get("enabled"));
-            result.put("reviewRequired", value.get("reviewRequired"));
+            result.put(SiteConfigKeys.ENABLED, value.get(SiteConfigKeys.ENABLED));
+            result.put(SiteConfigKeys.REVIEW_REQUIRED, value.get(SiteConfigKeys.REVIEW_REQUIRED));
         }
         return result;
     }
@@ -194,12 +201,12 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private String text(String name, Object value, int min, int max) {
         if (!(value instanceof String text)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, name + "必须填写文本，请重新输入。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.REQUIRED_TEXT.formatted(name));
         }
         String clean = text.strip();
         int length = clean.codePointCount(0, clean.length());
         if (length < min || length > max) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, name + "应为 " + min + " 至 " + max + " 个字符。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.TEXT_LENGTH_RANGE.formatted(name, min, max));
         }
         return clean;
     }
@@ -221,7 +228,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
                     .updateTime(row.getUpdateTime())
                     .build();
         } catch (JacksonException | BusinessException exception) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "站点配置不可用");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.SITE_CONFIG_UNAVAILABLE);
         }
     }
 
@@ -242,13 +249,13 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      * 权限和目标检查后再查版本，同目标更新也不能绕过旧版本。
      */
     private void checkRevision(BlogSiteConfig row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, "配置已修改，请重新获取");
+        RevisionUtils.check(profile(row).getRevision(), revision, SiteMessages.CONFIG_REVISION_CONFLICT);
     }
 
     /**
      * 配置字段错误只返回通用提示，不回显可能误填的敏感值。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "配置项目不完整或包含不支持的设置，请刷新设置页面后重新填写。");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_CONFIG_ITEMS);
     }
 }

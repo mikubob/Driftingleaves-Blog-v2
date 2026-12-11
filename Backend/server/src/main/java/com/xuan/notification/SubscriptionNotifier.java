@@ -1,6 +1,7 @@
 package com.xuan.notification;
 
 import com.xuan.client.MailClient;
+import com.xuan.constant.ReviewStatus;
 import com.xuan.entity.BlogRssSubscription;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.MessageMapper;
@@ -180,7 +181,7 @@ public class SubscriptionNotifier {
      */
     private void reply(long id) {
         MessageRow reply = messageMapper.scoped(id, null);
-        if (reply == null || reply.getStatus() != 1 || reply.getParentId() == null) {
+        if (reply == null || reply.getStatus() != ReviewStatus.APPROVED || reply.getParentId() == null) {
             return;
         }
         MessageRow parent = messageMapper.scoped(reply.getParentId(), null);

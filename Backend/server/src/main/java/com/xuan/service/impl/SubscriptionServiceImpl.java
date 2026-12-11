@@ -4,11 +4,18 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.client.MailClient;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CommunityMessages;
+import com.xuan.constant.DataScope;
+import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SubscriptionStatus;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.dto.SubscriptionWriteDTO;
 import com.xuan.entity.BlogRssSubscription;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.SubscriptionMapper;
 import com.xuan.mapper.UserMapper;
@@ -30,6 +37,7 @@ import com.xuan.utils.TokenUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.SubscriptionVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -97,13 +105,13 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             requireMember("subscribe");
             String email = user.getEmail();
             if (email == null || email.isBlank()) {
-                throw new BusinessException(409, "STATE_CONFLICT", "请先在个人资料中设置账号邮箱");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.ACCOUNT_EMAIL_REQUIRED);
             }
             email = email.strip().toLowerCase(Locale.ROOT);
             if (!email.equals(request.getEmail())) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "订阅邮箱必须与当前登录账号邮箱一致");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, CommunityMessages.SUBSCRIPTION_EMAIL_MISMATCH);
             }
-            if (row != null && row.getStatus() == 1 && row.getEmail().equals(email)) {
+            if (row != null && row.getStatus() == SubscriptionStatus.ACTIVE && row.getEmail().equals(email)) {
                 return new Application(row, null);
             }
 
@@ -114,7 +122,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
                 row.setUserId(actor);
             }
             row.setEmail(email);
-            row.setStatus(0);
+            row.setStatus(SubscriptionStatus.PENDING);
             row.setVerifiedAt(null);
             row.setSubscribeTime(null);
             row.setUnsubscribeTime(null);
@@ -161,7 +169,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         // 2. 票据必须匹配当前用户、账号邮箱和申请轮次，验证后只能消费一次。
         String raw = subscriptionTicketStore.read("confirm", ticket);
         SubscriptionConfirmation value = confirmation(raw);
-        if (row == null || row.getStatus() != 0 || value.getUserId() != actor || value.getSubscriptionId() != row.getSubscriptionId()
+        if (row == null || row.getStatus() != SubscriptionStatus.PENDING || value.getUserId() != actor || value.getSubscriptionId() != row.getSubscriptionId()
                 || !value.getEmail().equals(row.getEmail()) || user.getEmail() == null
                 || !row.getEmail().equals(user.getEmail().strip().toLowerCase(Locale.ROOT))) {
             throw SubscriptionTicketStore.invalid();
@@ -169,7 +177,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         subscriptionTicketStore.consume(ticket, actor, value.getRound(), raw);
 
         // 3. 确认后激活订阅并更新投递轮次，旧退订票据不能影响本轮订阅。
-        row.setStatus(1);
+        row.setStatus(SubscriptionStatus.ACTIVE);
         row.setVerifiedAt(now());
         row.setSubscribeTime(now());
         row.setUnsubscribeTime(null);
@@ -211,7 +219,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
                 value.getVerifiedAt())
                 || !Objects.equals(row.getSubscribeTime(), value.getSubscribeTime()) || value.getRound() == null
                 || !Objects.equals(subscriptionTicketStore.deliveryRound(value.getSubscriptionId()), value.getRound())
-                || !List.of(1, 2).contains(row.getStatus())) {
+                || !List.of(SubscriptionStatus.ACTIVE, SubscriptionStatus.UNSUBSCRIBED).contains(row.getStatus())) {
             throw SubscriptionTicketStore.invalid();
         }
         cancel(row);
@@ -243,10 +251,10 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private ResourceVersion<BlogRssSubscription> applyStatusChange(BlogRssSubscription row, int status) {
         if (row.getStatus() != status) {
-            if (status == 2) {
+            if (status == SubscriptionStatus.UNSUBSCRIBED) {
                 cancel(row);
             } else {
-                row.setStatus(1);
+                row.setStatus(SubscriptionStatus.ACTIVE);
                 row.setSubscribeTime(now());
                 row.setUnsubscribeTime(null);
                 subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
@@ -260,9 +268,9 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     private void requireVerifiedCurrentEmail(BlogRssSubscription row) {
         var user = userMapper.selectById(row.getUserId());
         String email = user.getEmail();
-        if (row.getVerifiedAt() == null || user.getStatus() != 1 || email == null
+        if (row.getVerifiedAt() == null || user.getStatus() != EnabledStatus.ENABLED || email == null
                 || !row.getEmail().equals(email.strip().toLowerCase(Locale.ROOT))) {
-            throw new BusinessException(409, "STATE_CONFLICT", "当前邮箱尚未验证或用户已停用");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.SUBSCRIBER_UNAVAILABLE);
         }
     }
 
@@ -288,8 +296,8 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      * 取消订阅，已退订时不再修改时间，重复使用旧链接仍返回成功。
      */
     private void cancel(BlogRssSubscription row) {
-        if (row.getStatus() != 2) {
-            row.setStatus(2);
+        if (row.getStatus() != SubscriptionStatus.UNSUBSCRIBED) {
+            row.setStatus(SubscriptionStatus.UNSUBSCRIBED);
             row.setUnsubscribeTime(now());
             subscriptionMapper.replace(row);
         }
@@ -312,9 +320,9 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private void requireAdmin(String operation) {
         long actor = requireMember(null);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:rss:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:rss:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -361,7 +369,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private BlogRssSubscription required(BlogRssSubscription row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "订阅不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.SUBSCRIPTION_NOT_FOUND);
         }
         return row;
     }
@@ -394,7 +402,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:rss", permission = "blog:rss:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:rss", permission = "blog:rss:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         lockBatchUsers(sorted, "delete");
@@ -415,7 +423,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "blog:rss", permission = "blog:rss:update")
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:rss", permission = "blog:rss:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         var sorted = BatchUtils.sorted(items);
         lockBatchUsers(sorted, "update");
@@ -425,7 +433,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             String revision = item.getRevision();
             BlogRssSubscription row = lockAdmin(id, "update");
             RevisionUtils.check(profile(row).getRevision(), revision);
-            if (status == 1) {
+            if (status == SubscriptionStatus.ACTIVE) {
                 requireVerifiedCurrentEmail(row);
             }
             lockedRows.put(id, row);

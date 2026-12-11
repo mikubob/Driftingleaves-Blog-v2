@@ -30,7 +30,7 @@ public class EmailLoginDTO implements Serializable {
 
     // 邮箱验证码
     @NotNull
-    @Pattern(regexp = "[0-9]{6}", message = "须为6位数字，请填写邮件中的验证码")
+    @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
     private String emailCode;
 
     public void setEmail(String email) {

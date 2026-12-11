@@ -42,7 +42,7 @@ public class BatchBlockDTO extends BatchRevisionDTO {
     /**
      * 防止漏填结束时间被误当作永久封禁。
      */
-    @AssertTrue(message = "请选择封禁结束时间，或明确勾选永久封禁。")
+    @AssertTrue(message = "{validation.blockEndRequired}")
     public boolean isComplete() {
         return supplied;
     }

@@ -3,12 +3,20 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
+import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.ManualOrderScope;
@@ -34,6 +42,7 @@ import com.xuan.vo.MusicPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,7 +80,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "music", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.MUSIC, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query) {
         return PageResult.from(musicMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> MusicPublicVO.builder()
@@ -112,8 +121,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "blog:music", permission = "blog:music:create")
-    @CacheEvict(cacheNames = "music", allEntries = true)
+    @OperationLog(type = OperationLogType.CREATE, target = "blog:music", permission = "blog:music:create")
+    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
     public ResourceVersion<BlogMusic> create(MusicCreateDTO request) {
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
@@ -136,8 +145,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "blog:music", permission = "blog:music:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = "music", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "blog:music", permission = "blog:music:update", targetIdArgument = 0)
+    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
     public ResourceVersion<BlogMusic> update(long id, MusicWriteDTO request, String revision) {
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
@@ -197,9 +206,9 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             long actor = userService.requireCurrent();
             sessionManager.requireActive(sessionManager.currentToken(), actor);
             String scope = authorizationProvider.requireScope(actor, "blog:file:query");
-            var file = articleMapper.scopedFile(id, "ALL".equals(scope) ? null : actor);
+            var file = articleMapper.scopedFile(id, DataScope.ALL.equals(scope) ? null : actor);
             if (file == null) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "引用文件不存在或不在文件权限范围内");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.REFERENCED_FILE_NOT_ACCESSIBLE);
             }
             boolean typeMatches;
             if (index == 0) {
@@ -210,7 +219,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 typeMatches = file.getObjectKey().endsWith("." + lyricType);
             }
             if (!typeMatches) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "引用文件类型与音乐字段或歌词格式不一致");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.MUSIC_FILE_TYPE_MISMATCH);
             }
             fileStore.requireAvailable(file);
         }
@@ -247,9 +256,9 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:music:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:music:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -258,7 +267,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private BlogMusic requireItem(BlogMusic row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -278,8 +287,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:music", permission = "blog:music:delete")
-    @CacheEvict(cacheNames = "music", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:music", permission = "blog:music:delete")
+    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         for (var item : sorted) {
@@ -301,13 +310,13 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "blog:music", permission = "blog:music:update")
-    @CacheEvict(cacheNames = "music", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:music", permission = "blog:music:update")
+    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定操作者；启用音乐前先按顺序锁定引用的站内文件，避免与文件删除死锁。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
-        if (status == 1) {
+        if (status == EnabledStatus.ENABLED) {
             var fileIds = new TreeSet<Long>();
             for (BatchItemDTO item : BatchUtils.sorted(items)) {
                 BlogMusic row = requireItem(this.musicMapper.selectById(IdUtils.parse(item.getId())));
@@ -328,7 +337,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
             BlogMusic row = lock(IdUtils.parse(item.getId()), "update");
             RevisionUtils.check(profile(row).getRevision(), item.getRevision());
-            if (status == 1) {
+            if (status == EnabledStatus.ENABLED) {
                 validateFiles(row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl(), row.getLyricType());
                 requireAdmin("update");
             }
@@ -358,8 +367,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "blog:music", permission = "blog:music:update")
-    @CacheEvict(cacheNames = "music", allEntries = true)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "blog:music", permission = "blog:music:update")
+    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");

@@ -3,6 +3,8 @@ package com.xuan.controller.blog;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RateLimitDefaults;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import com.xuan.service.IArticleLikeService;
@@ -10,6 +12,7 @@ import com.xuan.utils.IdUtils;
 import com.xuan.vo.LikeStateVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -51,7 +54,8 @@ public class ArticleLikeController {
      */
     @PutMapping
     @SaCheckPermission("blog:article:like")
-    @RateLimit(value = "article:like", limit = 60, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.ARTICLE_LIKE, limit = RateLimitDefaults.ARTICLE_LIKE_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public Result<LikeStateVO> like(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("文章点赞: articleId={}", articleId);
         rejectBody(body);
@@ -68,7 +72,8 @@ public class ArticleLikeController {
      */
     @DeleteMapping
     @SaCheckPermission("blog:article:like")
-    @RateLimit(value = "article:like", limit = 60, dimension = RateLimit.Dimension.USER)
+    @RateLimit(value = RateLimitDefaults.ARTICLE_LIKE, limit = RateLimitDefaults.ARTICLE_LIKE_LIMIT,
+            dimension = RateLimit.Dimension.USER)
     public Result<LikeStateVO> unlike(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("取消文章点赞: articleId={}", articleId);
         rejectBody(body);
@@ -83,7 +88,7 @@ public class ArticleLikeController {
      */
     private void rejectBody(String body) {
         if (body != null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "本接口不接受请求体");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.BODY_NOT_ALLOWED);
         }
     }
 }

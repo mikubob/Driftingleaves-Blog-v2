@@ -2,6 +2,8 @@ package com.xuan.store;
 
 import com.xuan.client.AliOssClient;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
+import com.xuan.constant.FileStorageType;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.FileContent;
@@ -12,6 +14,7 @@ import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -40,7 +43,7 @@ public class FileStore {
      * @param file 数据库中的文件资料，不能使用客户端传入的存储路径或 Bucket
      */
     public void requireAvailable(BlogFile file) {
-        if ("oss".equals(file.getStorageType())) {
+        if (FileStorageType.OSS.equals(file.getStorageType())) {
             AliOssClient client = oss.getIfAvailable();
             if (client == null || !file.getBucket().equals(aliOssProperties.getBucket()) || !client.exists(
                     file.getObjectKey())) {
@@ -79,7 +82,7 @@ public class FileStore {
         // 1. 启用 OSS 时直接流式上传至私有 Bucket，不把大文件读入堆内存，不返回云端直链。
         AliOssClient client = oss.getIfAvailable();
         if (client != null) {
-            file.setStorageType("oss");
+            file.setStorageType(FileStorageType.OSS);
             file.setBucket(aliOssProperties.getBucket());
             try (InputStream input = Files.newInputStream(temporary)) {
                 long size = Files.size(temporary);
@@ -91,7 +94,7 @@ public class FileStore {
         }
 
         // 2. 未启用 OSS 时按类型分目录原子移动到本地存储目录。
-        file.setStorageType("local");
+        file.setStorageType(FileStorageType.LOCAL);
         file.setBucket("");
         String category = publicImage ? FileUtils.PUBLIC_IMAGE_CATEGORY : FileUtils.getFileCategory(extension);
         file.setObjectKey(category + "/" + TokenUtils.random() + "." + extension);
@@ -108,7 +111,7 @@ public class FileStore {
      * 根据服务端保存的目录区分公开图片和普通附件。
      */
     public boolean isPublicImage(BlogFile file) {
-        String prefix = "oss".equals(file.getStorageType()) ? aliOssProperties.getKeyPrefix() : "";
+        String prefix = FileStorageType.OSS.equals(file.getStorageType()) ? aliOssProperties.getKeyPrefix() : "";
         return file.getObjectKey().startsWith(prefix + FileUtils.PUBLIC_IMAGE_CATEGORY + "/");
     }
 
@@ -129,7 +132,7 @@ public class FileStore {
             throw unavailable();
         }
         long sizeBytes = file.getSizeBytes().longValueExact();
-        if ("oss".equals(file.getStorageType())) {
+        if (FileStorageType.OSS.equals(file.getStorageType())) {
             AliOssClient client = ossClient(file);
             if (!client.exists(key)) {
                 throw unavailable();
@@ -142,7 +145,7 @@ public class FileStore {
                         try {
                             return client.open(key);
                         } catch (BusinessException exception) {
-                            if (exception.getStatus() == 404) {
+                            if (exception.getStatus() == HttpStatus.NOT_FOUND.value()) {
                                 throw unavailable();
                             }
                             throw exception;
@@ -171,7 +174,7 @@ public class FileStore {
      * 删除存储文件，已不存在时也算成功，供数据库提交失败后的删除重试使用。
      */
     public void delete(BlogFile file) {
-        if ("oss".equals(file.getStorageType())) {
+        if (FileStorageType.OSS.equals(file.getStorageType())) {
             ossClient(file).delete(file.getObjectKey());
             return;
         }
@@ -217,7 +220,7 @@ public class FileStore {
      * 获取本地文件路径，文件存在时检查真实路径，不存在时检查父目录，防止访问根目录之外。
      */
     private Path localTarget(BlogFile file) throws IOException {
-        if (!"local".equals(file.getStorageType()) || !"".equals(file.getBucket())
+        if (!FileStorageType.LOCAL.equals(file.getStorageType()) || !"".equals(file.getBucket())
                 || file.getObjectKey() == null
                 || !FileUtils.validObjectKey(file.getObjectKey())) {
             throw unavailable();
@@ -242,7 +245,7 @@ public class FileStore {
      * 返回文件存储不可用错误，文件缺失时也不能返回空内容充当成功。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "引用文件存储暂不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, FileMessages.REFERENCED_FILE_STORAGE_UNAVAILABLE);
     }
 
     /** 记录本地存储故障，保留原异常供服务内部排查。 */

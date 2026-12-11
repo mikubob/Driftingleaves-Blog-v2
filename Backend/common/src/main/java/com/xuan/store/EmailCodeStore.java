@@ -1,10 +1,14 @@
 package com.xuan.store;
 
 import com.xuan.client.MailClient;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import com.xuan.utils.EmailTemplateUtils;
+import com.xuan.utils.RedisScripts;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -27,11 +31,8 @@ public class EmailCodeStore {
     public static final String ADMIN_LOGIN = "admin-login";
     public static final String EMAIL_CHANGE = "email-change:";
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final DefaultRedisScript<String> CONSUME = new DefaultRedisScript<>("""
-            local code = redis.call('GET', KEYS[1])
-            redis.call('DEL', KEYS[1])
-            return code
-            """, String.class);
+    private static final DefaultRedisScript<String> CONSUME =
+            RedisScripts.load("lua/ticket/email-code-consume.lua", String.class);
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
     private final MailClient mailClient;
@@ -70,7 +71,7 @@ public class EmailCodeStore {
     public void verify(String email, String purpose, String code) {
         String expected = stringRedisTemplate.execute(CONSUME, List.of(key(email, purpose)));
         if (code == null || expected == null || !expected.equals(TokenUtils.digest(code))) {
-            throw new BusinessException(400, "EMAIL_CODE_INVALID", "邮箱验证码错误或已失效，请重新发送");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.EMAIL_CODE_INVALID, AuthMessages.EMAIL_CODE_INVALID);
         }
     }
 

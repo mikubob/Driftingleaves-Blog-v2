@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.ErrorCode;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
@@ -172,7 +173,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             return userService.loginEmail(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if ("AUTH_FAILED".equals(exception.getCode()) || "EMAIL_CODE_INVALID".equals(exception.getCode())) {
+            if ("AUTH_FAILED".equals(exception.getCode()) || ErrorCode.EMAIL_CODE_INVALID.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
             throw exception;

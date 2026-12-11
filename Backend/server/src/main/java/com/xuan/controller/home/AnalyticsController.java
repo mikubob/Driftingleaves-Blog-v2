@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,7 +36,7 @@ public class AnalyticsController {
     public Result<TrackingResultVO> track(@Valid @RequestBody PageViewCreateDTO body,
             HttpServletRequest request) {
         log.info("记录主页端页面访问: pagePath={}", body.getPagePath());
-        String origin = request.getHeader("Origin");
+        String origin = request.getHeader(HttpHeaders.ORIGIN);
         TrackingResultVO result = analyticsService.trackSite("home", body, origin, request);
         return Result.ok(result);
     }

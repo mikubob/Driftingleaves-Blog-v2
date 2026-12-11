@@ -43,11 +43,11 @@ public class OperationLogQueryDTO implements Serializable {
     private String targetId;
 
     // 操作类型
-    @Pattern(regexp = "[A-Za-z0-9:_-]{1,32}", message = "只能包含字母、数字、冒号、下划线或连字符，最多32位")
+    @Pattern(regexp = "[A-Za-z0-9:_-]{1,32}", message = "{validation.code32}")
     private String operationType;
 
     // 操作目标
-    @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}", message = "只能包含字母、数字、冒号、下划线或连字符，最多100位")
+    @Pattern(regexp = "[A-Za-z0-9:_-]{1,100}", message = "{validation.code100}")
     private String operationTarget;
 
     // 操作结果

@@ -1,6 +1,7 @@
 package com.xuan.controller.admin;
 
 import com.xuan.annotation.OperationLog;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.handle.GlobalExceptionHandler;
 import com.xuan.handle.RequestParamAdvice;
 import com.xuan.security.AuthorizationProvider;
@@ -67,13 +68,31 @@ class OperationLogTypeTest {
         assertEquals("OK", response.path("code").stringValue());
         assertTrue(response.path("errors").isArray());
         assertTrue(response.path("errors").isEmpty());
-        JsonNode types = response.path("data");
-        assertTrue(types.isArray());
-        assertEquals(service.listTypes().size(), types.size());
-        JsonNode create = types.path(0);
-        assertEquals("create", create.path("code").stringValue());
-        assertEquals("新增", create.path("label").stringValue());
-        assertEquals("success", create.path("tone").stringValue());
+        assertEquals(json.readTree("""
+                [
+                  {"code": "create", "label": "新增", "tone": "success"},
+                  {"code": "update", "label": "更新", "tone": "primary"},
+                  {"code": "delete", "label": "删除", "tone": "danger"},
+                  {"code": "status", "label": "更新状态", "tone": "primary"},
+                  {"code": "review", "label": "审核", "tone": "warning"},
+                  {"code": "restore", "label": "恢复", "tone": "success"},
+                  {"code": "purge", "label": "永久删除", "tone": "danger"},
+                  {"code": "block", "label": "封禁", "tone": "warning"},
+                  {"code": "unblock", "label": "解封", "tone": "success"},
+                  {"code": "grant", "label": "授权", "tone": "primary"},
+                  {"code": "reply", "label": "回复", "tone": "primary"},
+                  {"code": "upload", "label": "上传", "tone": "success"},
+                  {"code": "sort-order", "label": "调整排序", "tone": "primary"},
+                  {"code": "revoke-sessions", "label": "撤销会话", "tone": "warning"},
+                  {"code": "batch-status", "label": "批量更新状态", "tone": "primary"},
+                  {"code": "batch-review", "label": "批量审核", "tone": "warning"},
+                  {"code": "batch-restore", "label": "批量恢复", "tone": "success"},
+                  {"code": "batch-delete", "label": "批量删除", "tone": "danger"},
+                  {"code": "batch-purge", "label": "批量永久删除", "tone": "danger"},
+                  {"code": "batch-block", "label": "批量封禁", "tone": "warning"},
+                  {"code": "batch-unblock", "label": "批量解封", "tone": "success"}
+                ]
+                """), response.path("data"));
     }
 
     /** 拒绝没有 ALL 范围的日志查询。 */
@@ -109,11 +128,12 @@ class OperationLogTypeTest {
                     .getAnnotatedMethods(annotation)) {
                 var attributes = method.getAnnotationAttributes(annotation);
                 assertNotNull(attributes);
-                String code = (String) attributes.get("type");
+                OperationLogType type = (OperationLogType) attributes.get("type");
+                String code = type.getCode();
                 expected.add(code);
-                if (code.startsWith("batch-")) {
-                    expected.add(code.substring("batch-".length()));
-                }
+                String singleCode = code.startsWith("batch-") ? code.substring("batch-".length()) : code;
+                assertEquals(singleCode, type.getSingleType().getCode(), code);
+                expected.add(singleCode);
             }
         }
         assertTrue(expected.containsAll(Set.of("sort-order", "revoke-sessions", "status", "batch-status")));

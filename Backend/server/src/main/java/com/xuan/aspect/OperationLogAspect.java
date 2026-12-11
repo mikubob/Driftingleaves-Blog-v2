@@ -3,6 +3,9 @@ package com.xuan.aspect;
 import cn.dev33.satoken.exception.NotLoginException;
 import com.xuan.annotation.OperationLog;
 import com.xuan.audit.FailureAuditWriter;
+import com.xuan.constant.ErrorCode;
+import com.xuan.constant.OperationLogResult;
+import com.xuan.constant.SiteConfigKeys;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
 import com.xuan.dto.ArticleWriteDTO;
@@ -40,6 +43,7 @@ import com.xuan.entity.CvSkill;
 import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.entity.HomeSocialLink;
 import com.xuan.entity.SysOperationLog;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.model.ResourceVersion;
@@ -87,10 +91,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private static final Set<String> SAFE_ERRORS = Set.of("VALIDATION_ERROR", "UNAUTHENTICATED", "FORBIDDEN",
-            "ACCOUNT_DISABLED", "NOT_FOUND", "STATE_CONFLICT", "UNIQUE_CONFLICT", "PRECONDITION_REQUIRED",
-            "REVISION_CONFLICT", "REAUTH_REQUIRED", "SERVICE_UNAVAILABLE", "LAST_ADMIN", "RESOURCE_IN_USE",
-            "PAYLOAD_TOO_LARGE", "EMAIL_CODE_INVALID");
+    private static final Set<String> SAFE_ERRORS = Set.of(ErrorCode.VALIDATION_ERROR, ErrorCode.UNAUTHENTICATED, ErrorCode.FORBIDDEN,
+            ErrorCode.ACCOUNT_DISABLED, ErrorCode.NOT_FOUND, ErrorCode.STATE_CONFLICT, ErrorCode.UNIQUE_CONFLICT, ErrorCode.PRECONDITION_REQUIRED,
+            ErrorCode.REVISION_CONFLICT, ErrorCode.REAUTH_REQUIRED, ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.LAST_ADMIN, ErrorCode.RESOURCE_IN_USE,
+            ErrorCode.PAYLOAD_TOO_LARGE, ErrorCode.EMAIL_CODE_INVALID);
     // 明确列出业务字段，新增 DTO 或字段时需要同步登记，不能自动把凭据带进日志。
     private static final Map<Class<?>, Set<String>> DATA_FIELDS = Map.ofEntries(
             Map.entry(AdminUserCreateDTO.class, Set.of("username", "nickname", "email", "avatar", "intro", "status")),
@@ -131,7 +135,7 @@ public class OperationLogAspect {
     private static final Set<String> SCALAR_FIELDS = Set.of("id", "userId", "roleId", "permissionId", "menuId",
             "status", "key", "until", "revision", "expected", "sessionId");
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
-            "startDate", "enabled", "reviewRequired");
+            "startDate", SiteConfigKeys.ENABLED, SiteConfigKeys.REVIEW_REQUIRED);
     private final OperationLogMapper operationLogMapper;
     private final FailureAuditWriter failureAuditWriter;
     private final SessionManager sessionManager;
@@ -144,6 +148,7 @@ public class OperationLogAspect {
      */
     @Around("@annotation(operation)")
     public Object around(ProceedingJoinPoint point, OperationLog operation) throws Throwable {
+        // 1. 确认处于业务写事务并保存审计数据，批量只选一条时记成单条操作。
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new IllegalStateException("操作审计必须在业务写事务内执行");
@@ -151,11 +156,11 @@ public class OperationLogAspect {
         SysOperationLog log = new SysOperationLog();
         log.setUserId(sessionManager.currentUserId());
         ObjectNode data = operationData(point);
-        String operationType = operation.type();
-        if (operationType.startsWith("batch-") && data.path("ids").size() == 1) {
-            operationType = operationType.substring("batch-".length());
+        OperationLogType operationType = operation.type();
+        if (data.path("ids").size() == 1) {
+            operationType = operationType.getSingleType();
         }
-        log.setOperationType(operationType);
+        log.setOperationType(operationType.getCode());
         log.setOperationTarget(operation.target());
         log.setPermissionCode(operation.permission());
         log.setOperationTime(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
@@ -167,7 +172,7 @@ public class OperationLogAspect {
         }
         log.setOperationData(jsonMapper.writeValueAsString(data));
 
-        // 1. 先登记事务结束回调，业务、外层事务或提交阶段出错都能记录失败。
+        // 2. 先登记事务结束回调，业务、外层事务或提交阶段出错都能记录失败。
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
              * 事务未成功提交时，提交失败日志任务。
@@ -175,7 +180,7 @@ public class OperationLogAspect {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    log.setResult(0);
+                    log.setResult(OperationLogResult.FAILURE);
                     if (log.getErrorMessage() == null) {
                         log.setErrorMessage("TRANSACTION_NOT_COMMITTED");
                     }
@@ -189,11 +194,12 @@ public class OperationLogAspect {
                 log.setTargetId(createdId(result));
             }
 
-            // 2. 成功日志要在提交前写进同一事务，不能异步保存。
-            log.setResult(1);
+            // 3. 成功日志要在提交前写进同一事务，不能异步保存。
+            log.setResult(OperationLogResult.SUCCESS);
             operationLogMapper.insertLog(log);
             return result;
         } catch (Throwable error) {
+            // 4. 只留下允许记录的失败原因，原异常继续交给外层事务处理。
             log.setErrorMessage(safeError(error));
             throw error;
         }
@@ -299,14 +305,14 @@ public class OperationLogAspect {
      */
     private String safeError(Throwable error) {
         if (error instanceof NotLoginException) {
-            return "UNAUTHENTICATED";
+            return ErrorCode.UNAUTHENTICATED;
         }
         if (error instanceof BusinessException business && SAFE_ERRORS.contains(business.getCode())) {
             return business.getCode();
         }
         if (error instanceof DuplicateKeyException) {
-            return "UNIQUE_CONFLICT";
+            return ErrorCode.UNIQUE_CONFLICT;
         }
-        return error instanceof DataAccessException ? "SERVICE_UNAVAILABLE" : "INTERNAL_ERROR";
+        return error instanceof DataAccessException ? ErrorCode.SERVICE_UNAVAILABLE : ErrorCode.INTERNAL_ERROR;
     }
 }

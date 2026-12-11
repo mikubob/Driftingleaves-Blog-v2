@@ -30,7 +30,7 @@ public class BatchItemDTO implements Serializable {
     /**
      * ID 始终使用规范的正十进制字符串，避免溢出和精度损失。
      */
-    @AssertTrue(message = "所选记录无效，请刷新列表后重新选择。")
+    @AssertTrue(message = "{validation.invalidSelection}")
     public boolean isIdValid() {
         try {
             long value = Long.parseLong(id);

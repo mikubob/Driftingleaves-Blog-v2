@@ -2,7 +2,10 @@ package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * 版本校验工具，版本为带引号的 SHA-256 值，必须先锁住记录再检查。
@@ -10,7 +13,7 @@ import com.xuan.exception.BusinessException;
 public final class RevisionUtils {
 
     private static final String REVISION_PATTERN = "\"[0-9a-f]{64}\"";
-    private static final String DEFAULT_CONFLICT_MESSAGE = "资料已修改，请重新获取";
+    private static final String DEFAULT_CONFLICT_MESSAGE = RequestMessages.RECORD_REVISION_CONFLICT;
 
     private RevisionUtils() {
     }
@@ -35,17 +38,17 @@ public final class RevisionUtils {
     public static void check(String expected, String supplied, String conflictMessage) {
         // 1. 缺失版本返回 428，提示页面先加载最新详情。
         if (ObjectUtil.isNull(supplied)) {
-            throw new BusinessException(428, ErrorCode.PRECONDITION_REQUIRED, "尚未取得编辑版本，请重新打开详情后再操作。");
+            throw new BusinessException(HttpConstants.STATUS_PRECONDITION_REQUIRED, ErrorCode.PRECONDITION_REQUIRED, RequestMessages.REVISION_REQUIRED);
         }
 
         // 2. 格式不符合带引号的 64 位十六进制摘要时返回 400。
         if (!supplied.matches(REVISION_PATTERN)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "编辑版本无效，请保留当前输入，重新打开详情后再操作。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.REVISION_INVALID);
         }
 
         // 3. 与当前锁内记录版本不一致时返回 412，避免覆盖他人修改。
         if (!expected.equals(supplied)) {
-            throw new BusinessException(412, ErrorCode.REVISION_CONFLICT, conflictMessage);
+            throw new BusinessException(HttpServletResponse.SC_PRECONDITION_FAILED, ErrorCode.REVISION_CONFLICT, conflictMessage);
         }
     }
 }

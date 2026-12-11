@@ -1,6 +1,7 @@
 package com.xuan.cache;
 
 import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.vo.CapabilitiesVO;
 import org.springframework.stereotype.Component;
@@ -98,7 +99,7 @@ public class UserAuthCache {
             Map<String, String> scopes = new TreeMap<>();
             for (AuthorizationMapper.Grant grant : authorizationMapper.grants(userId)) {
                 scopes.merge(grant.getPermissionCode(), grant.getDataScope(),
-                        (left, right) -> "ALL".equals(left) || "ALL".equals(right) ? "ALL" : "SELF");
+                        (left, right) -> DataScope.ALL.equals(left) || DataScope.ALL.equals(right) ? DataScope.ALL : DataScope.SELF);
             }
 
             // 2. 返回有效角色、权限和各自范围，不能按角色名给通配权限。

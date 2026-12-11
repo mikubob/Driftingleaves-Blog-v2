@@ -1,5 +1,7 @@
 package com.xuan.annotation;
 
+import com.xuan.constant.RateLimitDefaults;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -25,7 +27,7 @@ public @interface RateLimit {
     /**
      * 窗口秒数。
      */
-    int windowSeconds() default 60;
+    int windowSeconds() default RateLimitDefaults.WINDOW_SECONDS;
 
     /**
      * 除了 IP 还要检查哪种身份；用 USER 或 TOKEN 时必须先登录。

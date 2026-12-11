@@ -5,6 +5,8 @@ package com.xuan.constant;
  */
 public final class HttpConstants {
 
+    public static final String HEADER_X_FORWARDED_FOR = "X-Forwarded-For";
+    public static final String HEADER_X_EXPECTED_USER_ID = "X-Expected-User-Id";
     public static final String HEADER_IF_REVISION = "If-Revision";
     public static final String HEADER_X_REVISION = "X-Revision";
     public static final String HEADER_RETRY_AFTER = "Retry-After";
@@ -13,6 +15,9 @@ public final class HttpConstants {
     public static final String HEADER_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     public static final String HEADER_CONTENT_DISPOSITION = "Content-Disposition";
     public static final String HEADER_TRANSFER_ENCODING = "Transfer-Encoding";
+
+    public static final int STATUS_PRECONDITION_REQUIRED = 428;
+    public static final int STATUS_TOO_MANY_REQUESTS = 429;
 
     public static final String CACHE_NO_STORE = "no-store";
     public static final String REFERRER_NO_REFERRER = "no-referrer";

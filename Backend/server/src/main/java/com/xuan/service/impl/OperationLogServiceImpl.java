@@ -3,9 +3,14 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AccessManagementMessages;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.OperationLogQueryDTO;
 import com.xuan.entity.SysOperationLog;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.mapper.UserMapper;
@@ -21,6 +26,7 @@ import com.xuan.vo.OperationLogDetailVO;
 import com.xuan.vo.OperationLogTypeVO;
 import com.xuan.vo.OperationLogVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +34,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -38,29 +45,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, SysOperationLog> implements IOperationLogService {
 
-    // 批量接口只选一条时，切面去掉 batch- 前缀，字典要包含这两种记录值。
-    private static final List<OperationLogTypeVO> LOG_TYPES = List.of(
-            new OperationLogTypeVO("create", "新增", "success"),
-            new OperationLogTypeVO("update", "更新", "primary"),
-            new OperationLogTypeVO("delete", "删除", "danger"),
-            new OperationLogTypeVO("status", "更新状态", "primary"),
-            new OperationLogTypeVO("review", "审核", "warning"),
-            new OperationLogTypeVO("restore", "恢复", "success"),
-            new OperationLogTypeVO("purge", "永久删除", "danger"),
-            new OperationLogTypeVO("block", "封禁", "warning"),
-            new OperationLogTypeVO("unblock", "解封", "success"),
-            new OperationLogTypeVO("grant", "授权", "primary"),
-            new OperationLogTypeVO("reply", "回复", "primary"),
-            new OperationLogTypeVO("upload", "上传", "success"),
-            new OperationLogTypeVO("sort-order", "调整排序", "primary"),
-            new OperationLogTypeVO("revoke-sessions", "撤销会话", "warning"),
-            new OperationLogTypeVO("batch-status", "批量更新状态", "primary"),
-            new OperationLogTypeVO("batch-review", "批量审核", "warning"),
-            new OperationLogTypeVO("batch-restore", "批量恢复", "success"),
-            new OperationLogTypeVO("batch-delete", "批量删除", "danger"),
-            new OperationLogTypeVO("batch-purge", "批量永久删除", "danger"),
-            new OperationLogTypeVO("batch-block", "批量封禁", "warning"),
-            new OperationLogTypeVO("batch-unblock", "批量解封", "success"));
+    private static final List<OperationLogTypeVO> LOG_TYPES = Arrays.stream(OperationLogType.values())
+            .map(type -> new OperationLogTypeVO(type.getCode(), type.getLabel(), type.getTone()))
+            .toList();
 
     private final OperationLogMapper operationLogMapper;
     private final UserMapper userMapper;
@@ -121,9 +108,9 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "sys:log:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "sys:log:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -132,7 +119,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     private SysOperationLog required(SysOperationLog row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "日志不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AccessManagementMessages.AUDIT_LOG_NOT_FOUND);
         }
         return row;
     }
@@ -142,7 +129,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "sys:log", permission = "sys:log:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:log", permission = "sys:log:delete")
     public void deleteBatch(List<String> ids) {
         var sorted = BatchUtils.ids(ids);
         for (long id : sorted) {

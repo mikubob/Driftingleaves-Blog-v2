@@ -33,7 +33,7 @@ public class UserRolesDTO implements Serializable {
     /**
      * 检查提交的角色 ID 是否重复。
      */
-    @AssertTrue(message = "同一角色不能重复选择。")
+    @AssertTrue(message = "{validation.duplicateRoles}")
     public boolean isUnique() {
         return roleIds == null || new HashSet<>(roleIds).size() == roleIds.size();
     }

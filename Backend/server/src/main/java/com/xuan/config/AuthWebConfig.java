@@ -6,8 +6,12 @@ import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.AccessManagementMessages;
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.Result;
@@ -196,7 +200,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 if (isAdminBusinessPath(request.getServletPath()) && handler instanceof HandlerMethod method
                         && !AnnotatedElementUtils.hasAnnotation(method.getMethod(), SaCheckPermission.class)
                         && !AnnotatedElementUtils.hasAnnotation(method.getBeanType(), SaCheckPermission.class)) {
-                    throw new BusinessException(403, ErrorCode.FORBIDDEN, "后台入口未声明业务权限");
+                    throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
+                            AccessManagementMessages.ADMIN_ENDPOINT_PERMISSION_UNDECLARED);
                 }
                 return true;
             }
@@ -225,7 +230,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 && MOBILE_ADMIN_ROUTES.contains(method + " "
                         + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
             if (WebSession.hasLoginCookie(request)) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "不能同时使用网页和手机登录凭据");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.MIXED_CREDENTIALS);
             }
             guardMobile(request, method);
             return;
@@ -241,7 +246,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
 
         boolean callback = path.matches("/(admin|blog)/auth/oauth/[^/]+/callback");
         if (callback && "HEAD".equals(method)) {
-            throw new BusinessException(405, ErrorCode.METHOD_NOT_ALLOWED, "请求方法不被允许");
+            throw new BusinessException(HttpStatus.METHOD_NOT_ALLOWED.value(), ErrorCode.METHOD_NOT_ALLOWED, RequestMessages.METHOD_NOT_ALLOWED);
         }
         if ("GET".equals(method) && ONLINE_SOCKETS.contains(path)) {
             return;
@@ -289,7 +294,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             sessionManager.requireAdminAuthentication();
         }
         if (isAdminBusinessPath(path)) {
-            StpUtil.checkPermission("admin:access");
+            StpUtil.checkPermission(PermissionCodes.ADMIN_ACCESS);
         }
     }
 
@@ -304,7 +309,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         }
         long userId = userService.requireCurrent();
         sessionManager.requireMobileAuthentication();
-        StpUtil.checkPermission("admin:access");
+        StpUtil.checkPermission(PermissionCodes.ADMIN_ACCESS);
         String expectedUserId = request.getHeader(WebSession.EXPECTED_USER);
         if (!("GET".equals(method) || "HEAD".equals(method)) || expectedUserId != null) {
             WebSession.requireExpectedUser(expectedUserId, userId);
@@ -357,7 +362,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 }
             }
         }
-        throw new BusinessException(403, ErrorCode.FORBIDDEN, "请求来源不被允许");
+        throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, RequestMessages.ORIGIN_NOT_ALLOWED);
     }
 
     /**
@@ -414,7 +419,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 response.setStatusCode(HttpStatus.FORBIDDEN);
                 response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
                 response.getHeaders().setCacheControl(HttpConstants.CACHE_NO_STORE);
-                response.getBody().write(json.writeValueAsString(Result.error(ErrorCode.FORBIDDEN, "跨域请求不被允许"))
+                response.getBody().write(json.writeValueAsString(Result.error(ErrorCode.FORBIDDEN, RequestMessages.CORS_NOT_ALLOWED))
                         .getBytes(StandardCharsets.UTF_8));
                 response.flush();
             }

@@ -7,7 +7,15 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.PublicCacheRead;
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.CommunityMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.MessageCodes;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.ReviewStatus;
+import com.xuan.constant.SiteConfigKeys;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.dto.MessageAdminQueryDTO;
@@ -17,10 +25,11 @@ import com.xuan.dto.MessageOwnQueryDTO;
 import com.xuan.dto.MessagePublicQueryDTO;
 import com.xuan.entity.BlogMessage;
 import com.xuan.entity.BlogSiteConfig;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.location.IpLocationResolver;
-import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
+import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.MessageMapper;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.mapper.UserMapper;
@@ -58,6 +67,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -140,7 +150,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @PublicCacheRead("messages")
+    @PublicCacheRead(CacheNames.MESSAGES)
     public PageResult<MessagePublicVO> publicMessages(MessagePublicQueryDTO query) {
         Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
         if (viewer == null && ANONYMOUS_HOME.equals(query)) {
@@ -153,7 +163,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 只用匿名身份查询首页，避免把当前用户可见的留言写入公共缓存。
      */
     @Override
-    @Cacheable(cacheNames = "messages", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)")
+    @Cacheable(cacheNames = CacheNames.MESSAGES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)")
     public PageResult<MessagePublicVO> cachedAnonymousHome() {
         return loadPublicMessages(ANONYMOUS_HOME, null);
     }
@@ -254,7 +264,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         Set<Long> replyable = new HashSet<>();
         for (int position = 0; position < ordered.size(); position++) {
             MessageNode node = index.get(ordered.get(position));
-            if (node.getStatus() == 1 && (node.getParentId() == null || replyable.contains(node.getParentId()))) {
+            if (node.getStatus() == ReviewStatus.APPROVED && (node.getParentId() == null || replyable.contains(node.getParentId()))) {
                 replyable.add(node.getMessageId());
             }
             ordered.addAll(children.getOrDefault(node.getMessageId(), List.of()));
@@ -280,7 +290,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = "messages", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     public MessagePrivateVO create(MessageCreateDTO request, String ip, String userAgent) {
         // 1. 锁住用户和留言开关，每次等待结束后重新检查原会话与权限。
         long actor = requireMember("create");
@@ -302,11 +312,12 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                 .content(request.getContent())
                 .contentFormat(request.getContentFormat())
                 .notifyReply(request.getNotifyReply())
-                .isSecret(request.getIsSecret() == 1 || secret(path) ? 1 : 0)
+                .isSecret(request.getIsSecret() == MessageCodes.SECRET || secret(path)
+                        ? MessageCodes.SECRET : MessageCodes.PUBLIC)
                 .build();
-        boolean reviewRequired = policy.get("reviewRequired").asBoolean()
+        boolean reviewRequired = policy.get(SiteConfigKeys.REVIEW_REQUIRED).asBoolean()
                 && !authorizationProvider.getRoleList(actor, null).contains("admin");
-        row.setStatus(reviewRequired ? 0 : 1);
+        row.setStatus(reviewRequired ? ReviewStatus.PENDING : ReviewStatus.APPROVED);
         row.setLocation(ipLocationResolver.getIpLocation(ip));
         row.setUserAgentOs(UserAgentUtils.operatingSystem(userAgent));
         row.setUserAgentBrowser(UserAgentUtils.browser(userAgent));
@@ -314,7 +325,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         // 4. 保存后登记通知，只有事务提交且留言通过审核才发送。
         messageMapper.insert(row);
         fileReferences.images("MESSAGE", row.getMessageId(), row.getContent());
-        if (row.getStatus() == 1) {
+        if (row.getStatus() == ReviewStatus.APPROVED) {
             subscriptionNotifier.afterMessageApproved(row.getMessageId());
         }
         return privateView(required(messageMapper.scoped(row.getMessageId(), actor)), actor);
@@ -346,7 +357,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         return PageResult.from(result.convert(row -> {
             long rootId = resolveRootId(row);
             Integer page = null;
-            if (row.getStatus() == 1 && MessageVisibilityPolicy.visible(row.getMessageId(), index, actor)) {
+            if (row.getStatus() == ReviewStatus.APPROVED && MessageVisibilityPolicy.visible(row.getMessageId(), index, actor)) {
                 page = rootPages.computeIfAbsent(rootId, id -> {
                     MessageNode rootNode = index.get(id);
                     if (rootNode == null) {
@@ -375,7 +386,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = "messages", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     public void deleteOwn(long id) {
         long actor = requireMember("deleteOwn");
         userMapper.lockById(actor);
@@ -459,9 +470,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "reply", target = "blog:message", permission = "blog:message:review", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.REPLY, target = "blog:message", permission = "blog:message:review", targetIdArgument = 0)
     @RateLimit(value = "message-reply", limit = 10, dimension = RateLimit.Dimension.USER)
-    @CacheEvict(cacheNames = "messages", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     public MessagePrivateVO replyAdmin(long id, MessageEditDTO request, String ip, String userAgent) {
         // 1. 后台回复也要检查开关和全部上级留言，管理员身份不能放宽私密范围。
         long actor = requireAdmin("review");
@@ -482,7 +493,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                 .contentFormat(request.getContentFormat())
                 .notifyReply(request.getNotifyReply())
                 .isSecret(secret(path) ? 1 : 0)
-                .status(1)
+                .status(ReviewStatus.APPROVED)
                 .location(ipLocationResolver.getIpLocation(ip))
                 .userAgentOs(UserAgentUtils.operatingSystem(userAgent))
                 .userAgentBrowser(UserAgentUtils.browser(userAgent))
@@ -570,7 +581,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                 throw missing();
             }
         }
-        if (target.getStatus() != 1 || path.stream().anyMatch(row -> row.getStatus() != 1)) {
+        if (target.getStatus() != ReviewStatus.APPROVED || path.stream().anyMatch(row -> row.getStatus() != ReviewStatus.APPROVED)) {
             throw conflict();
         }
     }
@@ -579,14 +590,14 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 判断留言是否私密，只要有上级留言是私密的，客户端传 0 也不能改为公开。
      */
     private boolean secret(List<BlogMessage> path) {
-        return path.stream().anyMatch(row -> row.getIsSecret() == 1);
+        return path.stream().anyMatch(row -> row.getIsSecret() == MessageCodes.SECRET);
     }
 
     /**
      * 读取留言配置，与后台维护使用同一条记录，不另加缓存。
      */
     private BlogSiteConfig lockConfig() {
-        BlogSiteConfig row = siteConfigMapper.lockByKey("message");
+        BlogSiteConfig row = siteConfigMapper.lockByKey(SiteConfigKeys.MESSAGE);
         if (row == null) {
             throw unavailable();
         }
@@ -597,15 +608,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 两项布尔值之外都算部署错误，不能用默认值悄悄放开留言。
      */
     private JsonNode policy(BlogSiteConfig row) {
-        return DiscussionConfigPolicy.parse(row, jsonMapper, "留言配置不可用");
+        return DiscussionConfigPolicy.parse(row, jsonMapper, CommunityMessages.MESSAGE_CONFIG_UNAVAILABLE);
     }
 
     /**
      * 关闭只限制新增和回复。
      */
     private void requireEnabled(JsonNode policy) {
-        if (!policy.get("enabled").asBoolean()) {
-            throw new BusinessException(409, "STATE_CONFLICT", "留言已关闭");
+        if (!policy.get(SiteConfigKeys.ENABLED).asBoolean()) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.MESSAGES_CLOSED);
         }
     }
 
@@ -626,14 +637,14 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private long requireAdmin(String operation) {
         long actor = requireMember(null);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:message:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
         // 手机审核和站长回复都要求能查询全部留言，锁后也要复核。
         if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())
-                && !"ALL".equals(authorizationProvider.requireScope(actor, "blog:message:query"))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有查询全部留言的权限");
+                && !DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:message:query"))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, CommunityMessages.VIEW_ALL_MESSAGES_FORBIDDEN);
         }
         return actor;
     }
@@ -747,7 +758,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     private MessagePublicVO publicView(MessageRow row, Long viewer) {
         String content = row.getContent();
         int format = row.getContentFormat();
-        String html = format == 1 ? MarkdownUtils.toHtml(content) : "<p>" + content.replace("&", "&amp;")
+        String html = format == MessageCodes.MARKDOWN ? MarkdownUtils.toHtml(content) : "<p>" + content.replace("&", "&amp;")
                 .replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>\n") + "</p>";
         return MessagePublicVO.builder()
                 .messageId(row.getMessageId())
@@ -774,7 +785,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                         .nickname(row.getReplyToNickname())
                         .content(row.getReplyToContent())
                         .build())
-                .replyable(row.getReplyable() == null ? row.getStatus() == 1 : row.getReplyable())
+                .replyable(row.getReplyable() == null ? row.getStatus() == ReviewStatus.APPROVED : row.getReplyable())
                 .siteAuthor(row.isSiteAuthor())
                 .siteAdmin(row.isSiteAdmin())
                 .build();
@@ -801,21 +812,21 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 不向前台区分私密、隐藏或不存在。
      */
     private BusinessException missing() {
-        return new BusinessException(404, ErrorCode.NOT_FOUND, "留言不存在");
+        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.MESSAGE_NOT_FOUND);
     }
 
     /**
      * 状态不允许当前操作。
      */
     private BusinessException conflict() {
-        return new BusinessException(409, "STATE_CONFLICT", "留言状态不允许此操作");
+        return new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.INVALID_MESSAGE_STATE);
     }
 
     /**
      * 不回显配置值。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "留言配置不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, CommunityMessages.MESSAGE_CONFIG_UNAVAILABLE);
     }
 
     /**
@@ -823,8 +834,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-review", target = "blog:message", permission = "blog:message:review")
-    @CacheEvict(cacheNames = "messages", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_REVIEW, target = "blog:message", permission = "blog:message:review")
+    @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     public BatchVersionsVO reviewBatch(List<BatchItemDTO> items, int status) {
         // 1. 按 ID 升序加锁全部目标留言，校验版本；审核通过时检查所有未选中的祖先是否已可见。
         var sorted = BatchUtils.sorted(items);
@@ -838,9 +849,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             List<BlogMessage> path = lockAdmin(id, "review");
             MessageRow row = required(messageMapper.scoped(id, null));
             RevisionUtils.check(revision(row), item.getRevision());
-            if (status == 1) {
+            if (status == ReviewStatus.APPROVED) {
                 for (BlogMessage parent : path.subList(0, path.size() - 1)) {
-                    if (parent.getStatus() != 1 && !selected.contains(parent.getMessageId())) {
+                    if (parent.getStatus() != ReviewStatus.APPROVED && !selected.contains(parent.getMessageId())) {
                         throw conflict();
                     }
                 }
@@ -853,7 +864,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
             MessageRow row = rows.get(id);
-            boolean approved = row.getStatus() != 1 && status == 1;
+            boolean approved = row.getStatus() != ReviewStatus.APPROVED && status == ReviewStatus.APPROVED;
             if (row.getStatus() != status) {
                 row.setStatus(status);
                 messageMapper.change(row, null);
@@ -871,8 +882,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:message", permission = "blog:message:moderate")
-    @CacheEvict(cacheNames = "messages", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:message", permission = "blog:message:moderate")
+    @CacheEvict(cacheNames = CacheNames.MESSAGES, allEntries = true)
     public void deleteBatch(List<String> ids) {
         var sorted = BatchUtils.ids(ids);
         Map<Long, Long> roots = new HashMap<>();

@@ -2,7 +2,9 @@ package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -34,7 +36,7 @@ public final class QueryTimeUtils {
             }
             return result;
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "时间格式无效，请重新选择日期和时间。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.INVALID_TIME);
         }
     }
 
@@ -43,7 +45,7 @@ public final class QueryTimeUtils {
      */
     public static void requireRange(LocalDateTime begin, LocalDateTime end) {
         if (ObjectUtil.isNotNull(begin) && ObjectUtil.isNotNull(end) && !begin.isBefore(end)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "开始时间必须早于结束时间，请调整时间范围。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.INVALID_TIME_RANGE);
         }
     }
 }

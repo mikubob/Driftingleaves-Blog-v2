@@ -3,12 +3,18 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.SocialCreateDTO;
 import com.xuan.dto.SocialWriteDTO;
 import com.xuan.entity.HomeSocialLink;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.SocialMapper;
@@ -32,6 +38,7 @@ import com.xuan.vo.SocialPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,7 +70,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "social", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SOCIAL, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public List<SocialPublicVO> publicItems() {
         return socialMapper.publicItems().stream().map(row -> SocialPublicVO.builder()
                 .socialId(row.getSocialId())
@@ -99,8 +106,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "home:social", permission = "home:social:create")
-    @CacheEvict(cacheNames = "social", allEntries = true)
+    @OperationLog(type = OperationLogType.CREATE, target = "home:social", permission = "home:social:create")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public ResourceVersion<HomeSocialLink> create(SocialCreateDTO request) {
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
@@ -118,8 +125,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "home:social", permission = "home:social:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = "social", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "home:social", permission = "home:social:update", targetIdArgument = 0)
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public ResourceVersion<HomeSocialLink> update(long id, SocialWriteDTO request, String revision) {
         validate(request);
         HomeSocialLink row = lock(id, "update");
@@ -136,10 +143,10 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     private void validate(SocialWriteDTO request) {
 
         if (!UrlPolicy.validIcon(request.getIcon())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "图标须为外部URL或注册图标键");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_PROFILE_ICON);
         }
         if (!UrlPolicy.validSocial(request.getUrl())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "社交地址无效，请填写有效的网站链接、邮件地址或电话号码。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_SOCIAL_URL);
         }
     }
 
@@ -170,9 +177,9 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "home:social:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "home:social:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -181,7 +188,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     private HomeSocialLink requireItem(HomeSocialLink row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -198,8 +205,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "home:social", permission = "home:social:delete")
-    @CacheEvict(cacheNames = "social", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "home:social", permission = "home:social:delete")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         for (var item : sorted) {
@@ -220,8 +227,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "home:social", permission = "home:social:update")
-    @CacheEvict(cacheNames = "social", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "home:social", permission = "home:social:update")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         List<HomeSocialLink> rows = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
@@ -251,8 +258,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "home:social", permission = "home:social:update")
-    @CacheEvict(cacheNames = "social", allEntries = true)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "home:social", permission = "home:social:update")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");

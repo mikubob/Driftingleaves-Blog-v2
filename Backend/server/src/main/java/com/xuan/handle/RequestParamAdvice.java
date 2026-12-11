@@ -1,11 +1,15 @@
 package com.xuan.handle;
 
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
@@ -150,8 +154,8 @@ public class RequestParamAdvice {
                 || "/mobile-admin/articles/batch-status".equals(pattern))
                 && pattern.contains("/batch-")) {
             if (request.getHeader(HttpConstants.HEADER_IF_REVISION) != null || request.getQueryString() != null) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR,
-                        "批量操作信息无效，请刷新列表、重新选择记录后再操作。");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                        RequestMessages.INVALID_BATCH_REQUEST);
             }
             return;
         }
@@ -165,16 +169,16 @@ public class RequestParamAdvice {
         // 4. GET 和声明无请求体的接口禁止携带内容或分块传输体。
         boolean noBody = "GET".equals(request.getMethod()) || NO_BODY_ROUTES.contains(route);
         if (noBody && hasRequestBody(request)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR,
-                    "当前操作不需要提交内容，请刷新页面后重试。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    RequestMessages.UNEXPECTED_BODY);
         }
 
         // 5. 校验查询参数是否在白名单内、无重复且非空白；GitHub 回调额外校验 iss。
         Set<String> allowed = ALLOWED_QUERY_PARAMS.getOrDefault(route, Set.of());
         request.getParameterMap().forEach((name, values) -> {
             if (!allowed.contains(name) || values.length != 1 || values[0].isBlank()) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR,
-                        "筛选条件包含不支持、重复或空白的项目，请清空筛选后重新选择。");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                        RequestMessages.INVALID_QUERY_FILTERS);
             }
             if ("iss".equals(name)) {
                 validateGithubIssuer(request, values[0]);
@@ -187,8 +191,8 @@ public class RequestParamAdvice {
      */
     private void validateFileUpload(HttpServletRequest request) throws ServletException, IOException {
         if (request.getContentLengthLong() > HttpConstants.MAX_UPLOAD_REQUEST_BYTES) {
-            throw new BusinessException(413, ErrorCode.PAYLOAD_TOO_LARGE,
-                    "单次上传不能超过61 MiB，请缩小文件后重试。");
+            throw new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE,
+                    FileMessages.UPLOAD_REQUEST_TOO_LARGE);
         }
         if (request.getQueryString() != null
                 || !(request instanceof MultipartHttpServletRequest multipart)
@@ -223,8 +227,8 @@ public class RequestParamAdvice {
         if (!(pathVariables instanceof Map<?, ?> variables)
                 || !"GITHUB".equals(variables.get("source"))
                 || !GITHUB_OAUTH_ISSUER.equals(issuer)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR,
-                    "第三方授权回调的发行方不匹配，请重新发起授权。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    AuthMessages.OAUTH_ISSUER_MISMATCH);
         }
     }
 
@@ -240,7 +244,7 @@ public class RequestParamAdvice {
      * 返回统一的文件请求参数错误，不带文件名、存储路径或多余字段内容。
      */
     private BusinessException invalidFileRequest() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR,
-                "文件请求无效，请刷新页面后重试；上传时请每次选择一个文件。");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                FileMessages.INVALID_UPLOAD_REQUEST);
     }
 }

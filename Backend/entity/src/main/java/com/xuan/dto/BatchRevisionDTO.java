@@ -34,7 +34,7 @@ public class BatchRevisionDTO implements Serializable {
     /**
      * 重复目标会使版本和结果对应不清，因此在入口拒绝。
      */
-    @AssertTrue(message = "同一条记录不能重复选择，请取消重复项后重试。")
+    @AssertTrue(message = "{validation.duplicateRecords}")
     public boolean isUnique() {
         if (items == null) {
             return true;

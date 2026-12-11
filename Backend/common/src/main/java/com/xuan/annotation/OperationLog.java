@@ -1,5 +1,7 @@
 package com.xuan.annotation;
 
+import com.xuan.enumeration.OperationLogType;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -13,9 +15,9 @@ import java.lang.annotation.Target;
 public @interface OperationLog {
 
     /**
-     * 操作类型由服务端写死。
+     * 指定要记录的操作类型。
      */
-    String type();
+    OperationLogType type();
 
     /**
      * 资源名称由服务端写死。

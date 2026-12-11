@@ -19,7 +19,7 @@ public @interface Password {
     /**
      * 密码长度或字节数校验失败时的提示。
      */
-    String message() default "密码须为8..64个字符且UTF-8不超过72字节";
+    String message() default "{validation.password}";
 
     /**
      * 指定在哪些校验组检查密码。

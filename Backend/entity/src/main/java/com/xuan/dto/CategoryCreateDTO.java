@@ -28,7 +28,7 @@ public class CategoryCreateDTO implements Serializable {
 
     // URL别名
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "只能使用字母、数字及分隔词语的单个连字符，不能包含空格或连续连字符")
+    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     @TextLength(max = 100)
     private String slug;
 

@@ -29,7 +29,7 @@ public @interface TextLength {
     /**
      * 文本长度校验失败时的提示。
      */
-    String message() default "字符数应在 {min} 到 {max} 之间";
+    String message() default "{validation.textLength}";
 
     /**
      * 指定在哪些校验组检查文本长度。

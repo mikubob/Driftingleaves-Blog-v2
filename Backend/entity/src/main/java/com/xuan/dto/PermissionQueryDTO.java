@@ -42,7 +42,7 @@ public class PermissionQueryDTO implements Serializable {
     private String keyword;
 
     // 所属模块
-    @Pattern(regexp = "[a-z][a-z0-9_]{0,31}", message = "须以小写字母开头，只能包含小写字母、数字或下划线，最多32位")
+    @Pattern(regexp = "[a-z][a-z0-9_]{0,31}", message = "{validation.lowercaseCode32}")
     private String module;
 
     // 状态

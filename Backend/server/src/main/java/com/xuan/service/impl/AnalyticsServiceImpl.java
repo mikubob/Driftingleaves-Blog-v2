@@ -1,6 +1,9 @@
 package com.xuan.service.impl;
 
+import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.VisitorBlockStatus;
 import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.entity.BlogVisitor;
@@ -23,6 +26,7 @@ import com.xuan.vo.TrackingResultVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +69,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     public TrackingResultVO trackSite(String expectedSiteCode, PageViewCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "站点必须与接口所属端一致");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
         }
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         String userAgent = httpRequest.getHeader("User-Agent");
@@ -96,7 +100,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             String slug = path.substring(prefix.length());
             ArticleRow article = articleMapper.lockPublicArticleForTracking(slug, now());
             if (article == null) {
-                throw new BusinessException(404, ErrorCode.NOT_FOUND, "文章不存在");
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
             }
             if (!path.equals(publicSiteProperties.base("blog").getPath() + "/articles/" + article.getSlug())
                     || request.getArticleId() != null && !request.getArticleId().equals(article.getArticleId())) {
@@ -112,16 +116,16 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
         visitorMapper.ensure(request.getFingerprint(), at);
         BlogVisitor visitor = visitorMapper.lockFingerprint(request.getFingerprint());
         current();
-        if (Integer.valueOf(1).equals(visitor.getIsBlocked())
+        if (Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
                 && visitor.getBlockedUntil() != null
                 && !visitor.getBlockedUntil().isAfter(at)) {
-            visitor.setIsBlocked(0);
+            visitor.setIsBlocked(VisitorBlockStatus.NORMAL);
             visitor.setBlockedUntil(null);
             visitor.setBlockedIpAddress(null);
             visitorMapper.restriction(visitor);
-        } else if (visitor.getBlockedIpAddress() == null && Integer.valueOf(1).equals(visitor.getIsBlocked())
+        } else if (visitor.getBlockedIpAddress() == null && Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
                 && (visitor.getBlockedUntil() == null || visitor.getBlockedUntil().isAfter(at))) {
-            throw new BusinessException(403, "VISITOR_BLOCKED", "此统计标识暂不接收采集");
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), "VISITOR_BLOCKED", TrafficMessages.VISITOR_TRACKING_BLOCKED);
         }
         IpLocationResolver.GeoInfo geo = ipLocationResolver.getGeoInfo(ip);
         String address = IpUtils.normalize(ip);
@@ -176,6 +180,6 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
      * 返回访问参数错误，不带客户端传入的路径或id。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文章关联与访问路径不匹配");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ARTICLE_PATH_MISMATCH);
     }
 }

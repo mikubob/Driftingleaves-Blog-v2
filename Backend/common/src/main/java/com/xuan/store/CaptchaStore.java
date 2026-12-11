@@ -1,8 +1,11 @@
 package com.xuan.store;
 
+import com.xuan.constant.AuthMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -20,11 +23,8 @@ public class CaptchaStore {
 
     public static final int EXPIRES_IN = 120;
     private static final String MOBILE_PURPOSE = "mobile-admin:";
-    private static final DefaultRedisScript<String> CONSUME = new DefaultRedisScript<>("""
-            local code = redis.call('GET', KEYS[1])
-            redis.call('DEL', KEYS[1])
-            return code
-            """, String.class);
+    private static final DefaultRedisScript<String> CONSUME =
+            RedisScripts.load("lua/ticket/captcha-consume.lua", String.class);
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
 
@@ -99,6 +99,6 @@ public class CaptchaStore {
      * 返回统一的验证码错误，不区分过期和答案错误。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, "CAPTCHA_INVALID", "验证码错误或已失效，请重新获取");
+        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, "CAPTCHA_INVALID", AuthMessages.CAPTCHA_INVALID);
     }
 }

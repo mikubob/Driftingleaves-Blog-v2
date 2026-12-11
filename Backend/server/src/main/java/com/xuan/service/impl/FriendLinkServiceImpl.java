@@ -3,7 +3,12 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.CommunityMessages;
+import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FriendLinkStatus;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.LinkApplicationDTO;
 import com.xuan.dto.LinkCreateDTO;
@@ -12,6 +17,7 @@ import com.xuan.dto.LinkWriteDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogFriendLink;
 import com.xuan.entity.SysUser;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.FriendLinkMapper;
 import com.xuan.mapper.ManualOrderScope;
@@ -38,6 +44,7 @@ import com.xuan.vo.LinkPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,7 +88,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "links", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.LINKS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<LinkPublicVO> publicLinks(PageQueryDTO query) {
         return PageResult.from(friendLinkMapper.publicLinkPage(new Page<>(query.getPage(), query.getPageSize()))
                 .convert(row -> LinkPublicVO.builder()
@@ -112,7 +119,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         validateUrls(request);
         long userId = lockApplicant();
         if (friendLinkMapper.findApplication(userId) != null) {
-            throw new BusinessException(409, "STATE_CONFLICT", "请先删除已有的友链申请");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.DELETE_EXISTING_LINK_APPLICATION);
         }
 
         // 2. 检查当日申请次数上限，超限时计算距次日零点的重试秒数。
@@ -123,14 +130,14 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         if (used >= DAILY_APPLICATION_LIMIT) {
             long nextMidnight = date.plusDays(1).atStartOfDay(APPLICATION_ZONE).toEpochSecond();
             int retryAfter = Math.toIntExact(nextMidnight - now.toEpochSecond());
-            throw new BusinessException(429, "RATE_LIMITED", "今天的友链申请次数已用完", retryAfter);
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS.value(), ErrorCode.RATE_LIMITED, CommunityMessages.LINK_APPLICATION_LIMIT, retryAfter);
         }
 
         // 3. 保存待审核友链并递增当日申请计数。
         BlogFriendLink row = new BlogFriendLink();
         setSiteFields(row, request);
         row.setSortOrder(0);
-        row.setStatus(0);
+        row.setStatus(FriendLinkStatus.PENDING);
         friendLinkMapper.insertLink(row, userId, "APPLICATION");
         fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
         friendLinkMapper.saveApplicationCount(userId, date, used + 1);
@@ -142,13 +149,13 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void deleteOwnApplication(long id) {
         long userId = lockApplicant();
         int deleted = friendLinkMapper.deleteApplication(id, userId);
         sessionManager.requireActive(sessionManager.currentToken(), userId);
         if (deleted == 0) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "友链不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.LINK_NOT_FOUND);
         }
         fileReferences.clear("LINK", id);
     }
@@ -181,8 +188,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "blog:link", permission = "blog:link:create")
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @OperationLog(type = OperationLogType.CREATE, target = "blog:link", permission = "blog:link:create")
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public BlogFriendLink create(LinkCreateDTO request) {
         validateUrls(request);
         Long applicantId = request.getApplicantId();
@@ -204,8 +211,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "blog:link", permission = "blog:link:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "blog:link", permission = "blog:link:update", targetIdArgument = 0)
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public LinkProfileVO<BlogFriendLink> update(long id, LinkWriteDTO request, String revision) {
         validateUrls(request);
         SysUser applicant = lockWriteAccounts("update", request.getApplicantId());
@@ -249,10 +256,10 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private void validateUrls(LinkApplicationDTO request) {
         if (!UrlPolicy.valid(request.getUrl())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "友链地址无效，请填写以 http:// 或 https:// 开头的外部地址。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, CommunityMessages.INVALID_LINK_URL);
         }
         if (!UrlPolicy.valid(request.getAvatar())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "友链头像地址无效，请填写以 http:// 或 https:// 开头的外部图片地址。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, CommunityMessages.INVALID_LINK_AVATAR_URL);
         }
     }
 
@@ -280,11 +287,11 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * 持有账号锁时检查能否绑定，与博客提交共用一条申请的限制。
      */
     private void requireAvailableApplicant(long applicantId, SysUser applicant) {
-        if (applicant == null || applicant.getStatus() != 1) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "所选用户不存在或已禁用。");
+        if (applicant == null || applicant.getStatus() != EnabledStatus.ENABLED) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, CommunityMessages.LINK_APPLICANT_UNAVAILABLE);
         }
         if (friendLinkMapper.findApplication(applicantId) != null) {
-            throw new BusinessException(409, "STATE_CONFLICT", "所选用户已有友链申请。");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, CommunityMessages.LINK_APPLICATION_EXISTS);
         }
     }
 
@@ -303,7 +310,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, "blog:link:" + operation);
     }
 
@@ -312,7 +319,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     private <T extends BlogFriendLink> T requireLink(T row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "友链不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.LINK_NOT_FOUND);
         }
         return row;
     }
@@ -321,7 +328,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * 持有友链锁时先核对版本；缺失、格式不对、过期分别返回 428、400、412。
      */
     private void checkRevision(LinkApplicationRow row, String revision) {
-        RevisionUtils.check(revision(row, row.getApplicantId()), revision, "友链已修改，请重新获取");
+        RevisionUtils.check(revision(row, row.getApplicantId()), revision, CommunityMessages.LINK_REVISION_CONFLICT);
     }
 
     /**
@@ -338,8 +345,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:link", permission = "blog:link:delete")
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:link", permission = "blog:link:delete")
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         lockWriteAccounts("delete", null);
         var sorted = BatchUtils.sorted(items);
@@ -361,8 +368,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "blog:link", permission = "blog:link:update")
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:link", permission = "blog:link:update")
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         lockWriteAccounts("update", null);
         List<LinkApplicationRow> rows = new ArrayList<>();
@@ -393,8 +400,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "blog:link", permission = "blog:link:update")
-    @CacheEvict(cacheNames = "links", allEntries = true)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "blog:link", permission = "blog:link:update")
+    @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");

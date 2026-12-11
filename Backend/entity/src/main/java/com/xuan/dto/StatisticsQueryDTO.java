@@ -31,7 +31,7 @@ public class StatisticsQueryDTO implements Serializable {
     private String end;
 
     // 站点编码
-    @Pattern(regexp = "home|blog|cv", message = "请选择主页、博客或简历站点")
+    @Pattern(regexp = "home|blog|cv", message = "{validation.site}")
     private String siteCode;
 
     // 返回条数上限

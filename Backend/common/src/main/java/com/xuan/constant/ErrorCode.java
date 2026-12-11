@@ -22,6 +22,13 @@ public final class ErrorCode {
     public static final String INTERNAL_ERROR = "INTERNAL_ERROR";
     public static final String SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE";
 
+    public static final String ACCOUNT_DISABLED = "ACCOUNT_DISABLED";
+    public static final String LAST_ADMIN = "LAST_ADMIN";
+    public static final String RESOURCE_IN_USE = "RESOURCE_IN_USE";
+    public static final String REAUTH_REQUIRED = "REAUTH_REQUIRED";
+    public static final String EMAIL_CODE_INVALID = "EMAIL_CODE_INVALID";
+    public static final String AUTH_FAILED = "AUTH_FAILED";
+
     private ErrorCode() {
     }
 }

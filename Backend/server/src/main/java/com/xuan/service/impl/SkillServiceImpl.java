@@ -3,12 +3,18 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.entity.CvSkill;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.SkillMapper;
@@ -32,6 +38,7 @@ import com.xuan.vo.SkillPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,7 +70,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "skills", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SKILLS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<SkillPublicVO> publicItems(DisplayQueryDTO query) {
         return PageResult.from(skillMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> SkillPublicVO.builder()
@@ -100,8 +107,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "cv:skill", permission = "cv:skill:create")
-    @CacheEvict(cacheNames = "skills", allEntries = true)
+    @OperationLog(type = OperationLogType.CREATE, target = "cv:skill", permission = "cv:skill:create")
+    @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public ResourceVersion<CvSkill> create(SkillCreateDTO request) {
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
@@ -119,8 +126,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "cv:skill", permission = "cv:skill:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = "skills", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "cv:skill", permission = "cv:skill:update", targetIdArgument = 0)
+    @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public ResourceVersion<CvSkill> update(long id, SkillWriteDTO request, String revision) {
         validate(request);
         CvSkill row = lock(id, "update");
@@ -137,7 +144,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     private void validate(SkillWriteDTO request) {
 
         if (!UrlPolicy.validIcon(request.getIcon())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "图标须为外部URL或注册图标键");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_PROFILE_ICON);
         }
     }
 
@@ -168,9 +175,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "cv:skill:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "cv:skill:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -179,7 +186,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     private CvSkill requireItem(CvSkill row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -196,8 +203,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "cv:skill", permission = "cv:skill:delete")
-    @CacheEvict(cacheNames = "skills", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "cv:skill", permission = "cv:skill:delete")
+    @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         for (var item : sorted) {
@@ -218,8 +225,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "cv:skill", permission = "cv:skill:update")
-    @CacheEvict(cacheNames = "skills", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "cv:skill", permission = "cv:skill:update")
+    @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         List<CvSkill> rows = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
@@ -249,8 +256,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "cv:skill", permission = "cv:skill:update")
-    @CacheEvict(cacheNames = "skills", allEntries = true)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "cv:skill", permission = "cv:skill:update")
+    @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");

@@ -1,6 +1,8 @@
 package com.xuan.policy;
 
 import cn.hutool.core.collection.CollUtil;
+import com.xuan.constant.MessageCodes;
+import com.xuan.constant.ReviewStatus;
 import com.xuan.model.MessageNode;
 
 import java.util.ArrayList;
@@ -56,10 +58,10 @@ public final class MessageVisibilityPolicy {
         Long recipient = null;
         for (MessageNode node : path) {
             boolean own = Objects.equals(viewer, node.getUserId());
-            if (node.getStatus() != 1 && !own) {
+            if (node.getStatus() != ReviewStatus.APPROVED && !own) {
                 return false;
             }
-            if (recipient == null && node.getIsSecret() == 1) {
+            if (recipient == null && node.getIsSecret() == MessageCodes.SECRET) {
                 recipient = node.getUserId();
             }
             if (recipient != null && !Objects.equals(viewer, recipient) && !own) {

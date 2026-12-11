@@ -1,8 +1,11 @@
 package com.xuan.store;
 
+import com.xuan.constant.CommunityMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -17,16 +20,10 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class SubscriptionTicketStore {
-    private static final DefaultRedisScript<Long> ISSUE = new DefaultRedisScript<>("""
-            redis.call('SET',KEYS[1],ARGV[1],'EX',86400)
-            redis.call('SET',KEYS[2],ARGV[2],'EX',86400)
-            return 1
-            """, Long.class);
-    private static final DefaultRedisScript<Long> CONSUME = new DefaultRedisScript<>("""
-            if redis.call('GET',KEYS[1]) ~= ARGV[1] or redis.call('GET',KEYS[2]) ~= ARGV[2] then return 0 end
-            redis.call('DEL',KEYS[1])
-            return 1
-            """, Long.class);
+    private static final DefaultRedisScript<Long> ISSUE =
+            RedisScripts.load("lua/ticket/subscription-issue.lua", Long.class);
+    private static final DefaultRedisScript<Long> CONSUME =
+            RedisScripts.load("lua/ticket/subscription-consume.lua", Long.class);
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
 
@@ -108,6 +105,6 @@ public class SubscriptionTicketStore {
      * 返回邮件票据无效错误，不透露账号、邮箱或过期原因。
      */
     public static BusinessException invalid() {
-        return new BusinessException(400, "SUBSCRIPTION_TICKET_INVALID", "订阅票据无效，请重新申请");
+        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, "SUBSCRIPTION_TICKET_INVALID", CommunityMessages.SUBSCRIPTION_TICKET_INVALID);
     }
 }

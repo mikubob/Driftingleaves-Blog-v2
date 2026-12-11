@@ -23,7 +23,7 @@ public class RoleCreateDTO implements Serializable {
 
     // 角色编码
     @NotNull
-    @Pattern(regexp = "[a-z][a-z0-9_]{0,63}", message = "须以小写字母开头，只能包含小写字母、数字或下划线，最多64位")
+    @Pattern(regexp = "[a-z][a-z0-9_]{0,63}", message = "{validation.lowercaseCode64}")
     private String roleCode;
 
     // 角色名称
@@ -37,7 +37,7 @@ public class RoleCreateDTO implements Serializable {
 
     // 数据范围 ALL-全部 SELF-本人
     @NotNull
-    @Pattern(regexp = "ALL|SELF", message = "请选择全部数据或本人数据")
+    @Pattern(regexp = "ALL|SELF", message = "{validation.dataScope}")
     private String dataScope = "SELF";
 
     // 状态

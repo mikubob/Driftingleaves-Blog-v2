@@ -1,6 +1,8 @@
 package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
@@ -78,7 +80,7 @@ public class AuthController {
      * @return 登录 Cookie 与会话资料
      */
     @PostMapping({"/admin/auth/login", "/blog/auth/login"})
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<SessionVO>> login(@Valid @RequestBody LoginDTO body,
             HttpServletRequest request) {
         log.info("用户名密码登录: username={}", body.getUsername());
@@ -89,7 +91,7 @@ public class AuthController {
 
     /** 手机后台账密登录。 */
     @PostMapping("/mobile-admin/auth/login")
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<MobileSessionVO>> mobileLogin(@Valid @RequestBody LoginDTO body,
             HttpServletRequest request) {
         return mobileSession(authService.mobileLogin(body, request));
@@ -97,7 +99,7 @@ public class AuthController {
 
     /** 向手机后台账号绑定的邮箱发送登录验证码。 */
     @PostMapping("/mobile-admin/auth/email-code")
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public Result<Void> mobileEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
             HttpServletRequest request) {
         authService.sendMobileEmailCode(body, request);
@@ -106,7 +108,7 @@ public class AuthController {
 
     /** 校验邮箱验证码并签发手机后台会话。 */
     @PostMapping("/mobile-admin/auth/email-login")
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<MobileSessionVO>> mobileEmailLogin(@Valid @RequestBody EmailLoginDTO body,
             HttpServletRequest request) {
         return mobileSession(authService.mobileEmailLogin(body, request));
@@ -115,7 +117,7 @@ public class AuthController {
     /** 返回手机令牌并禁止缓存。 */
     private ResponseEntity<Result<MobileSessionVO>> mobileSession(LoginSession session) {
         SessionVO response = session.getResponse();
-        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, HttpConstants.CACHE_NO_STORE)
                 .body(Result.ok(new MobileSessionVO(session.getToken(), response.getExpiresIn(), response.getUser())));
     }
 
@@ -127,7 +129,7 @@ public class AuthController {
      * @return 成功结果
      */
     @PostMapping("/admin/auth/email-code")
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public Result<Void> adminEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
             HttpServletRequest request) {
         log.info("发送后台登录邮箱验证码");
@@ -158,7 +160,7 @@ public class AuthController {
      * @return 登录 Cookie 与会话资料
      */
     @PostMapping({"/admin/auth/email-login", "/blog/auth/email-login"})
-    @RateLimit(value = "login-total", limit = 30)
+    @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<SessionVO>> emailLogin(@Valid @RequestBody EmailLoginDTO body,
             HttpServletRequest request) {
         log.info("邮箱验证码登录");

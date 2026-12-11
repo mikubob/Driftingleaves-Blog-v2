@@ -27,11 +27,11 @@ public class PageViewCreateDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     // 访客指纹标识
-    @NotNull @Pattern(regexp = "[A-Za-z0-9-]{16,150}", message = "访客标识无效，请刷新页面后重试")
+    @NotNull @Pattern(regexp = "[A-Za-z0-9-]{16,150}", message = "{validation.visitorRefresh}")
     private String fingerprint;
 
     // 站点编码
-    @NotNull @Pattern(regexp = "home|blog|cv", message = "请选择主页、博客或简历站点")
+    @NotNull @Pattern(regexp = "home|blog|cv", message = "{validation.site}")
     private String siteCode;
 
     // 页面路径
@@ -89,7 +89,7 @@ public class PageViewCreateDTO implements Serializable {
     /**
      * 可空字段必须显式出现。
      */
-    @AssertTrue(message = "表单内容未完整提交，请刷新页面后重试。")
+    @AssertTrue(message = "{validation.formRefresh}")
     public boolean isComplete() {
         return present.size() == 6;
     }

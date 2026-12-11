@@ -1,6 +1,8 @@
 package com.xuan.websocket;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RequestMessages;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.OnlineBinding;
 import com.xuan.policy.OnlineIdentityPolicy;
@@ -8,6 +10,7 @@ import com.xuan.store.OnlineTicketStore;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
@@ -127,7 +130,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                     member.messages = 0;
                 }
                 if (++member.messages > 30) {
-                    throw new BusinessException(429, "RATE_LIMITED", "消息过于频繁");
+                    throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS.value(), ErrorCode.RATE_LIMITED, TrafficMessages.ONLINE_RATE_LIMITED);
                 }
 
                 // 2. 解析消息类型并分派：join 交由虚拟线程异步核验票据，ping 刷新心跳并回发 pong。
@@ -145,14 +148,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 }
                 if ("ping".equals(type) && member.binding != null && body.size() == 1) {
                     member.lastSeen = now;
-                    if (!enqueue(member, envelope("pong", "OK", "成功", null))) {
+                    if (!enqueue(member, envelope("pong", ErrorCode.OK, RequestMessages.SUCCESS, null))) {
                         publish(null);
                     }
                     return;
                 }
                 throw invalidMessage();
             } catch (BusinessException error) {
-                fail(member, error, error.getStatus() == 503 ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, error, error.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
             } catch (JacksonException error) {
                 fail(member, invalidMessage(), CloseStatus.POLICY_VIOLATION);
             } catch (RuntimeException error) {
@@ -231,7 +234,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                         executor.execute(() -> checkIdentity(member));
                     }
                 } catch (BusinessException error) {
-                    fail(member, error, error.getStatus() == 503 ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                    fail(member, error, error.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
                 } catch (RuntimeException error) {
                     fail(member, unavailable(), CloseStatus.SERVER_ERROR);
                 }
@@ -301,7 +304,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             if (failure != null) {
-                fail(member, failure, failure.getStatus() == 503 ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, failure, failure.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
                 return;
             }
             try {
@@ -342,7 +345,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             }
             member.checking = false;
             if (failure != null) {
-                fail(member, failure, failure.getStatus() == 503 ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, failure, failure.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
                 return;
             }
             try {
@@ -364,9 +367,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             throw invalidMessage();
         }
         if (member.binding != null && now - member.lastSeen >= 75_000) {
-            discard(member, new CloseStatus(4000, "心跳超时"));
+            discard(member, new CloseStatus(4000, TrafficMessages.HEARTBEAT_CLOSE_REASON));
             publish(null);
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "心跳已超时");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.HEARTBEAT_EXPIRED);
         }
     }
 
@@ -422,7 +425,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             var data = new Snapshot(Integer.toString(current.users + current.guests),
                     Integer.toString(current.users), Integer.toString(current.guests),
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-            String message = envelope("online.count", "OK", "成功", data);
+            String message = envelope("online.count", ErrorCode.OK, RequestMessages.SUCCESS, data);
             boolean failed = false;
             for (Member member : List.copyOf(members.values())) {
                 if (member.binding != null && (changed || member == joining)) {
@@ -562,14 +565,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 返回协议错误，不回显客户端发送内容。
      */
     private BusinessException invalidMessage() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "在线消息不符合协议");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PROTOCOL_INVALID);
     }
 
     /**
      * 返回依赖错误，不暴露连接或身份信息。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "在线连接暂不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.ONLINE_UNAVAILABLE);
     }
 
     /**

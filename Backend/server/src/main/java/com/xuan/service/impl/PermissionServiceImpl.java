@@ -4,12 +4,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.AccessManagementMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.PermissionCreateDTO;
 import com.xuan.dto.PermissionQueryDTO;
 import com.xuan.dto.PermissionUpdateDTO;
 import com.xuan.entity.SysPermission;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.PermissionMapper;
 import com.xuan.mapper.UserMapper;
@@ -26,6 +29,7 @@ import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.PermissionProfileVO;
 import com.xuan.vo.PermissionVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,7 +93,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "sys:permission", permission = "sys:permission:create")
+    @OperationLog(type = OperationLogType.CREATE, target = "sys:permission", permission = "sys:permission:create")
     public PermissionVO create(PermissionCreateDTO request) {
         lockUsers(null, "sys:permission:create");
         SysPermission permission = SysPermission.builder()
@@ -113,7 +117,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "sys:permission", permission = "sys:permission:update", targetIdArgument
+    @OperationLog(type = OperationLogType.UPDATE, target = "sys:permission", permission = "sys:permission:update", targetIdArgument
             = 0)
     public PermissionProfileVO update(long permissionId, PermissionUpdateDTO request, String revision) {
         // 1. 锁内重查原会话、启用身份、后台和业务权限、版本，不能拿等待前的授权继续写。
@@ -139,7 +143,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     private void requireAdmin(String permission) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, permission);
     }
 
@@ -152,7 +156,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private List<Long> lockUsers(Long permissionId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         List<Long> affected = permissionId == null ? List.of() : permissionMapper.userIds(permissionId);
         Set<Long> ids = new TreeSet<>(affected);
@@ -184,7 +188,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     private SysPermission requirePermission(SysPermission permission) {
         if (permission == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "权限不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AccessManagementMessages.PERMISSION_NOT_FOUND);
         }
         return permission;
     }
@@ -196,7 +200,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @param revision 客户端详情版本，拒绝通配符和多个版本
      */
     private void checkRevision(SysPermission permission, String revision) {
-        RevisionUtils.check(profile(permission).getRevision(), revision, "权限已修改，请重新获取");
+        RevisionUtils.check(profile(permission).getRevision(), revision, AccessManagementMessages.PERMISSION_REVISION_CONFLICT);
     }
 
     /**
@@ -239,11 +243,11 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "sys:permission", permission = "sys:permission:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:permission", permission = "sys:permission:delete")
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，汇总全部受影响用户后按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:permission:delete");
         var sorted = BatchUtils.sorted(items);
@@ -272,10 +276,10 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                     || AuthorizationProvider.SITE_PERMISSIONS.contains(permission.getPermissionCode())
                     || AuthorizationProvider.FILE_PERMISSIONS.contains(permission.getPermissionCode())
                     || AuthorizationProvider.EXTENDED_PERMISSIONS.contains(permission.getPermissionCode())) {
-                throw new BusinessException(409, "STATE_CONFLICT", "固定后端权限禁止删除");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_PERMISSION_CANNOT_DELETE);
             }
             if (permissionMapper.menuReferences(permissionId) != 0) {
-                throw new BusinessException(409, "RESOURCE_IN_USE", "权限仍被菜单引用");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.PERMISSION_IN_USE);
             }
         }
 
@@ -287,7 +291,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         }
         // 4. 确认还有有效管理员，再撤销受影响用户的会话。
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
         revoke(new ArrayList<>(affected));
     }
@@ -297,11 +301,11 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "sys:permission", permission = "sys:permission:update")
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:permission", permission = "sys:permission:update")
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标权限并检查版本。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理员保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:permission:update");
         var sorted = BatchUtils.sorted(items);
@@ -341,7 +345,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
             versions.put(id, profile(row).getRevision());
         }
         if (protect && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(409, "LAST_ADMIN", "必须保留至少一个有效管理员");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
         }
 
         // 3. 撤销受影响用户会话并按原请求顺序返回新版本。

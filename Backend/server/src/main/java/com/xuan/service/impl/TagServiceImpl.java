@@ -3,12 +3,16 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.ArticleMessages;
+import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.dto.TagQueryDTO;
 import com.xuan.dto.TagWriteDTO;
 import com.xuan.entity.BlogTag;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
@@ -27,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,7 +77,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "tags", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.TAGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<TagPublicDetailVO> publicTags(PageQueryDTO query) {
         return PageResult.from(tagMapper.publicPage(new Page<>(query.getPage(), query.getPageSize()),
                 LocalDateTime.now(ZoneOffset.UTC)));
@@ -83,11 +88,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "tags", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.TAGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public TagPublicDetailVO publicDetail(String slug) {
         TagPublicDetailVO value = tagMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "标签不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.TAG_NOT_FOUND);
         }
         return value;
     }
@@ -117,18 +122,18 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "blog:tag", permission = "blog:tag:create")
+    @OperationLog(type = OperationLogType.CREATE, target = "blog:tag", permission = "blog:tag:create")
     @Caching(evict = {
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "archives", allEntries = true),
-            @CacheEvict(cacheNames = "rankings", allEntries = true),
-            @CacheEvict(cacheNames = "tags", allEntries = true),
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "statistics", allEntries = true),
-            @CacheEvict(cacheNames = "rss", allEntries = true),
-            @CacheEvict(cacheNames = "sitemap", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
     })
     public BlogTag create(TagWriteDTO request) {
         userMapper.lockById(sessionManager.currentUserId());
@@ -146,18 +151,18 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "blog:tag", permission = "blog:tag:update", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.UPDATE, target = "blog:tag", permission = "blog:tag:update", targetIdArgument = 0)
     @Caching(evict = {
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "archives", allEntries = true),
-            @CacheEvict(cacheNames = "rankings", allEntries = true),
-            @CacheEvict(cacheNames = "tags", allEntries = true),
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "statistics", allEntries = true),
-            @CacheEvict(cacheNames = "rss", allEntries = true),
-            @CacheEvict(cacheNames = "sitemap", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
     })
     public TagProfileVO update(long id, TagWriteDTO request, String revision) {
         BlogTag row = lockTag(id, "update");
@@ -185,7 +190,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         authorizationProvider.requireScope(actor, "blog:tag:" + operation);
     }
 
@@ -194,7 +199,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     private BlogTag requireTag(BlogTag row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "标签不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.TAG_NOT_FOUND);
         }
         return row;
     }
@@ -203,7 +208,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * 在标签锁内检查单个带引号的版本，不能用通配符跳过检查。
      */
     private void checkRevision(BlogTag row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, "标签已修改，请重新获取");
+        RevisionUtils.check(profile(row).getRevision(), revision, ArticleMessages.TAG_REVISION_CONFLICT);
     }
 
     /**
@@ -219,18 +224,18 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:tag", permission = "blog:tag:delete")
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:tag", permission = "blog:tag:delete")
     @Caching(evict = {
-            @CacheEvict(cacheNames = "articles", allEntries = true),
-            @CacheEvict(cacheNames = "search", allEntries = true),
-            @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-            @CacheEvict(cacheNames = "archives", allEntries = true),
-            @CacheEvict(cacheNames = "rankings", allEntries = true),
-            @CacheEvict(cacheNames = "tags", allEntries = true),
-            @CacheEvict(cacheNames = "authors", allEntries = true),
-            @CacheEvict(cacheNames = "statistics", allEntries = true),
-            @CacheEvict(cacheNames = "rss", allEntries = true),
-            @CacheEvict(cacheNames = "sitemap", allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
     })
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 按id升序锁住标签，等锁后复核权限并检查版本。

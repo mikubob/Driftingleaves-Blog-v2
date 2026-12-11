@@ -24,6 +24,6 @@ public class OAuthExchangeDTO implements Serializable {
 
     // 一次性票据
     @NotNull
-    @Pattern(regexp = "[A-Za-z0-9_-]{43}", message = "验证凭证无效，请重新发起验证")
+    @Pattern(regexp = "[A-Za-z0-9_-]{43}", message = "{validation.verificationTicket}")
     private String ticket;
 }

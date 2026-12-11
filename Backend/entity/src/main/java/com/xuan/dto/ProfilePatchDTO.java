@@ -33,7 +33,7 @@ public class ProfilePatchDTO implements Serializable {
     private String email;
 
     // 新邮箱验证码
-    @Pattern(regexp = "[0-9]{6}", message = "须为6位数字，请填写新邮箱中的验证码")
+    @Pattern(regexp = "[0-9]{6}", message = "{validation.newEmailCode}")
     private String emailCode;
 
     // 头像URL
@@ -87,7 +87,7 @@ public class ProfilePatchDTO implements Serializable {
     /**
      * 检查资料修改请求至少包含一个字段，传入昵称时不能为 null。
      */
-    @AssertTrue(message = "请至少修改一项个人资料，昵称不能为空。")
+    @AssertTrue(message = "{validation.profileChanges}")
     public boolean isValidPatch() {
         return (nicknamePresent || emailPresent || avatarPresent || introPresent)
                 && (!nicknamePresent || nickname != null);

@@ -45,7 +45,7 @@ public class ArticleWriteDTO implements Serializable {
     // URL别名
     @NotNull
     @Size(max = 200)
-    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "只能使用字母、数字及分隔词语的单个连字符，不能包含空格或连续连字符")
+    @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     private String slug;
 
     // 摘要
@@ -161,7 +161,7 @@ public class ArticleWriteDTO implements Serializable {
     /**
      * PUT 的默认字段和可空字段也要传，避免漏传后悄悄覆盖原资料。
      */
-    @AssertTrue(groups = Replace.class, message = "表单内容未完整提交，请重新打开编辑窗口后重试。")
+    @AssertTrue(groups = Replace.class, message = "{validation.formReopen}")
     public boolean isCompleteReplace() {
         return present.size() == 9;
     }
@@ -169,7 +169,7 @@ public class ArticleWriteDTO implements Serializable {
     /**
      * 标签不能重复；没传和传 null 由字段上的校验处理。
      */
-    @AssertTrue(message = "同一标签不能重复选择。")
+    @AssertTrue(message = "{validation.duplicateTags}")
     public boolean isUniqueTags() {
         return tagIds == null || new HashSet<>(tagIds).size() == tagIds.size();
     }

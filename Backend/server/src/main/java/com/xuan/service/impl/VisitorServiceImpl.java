@@ -4,10 +4,17 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.IpBlockCache;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.VisitorBlockStatus;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.VisitorQueryDTO;
 import com.xuan.entity.BlogVisitor;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.UserMapper;
 import com.xuan.mapper.VisitorMapper;
@@ -27,6 +34,7 @@ import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.VisitorVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,7 +89,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         requireAdmin("query");
         VisitorVO row = visitorMapper.visitorDetail(id);
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "访客统计不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.VISITOR_NOT_FOUND);
         }
         LocalDateTime at = now();
         normalizeRestriction(row, at);
@@ -104,7 +112,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      * 判断封禁在指定时刻是否仍生效。
      */
     private boolean isRestrictionActive(Integer isBlocked, LocalDateTime blockedUntil, LocalDateTime at) {
-        return Integer.valueOf(1).equals(isBlocked) && (blockedUntil == null || blockedUntil.isAfter(at));
+        return Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(isBlocked) && (blockedUntil == null || blockedUntil.isAfter(at));
     }
 
     /**
@@ -112,7 +120,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     private void normalizeRestriction(VisitorVO row, LocalDateTime at) {
         if (!isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
-            row.setIsBlocked(0);
+            row.setIsBlocked(VisitorBlockStatus.NORMAL);
             row.setBlockedUntil(null);
             row.setBlockedIpAddress(null);
         }
@@ -143,9 +151,9 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "blog:visitor:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:visitor:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -154,7 +162,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     private BlogVisitor required(BlogVisitor row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "访客统计不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.VISITOR_NOT_FOUND);
         }
         return row;
     }
@@ -164,8 +172,8 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "blog:visitor", permission = "blog:visitor:delete")
-    @CacheEvict(cacheNames = "statistics", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:visitor", permission = "blog:visitor:delete")
+    @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 按id升序锁住访客并检查版本，仍有生效的 IP 封禁时禁止删除。
         var sorted = BatchUtils.sorted(items);
@@ -177,7 +185,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
             BlogVisitor row = lock(id, "delete");
             RevisionUtils.check(restrictionRevision(row, at), revision);
             if (row.getBlockedIpAddress() != null && isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
-                throw new BusinessException(409, "RESOURCE_IN_USE", "请先解除该记录的 IP 封禁再删除");
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, TrafficMessages.UNBLOCK_IP_BEFORE_DELETE);
             }
             if (row.getBlockedIpAddress() != null) {
                 affectedIps.add(row.getBlockedIpAddress());
@@ -199,7 +207,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-block", target = "blog:visitor", permission = "blog:visitor:block")
+    @OperationLog(type = OperationLogType.BATCH_BLOCK, target = "blog:visitor", permission = "blog:visitor:block")
     public BatchVersionsVO blockBatch(List<BatchItemDTO> items, String until) {
         // 1. 按 ID 升序锁定全部目标访客，检查版本并提取规范化 IP 地址。
         var sorted = BatchUtils.sorted(items);
@@ -218,9 +226,9 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
                 ip = IpUtils.normalize(row.getIpAddress());
             }
             if (ip == null) {
-                throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "该访客没有可封禁的 IP 地址");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.VISITOR_IP_MISSING);
             }
-            row.setIsBlocked(1);
+            row.setIsBlocked(VisitorBlockStatus.BLOCKED);
             row.setBlockedUntil(end);
             row.setBlockedIpAddress(ip);
             rows.add(row);
@@ -229,7 +237,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
         // 2. 校验封禁截止时间，全部通过后统一落库并在提交后精准失效 IP 封禁缓存。
         if (end != null && !end.isAfter(at)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "限制结束时间须晚于当前UTC时间");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_BLOCK_END);
         }
         Map<Long, String> versions = new HashMap<>();
         for (BlogVisitor row : rows) {
@@ -245,7 +253,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-unblock", target = "blog:visitor", permission = "blog:visitor:unblock")
+    @OperationLog(type = OperationLogType.BATCH_UNBLOCK, target = "blog:visitor", permission = "blog:visitor:unblock")
     public BatchVersionsVO unblockBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         List<BlogVisitor> rows = new ArrayList<>();
@@ -259,11 +267,11 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         Map<Long, String> versions = new HashMap<>();
         List<String> affectedIps = new ArrayList<>();
         for (BlogVisitor row : rows) {
-            if (Integer.valueOf(1).equals(row.getIsBlocked())) {
+            if (Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(row.getIsBlocked())) {
                 if (row.getBlockedIpAddress() != null) {
                     affectedIps.add(row.getBlockedIpAddress());
                 }
-                row.setIsBlocked(0);
+                row.setIsBlocked(VisitorBlockStatus.NORMAL);
                 row.setBlockedUntil(null);
                 row.setBlockedIpAddress(null);
                 visitorMapper.restriction(row);

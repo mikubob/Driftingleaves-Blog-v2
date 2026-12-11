@@ -741,6 +741,8 @@ Content-Type: application/json
 
 最近认证；有密码验证 currentPassword，无密码必须由最近第三方登录证明身份。成功撤销本人全部会话。
 
+已有密码但未填写当前密码时，返回 400 和 `VALIDATION_ERROR`，提示“必须提供正确密码”。
+
 ---
 
 <a id="api-11"></a>

@@ -802,7 +802,7 @@ Admin/Blog 的 `/auth/captcha` 共用此响应；不返回答案或会话。
 可信 OAuth 回调在消费 state 后失败时，通过 303 跳转到完成页，并在 fragment 中返回 `error`。state 无效或浏览器不符时直接返回 HTTP JSON 错误。框架产生的 405 包装为 Result，使用 `METHOD_NOT_ALLOWED`。反向代理在进入应用前拒绝的请求可能使用其他响应格式。
 
 ```json
-{"code":"VALIDATION_ERROR","msg":"请求参数不合法","data":null,"errors":[{"field":"title","message":"长度应为1至200字符"}]}
+{"code":"VALIDATION_ERROR","msg":"标题：请填写 1 至 200 个字符","data":null,"errors":[{"field":"title","message":"标题：请填写 1 至 200 个字符"}]}
 ```
 
 ### 14.2 鉴权失败示例

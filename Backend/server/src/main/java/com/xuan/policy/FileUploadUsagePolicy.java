@@ -1,7 +1,9 @@
 package com.xuan.policy;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
+import org.springframework.http.HttpStatus;
 
 /**
  * 校验上传用途与文件类型是否匹配，未指定用途时按文件类型选择默认值。
@@ -34,7 +36,7 @@ public final class FileUploadUsagePolicy {
             default -> defaultUsage.equals(usage);
         };
         if (!allowed) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "上传用途无效或与文件类型不符。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_UPLOAD_USAGE);
         }
         return usage;
     }

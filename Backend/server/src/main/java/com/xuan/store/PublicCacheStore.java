@@ -3,12 +3,15 @@ package com.xuan.store;
 import com.xuan.cache.PublicCacheContext;
 import com.xuan.cache.PublicCacheSerializer;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.SiteMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -34,40 +37,16 @@ public class PublicCacheStore {
     private static final String WRITERS_SUFFIX = "writers:v2";
     private static final long WRITER_TTL_MS = Duration.ofMinutes(2).toMillis();
 
-    private static final DefaultRedisScript<String> BEGIN = new DefaultRedisScript<>("""
-            local gen = redis.call('GET', KEYS[1])
-            if not gen then gen = ARGV[1]; redis.call('SET', KEYS[1], gen) end
-            redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[2])
-            if redis.call('ZCARD', KEYS[2]) > 0 then return '' end
-            return gen
-            """, String.class);
-    private static final DefaultRedisScript<List> READ = new DefaultRedisScript<>("""
-            local gen = redis.call('GET', KEYS[1])
-            if not gen then gen = ARGV[1]; redis.call('SET', KEYS[1], gen) end
-            redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[4])
-            if redis.call('ZCARD', KEYS[2]) > 0 then return {'', ''} end
-            return {gen, redis.call('GET', ARGV[2] .. gen .. ':' .. ARGV[3]) or ''}
-            """, List.class);
-    private static final DefaultRedisScript<Long> PUT = new DefaultRedisScript<>("""
-            redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[4])
-            if redis.call('GET', KEYS[1]) ~= ARGV[1] or redis.call('ZCARD', KEYS[2]) > 0 then return 0 end
-            redis.call('SET', KEYS[3], ARGV[2], 'PX', ARGV[3]); return 1
-            """, Long.class);
-    private static final DefaultRedisScript<Long> PROTECT = new DefaultRedisScript<>("""
-            for index = 1, #KEYS, 2 do
-                local writers = KEYS[index + 1]
-                redis.call('SET', KEYS[index], ARGV[1])
-                redis.call('ZREMRANGEBYSCORE', writers, '-inf', ARGV[2])
-                redis.call('ZADD', writers, ARGV[3], ARGV[1])
-                redis.call('PEXPIRE', writers, ARGV[4])
-            end
-            return 1
-            """, Long.class);
-    private static final DefaultRedisScript<Long> INVALIDATE = new DefaultRedisScript<>("""
-            redis.call('SET', KEYS[1], ARGV[1])
-            if ARGV[2] ~= '' then redis.call('ZREM', KEYS[2], ARGV[2]) end
-            return 1
-            """, Long.class);
+    private static final DefaultRedisScript<String> BEGIN =
+            RedisScripts.load("lua/public-cache/begin.lua", String.class);
+    private static final DefaultRedisScript<List> READ =
+            RedisScripts.load("lua/public-cache/read.lua", List.class);
+    private static final DefaultRedisScript<Long> PUT =
+            RedisScripts.load("lua/public-cache/put.lua", Long.class);
+    private static final DefaultRedisScript<Long> PROTECT =
+            RedisScripts.load("lua/public-cache/protect.lua", Long.class);
+    private static final DefaultRedisScript<Long> INVALIDATE =
+            RedisScripts.load("lua/public-cache/invalidate.lua", Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
@@ -164,6 +143,7 @@ public class PublicCacheStore {
      * 首次写入前切换缓存版本并登记令牌。即使提交后的切换失败，写入前的缓存也已经失效。
      */
     public void beforeMutation() {
+        // 1. 确认本次写入需要清除哪些缓存，写保护必须由当前事务负责释放。
         Set<String> domains = PublicCacheContext.evictions();
         if (domains.isEmpty()) {
             return;
@@ -171,6 +151,8 @@ public class PublicCacheStore {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("公开缓存写保护必须在事务中登记");
         }
+
+        // 2. 每个事务只登记一次清理回调，保护标记只用于本次写入。
         Write write = (Write) TransactionSynchronizationManager.getResource(TRANSACTION);
         if (write == null) {
             write = new Write(UUID.randomUUID().toString(), new LinkedHashSet<>());
@@ -207,6 +189,8 @@ public class PublicCacheStore {
                 }
             });
         }
+
+        // 3. 只处理本事务尚未保护的缓存域，登记失败时拒绝本次修改。
         domains.removeAll(write.domains());
         if (domains.isEmpty()) {
             return;
@@ -272,6 +256,6 @@ public class PublicCacheStore {
      * 写保护登记或失效失败时阻止业务继续，对外不暴露 Redis 细节。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开缓存失效保护暂不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.PUBLIC_CACHE_UNAVAILABLE);
     }
 }

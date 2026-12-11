@@ -7,10 +7,12 @@ import com.aliyun.oss.model.CannedAccessControlList;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.PutObjectRequest;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.utils.FileUtils;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -46,7 +48,7 @@ public class AliOssClient {
      */
     public String upload(byte[] bytes, String extension, boolean publicImage) {
         if (bytes == null) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OSS_UPLOAD);
         }
         return upload(new ByteArrayInputStream(bytes), bytes.length, extension, publicImage);
     }
@@ -62,7 +64,7 @@ public class AliOssClient {
      */
     public String upload(InputStream input, long contentLength, String extension, boolean publicImage) {
         if (input == null || contentLength <= 0 || contentLength > FileUtils.maxBytes(extension)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "无法上传此文件，请确认文件非空且格式受支持；图片限10 MiB、音频限60 MiB、歌词限1 MiB。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OSS_UPLOAD);
         }
         String category = publicImage ? FileUtils.PUBLIC_IMAGE_CATEGORY : FileUtils.getFileCategory(extension);
         String key = prefix + category + "/" + TokenUtils.random() + "." + extension;
@@ -98,7 +100,7 @@ public class AliOssClient {
             return oss.getObject(bucket, key).getObjectContent();
         } catch (OSSException exception) {
             if ("NoSuchKey".equals(exception.getErrorCode())) {
-                throw new BusinessException(404, ErrorCode.NOT_FOUND, "文件不存在");
+                throw new BusinessException(HttpServletResponse.SC_NOT_FOUND, ErrorCode.NOT_FOUND, FileMessages.FILE_NOT_FOUND);
             }
             throw unavailable("打开 OSS 文件", exception);
         } catch (ClientException exception) {
@@ -168,7 +170,7 @@ public class AliOssClient {
     private void requireKey(String key) {
         if (key == null || key.length() > 512 || !key.startsWith(prefix)
                 || !FileUtils.validObjectKey(key.substring(prefix.length()))) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "对象键不符合本站存储边界");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OBJECT_KEY);
         }
     }
 
@@ -176,6 +178,6 @@ public class AliOssClient {
      * 返回 OSS 服务错误，不带 SDK 异常、签名、Bucket 或内部地址。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "对象存储暂不可用");
+        return new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, FileMessages.OBJECT_STORAGE_UNAVAILABLE);
     }
 }

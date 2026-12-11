@@ -3,13 +3,18 @@ package com.xuan.security;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.stp.StpInterface;
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.MenuType;
+import com.xuan.constant.PermissionCodes;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MenuNodeVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +39,7 @@ public class AuthorizationProvider implements StpInterface {
     /**
      * 只有这些初始化系统管理权限参与最后管理员保护，新增字典项不自动加进来。
      */
-    public static final List<String> ADMIN_PERMISSIONS = List.of("admin:access",
+    public static final List<String> ADMIN_PERMISSIONS = List.of(PermissionCodes.ADMIN_ACCESS,
             "sys:user:query", "sys:user:create", "sys:user:update", "sys:user:assignRole",
             "sys:role:query", "sys:role:create", "sys:role:update", "sys:role:delete", "sys:role:grant",
             "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
@@ -142,13 +147,13 @@ public class AuthorizationProvider implements StpInterface {
             if (!permission.equals(grant.getPermissionCode())) {
                 continue;
             }
-            if ("ALL".equals(grant.getDataScope())) {
-                return "ALL";
+            if (DataScope.ALL.equals(grant.getDataScope())) {
+                return DataScope.ALL;
             }
-            scope = "SELF";
+            scope = DataScope.SELF;
         }
         if (scope == null) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "没有操作权限");
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.OPERATION_FORBIDDEN);
         }
         return scope;
     }
@@ -160,7 +165,7 @@ public class AuthorizationProvider implements StpInterface {
     public List<MenuNodeVO> menus(long userId) {
         // 1. 先查后台入口权限，普通 member 不返回后台菜单。
         CapabilitiesVO capabilities = userAuthCache.loadCapabilities(userId);
-        if (!capabilities.getPermissionCodes().contains("admin:access")) {
+        if (!capabilities.getPermissionCodes().contains(PermissionCodes.ADMIN_ACCESS)) {
             return List.of();
         }
 
@@ -168,7 +173,7 @@ public class AuthorizationProvider implements StpInterface {
         Set<String> permissions = new HashSet<>(capabilities.getPermissionCodes());
         Map<Long, MenuGrant> candidates = new HashMap<>();
         for (MenuGrant menu : authorizationMapper.menus(userId)) {
-            if ("D".equals(menu.getMenuType()) || permissions.contains(menu.getPermissionCode())) {
+            if (MenuType.DIRECTORY.equals(menu.getMenuType()) || permissions.contains(menu.getPermissionCode())) {
                 candidates.put(menu.getMenuId(), menu);
             }
         }
@@ -222,13 +227,13 @@ public class AuthorizationProvider implements StpInterface {
 
             // 2. 根节点可以是目录或页面，按钮必须放在页面下面。
             if (parentId == null) {
-                return !"B".equals(current.getMenuType());
+                return !MenuType.BUTTON.equals(current.getMenuType());
             }
 
             // 3. 每一级祖先都得已授权且启用，父类型也得符合目录、页面、按钮的规则。
             MenuGrant parent = candidates.get(parentId);
-            if (parent == null || !("B".equals(current.getMenuType())
-                    ? "M".equals(parent.getMenuType()) : "D".equals(parent.getMenuType()))) {
+            if (parent == null || !(MenuType.BUTTON.equals(current.getMenuType())
+                    ? MenuType.MENU.equals(parent.getMenuType()) : MenuType.DIRECTORY.equals(parent.getMenuType()))) {
                 return false;
             }
             current = parent;
@@ -248,7 +253,7 @@ public class AuthorizationProvider implements StpInterface {
             // 2. 先组装子树，再看当前目录里还有没有能访问的页面。
             List<MenuNodeVO> nested = build(new ArrayList<>(children.getOrDefault(node.getMenuId(), List.of())),
                     children);
-            if ("D".equals(node.getMenuType()) && nested.isEmpty()) {
+            if (MenuType.DIRECTORY.equals(node.getMenuType()) && nested.isEmpty()) {
                 continue;
             }
 

@@ -1,5 +1,7 @@
 package com.xuan.security;
 
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.HttpConstants;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.LoginSession;
 import com.xuan.result.Result;
@@ -8,6 +10,7 @@ import com.xuan.vo.SessionVO;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 
@@ -19,7 +22,7 @@ public enum WebSession {
     ADMIN("admin", "__Host-dl-admin-session", SessionManager.ADMIN_TIMEOUT_SECONDS),
     BLOG("blog", "__Host-dl-blog-session", SessionManager.BLOG_TIMEOUT_SECONDS);
 
-    public static final String EXPECTED_USER = "X-Expected-User-Id";
+    public static final String EXPECTED_USER = HttpConstants.HEADER_X_EXPECTED_USER_ID;
     public static final String VERIFIED_ORIGIN = "com.xuan.security.WebSession.origin";
 
     private final String site;
@@ -46,7 +49,7 @@ public enum WebSession {
      */
     public static void requireExpectedUser(String expectedUserId, Object currentUserId) {
         if (!currentUserId.toString().equals(expectedUserId)) {
-            throw new BusinessException(409, "SESSION_ACCOUNT_CHANGED", "登录账号已变化，请刷新页面后重试");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "SESSION_ACCOUNT_CHANGED", AuthMessages.SESSION_ACCOUNT_CHANGED);
         }
     }
 

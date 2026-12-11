@@ -1,5 +1,6 @@
 package com.xuan.annotation;
 
+import com.xuan.constant.CacheNames;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 
@@ -16,18 +17,18 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Caching(evict = {
-        @CacheEvict(cacheNames = "articles", allEntries = true),
-        @CacheEvict(cacheNames = "search", allEntries = true),
-        @CacheEvict(cacheNames = "articleDetail", allEntries = true),
-        @CacheEvict(cacheNames = "archives", allEntries = true),
-        @CacheEvict(cacheNames = "rankings", allEntries = true),
-        @CacheEvict(cacheNames = "categories", allEntries = true),
-        @CacheEvict(cacheNames = "tags", allEntries = true),
-        @CacheEvict(cacheNames = "authors", allEntries = true),
-        @CacheEvict(cacheNames = "statistics", allEntries = true),
-        @CacheEvict(cacheNames = "rss", allEntries = true),
-        @CacheEvict(cacheNames = "sitemap", allEntries = true),
-        @CacheEvict(cacheNames = "comments", allEntries = true)
+        @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.CATEGORIES, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true),
+        @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
 })
 public @interface ArticleCacheEvict {
 }

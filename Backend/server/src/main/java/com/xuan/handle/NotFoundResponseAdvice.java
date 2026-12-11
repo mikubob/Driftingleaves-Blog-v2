@@ -8,6 +8,7 @@ import com.xuan.result.Result;
 import com.xuan.utils.IpUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
@@ -44,7 +45,7 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
             ServerHttpResponse response) {
         if (!(body instanceof Result<?>) || !(request instanceof ServletServerHttpRequest servletRequest)
                 || !(response instanceof ServletServerHttpResponse servletResponse)
-                || servletResponse.getServletResponse().getStatus() != 404
+                || servletResponse.getServletResponse().getStatus() != HttpStatus.NOT_FOUND.value()
                 || "OPTIONS".equals(servletRequest.getServletRequest().getMethod())) {
             return body;
         }

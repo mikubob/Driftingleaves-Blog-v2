@@ -1,6 +1,7 @@
 package com.xuan.service;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ManualOrderMapper;
 import com.xuan.mapper.ManualOrderScope;
@@ -10,6 +11,7 @@ import com.xuan.utils.IdUtils;
 import com.xuan.utils.RevisionUtils;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -35,7 +37,7 @@ public class ManualOrderService {
                      Runnable checkPermission) {
         List<ManualOrderRow> rows = mapper.list(scope, parentId, true);
         checkPermission.run();
-        RevisionUtils.check(revision(scope, parentId, rows), suppliedRevision, "列表顺序已变化，请重新加载后排序。");
+        RevisionUtils.check(revision(scope, parentId, rows), suppliedRevision, RequestMessages.ORDER_CHANGED);
         if (orderedIds.size() != rows.size()) {
             throw invalidOrder();
         }
@@ -85,6 +87,6 @@ public class ManualOrderService {
     }
 
     private BusinessException invalidOrder() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请提交当前排序范围内的全部记录，每条记录只能出现一次。");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.INCOMPLETE_ORDER);
     }
 }

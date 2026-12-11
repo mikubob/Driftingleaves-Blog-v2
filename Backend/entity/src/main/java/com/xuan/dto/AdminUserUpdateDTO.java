@@ -35,7 +35,7 @@ public class AdminUserUpdateDTO implements Serializable {
     private String email;
 
     // 新邮箱验证码
-    @Pattern(regexp = "[0-9]{6}", message = "须为6位数字，请填写新邮箱中的验证码")
+    @Pattern(regexp = "[0-9]{6}", message = "{validation.newEmailCode}")
     private String emailCode;
 
     // 头像URL
@@ -83,7 +83,7 @@ public class AdminUserUpdateDTO implements Serializable {
     /**
      * 检查邮箱、头像和简介是否都已提交。
      */
-    @AssertTrue(message = "邮箱、头像或简介未完整提交，请重新打开用户编辑窗口后重试。")
+    @AssertTrue(message = "{validation.userDetailsReopen}")
     public boolean isCompleteReplace() {
         return emailPresent && avatarPresent && introPresent;
     }

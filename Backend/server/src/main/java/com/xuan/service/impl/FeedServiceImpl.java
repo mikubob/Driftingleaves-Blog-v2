@@ -4,7 +4,11 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.EscapeUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.ArticleMessages;
+import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.SiteMessages;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogSiteConfig;
@@ -21,6 +25,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,12 +64,12 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "rss", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.RSS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public String rss() {
         String base = publicSiteProperties.base("blog").toString();
-        BlogSiteConfig config = siteConfigMapper.selectById("site");
-        if (config == null || config.getIsPublic() != 1) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "公开站点配置不可用");
+        BlogSiteConfig config = siteConfigMapper.selectById(SiteConfigKeys.SITE);
+        if (config == null || config.getIsPublic() != SiteConfigKeys.PUBLIC) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.PUBLIC_SITE_CONFIG_UNAVAILABLE);
         }
         JsonNode value = jsonMapper.readTree(config.getConfigValue());
         StringBuilder xml = new StringBuilder(XML).append(
@@ -97,7 +102,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "sitemap", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SITEMAP, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public String sitemap(Integer requested) {
         // 1. 初始化分页收集器，先写入已配置的公开站点首页地址。
         int wanted = ObjectUtil.defaultIfNull(requested, 1);
@@ -134,7 +139,7 @@ public class FeedServiceImpl implements IFeedService {
 
         // 3. 单页或明确指定页码时返回具体 urlset，多页且未指定页码时返回 sitemapindex。
         if (wanted > pages.page) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "站点地图页不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.SITEMAP_PAGE_NOT_FOUND);
         }
         if (requested != null || pages.page == 1) {
             return OPEN + pages.body + CLOSE;
@@ -168,7 +173,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     private String articleHtml(BlogArticle row, BlogArticleContent content, String link) {
         if (content == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "文章正文不可用");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, ArticleMessages.BODY_UNAVAILABLE);
         }
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? content.getHtmlContent()

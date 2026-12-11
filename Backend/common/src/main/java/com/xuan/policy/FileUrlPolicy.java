@@ -2,10 +2,12 @@ package com.xuan.policy;
 
 import cn.hutool.core.util.StrUtil;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.FileProperties;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -122,6 +124,6 @@ public class FileUrlPolicy {
      * 返回附件地址错误，不带原 URL、存储路径或私密文件的存在信息。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "附件地址无效，请从本站文件列表重新选择，不要填写存储直链或修改附件地址。");
+        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_ATTACHMENT_URL);
     }
 }

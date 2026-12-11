@@ -42,7 +42,7 @@ public class FileQueryDTO implements Serializable {
     private String keyword;
 
     // 上传者ID
-    @Pattern(regexp = "[1-9][0-9]{0,18}", message = "所选记录无效，请刷新页面后重新选择")
+    @Pattern(regexp = "[1-9][0-9]{0,18}", message = "{validation.invalidSelectionRefresh}")
     private String uploaderId;
 
     // MIME类型

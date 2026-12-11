@@ -2,9 +2,15 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.entity.SiteOwnerProfile;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.SiteOwnerProfileMapper;
 import com.xuan.mapper.UserMapper;
@@ -21,6 +27,7 @@ import com.xuan.vo.SiteOwnerProfilePublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +55,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "home", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.HOME, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public SiteOwnerProfilePublicVO publicProfile() {
         SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
         return row == null ? null : SiteOwnerProfilePublicVO.builder()
@@ -78,16 +85,16 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "home:profile", permission = "site:ownerProfile:update")
-    @CacheEvict(cacheNames = "home", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "home:profile", permission = "site:ownerProfile:update")
+    @CacheEvict(cacheNames = CacheNames.HOME, allEntries = true)
     public ResourceVersion<SiteOwnerProfile> replace(SiteOwnerProfileWriteDTO request, String revision) {
         // 1. 校验展示链接格式，并锁定管理保护检查点以串行首次初始化。
         if (!UrlPolicy.valid(request.getAvatar()) || !UrlPolicy.valid(request.getWebsite()) || !UrlPolicy.valid(
                 request.getGithubUrl())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "展示地址须为外部HTTP(S)资源");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_OWNER_DISPLAY_URL);
         }
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "管理保护角色未初始化");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.PROTECTION_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("update");
 
@@ -127,9 +134,9 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "site:ownerProfile:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "site:ownerProfile:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 

@@ -60,7 +60,7 @@ public class MusicWriteDTO implements Serializable {
     private String lyricUrl;
 
     // 歌词类型
-    @Pattern(regexp = "lrc|json|txt", message = "请选择LRC、JSON或TXT歌词格式")
+    @Pattern(regexp = "lrc|json|txt", message = "{validation.lyricFormat}")
     private String lyricType;
 
     // 排序权重
@@ -114,7 +114,7 @@ public class MusicWriteDTO implements Serializable {
     /**
      * 创建和替换都必须提供可空字段，防止漏传被当作清空。
      */
-    @AssertTrue(message = "表单内容未完整提交，请重新打开编辑窗口后重试。")
+    @AssertTrue(message = "{validation.formReopen}")
     public boolean isComplete() {
         return present.size() == 8;
     }
@@ -122,7 +122,7 @@ public class MusicWriteDTO implements Serializable {
     /**
      * 歌词地址与类型一起出现；时长只收整数秒。
      */
-    @AssertTrue(message = "歌词地址和格式须同时填写或同时清空，时长须为整数秒。")
+    @AssertTrue(message = "{validation.lyricAndDuration}")
     public boolean isValidLyrics() {
         return (lyricUrl == null) == (lyricType == null)
                 && (durationSeconds == null || durationSeconds.scale() <= 0);

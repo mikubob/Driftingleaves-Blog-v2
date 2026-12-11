@@ -65,7 +65,7 @@ public class MessageEditDTO implements Serializable {
     /**
      * 检查回复字段是否完整。
      */
-    @AssertTrue(message = "表单内容未完整提交，请刷新页面后重试。")
+    @AssertTrue(message = "{validation.formRefresh}")
     public boolean isComplete() {
         return present.size() == 3;
     }

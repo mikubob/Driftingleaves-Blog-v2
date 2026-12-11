@@ -4,9 +4,15 @@ import cn.dev33.satoken.exception.NotLoginException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.RequestMessages;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogFile;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.FileMapper;
@@ -33,6 +39,7 @@ import com.xuan.vo.FileVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -125,16 +132,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         String name = upload.getOriginalFilename();
         name = name == null ? "" : name.replaceAll("[/\\\\\\p{Cc}]", "").strip();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 255 || upload.isEmpty()) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "文件不能为空，文件名须为 1 至 255 个字符，请重新选择文件。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_FILENAME_OR_EMPTY_FILE);
         }
         String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         int limit = FileUtils.maxBytes(extension);
         if (name.lastIndexOf('.') < 0 || limit == 0) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "不支持此文件类型，请选择 PNG/JPEG 图片、MP3/WAV/OGG/FLAC 音频或 LRC/JSON/TXT 歌词。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.UNSUPPORTED_FILE_TYPE);
         }
         String mime = FileUtils.mimeType(extension);
         if (publicImage && !mime.startsWith("image/")) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "请选择 PNG 或 JPEG 图片。");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.PNG_OR_JPEG_REQUIRED);
         }
         if (upload.getSize() > limit) {
             throw tooLarge();
@@ -187,7 +194,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "upload", target = "blog:file", permission = "blog:file:upload")
+    @OperationLog(type = OperationLogType.UPLOAD, target = "blog:file", permission = "blog:file:upload")
     public FileVO commitUpload(MultipartFile upload, BlogFile row) {
         userMapper.lockById(sessionManager.currentUserId());
         // 内容处理和存储可能耗时，提交前还要确认原 Token 与上传权限未被撤销。
@@ -227,7 +234,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "delete", target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
+    @OperationLog(type = OperationLogType.DELETE, target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
     public void delete(long id) {
         // 锁住操作者和目标文件，再检查删除权限和范围。
         userMapper.lockById(sessionManager.currentUserId());
@@ -242,7 +249,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
         // 重试时也要检查引用，防止删除等待清理期间被再次使用的图片。
         if (fileMapper.hasReference(id)) {
-            throw new BusinessException(409, "RESOURCE_IN_USE", "文件仍被站内内容引用");
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, FileMessages.FILE_IN_USE);
         }
         if (retry) {
             deleteAfterCommit(row);
@@ -338,8 +345,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private Long requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        return "ALL".equals(authorizationProvider.requireScope(actor, "blog:file:" + operation)) ? null : actor;
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        return DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:file:" + operation)) ? null : actor;
     }
 
     /**
@@ -348,8 +355,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private Long articleScope() {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        return "ALL".equals(authorizationProvider.requireScope(actor, "blog:article:query")) ? null : actor;
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        return DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:article:query")) ? null : actor;
     }
 
     /**
@@ -406,21 +413,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 总请求上限之外，每种类型仍执行自己的字节上限。
      */
     private BusinessException tooLarge() {
-        return new BusinessException(413, "PAYLOAD_TOO_LARGE", "图片限10MiB、音频限60MiB、歌词限1MiB");
+        return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE, FileMessages.FILE_TOO_LARGE);
     }
 
     /**
      * 私密资源和不存在资源共用错误，避免透露其状态。
      */
     private BusinessException missing() {
-        return new BusinessException(404, ErrorCode.NOT_FOUND, "文件或引用内容不存在");
+        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
     }
 
     /**
      * 存储故障让事务失败，不能返回空图片成功。
      */
     private BusinessException unavailable() {
-        return new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "文件存储暂不可用");
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, FileMessages.FILE_STORAGE_UNAVAILABLE);
     }
 
     /**
@@ -441,8 +448,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 results.add(BatchFileResultVO.builder()
                         .id(id)
                         .httpStatus(200)
-                        .code("OK")
-                        .msg("成功")
+                        .code(ErrorCode.OK)
+                        .msg(RequestMessages.SUCCESS)
                         .build());
             } catch (BusinessException error) {
                 results.add(BatchFileResultVO.builder()
@@ -451,11 +458,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                         .code(error.getCode())
                         .msg(error.getMessage())
                         .build());
-                if (error.getStatus() == 401 || error.getStatus() == 403) {
+                if (error.getStatus() == HttpStatus.UNAUTHORIZED.value() || error.getStatus() == HttpStatus.FORBIDDEN.value()) {
                     stopped = error;
                 }
             } catch (NotLoginException error) {
-                stopped = new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+                stopped = new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
                 results.add(BatchFileResultVO.builder()
                         .id(id)
                         .httpStatus(401)
@@ -466,15 +473,15 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 results.add(BatchFileResultVO.builder()
                         .id(id)
                         .httpStatus(503)
-                        .code("SERVICE_UNAVAILABLE")
-                        .msg("文件服务暂不可用")
+                        .code(ErrorCode.SERVICE_UNAVAILABLE)
+                        .msg(FileMessages.FILE_SERVICE_UNAVAILABLE)
                         .build());
             } catch (RuntimeException error) {
                 results.add(BatchFileResultVO.builder()
                         .id(id)
                         .httpStatus(500)
-                        .code("INTERNAL_ERROR")
-                        .msg("文件清理失败")
+                        .code(ErrorCode.INTERNAL_ERROR)
+                        .msg(FileMessages.FILE_CLEANUP_FAILED)
                         .build());
             }
         }

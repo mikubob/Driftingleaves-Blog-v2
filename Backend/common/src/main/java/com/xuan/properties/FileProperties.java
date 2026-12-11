@@ -1,5 +1,6 @@
 package com.xuan.properties;
 
+import com.xuan.constant.FileMessages;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -30,7 +31,7 @@ public class FileProperties {
     /**
      * 检查公开来源配置，必须是明确的 HTTP(S) 来源，不能带路径或凭据。
      */
-    @AssertTrue(message = "files.public-origins必须是具体HTTP(S) origin")
+    @AssertTrue(message = FileMessages.INVALID_FILE_PUBLIC_ORIGINS)
     public boolean isOriginsValid() {
         if (publicOrigins == null) {
             return false;

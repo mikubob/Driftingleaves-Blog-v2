@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -17,19 +18,14 @@ import java.time.Clock;
 import java.util.List;
 
 /**
- * 配置分页、密码加密、UTC 时钟和事务执行顺序。
+ * 配置 Redis 会话、分页、密码编码和 UTC 时钟，让操作审计在业务事务内执行。
  */
 @Configuration
 @EnableTransactionManagement(order = 100)
 public class InfrastructureConfig {
 
-    private static final DefaultRedisScript<Long> SET_KEEP_TTL = new DefaultRedisScript<>("""
-            local ttl = redis.call('PTTL', KEYS[1])
-            if ttl == -2 then return 0 end
-            redis.call('SET', KEYS[1], ARGV[1])
-            if ttl >= 0 then redis.call('PEXPIRE', KEYS[1], ttl) end
-            return 1
-            """, Long.class);
+    private static final DefaultRedisScript<Long> SET_KEEP_TTL =
+            RedisScripts.load("lua/session/set-keep-ttl.lua", Long.class);
 
     /**
      * 配置 Redis 会话存储，复用官方 DAO 并添加本站前缀，避免与其他应用混用。
@@ -44,7 +40,7 @@ public class InfrastructureConfig {
              */
             @Override
             public void setStringAndKeepTTL(String finalKey, String value) {
-                // 一次 Lua 里读旧 TTL 并设置新值，键已经过期就不能更新复活。
+                // 在同一次脚本执行中读取旧的剩余时间并更新，避免重新创建已过期的会话。
                 stringRedisTemplate.execute(SET_KEEP_TTL, List.of(finalKey), value);
             }
 

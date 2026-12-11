@@ -1,11 +1,13 @@
 package com.xuan.policy;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.policy.FileUrlPolicy;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.utils.IdUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -66,6 +68,6 @@ public class MusicAttachmentPolicy {
      * 返回附件地址错误，不带原 URL、存储路径或私密文件的存在信息。
      */
     private BusinessException invalid() {
-        return new BusinessException(400, ErrorCode.VALIDATION_ERROR, "音乐文件地址无效，请从本站文件列表重新选择，或填写有效的外部 HTTP(S) 地址。");
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_MUSIC_FILE_URL);
     }
 }

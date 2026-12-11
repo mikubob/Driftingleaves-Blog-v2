@@ -3,12 +3,18 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.CacheNames;
+import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.SiteMessages;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.ExperienceCreateDTO;
 import com.xuan.dto.ExperienceQueryDTO;
 import com.xuan.dto.ExperienceWriteDTO;
 import com.xuan.entity.CvExperience;
+import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ExperienceMapper;
 import com.xuan.mapper.ManualOrderScope;
@@ -33,6 +39,7 @@ import com.xuan.vo.ExperiencePublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +72,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = "experiences", key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.EXPERIENCES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<ExperiencePublicVO> publicItems(ExperienceQueryDTO query) {
         return PageResult.from(experienceMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, true)
                 .convert(row -> ExperiencePublicVO.builder()
@@ -106,8 +113,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "create", target = "cv:experience", permission = "cv:experience:create")
-    @CacheEvict(cacheNames = "experiences", allEntries = true)
+    @OperationLog(type = OperationLogType.CREATE, target = "cv:experience", permission = "cv:experience:create")
+    @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public ResourceVersion<CvExperience> create(ExperienceCreateDTO request) {
         validate(request);
         userMapper.lockById(sessionManager.currentUserId());
@@ -125,8 +132,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "update", target = "cv:experience", permission = "cv:experience:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = "experiences", allEntries = true)
+    @OperationLog(type = OperationLogType.UPDATE, target = "cv:experience", permission = "cv:experience:update", targetIdArgument = 0)
+    @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public ResourceVersion<CvExperience> update(long id, ExperienceWriteDTO request, String revision) {
         validate(request);
         CvExperience row = lock(id, "update");
@@ -142,7 +149,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     private void validate(ExperienceWriteDTO request) {
         if (!UrlPolicy.valid(request.getLogoUrl())) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "媒体地址须为外部HTTP(S)资源");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_EXPERIENCE_MEDIA_URL);
         }
     }
 
@@ -177,9 +184,9 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, "admin:access");
-        if (!"ALL".equals(authorizationProvider.requireScope(actor, "cv:experience:" + operation))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "当前账号没有管理全部记录的权限，请联系管理员授权。");
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "cv:experience:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -188,7 +195,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     private CvExperience requireItem(CvExperience row) {
         if (row == null) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "资料不存在");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -208,8 +215,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-delete", target = "cv:experience", permission = "cv:experience:delete")
-    @CacheEvict(cacheNames = "experiences", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "cv:experience", permission = "cv:experience:delete")
+    @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
         var sorted = BatchUtils.sorted(items);
         for (var item : sorted) {
@@ -230,8 +237,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "batch-status", target = "cv:experience", permission = "cv:experience:update")
-    @CacheEvict(cacheNames = "experiences", allEntries = true)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "cv:experience", permission = "cv:experience:update")
+    @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         List<CvExperience> rows = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
@@ -261,8 +268,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     /** 保存排序，沿用现有写入权限、审计和缓存。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = "sort-order", target = "cv:experience", permission = "cv:experience:update")
-    @CacheEvict(cacheNames = "experiences", allEntries = true)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "cv:experience", permission = "cv:experience:update")
+    @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");

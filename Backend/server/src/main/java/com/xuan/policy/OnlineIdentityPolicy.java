@@ -1,11 +1,15 @@
 package com.xuan.policy;
 
+import com.xuan.constant.AuthMessages;
+import com.xuan.constant.EnabledStatus;
+import com.xuan.constant.ErrorCode;
 import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.OnlineBinding;
 import com.xuan.session.SessionManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,10 +31,10 @@ public class OnlineIdentityPolicy {
         sessionManager.requireOriginalActive(binding.getUserId(), binding.getTokenHash(), binding.getExpiresAt());
         SysUser user = userMapper.selectById(binding.getUserId());
         if (user == null) {
-            throw new BusinessException(401, "UNAUTHENTICATED", "请重新登录");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
-        if (user.getStatus() != 1) {
-            throw new BusinessException(403, "ACCOUNT_DISABLED", "账号已禁用");
+        if (user.getStatus() != EnabledStatus.ENABLED) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.ACCOUNT_DISABLED, AuthMessages.ACCOUNT_DISABLED);
         }
     }
 }

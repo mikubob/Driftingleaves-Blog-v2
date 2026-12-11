@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
@@ -11,6 +12,8 @@ import com.xuan.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -37,11 +40,11 @@ public class NotFoundServiceImpl implements INotFoundService {
     public void report(HttpServletRequest request) throws IOException {
         WebSession side = WebSession.forPath(request.getServletPath());
         String expectedOrigin = publicSiteProperties.origin(side.site());
-        if (!expectedOrigin.equals(request.getHeader("Origin"))) {
-            throw new BusinessException(403, ErrorCode.FORBIDDEN, "访问来源不被允许");
+        if (!expectedOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, TrafficMessages.NOT_FOUND_REPORT_ORIGIN_FORBIDDEN);
         }
         if (request.getQueryString() != null || request.getInputStream().read() != -1) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "本接口不接受参数或请求体");
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.NOT_FOUND_REPORT_INPUT_NOT_ALLOWED);
         }
 
         String clientIp = IpUtils.clientIp(request, authProperties.getTrustedProxies());

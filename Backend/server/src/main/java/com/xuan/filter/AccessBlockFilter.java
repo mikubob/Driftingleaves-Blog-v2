@@ -3,6 +3,7 @@ package com.xuan.filter;
 import com.xuan.cache.IpBlockCache;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AuthProperties;
 import com.xuan.ratelimit.NotFoundRateLimiter;
@@ -17,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,11 +61,11 @@ public class AccessBlockFilter extends OncePerRequestFilter {
             if (!request.getServletPath().startsWith("/admin/")) {
                 IpBlockCache.IpBlockState state = ipBlockCache.getState(TokenUtils.digest(ip), ip);
                 if (state.isActiveAt(clock.millis())) {
-                    throw new BusinessException(403, ErrorCode.ACCESS_BLOCKED, "当前 IP 已被封禁");
+                    throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.ACCESS_BLOCKED, TrafficMessages.IP_BLOCKED);
                 }
             }
         } catch (DataAccessException exception) {
-            reject(response, new BusinessException(503, ErrorCode.SERVICE_UNAVAILABLE, "请求保护暂不可用"));
+            reject(response, new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE));
             return;
         } catch (BusinessException exception) {
             reject(response, exception);

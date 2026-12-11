@@ -2,6 +2,7 @@ package com.xuan.filter;
 
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.HttpConstants;
+import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import jakarta.servlet.FilterChain;
@@ -14,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
@@ -65,10 +67,10 @@ public class RequestBoundaryFilter extends OncePerRequestFilter {
      * 返回 413 JSON 响应。
      */
     private void writePayloadTooLarge(HttpServletResponse response) throws IOException {
-        response.setStatus(413);
+        response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
         response.setContentType(HttpConstants.APPLICATION_JSON_UTF8);
         response.getWriter()
-                .write(jsonMapper.writeValueAsString(Result.error(ErrorCode.PAYLOAD_TOO_LARGE, "JSON请求体超过8MiB")));
+                .write(jsonMapper.writeValueAsString(Result.error(ErrorCode.PAYLOAD_TOO_LARGE, RequestMessages.JSON_TOO_LARGE)));
     }
 
     /**
@@ -152,7 +154,7 @@ public class RequestBoundaryFilter extends OncePerRequestFilter {
         private void count(int read) {
             totalRead += read;
             if (totalRead > maxBytes) {
-                throw new BusinessException(413, ErrorCode.PAYLOAD_TOO_LARGE, "JSON请求体超过8MiB");
+                throw new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE, RequestMessages.JSON_TOO_LARGE);
             }
         }
 

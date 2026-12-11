@@ -1,7 +1,9 @@
 package com.xuan.policy;
 
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -102,7 +104,7 @@ public final class UrlPolicy {
      */
     public static void requireValid(String value) {
         if (!valid(value)) {
-            throw new BusinessException(400, ErrorCode.VALIDATION_ERROR, "头像地址无效，请填写以 http:// 或 https:// 开头的公开图片地址。");
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, AuthMessages.INVALID_AVATAR_URL);
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.xuan.cache;
 
 import com.xuan.properties.AuthProperties;
+import com.xuan.utils.RedisScripts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,25 +29,14 @@ public class VersionedAccessCache {
     private static final long MIN_VERSION_TTL_MS = Duration.ofHours(24).toMillis();
     private static final int BYPASS_CLEANUP_THRESHOLD = 1024;
 
-    private static final DefaultRedisScript<List> READ = new DefaultRedisScript<>("""
-            local ver = redis.call('GET', KEYS[1]) or '0'
-            local val = redis.call('GET', KEYS[2]) or ''
-            return {ver, val}
-            """, List.class);
+    private static final DefaultRedisScript<List> READ =
+            RedisScripts.load("lua/access-cache/read.lua", List.class);
 
-    private static final DefaultRedisScript<Long> PUT_IF_VERSION = new DefaultRedisScript<>("""
-            local cur = redis.call('GET', KEYS[1]) or '0'
-            if cur ~= ARGV[1] then return 0 end
-            redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
-            return 1
-            """, Long.class);
+    private static final DefaultRedisScript<Long> PUT_IF_VERSION =
+            RedisScripts.load("lua/access-cache/put-if-version.lua", Long.class);
 
-    private static final DefaultRedisScript<Long> INVALIDATE = new DefaultRedisScript<>("""
-            local ver = redis.call('INCR', KEYS[1])
-            redis.call('PEXPIRE', KEYS[1], ARGV[1])
-            redis.call('DEL', KEYS[2])
-            return ver
-            """, Long.class);
+    private static final DefaultRedisScript<Long> INVALIDATE =
+            RedisScripts.load("lua/access-cache/invalidate.lua", Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;

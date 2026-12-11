@@ -51,7 +51,7 @@ public class ArticleQueryDTO implements Serializable {
     private String authorId;
 
     // 归档月份
-    @Pattern(regexp = "[1-9][0-9]{3}-(0[1-9]|1[0-2])", message = "月份格式须为年-月，例如2026-11")
+    @Pattern(regexp = "[1-9][0-9]{3}-(0[1-9]|1[0-2])", message = "{validation.month}")
     private String month;
 
     public void setPage(Integer page) {

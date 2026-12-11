@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.xuan.client.OAuthProviderClient;
+import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.dto.OAuthAuthorizeDTO.Operation;
 import com.xuan.exception.BusinessException;
@@ -20,6 +21,7 @@ import com.xuan.vo.OAuthBindingVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -60,7 +62,7 @@ public class OAuthServiceImpl implements IOAuthService {
         // 1. 先确认平台配置齐全，才能发起授权。
         oauthProviderClient.requireEnabled(source);
         if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
-            throw new BusinessException(404, ErrorCode.NOT_FOUND, "第三方授权需要 HTTPS");
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.OAUTH_HTTPS_REQUIRED);
         }
         Long userId = null;
         String tokenHash = null;
@@ -146,7 +148,7 @@ public class OAuthServiceImpl implements IOAuthService {
         try {
             // 4. 平台取消也要消耗这次流程，失败后重新发起。
             if (error != null) {
-                throw new BusinessException(400, "OAUTH_DENIED", "平台授权已取消");
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "OAUTH_DENIED", AuthMessages.OAUTH_CANCELLED);
             }
 
             // 5. 由平台验证授权码并校验返回的第三方身份，异常只转成去掉敏感信息的业务错误。
@@ -159,13 +161,13 @@ public class OAuthServiceImpl implements IOAuthService {
                 Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
                 LOGGER.log(System.Logger.Level.WARNING, "第三方授权验证失败，平台={0}，异常类型={1}，原因类型={2}",
                         source, exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
-                throw new BusinessException(502, "OAUTH_UPSTREAM_ERROR", "第三方授权失败，请重新发起");
+                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(), "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_FAILED);
             }
 
             // 合法 uuid 原样保留，不能去空白或改大小写。
             if (identity == null || StrUtil.nullToEmpty(identity.uuid()).isBlank()
                     || identity.uuid().codePointCount(0, identity.uuid().length()) > 255) {
-                throw new BusinessException(502, "OAUTH_UPSTREAM_ERROR", "第三方身份无效");
+                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(), "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_IDENTITY_INVALID);
             }
 
             // 6. 取得平台身份时记下认证时间，再执行本站身份识别或绑定事务。

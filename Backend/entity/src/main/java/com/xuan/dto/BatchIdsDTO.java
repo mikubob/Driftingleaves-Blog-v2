@@ -33,7 +33,7 @@ public class BatchIdsDTO implements Serializable {
     /**
      * 逐项检查范围和唯一性，不接受数字、空值或前导零。
      */
-    @AssertTrue(message = "所选记录无效或重复，请刷新列表后重新选择。")
+    @AssertTrue(message = "{validation.invalidOrDuplicateRecords}")
     public boolean isValidIds() {
         if (ids == null) {
             return true;
