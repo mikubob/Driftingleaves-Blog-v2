@@ -148,7 +148,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "GET /admin/menus", "GET /admin/menus/{menuId}", "POST /admin/menus", "PUT /admin/menus/{menuId}",
             "GET /admin/menus/sort-order", "PUT /admin/menus/sort-order",
             "PUT /admin/menus/batch-status", "POST /admin/menus/batch-delete",
-            "GET /admin/operation-logs", "GET /admin/operation-logs/{id}", "POST /admin/operation-logs/batch-delete",
+            "GET /admin/operation-logs", "GET /admin/operation-logs/types", "GET /admin/operation-logs/{id}",
+            "POST /admin/operation-logs/batch-delete",
             "POST /admin/me/email-change-code", "PUT /admin/me/password", "DELETE /admin/me/password",
             "GET /admin/me/oauth-bindings", "DELETE /admin/me/oauth-bindings/{source}");
     private final IUserService userService;

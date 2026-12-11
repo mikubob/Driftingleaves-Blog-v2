@@ -8,6 +8,7 @@ import com.xuan.result.Result;
 import com.xuan.service.IOperationLogService;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.OperationLogDetailVO;
+import com.xuan.vo.OperationLogTypeVO;
 import com.xuan.vo.OperationLogVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * 管理端操作日志接口
  */
@@ -30,6 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class OperationLogController {
 
     private final IOperationLogService operationLogService;
+
+    /** 查询操作类型字典，需要日志查询的 ALL 范围。 */
+    @GetMapping("/types")
+    @SaCheckPermission("sys:log:query")
+    public Result<List<OperationLogTypeVO>> listTypes() {
+        return Result.ok(operationLogService.listTypes());
+    }
 
     /**
      * 分页查询操作日志列表

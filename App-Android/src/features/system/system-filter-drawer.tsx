@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 
-import { readSystemDictionary, type SystemResource } from '@/api/system';
+import { readSystemDictionary, type OperationLogType, type SystemResource } from '@/api/system';
 import { DateTimeRangeFields } from '@/components/date-time-range-fields';
 import { FilterDrawer, SearchableFilterOptions } from '@/components/filter-drawer';
 import { ActionButton } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { dateTimeRangeError } from '@/lib/date-time-range';
 import { Fields, recordText, useSystemRead, type Values } from './system-controls';
-import { logOperationOptions, logTargetOptions, resources } from './system-resources';
+import { logTargetOptions, resources } from './system-resources';
 
 /** 查询可筛选的角色，读取失败时可沿用角色 ID 筛选。 */
 function RoleFilter({
@@ -34,11 +34,12 @@ function RoleFilter({
 
 /** 编辑系统列表的筛选条件，应用前校验日志时间范围。 */
 export function SystemFilterDrawer({
-  resource, generation, canReadRoles, filters, close, apply,
+  resource, generation, canReadRoles, operationTypes, filters, close, apply,
 }: {
   resource: SystemResource;
   generation: string;
   canReadRoles: boolean;
+  operationTypes: { data?: readonly OperationLogType[]; failed?: string; reload: () => void };
   filters: Values;
   close: () => void;
   apply: (filters: Values) => void;
@@ -73,8 +74,18 @@ export function SystemFilterDrawer({
     <FilterDrawer close={close} error={error} onReset={() => apply({})} onApply={submit}>
       {log && (
         <>
-          <SearchableFilterOptions label="操作类型" options={logOperationOptions} value={draft.operationType ?? ''}
+          <SearchableFilterOptions label="操作类型" value={draft.operationType ?? ''}
+            options={operationTypes.data?.map(({ code, label }) => ({ value: code, label })) ?? []}
             onChange={(value) => update('operationType', value)} customCode={/^[A-Za-z0-9:_-]{1,32}$/} />
+          {!operationTypes.data && !operationTypes.failed && (
+            <ThemedText type="small" themeColor="textSecondary">正在加载操作类型…</ThemedText>
+          )}
+          {operationTypes.failed && (
+            <>
+              <ThemedText type="small" themeColor="danger">操作类型加载失败</ThemedText>
+              <ActionButton label="重新加载操作类型" variant="secondary" onPress={operationTypes.reload} />
+            </>
+          )}
           <SearchableFilterOptions label="操作模块" options={logTargetOptions} value={draft.operationTarget ?? ''}
             onChange={(value) => update('operationTarget', value)} customCode={/^[A-Za-z0-9:_-]{1,100}$/} />
         </>

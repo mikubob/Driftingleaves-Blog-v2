@@ -126,7 +126,8 @@ public class RequestParamAdvice {
             Map.entry("GET /admin/statistics/articles", Set.of("begin", "end", "limit")),
             Map.entry("GET /admin/statistics/referers", Set.of("begin", "end", "siteCode", "limit")),
             Map.entry("GET /admin/operation-logs", Set.of("page", "pageSize", "userId", "targetId",
-                    "operationType", "operationTarget", "result", "begin", "end"))
+                    "operationType", "operationTarget", "result", "begin", "end")),
+            Map.entry("GET /admin/operation-logs/types", Set.of())
     );
 
     /**

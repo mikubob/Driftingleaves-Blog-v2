@@ -1,32 +1,7 @@
 
-import type { SystemRecord, SystemResource } from '@/api/system';
+import type { OperationLogType, SystemRecord, SystemResource } from '@/api/system';
 import { SessionError } from '@/lib/api-client';
 import { recordText, statusOptions, validatePasswordInput, type Field, type Values } from './system-controls';
-
-export const logOperationLabels: Record<string, string> = {
-  create: '新增',
-  update: '更新',
-  delete: '删除',
-  status: '更新状态',
-  review: '审核',
-  restore: '恢复',
-  purge: '永久删除',
-  block: '封禁',
-  unblock: '解封',
-  grant: '授权',
-  reply: '回复',
-  upload: '上传',
-  'sort-order': '调整排序',
-  'revoke-sessions': '撤销会话',
-};
-
-export const logOperationOptions = [
-  ...Object.entries(logOperationLabels).map(([value, label]) => ({ value, label })),
-  ...['status', 'review', 'restore', 'delete', 'purge', 'block', 'unblock'].map((operation) => ({
-    value: 'batch-' + operation,
-    label: '批量' + logOperationLabels[operation],
-  })),
-];
 
 export const logTargetOptions = Object.entries({
   'blog:article': '文章',
@@ -52,18 +27,9 @@ export const logTargetOptions = Object.entries({
   'sys:log': '操作日志',
 }).map(([value, label]) => ({ value, label }));
 
-/** 将操作日志的操作类型转为中文展示名，兼容 batch- 前缀与 selectedCount 判重。 */
-export function formatLogOperationType(rawType: string, record?: SystemRecord) {
-  const operation = rawType.replace(/^batch-/, '');
-  const mapped = logOperationLabels[operation];
-  if (!mapped) return rawType;
-  const nestedCount =
-    record?.operationData && typeof record.operationData === 'object' && !Array.isArray(record.operationData)
-      ? recordText((record.operationData as SystemRecord).selectedCount)
-      : '';
-  const selectedCount = recordText(record?.selectedCount) || nestedCount;
-  const prefix = operation !== rawType && selectedCount !== '1' ? '批量' : '';
-  return prefix + mapped;
+/** 按日志保存的类型码显示中文名称。 */
+export function formatLogOperationType(code: string, types?: readonly OperationLogType[]) {
+  return types?.find((type) => type.code === code)?.label ?? code;
 }
 
 const status: Field = { key: 'status', label: '状态', options: statusOptions };

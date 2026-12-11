@@ -777,7 +777,7 @@ private fun isAllowedAdminRequest(method: String, path: String): Boolean {
   }
   val routePath = path.substringBefore('?')
   return when (method) {
-    "GET" -> routePath in listGetPaths ||
+    "GET" -> routePath in listGetPaths || path == "/operation-logs/types" ||
       routePath.matches(discussionConversationPath) ||
       path.matches(menuSortOrderPath) ||
       (routePath == path && (routePath.matches(userMobileSessionsPath) || routePath == "/me/oauth-bindings")) ||

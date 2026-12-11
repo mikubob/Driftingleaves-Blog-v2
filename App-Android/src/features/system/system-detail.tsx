@@ -2,7 +2,10 @@
 import { useCallback, useState } from 'react';
 
 
-import { readSystemDetail, readSystemDictionary, submitSystemBatch, systemRequest, type SystemMenu, type SystemRecord, type SystemResource } from '@/api/system';
+import {
+  readSystemDetail, readSystemDictionary, submitSystemBatch, systemRequest,
+  type OperationLogType, type SystemMenu, type SystemRecord, type SystemResource,
+} from '@/api/system';
 import { AdminBadge } from '@/components/admin-badge';
 import { ActionButton } from '@/components/pressable-scale';
 import { DetailCard, DetailRow } from '@/components/detail-card';
@@ -60,7 +63,9 @@ function MenuPermissionField({
 }
 
 /** 系统资源详情面板，按当前权限切换资料编辑、角色分配、授权配置和手机会话子视图。 */
-export function SystemDetail({ account, resource, id, onSaved, onToast, menuTree }: EditorProps & { id: string }) {
+export function SystemDetail({
+  account, resource, id, onSaved, onToast, menuTree, operationTypes,
+}: EditorProps & { id: string; operationTypes?: readonly OperationLogType[] }) {
   const generation = account.generation;
   const load = useCallback(() => readSystemDetail(generation, resource, id), [generation, resource, id]);
   const result = useSystemRead(load);
@@ -109,7 +114,7 @@ export function SystemDetail({ account, resource, id, onSaved, onToast, menuTree
         {canManageDevices && <ActionButton label="手机会话" variant="secondary" onPress={() => setSection('devices')} />}
         {canGrant && <ActionButton label="配置授权" variant="secondary" onPress={() => setSection('grants')} />}
       </Actions>
-      <SystemRecordDetails resource={resource} record={data} />
+      <SystemRecordDetails resource={resource} record={data} operationTypes={operationTypes} />
     </>
   );
 }
@@ -248,14 +253,18 @@ function Details({ record, fields }: {
 }
 
 /** 渲染系统记录详情卡片，操作日志与普通资源（含用户扩展字段）分开展示。 */
-function SystemRecordDetails({ resource, record }: { resource: SystemResource; record: SystemRecord }) {
+function SystemRecordDetails({ resource, record, operationTypes }: {
+  resource: SystemResource;
+  record: SystemRecord;
+  operationTypes?: readonly OperationLogType[];
+}) {
   const spec = resources[resource];
   if (resource === 'operation-logs') {
     return (
       <DetailCard>
         <Details record={record} fields={[
           { key: 'logId', label: '日志 ID' }, { key: 'userId', label: '操作人 ID' },
-          { key: 'operationType', label: '操作类型', format: (value, row) => formatLogOperationType(recordText(value), row) },
+          { key: 'operationType', label: '操作类型', format: (value) => formatLogOperationType(recordText(value), operationTypes) },
           { key: 'operationTarget', label: '操作模块' },
           { key: 'targetId', label: '目标 ID' }, { key: 'permissionCode', label: '权限' },
           { key: 'result', label: '结果', options: [{ value: '1', label: '成功' }, { value: '0', label: '失败' }] },

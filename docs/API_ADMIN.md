@@ -6004,7 +6004,7 @@ Cookie: __Host-dl-admin-session=<opaque>
 }
 ```
 
-筛选AND组合；begin<end；operationTime DESC,logId DESC。列表展示 logId（ID 列）和中文操作类型标签；operationType 继续返回原始 ASCII 动作值并用于精确筛选，不改写历史日志。共用批量接口的操作在选中一条时记录单条类型，选中多条时记录 `batch-*`。列表和详情按中文名称展示，已有 `batch-*` 日志在 `selectedCount` 为 `"1"` 时显示对应的单条名称，未知动作原样展示。列表不展开operationData，详情向具有sys:log:query及ALL范围的管理员展示已记录的完整业务字段。
+筛选条件以 AND 组合，且 `begin < end`。按 `operationTime DESC, logId DESC` 排序。`operationType` 返回保存的 ASCII 类型码，并用于精确筛选。共用批量接口的操作在选中一条时记录单条类型，选中多条时记录 `batch-*`。列表和详情从[操作类型字典](#operation-log-types)获取中文名称，未知类型原样展示。列表不展开 `operationData`，详情向具有 `sys:log:query` 及 ALL 范围的管理员展示已记录的完整业务字段。
 
 ---
 
@@ -6052,6 +6052,36 @@ Cookie: __Host-dl-admin-session=<opaque>
 ```
 
 日志不可编辑，无X-Revision；不返回原始HTTP请求体、异常堆栈、SQL或任何凭据。
+
+<a id="operation-log-types"></a>
+
+### 1.21.3 查询操作类型字典
+
+| 项目 | 内容 |
+| --- | --- |
+| 接口路径 | `GET /api/v1/admin/operation-logs/types` |
+| 权限 | 有效后台会话、`admin:access` 和 `sys:log:query` 的 ALL 范围 |
+| 请求参数 | 无 Query、Path 参数和请求体 |
+| 成功响应 | HTTP 200，`data` 为操作类型数组 |
+
+| `data[]` 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `code` | string | 唯一 ASCII 类型码，用作 `operationType` 筛选值 |
+| `label` | string | 中文显示名称 |
+| `tone` | string | 标签样式，取值为 `success`、`primary`、`warning`、`danger`、`info` |
+
+以下示例只展示其中一项。
+
+```json
+{
+  "code": "OK",
+  "msg": "成功",
+  "data": [{"code": "sort-order", "label": "调整排序", "tone": "primary"}],
+  "errors": []
+}
+```
+
+字典包含当前后端可能记录的全部单条及批量类型，供列表、详情和筛选使用。未知类型显示原始类型码，Web 标签使用 `info`。携带查询参数或请求体返回 `400/VALIDATION_ERROR`，会话无效返回 `401/UNAUTHENTICATED`，权限或范围不足返回 `403/FORBIDDEN`。
 
 ---
 

@@ -57,36 +57,31 @@ const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
-const operationTypes = {
-  create: { label: '新增', type: 'success' },
-  update: { label: '更新', type: 'primary' },
-  delete: { label: '删除', type: 'danger' },
-  status: { label: '更新状态', type: 'primary' },
-  review: { label: '审核', type: 'warning' },
-  restore: { label: '恢复', type: 'success' },
-  purge: { label: '永久删除', type: 'danger' },
-  block: { label: '封禁', type: 'warning' },
-  unblock: { label: '解封', type: 'success' },
-  grant: { label: '授权', type: 'primary' },
-  reply: { label: '回复', type: 'primary' },
-  upload: { label: '上传', type: 'success' },
-  'batch-status': { label: '批量更新状态', type: 'primary' },
-  'batch-review': { label: '批量审核', type: 'warning' },
-  'batch-restore': { label: '批量恢复', type: 'success' },
-  'batch-delete': { label: '批量删除', type: 'danger' },
-  'batch-purge': { label: '批量永久删除', type: 'danger' },
-  'batch-block': { label: '批量封禁', type: 'warning' },
-  'batch-unblock': { label: '批量解封', type: 'success' },
+const operationTypes = ref([])
+const operationTypeByCode = computed(() => new Map(operationTypes.value.map((item) => [item.code, item])))
+const typesLoading = ref(false)
+const typesError = ref('')
+
+/** 查询操作类型字典，失败时仍可查看日志。 */
+async function loadOperationTypes() {
+  typesLoading.value = true
+  typesError.value = ''
+  try {
+    const { data } = await request('/admin/operation-logs/types')
+    if (!Array.isArray(data)) {
+      throw new Error('操作类型响应格式无效')
+    }
+    operationTypes.value = data
+  } catch (failure) {
+    typesError.value = failure.message
+  } finally {
+    typesLoading.value = false
+  }
 }
 
-/** 根据日志记录的选择数量显示单条或批量操作。 */
+/** 按日志保存的类型码显示中文名称。 */
 function operationLabel(row) {
-  const selectedCount = row.selectedCount ?? row.operationData?.selectedCount
-  const type = row.operationType
-  if (selectedCount === '1' && type.startsWith('batch-')) {
-    return operationTypes[type.slice('batch-'.length)]?.label || type
-  }
-  return operationTypes[type]?.label || type
+  return operationTypeByCode.value.get(row.operationType)?.label ?? row.operationType
 }
 
 async function view(row) {
@@ -119,7 +114,10 @@ async function remove(row) {
     busy.value = false
   }
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  loadOperationTypes()
+})
 
 const batch = ref(null)
 const batchTable = ref(null)
@@ -159,14 +157,15 @@ const batchActions = computed(() => {
           v-model="filters.operationType"
           aria-label="操作类型"
           placeholder="全部操作类型"
+          :loading="typesLoading"
           filterable
           clearable
         >
           <el-option
-            v-for="(item, typeKey) in operationTypes"
-            :key="typeKey"
+            v-for="item in operationTypes"
+            :key="item.code"
             :label="item.label"
-            :value="typeKey"
+            :value="item.code"
           />
         </el-select>
         <el-input
@@ -206,6 +205,7 @@ const batchActions = computed(() => {
         <el-button @click="reset">重置</el-button>
       </form>
     </el-card>
+    <RequestError :message="typesError" title="操作类型加载失败" @retry="loadOperationTypes()" />
     <RequestError :message="error" @retry="load()" />
     <el-card shadow="never">
       <div class="card-heading">
@@ -236,7 +236,7 @@ const batchActions = computed(() => {
           <template #default="{ row }">
             <el-tag
               class="operation-type"
-              :type="operationTypes[row.operationType]?.type || 'info'"
+              :type="operationTypeByCode.get(row.operationType)?.tone ?? 'info'"
               :title="row.operationType"
               size="small"
             >

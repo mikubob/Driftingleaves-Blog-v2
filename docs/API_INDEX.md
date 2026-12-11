@@ -312,6 +312,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | --- | --- |
 | [分页查询操作日志](API_ADMIN.md#api-151) | `GET /api/v1/admin/operation-logs` |
 | [查询操作日志详情](API_ADMIN.md#api-152) | `GET /api/v1/admin/operation-logs/{logId}` |
+| [查询操作类型字典](API_ADMIN.md#operation-log-types) | `GET /api/v1/admin/operation-logs/types` |
 | [批量清理操作日志](API_ADMIN.md#batch-log-delete) | `POST /api/v1/admin/operation-logs/batch-delete` |
 
 ### 1.22 [后台统一操作公共约定](API_ADMIN.md#admin-batch)

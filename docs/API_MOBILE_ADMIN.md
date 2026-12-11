@@ -263,8 +263,10 @@ Web 管理员可[按手机会话或整账号撤销](API_ADMIN.md#admin-user-sess
 | 角色管理 | `GET/POST /roles`、`GET/PUT /roles/{roleId}`、`PUT /roles/{roleId}/grants`、`PUT /roles/batch-status`、`POST /roles/batch-delete` |
 | 权限字典 | `GET/POST /permissions`、`GET/PUT /permissions/{permissionId}`、`PUT /permissions/batch-status`、`POST /permissions/batch-delete` |
 | 菜单管理 | `GET/POST /menus`、`GET/PUT /menus/{menuId}`、`GET/PUT /menus/sort-order`、`PUT /menus/batch-status`、`POST /menus/batch-delete` |
-| 操作日志 | `GET /operation-logs`、`GET /operation-logs/{id}`、`POST /operation-logs/batch-delete` |
+| 操作日志 | `GET /operation-logs`、`GET /operation-logs/{id}`、`GET /operation-logs/types`、`POST /operation-logs/batch-delete` |
 | 本人设置 | `PATCH /me/profile`、`POST /me/email-change-code`、`PUT/DELETE /me/password`、`GET /me/oauth-bindings`、`DELETE /me/oauth-bindings/{source}` |
+
+[操作类型字典](API_ADMIN.md#operation-log-types)要求 `sys:log:query` 的 ALL 范围。手机用返回的 `code` 和 `label` 生成筛选项及列表、详情的操作名称，未知类型原样显示。
 
 [用户会话](API_ADMIN.md#admin-user-sessions)使用服务端返回的会话摘要，按设备或全账号撤销后重新查询。角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，按角色版本提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。清理操作日志只发送 `ids`，清理事务另记本次审计。其他字段、权限及失败语义见[管理端接口](API_ADMIN.md)与[后台统一操作](API_ADMIN.md#admin-batch)。
 

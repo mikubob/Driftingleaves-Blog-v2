@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  readMenuOrder, readSystemList, readSystemPage, saveMenuOrder, submitSystemBatch, type SystemMenu,
+  readMenuOrder, readOperationLogTypes, readSystemList, readSystemPage, saveMenuOrder, submitSystemBatch, type SystemMenu,
   type SystemRecord, type SystemResource,
 } from '@/api/system';
 import { AdminScreen } from '@/components/admin-screen';
@@ -88,6 +88,11 @@ export default function SystemScreen({ resource, account, title }: { resource: S
     return { tree: null, ...await readSystemPage(generation, resource, page, filters) };
   }, [filters, generation, page, resource]);
   const result = useSystemRead(load);
+  const loadOperationTypes = useCallback(async () => {
+    if (resource !== 'operation-logs') return [];
+    return readOperationLogTypes(generation);
+  }, [generation, resource]);
+  const operationTypes = useSystemRead(loadOperationTypes);
   const close = () => setSheet(null);
   const saved = (message?: string) => {
     setSheet(null);
@@ -151,7 +156,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
     const id = recordText(item[spec.id]);
     const isLog = resource === 'operation-logs';
     const rawName = recordText(item[spec.name]) || recordText(item[spec.caption]);
-    const name = isLog ? formatLogOperationType(rawName, item) : rawName;
+    const name = isLog ? formatLogOperationType(rawName, operationTypes.data) : rawName;
     const status = isLog ? (item.result === 1 ? '成功' : '失败') : (item.status === 1 ? '启用' : '禁用');
     const caption = recordText(item[spec.caption]);
     const statusTone: BadgeTone = item.result === 1 || item.status === 1 ? 'success' : isLog ? 'danger' : 'neutral';
@@ -361,7 +366,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
       )}
       {sheet?.type === 'filters' && (
         <SystemFilterDrawer resource={resource} generation={generation} filters={filters}
-          canReadRoles={hasPermission(account, 'sys:role:query')} close={close} apply={applyFilters} />
+          canReadRoles={hasPermission(account, 'sys:role:query')} operationTypes={operationTypes}
+          close={close} apply={applyFilters} />
       )}
       {sheet?.type === 'create' && canCreate && (
         <BottomSheet
@@ -386,7 +392,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           close={close}
           toast={toast ? { message: toast.text, tone: toast.tone } : undefined}>
           <SystemDetail {...{ account, resource }} id={sheet.id} onSaved={saved} onToast={showToast}
-            menuTree={result.data?.tree ?? undefined} />
+            menuTree={result.data?.tree ?? undefined} operationTypes={operationTypes.data} />
         </BottomSheet>
       )}
       {sheet?.type === 'order' && canUpdate && (

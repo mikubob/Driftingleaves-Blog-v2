@@ -4,6 +4,11 @@ import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-c
 
 export type SystemResource = 'users' | 'roles' | 'permissions' | 'menus' | 'operation-logs';
 export type SystemRecord = Record<string, unknown>;
+export type OperationLogType = {
+  code: string;
+  label: string;
+  tone: 'success' | 'primary' | 'warning' | 'danger' | 'info';
+};
 type SystemPage = { records: SystemRecord[]; totalPages: string };
 export type MobileDevice = { sessionId: string; authenticatedAt: string; expiresAt: string };
 export type OAuthBinding = { source: string; createTime: string };
@@ -46,6 +51,11 @@ export async function readSystemList<T>(generation: string, path: string) {
   const { data } = await systemRequest<T[]>(generation, 'GET', path);
   if (!Array.isArray(data)) throw new SessionError('INVALID_RESPONSE');
   return data;
+}
+
+/** 查询操作日志类型字典。 */
+export function readOperationLogTypes(generation: string) {
+  return readSystemList<OperationLogType>(generation, '/operation-logs/types');
 }
 
 /** 读取单条系统管理记录详情及其 X-Revision（操作日志无版本号）。 */

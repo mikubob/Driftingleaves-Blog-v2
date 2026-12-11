@@ -721,8 +721,9 @@ PV是保留的page_view条数；UV是所选区间内不同非null visitorId数�
 | --- | --- |
 | `OperationLog` | `logId`:ID（操作日志ID）；`userId`:ID&#124;null（操作人；物理清理后为空）；`operationType`:string（≤32，ASCII操作类型）；`operationTarget`:string（≤100，ASCII模块或资源）；`targetId`:ID&#124;null（目标数字ID，其他情况为空）；`permissionCode`:string&#124;null（本次检查的权限码快照）；`result`:integer（0失败 1成功）；`errorMessage`:string&#124;null（≤500，脱敏错误摘要）；`ipAddress`:string&#124;null（操作IP）；`operationTime`:Time（操作时间）；`selectedCount`:string&#124;null（共用批量接口时选中的目标数） |
 | `OperationLogDetail` | `logId`:ID（操作日志ID）；`userId`:ID&#124;null（操作人；物理清理后为空）；`operationType`:string（≤32，ASCII操作类型）；`operationTarget`:string（≤100，ASCII模块或资源）；`targetId`:ID&#124;null（目标数字ID，其他情况为空）；`permissionCode`:string&#124;null（本次检查的权限码快照）；`result`:integer（0失败 1成功）；`errorMessage`:string&#124;null（≤500，脱敏错误摘要）；`ipAddress`:string&#124;null（操作IP）；`operationTime`:Time（操作时间）；`operationData`:object&#124;null（按业务方法参数名组织的操作数据，登记的业务字段保留完整原值，不掩码或截断；历史未记录时为null） |
+| `OperationLogType` | `code`:string（唯一 ASCII 类型码）；`label`:string（中文名称）；`tone`:string（`success`、`primary`、`warning`、`danger` 或 `info`） |
 
-后台日志列表显示logId及中文操作类型标签，operationType仍为原始ASCII动作值并用于精确筛选；create/update/delete显示新增/更新/删除，batch-*保留批量含义（如batch-status显示批量更新状态），其余已知动作按业务显示，未知动作原样展示，详情保留原始值。
+Web 管理端与安卓端从[操作类型字典](API_ADMIN.md#operation-log-types)读取筛选项和中文名称。列表和详情用保存的 `operationType` 匹配字典，未知类型原样展示，Web 标签使用 `info`。列表按类型码精确筛选。新增或修改 `@OperationLog` 类型时同步更新字典和测试，批量类型还需覆盖只选一条时去掉 `batch-` 后写入的类型。
 
 仅服务端写日志，记录实际会话操作人、模块、动作、目标、权限码快照和结果；不接受客户端创建、修改日志。列表不返回操作数据，详情向具有sys:log:query及ALL范围的管理员返回operationData JSON对象或null。服务端按明确登记的业务字段记录参数快照，正文、邮箱等业务值完整保留；配置对象仅记录site/comment/message声明的业务键，上传只记录文件名、类型和字节数。密码、授权头、OAuth code/state/ticket、RSS票据、密钥、文件二进制、原始SQL或异常堆栈不进入日志。删除账号时清除日志中的 user_id，保留日志；日志不承担授权凭据作用。
 

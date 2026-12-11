@@ -5,6 +5,7 @@ import com.xuan.dto.OperationLogQueryDTO;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.result.PageResult;
 import com.xuan.vo.OperationLogDetailVO;
+import com.xuan.vo.OperationLogTypeVO;
 import com.xuan.vo.OperationLogVO;
 
 import java.util.List;
@@ -13,6 +14,9 @@ import java.util.List;
  * 操作日志业务接口，后台只能查询和清理，不能创建或编辑。
  */
 public interface IOperationLogService extends IService<SysOperationLog> {
+
+    /** 查询操作类型字典，需要日志查询的 ALL 范围。 */
+    List<OperationLogTypeVO> listTypes();
 
     /**
      * 分页查询后台操作日志，需要 ALL 范围，按指定字段筛选。

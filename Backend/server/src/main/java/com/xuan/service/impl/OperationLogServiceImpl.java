@@ -18,6 +18,7 @@ import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.QueryTimeUtils;
 import com.xuan.vo.OperationLogDetailVO;
+import com.xuan.vo.OperationLogTypeVO;
 import com.xuan.vo.OperationLogVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,12 +38,43 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, SysOperationLog> implements IOperationLogService {
 
+    // 批量接口只选一条时，切面去掉 batch- 前缀，字典要包含这两种记录值。
+    private static final List<OperationLogTypeVO> LOG_TYPES = List.of(
+            new OperationLogTypeVO("create", "新增", "success"),
+            new OperationLogTypeVO("update", "更新", "primary"),
+            new OperationLogTypeVO("delete", "删除", "danger"),
+            new OperationLogTypeVO("status", "更新状态", "primary"),
+            new OperationLogTypeVO("review", "审核", "warning"),
+            new OperationLogTypeVO("restore", "恢复", "success"),
+            new OperationLogTypeVO("purge", "永久删除", "danger"),
+            new OperationLogTypeVO("block", "封禁", "warning"),
+            new OperationLogTypeVO("unblock", "解封", "success"),
+            new OperationLogTypeVO("grant", "授权", "primary"),
+            new OperationLogTypeVO("reply", "回复", "primary"),
+            new OperationLogTypeVO("upload", "上传", "success"),
+            new OperationLogTypeVO("sort-order", "调整排序", "primary"),
+            new OperationLogTypeVO("revoke-sessions", "撤销会话", "warning"),
+            new OperationLogTypeVO("batch-status", "批量更新状态", "primary"),
+            new OperationLogTypeVO("batch-review", "批量审核", "warning"),
+            new OperationLogTypeVO("batch-restore", "批量恢复", "success"),
+            new OperationLogTypeVO("batch-delete", "批量删除", "danger"),
+            new OperationLogTypeVO("batch-purge", "批量永久删除", "danger"),
+            new OperationLogTypeVO("batch-block", "批量封禁", "warning"),
+            new OperationLogTypeVO("batch-unblock", "批量解封", "success"));
+
     private final OperationLogMapper operationLogMapper;
     private final UserMapper userMapper;
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
+
+    /** 查询当前可记录的操作类型。 */
+    @Override
+    public List<OperationLogTypeVO> listTypes() {
+        requireAdmin("query");
+        return LOG_TYPES;
+    }
 
     /**
      * 分页查询后台操作日志。
