@@ -123,7 +123,7 @@ export function SelectionBar({
             accessibilityLabel={allVisibleSelected ? '取消全选' : '全选已加载'}
             disabled={busy}
             onPress={onToggleSelectAll}
-            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.controlBorder }]}>
             <ThemedText type="small" themeColor="info" style={styles.textButtonLabel}>
               {allVisibleSelected ? '取消全选' : '全选'}
             </ThemedText>
@@ -134,7 +134,7 @@ export function SelectionBar({
               accessibilityLabel="取消选择"
               disabled={busy}
               onPress={onClear}
-              style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.controlBorder }]}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.textButtonLabel}>
                 取消选择
               </ThemedText>
@@ -145,7 +145,7 @@ export function SelectionBar({
             accessibilityLabel="退出选择"
             disabled={busy}
             onPress={onExit}
-            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.controlBorder }]}>
             <ThemedText type="small" themeColor="text" style={styles.textButtonLabel}>
               完成
             </ThemedText>

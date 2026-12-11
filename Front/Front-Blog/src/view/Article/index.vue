@@ -772,7 +772,7 @@ onUnmounted(() => {
 }
 .form-textarea {
   width: 100%;
-  border: 1px solid var(--blog-border);
+  border: 1px solid var(--blog-control-border);
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 13px;

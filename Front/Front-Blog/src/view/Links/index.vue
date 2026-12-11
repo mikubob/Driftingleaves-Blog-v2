@@ -1344,7 +1344,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .form-textarea {
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid var(--blog-border);
+  border: 1px solid var(--blog-control-border);
   border-radius: 8px;
   background: var(--blog-card);
   color: var(--blog-text);

@@ -126,9 +126,13 @@ async function contentRendered() {
   --el-text-color-regular: var(--blog-text2);
 }
 
+html.dark .reader-theme-select {
+  --el-border-color: var(--blog-control-border);
+}
+
 .reader-theme-select :deep(.el-select__wrapper) {
   min-height: 30px;
-  box-shadow: 0 0 0 1px var(--blog-border-light) inset;
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
 }
 
 .reader-theme-select :deep(.el-select__wrapper.is-focused) {

@@ -251,6 +251,23 @@ html.dark .el-table__row:has(> .el-table-column--selection .el-checkbox.is-check
   --el-button-text-color: var(--el-text-color-regular);
 }
 
+html.dark .el-table .el-button--primary.is-link {
+  --el-button-hover-link-text-color: var(--admin-text-1);
+  --el-button-outline-color: var(--admin-text-1);
+}
+
+html.dark .el-table .el-button--primary.is-link:not(.is-disabled):focus-visible {
+  color: var(--el-button-hover-link-text-color);
+}
+
+html.dark .el-table .el-link:is(.el-link--default, .el-link--primary) {
+  --el-link-hover-text-color: var(--admin-text-1);
+}
+
+html.dark .el-table .el-link:is(.el-link--default, .el-link--primary):not(.is-disabled):focus-visible {
+  color: var(--el-link-hover-text-color);
+}
+
 .el-table .row-more-actions {
   position: relative;
   vertical-align: middle;
@@ -1287,7 +1304,7 @@ html.dark .el-table__row:has(> .el-table-column--selection .el-checkbox.is-check
   min-width: 0;
   height: 44px;
   padding: 0 12px;
-  border-color: var(--admin-border);
+  border-color: var(--el-border-color, var(--admin-border));
   color: var(--admin-text-2);
   font-size: 14px;
 }

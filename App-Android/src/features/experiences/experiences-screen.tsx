@@ -619,7 +619,7 @@ export default function ExperiencesScreen() {
         ]}
       />
 
-      <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
+      <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.isDark ? colors.inputBorder : colors.hairline }]}>
         <TextInput
           value={search}
           onChangeText={setSearch}
