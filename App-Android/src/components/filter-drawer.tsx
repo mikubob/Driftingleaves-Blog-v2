@@ -136,7 +136,7 @@ export function FilterOptionGroup<T>({
                 styles.pill,
                 {
                   backgroundColor: active ? colors.infoSoft : colors.surface,
-                  borderColor: active ? colors.info : colors.border,
+                  borderColor: active ? colors.info : colors.controlBorder,
                 },
               ]}>
               <ThemedText

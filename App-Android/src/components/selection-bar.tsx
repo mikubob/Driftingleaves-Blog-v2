@@ -66,7 +66,7 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
         {
           backgroundColor: selected ? colors.selectionIndicator : 'transparent',
           borderColor: selected ? colors.selectionIndicator : colors.textMuted,
-          opacity: disabled ? 0.4 : 1,
+          opacity: disabled ? (colors.isDark ? 0.65 : 0.4) : 1,
         },
       ]}>
       {selected ? (
@@ -97,8 +97,8 @@ export function SelectionBar({
   const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
   const overLimit = selectedCount > maxSelection;
   const actionColors = {
-    primary: { text: colors.textSecondary, border: colors.border, background: colors.surface },
-    secondary: { text: colors.textSecondary, border: colors.border, background: colors.surface },
+    primary: { text: colors.text, border: colors.controlBorder, background: colors.surface },
+    secondary: { text: colors.textSecondary, border: colors.controlBorder, background: colors.surface },
     danger: { text: colors.danger, border: colors.dangerBorder, background: colors.dangerSoft },
     warning: { text: colors.comment, border: colors.commentBorder, background: colors.commentSoft },
     success: { text: colors.success, border: colors.successBorder, background: colors.successSoft },

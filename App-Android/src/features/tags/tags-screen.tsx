@@ -374,7 +374,7 @@ export default function TagsScreen() {
       <View
         style={[
           styles.searchBar,
-          { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.hairline },
+          { backgroundColor: colors.surface, borderColor: searchFocused ? colors.info : colors.inputBorder },
           cardShadow(isDark),
         ]}>
         <Pressable accessibilityRole="button" accessibilityLabel="搜索" onPress={submitSearch} style={styles.searchIcon}>

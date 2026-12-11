@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   track: {
     width: TRACK_WIDTH,
     height: TRACK_HEIGHT,
-    borderRadius: 999,
+    borderRadius: TRACK_HEIGHT / 2,
     padding: 3,
     justifyContent: 'center',
   },

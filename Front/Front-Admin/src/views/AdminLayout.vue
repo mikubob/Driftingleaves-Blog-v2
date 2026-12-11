@@ -1,16 +1,15 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElBreadcrumb, ElBreadcrumbItem, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessage, ElMessageBox } from 'element-plus'
+import { ElBreadcrumb, ElBreadcrumbItem, ElMessage, ElMessageBox } from 'element-plus'
 import { Moon, Sunny } from '@element-plus/icons-vue'
 import 'element-plus/es/components/breadcrumb/style/css'
 import 'element-plus/es/components/breadcrumb-item/style/css'
-import 'element-plus/es/components/dropdown/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import { session, logout } from '../session.js'
 import { allowedPages } from '../navigation.js'
-import { isDark, setThemeMode, themeMode, themeModes } from '../theme.js'
+import { isDark, toggleTheme } from '../theme.js'
 import NavMenu from '../components/NavMenu.vue'
 
 const route = useRoute()
@@ -18,6 +17,7 @@ const router = useRouter()
 const collapsed = ref(false)
 const mobileOpen = ref(false)
 const loggingOut = ref(false)
+const themeButtonLabel = computed(() => isDark.value ? '切换浅色主题' : '切换深色主题')
 const groups = computed(() => {
   const pages = allowedPages(session.menus, session.capabilities).filter(
     (node) => node.isVisible === 1,
@@ -167,24 +167,16 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
         </div>
         <div class="topbar-title">{{ $route.meta.title }}</div>
         <div class="topbar-right">
-          <el-dropdown trigger="click" @command="setThemeMode">
-            <button
-              class="theme-button"
-              type="button"
-              :aria-label="`切换主题，当前${themeModes[themeMode]}`"
-              title="切换主题"
-            >
-              <Moon v-if="isDark" aria-hidden="true" />
-              <Sunny v-else aria-hidden="true" />
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item v-for="(label, mode) in themeModes" :key="mode" :command="mode">
-                  {{ label }}{{ themeMode === mode ? '（当前）' : '' }}
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+          <button
+            class="theme-button"
+            type="button"
+            :aria-label="themeButtonLabel"
+            :title="themeButtonLabel"
+            @click="toggleTheme"
+          >
+            <Sunny v-if="isDark" aria-hidden="true" />
+            <Moon v-else aria-hidden="true" />
+          </button>
           <router-link class="user-name" to="/account">
             <span class="iconfont icon-user" aria-hidden="true" />
             {{ session.user?.nickname || '管理员' }}
@@ -361,12 +353,14 @@ onBeforeUnmount(() => window.removeEventListener('resize', syncViewport))
   display: grid;
   width: 40px;
   height: 40px;
+  flex-shrink: 0;
   place-items: center;
   padding: 0;
   color: var(--admin-text-2);
-  background: var(--admin-card);
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 

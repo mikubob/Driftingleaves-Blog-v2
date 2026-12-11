@@ -34,26 +34,29 @@ html.dark {
   --admin-hover: #2a2a2a;
   --admin-border: #333333;
   --admin-border-light: #2c2c2c;
-  --admin-control-border: #747474;
+  --admin-control-border: #7c7c7c;
+  --admin-disabled-text: #a1a1a7;
+  --admin-disabled-border: #595959;
   --admin-blue-badge-text: #a8ceff;
   --admin-blue-badge-bg: rgba(99, 156, 233, 0.16);
-  --admin-text-1: #e5e5e5;
-  --admin-text-2: #b0b0b0;
-  --admin-text-3: #a0a0a0;
-  --admin-action: #484848;
-  --admin-action-hover: #555555;
-  --admin-action-text: var(--admin-text-1);
-  --admin-accent: #c8c8c8;
+  --admin-text-1: #f4f4f5;
+  --admin-text-2: #bcbcc0;
+  --admin-text-3: #a6a6ac;
+  --admin-action: #ededf0;
+  --admin-action-hover: #d9d9de;
+  --admin-action-text: #18181b;
+  --admin-accent: #dedee2;
   --admin-accent-bg: #353535;
   --admin-table-stripe: #262626;
-  --admin-table-hover: #303030;
+  --admin-table-hover: #343434;
+  --admin-table-selected: #3c3c40;
   --admin-chart-grid: #555555;
   --admin-success: #9ed581;
   --admin-success-bg: rgba(158, 213, 129, 0.14);
   --admin-warning: #e6a23c;
   --admin-warning-bg: rgba(230, 162, 60, 0.14);
-  --admin-danger: #ff8080;
-  --admin-danger-bg: rgba(255, 128, 128, 0.14);
+  --admin-danger: #ffaaa8;
+  --admin-danger-bg: #492829;
   --admin-private: #b794f4;
   --admin-private-bg: rgba(183, 148, 244, 0.14);
 }
@@ -206,13 +209,13 @@ html.dark .el-table {
   --el-table-bg-color: var(--admin-card);
   --el-table-tr-bg-color: var(--admin-card);
   --el-table-header-bg-color: var(--admin-hover);
-  --el-table-current-row-bg-color: var(--admin-accent-bg);
+  --el-table-current-row-bg-color: var(--admin-table-selected);
 }
 
 html.dark .el-table__row:has(> .el-table-column--selection .el-checkbox.is-checked) {
-  --el-table-tr-bg-color: var(--admin-accent-bg);
-  --el-fill-color-lighter: var(--admin-accent-bg);
-  --el-table-row-hover-bg-color: #3a3a3a;
+  --el-table-tr-bg-color: var(--admin-table-selected);
+  --el-fill-color-lighter: var(--admin-table-selected);
+  --el-table-row-hover-bg-color: #48484d;
 }
 
 .el-table,

@@ -44,6 +44,7 @@ export function PressableScale({
   children,
   ...rest
 }: PressableScaleProps) {
+  const { isDark } = useTheme();
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -73,7 +74,7 @@ export function PressableScale({
         }
         onPressOut?.(event);
       }}
-      style={[animatedStyle, style, disabled && dimWhenDisabled && styles.disabled]}>
+      style={[animatedStyle, style, disabled && dimWhenDisabled && (isDark ? styles.disabledDark : styles.disabled)]}>
       {children}
     </AnimatedPressable>
   );
@@ -106,14 +107,28 @@ export function ActionButton({
   const colors = useTheme();
   const isDisabled = disabled || loading;
 
-  const appearance = {
+  const appearance: { text: string; background: string; border: string } = {
     primary: { text: colors.actionText, background: colors.action, border: colors.action },
-    secondary: { text: colors.text, background: colors.secondaryAction, border: colors.border },
+    secondary: { text: colors.text, background: colors.secondaryAction, border: colors.controlBorder },
     danger: { text: colors.danger, background: colors.dangerSoft, border: colors.dangerBorder },
     warning: { text: colors.comment, background: colors.commentSoft, border: colors.commentBorder },
     success: { text: colors.success, background: colors.successSoft, border: colors.successBorder },
     ghost: { text: colors.textSecondary, background: 'transparent', border: 'transparent' },
   }[variant];
+
+  if (disabled && !loading && colors.isDark) {
+    if (variant === 'primary') {
+      appearance.background = '#858589';
+      appearance.border = appearance.background;
+    } else if (variant === 'danger') {
+      appearance.text = '#d79d9e';
+      appearance.background = '#352526';
+      appearance.border = '#785456';
+    } else {
+      appearance.text = colors.textMuted;
+      appearance.border = variant === 'ghost' ? 'transparent' : '#585858';
+    }
+  }
 
   return (
     <PressableScale
@@ -121,7 +136,7 @@ export function ActionButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
-      dimWhenDisabled={!loading || !colors.isDark}
+      dimWhenDisabled={!colors.isDark}
       onPress={() => {
         if (variant === 'danger' || variant === 'warning') {
           hapticMedium();
@@ -143,6 +158,9 @@ export function ActionButton({
 const styles = StyleSheet.create({
   disabled: {
     opacity: 0.45,
+  },
+  disabledDark: {
+    opacity: 0.68,
   },
   button: {
     borderWidth: StyleSheet.hairlineWidth,

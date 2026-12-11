@@ -482,7 +482,7 @@ function LoginForm({ initialNotice }: { initialNotice?: string }) {
                 <SymbolView
                   name={{ ios: 'arrow.right', android: 'arrow_forward' }}
                   size={17}
-                  tintColor={colors.textOnPrimary}
+                  tintColor={colors.actionText}
                   accessible={false}
                 />
               }

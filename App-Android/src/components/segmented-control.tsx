@@ -37,7 +37,7 @@ export function SegmentedControl<T extends string>({
   const colors = useTheme();
   const isDark = colors.isDark;
   const selectedColors = isDark
-    ? { backgroundColor: '#505050', borderColor: colors.selectionIndicator }
+    ? { backgroundColor: '#444444', borderColor: colors.controlBorder }
     : { backgroundColor: colors.surface, borderColor: colors.hairline };
   const [trackWidth, setTrackWidth] = useState(0);
   const activeIndex = Math.max(

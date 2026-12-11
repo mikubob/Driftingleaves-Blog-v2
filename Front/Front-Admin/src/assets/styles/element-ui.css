@@ -68,6 +68,8 @@
 
 html.dark:root {
   --el-bg-color-overlay: var(--admin-hover);
+  --el-text-color-disabled: var(--admin-disabled-text);
+  --el-disabled-border-color: var(--admin-disabled-border);
   --el-border-color: #3a3a3a;
   --el-fill-color-light: #303030;
   --el-color-error: var(--admin-danger);
@@ -107,9 +109,25 @@ html.dark :is(.el-button--success, .el-button--warning, .el-button--danger, .el-
   --el-button-hover-bg-color: color-mix(in srgb, var(--el-button-bg-color) 87%, var(--admin-card));
   --el-button-hover-border-color: var(--el-button-hover-bg-color);
   --el-button-active-text-color: var(--admin-bg);
-  --el-button-disabled-text-color: var(--admin-bg);
-  --el-button-disabled-bg-color: color-mix(in srgb, var(--el-button-bg-color) 82%, var(--admin-card));
-  --el-button-disabled-border-color: var(--el-button-disabled-bg-color);
+}
+
+html.dark .el-button.is-plain.el-button--danger {
+  --el-button-border-color: #aa6264;
+  --el-button-hover-text-color: var(--admin-bg);
+  --el-button-active-text-color: var(--admin-bg);
+}
+
+html.dark .el-button:not(.el-button--primary, .el-button--success, .el-button--warning, .el-button--danger, .el-button--info, .is-text, .is-link) {
+  --el-button-border-color: var(--admin-control-border);
+}
+
+html.dark .el-button.el-button.is-disabled {
+  --el-button-disabled-text-color: var(--admin-disabled-text);
+}
+
+html.dark .el-button.el-button.is-disabled:not(.is-text, .is-link) {
+  --el-button-disabled-border-color: var(--admin-disabled-border);
+  --el-button-disabled-bg-color: var(--admin-hover);
 }
 
 html.dark .el-empty {

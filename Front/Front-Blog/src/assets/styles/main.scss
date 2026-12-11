@@ -80,22 +80,24 @@ html.dark {
   --blog-hover: #2a2a2a;
   --blog-border: #333333;
   --blog-border-light: #2c2c2c;
-  --blog-control-border: #707070;
+  --blog-control-border: #7c7c7c;
+  --blog-disabled-text: #a1a1a7;
+  --blog-disabled-bg: #303030;
   --blog-skeleton-base: #353535;
   --blog-skeleton-highlight: #505050;
   --blog-hairline: var(--blog-border-light);
-  --blog-text: #e5e5e5;
-  --blog-text2: #b0b0b0;
-  --blog-text3: #a0a0a0;
-  --blog-accent: #c8c8c8;
+  --blog-text: #f4f4f5;
+  --blog-text2: #bcbcc0;
+  --blog-text3: #a6a6ac;
+  --blog-accent: #ededf0;
   --blog-accent-bg: rgba(229, 229, 229, 0.10);
   --blog-primary-ink: var(--blog-bg);
   --blog-success-text: #9ed581;
   --blog-success-bg: rgba(158, 213, 129, 0.14);
   --blog-warning-text: #e6a23c;
   --blog-warning-bg: rgba(230, 162, 60, 0.14);
-  --blog-error-text: #ff8080;
-  --blog-error-bg: rgba(255, 128, 128, 0.14);
+  --blog-error-text: #ffaaa8;
+  --blog-error-bg: #492829;
   --blog-private-text: #b794f4;
   --blog-private-bg: rgba(183, 148, 244, 0.14);
   --el-color-primary: var(--blog-accent);
@@ -104,6 +106,9 @@ html.dark {
   --el-border-color: #3a3a3a;
   --el-border-color-lighter: var(--blog-border-light);
   --el-border-color-extra-light: var(--blog-border-light);
+  --el-text-color-disabled: var(--blog-disabled-text);
+  --el-disabled-bg-color: var(--blog-disabled-bg);
+  --el-disabled-border-color: #595959;
   --el-mask-color: rgba(0, 0, 0, 0.6);
 }
 
@@ -186,10 +191,25 @@ img {
 .el-button {
   font-weight: 500;
 }
-.el-button.el-button--primary {
+.el-button.el-button--primary:not(.is-plain, .is-text, .is-link) {
   --el-button-text-color: var(--blog-primary-ink);
   --el-button-hover-text-color: var(--blog-primary-ink);
   --el-button-active-text-color: var(--blog-primary-ink);
+}
+
+html.dark :is(.el-input, .el-textarea) {
+  --el-input-border-color: var(--blog-control-border);
+  --el-input-hover-border-color: var(--blog-text3);
+}
+
+html.dark .el-button:not(.el-button--primary, .el-button--success, .el-button--warning, .el-button--danger, .el-button--info, .is-text, .is-link) {
+  --el-button-border-color: var(--blog-control-border);
+}
+
+html.dark .el-button.el-button.is-disabled:not(.is-text, .is-link) {
+  --el-button-disabled-text-color: var(--blog-disabled-text);
+  --el-button-disabled-bg-color: var(--blog-disabled-bg);
+  --el-button-disabled-border-color: var(--el-disabled-border-color);
 }
 .el-card.el-card,
 .el-dialog.el-dialog,

@@ -839,11 +839,17 @@ onUnmounted(() => {
   margin-left: auto;
   transition: background 0.15s;
 }
-.form-submit:hover {
+.form-submit:hover:not(:disabled) {
   background: var(--el-color-primary-light-3);
 }
 .form-submit:disabled {
   opacity: 0.5;
+  cursor: not-allowed;
+}
+html.dark .form-submit:disabled {
+  opacity: 1;
+  color: var(--blog-disabled-text);
+  background: var(--blog-disabled-bg);
 }
 
 /* 评论树 */

@@ -634,7 +634,7 @@ function goTag(slug) {
   font-family: inherit;
   transition: background 0.15s;
 }
-.rss-submit-btn:hover {
+.rss-submit-btn:hover:not(:disabled) {
   background: var(--el-color-primary-light-3);
 }
 .rss-submit-btn:disabled {
@@ -677,12 +677,19 @@ function goTag(slug) {
   font-family: inherit;
   transition: all 0.15s;
 }
-.rss-unsub-btn:hover {
+.rss-unsub-btn:hover:not(:disabled) {
   background: var(--blog-error-bg);
   color: var(--blog-error-text);
 }
 .rss-unsub-btn:disabled {
   opacity: 0.5;
+}
+
+html.dark .rss-submit-btn:disabled,
+html.dark .rss-unsub-btn:disabled {
+  opacity: 1;
+  color: var(--blog-disabled-text);
+  background: var(--blog-disabled-bg);
 }
 
 @supports (corner-shape: squircle) {

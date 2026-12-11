@@ -8,17 +8,26 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script>
       (() => {
-        let savedTheme
+        let preference = null
         try {
-          savedTheme = localStorage.getItem('dl-admin-theme')
+          const saved = localStorage.getItem('dl-admin-theme')
+          if (saved === 'light' || saved === 'dark') {
+            preference = saved
+          }
         } catch {
           // 禁用存储时跟随系统主题。
         }
         const systemDark = matchMedia('(prefers-color-scheme: dark)').matches
-        document.documentElement.classList.toggle('dark', savedTheme === 'dark' || (savedTheme !== 'light' && systemDark))
+        const isDark = preference === null ? systemDark : preference === 'dark'
+        document.documentElement.classList.toggle('dark', isDark)
       })()
     </script>
     <style>
+      html {
+        color-scheme: light;
+        background-color: var(--admin-bg, #f5f7fa);
+      }
+
       html.dark {
         color-scheme: dark;
         background-color: var(--admin-bg, #181818);
@@ -26,7 +35,7 @@
 
       html.dark .boot-loader {
         background-color: var(--admin-bg, #181818);
-        color: var(--admin-text-1, #e5e5e5);
+        color: var(--admin-text-1, #f4f4f5);
       }
 
       html.dark .boot-loader-ring {
@@ -44,8 +53,8 @@
         align-items: center;
         justify-content: center;
         gap: 16px;
-        background: var(--admin-bg, Canvas);
-        color: var(--admin-text-1, CanvasText);
+        background: var(--admin-bg, #f5f7fa);
+        color: var(--admin-text-1, #18181b);
         transition: opacity .45s ease, visibility 0s linear .45s;
       }
 

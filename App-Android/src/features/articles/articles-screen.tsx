@@ -479,7 +479,7 @@ export default function ArticlesScreen() {
             styles.searchBar,
             {
               backgroundColor: colors.surface,
-              borderColor: searchFocused ? colors.info : colors.hairline,
+              borderColor: searchFocused ? colors.info : colors.inputBorder,
             },
             cardShadow(isDark),
           ]}>

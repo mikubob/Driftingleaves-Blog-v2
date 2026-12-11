@@ -4,27 +4,26 @@ const storageKey = 'dl-admin-theme'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 const systemDark = ref(systemTheme.matches)
 
-export const themeModes = { system: '跟随系统', light: '浅色', dark: '深色' }
-
-function readThemeMode() {
+function readThemePreference() {
   try {
     const saved = localStorage.getItem(storageKey)
-    return Object.hasOwn(themeModes, saved) ? saved : 'system'
+    return saved === 'light' || saved === 'dark' ? saved : null
   } catch {
-    return 'system'
+    return null
   }
 }
 
-export const themeMode = ref(readThemeMode())
+const themePreference = ref(readThemePreference())
 export const isDark = computed(() =>
-  themeMode.value === 'system' ? systemDark.value : themeMode.value === 'dark',
+  themePreference.value === null ? systemDark.value : themePreference.value === 'dark',
 )
 
 /** 切换并保存管理端主题。 */
-export function setThemeMode(mode) {
-  themeMode.value = mode
+export function toggleTheme() {
+  const nextTheme = isDark.value ? 'light' : 'dark'
+  themePreference.value = nextTheme
   try {
-    localStorage.setItem(storageKey, mode)
+    localStorage.setItem(storageKey, nextTheme)
   } catch {
     // 禁用存储时保留本页选择。
   }
@@ -36,7 +35,7 @@ systemTheme.addEventListener('change', (event) => {
 
 window.addEventListener('storage', (event) => {
   if (event.key === storageKey || event.key === null) {
-    themeMode.value = readThemeMode()
+    themePreference.value = readThemePreference()
   }
 })
 

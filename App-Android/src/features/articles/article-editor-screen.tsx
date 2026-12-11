@@ -663,7 +663,7 @@ function ArticleEditor({ id }: { id?: string }) {
           <View
             style={[
               styles.toolbar,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
+              { backgroundColor: colors.surface, borderColor: colors.controlBorder },
               cardShadow(isDark),
             ]}>
             <View style={styles.toolGroup}>

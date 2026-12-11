@@ -347,12 +347,17 @@ async function handleSubmit() {
   margin-left: auto;
   transition: background 0.15s;
 }
-.btn-submit:hover {
+.btn-submit:hover:not(:disabled) {
   background: var(--el-color-primary-light-3);
 }
 .btn-submit:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+html.dark .btn-submit:disabled {
+  opacity: 1;
+  color: var(--blog-disabled-text);
+  background: var(--blog-disabled-bg);
 }
 
 /* 留言数 */

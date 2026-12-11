@@ -9,7 +9,6 @@ import { TabBarHeight } from '@/components/admin-screen';
 import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import { DASHBOARD_HREF } from '@/constants/routes';
-import { Colors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticSelection } from '@/lib/haptics';
 import {
@@ -156,18 +155,21 @@ function TabButton({
       onLongPress={onLongPress}
       style={styles.button}>
       <View style={styles.buttonContent}>
-        <View style={[
-          styles.iconWrap,
-          isFocused && { backgroundColor: colors.isDark ? colors.selectionIndicator : colors.primarySoft },
-        ]}>
+        <View style={styles.iconWrap}>
+          {isFocused && (
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, styles.indicator, { backgroundColor: colors.tabIndicator }]}
+            />
+          )}
           <SymbolView name={isFocused ? activeIcon : icon} size={22}
-            tintColor={isFocused && colors.isDark ? colors.background : colors[color]} accessible={false} />
+            tintColor={colors[color]} accessible={false} />
           {badgeCount > 0 && (
             <View style={[styles.badge, { backgroundColor: colors.badgeRed }]} accessible={false}>
               <ThemedText
                 maxFontSizeMultiplier={1.2}
                 numberOfLines={1}
-                style={[styles.badgeText, { color: Colors.light.textOnPrimary }]}>
+                style={[styles.badgeText, { color: colors.textOnPrimary }]}>
                 {badgeText}
               </ThemedText>
             </View>
@@ -201,12 +203,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconWrap: {
-    width: 52,
-    height: 30,
-    borderRadius: 999,
+    width: 60,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  indicator: {
+    borderRadius: 16,
+    overflow: 'hidden',
   },
   badge: {
     position: 'absolute',
