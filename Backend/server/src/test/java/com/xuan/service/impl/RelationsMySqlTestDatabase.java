@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.xuan.mapper.FileMapper;
 import com.xuan.properties.AliOssProperties;
-import com.xuan.service.FileReferences;
+import com.xuan.store.FileReferences;
 import com.xuan.store.FileStore;
 import org.apache.ibatis.session.LocalCacheScope;
 import org.mybatis.spring.SqlSessionTemplate;

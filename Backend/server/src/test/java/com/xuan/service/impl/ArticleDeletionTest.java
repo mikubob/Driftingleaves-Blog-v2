@@ -3,25 +3,30 @@ package com.xuan.service.impl;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.exception.BusinessException;
+import com.xuan.mapper.ArticleLikeMapper;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.CommentMapper;
+import com.xuan.mapper.FileMapper;
+import com.xuan.mapper.PageViewMapper;
 import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.policy.ArticleAttachmentPolicy;
 import com.xuan.security.AuthorizationProvider;
-import com.xuan.service.FileReferences;
+import com.xuan.service.IArticleLikeService;
 import com.xuan.service.ICommentService;
+import com.xuan.service.IPageViewService;
 import com.xuan.service.ITagService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
+import com.xuan.store.FileReferences;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.LocalCacheScope;
-import org.mybatis.spring.SqlSessionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,9 +66,11 @@ class ArticleDeletionTest {
     private final IUserService userService = mock(IUserService.class);
     private final SessionManager sessionManager = mock(SessionManager.class);
     private final AuthorizationProvider authorizationProvider = mock(AuthorizationProvider.class);
+    private final IArticleLikeService likes = mock(IArticleLikeService.class);
+    private final IPageViewService views = mock(IPageViewService.class);
     private final ArticleServiceImpl service = new ArticleServiceImpl(articleMapper, commentService, tagService,
-            null, null, userMapper, userService, sessionManager, authorizationProvider,
-            mock(ArticleAttachmentPolicy.class), null, JsonMapper.builder().build(), mock(FileReferences.class));
+            null, null, userMapper, likes, views, userService, sessionManager, authorizationProvider,
+            mock(ArticleAttachmentPolicy.class), null, JsonMapper.builder().build(), mock(FileReferences.class), mock(FileMapper.class));
 
     /** 准备有文章删除权限的操作者。 */
     @BeforeEach
@@ -135,14 +142,14 @@ class ArticleDeletionTest {
         when(articleMapper.deleteScoped(FIRST, null)).thenReturn(1);
         service.purgeBatch(List.of(item(FIRST)));
 
-        InOrder writes = inOrder(articleMapper, commentService);
+        InOrder writes = inOrder(articleMapper, commentService, likes, views);
         writes.verify(articleMapper).lockComments(FIRST);
         writes.verify(commentService).deleteLockedArticleComments(FIRST, List.of());
         writes.verify(articleMapper).deleteContent(FIRST);
         writes.verify(articleMapper).clearTags(FIRST);
-        writes.verify(articleMapper).deleteLikes(FIRST);
+        writes.verify(likes).deleteByArticle(FIRST);
         writes.verify(articleMapper).clearFiles(FIRST);
-        writes.verify(articleMapper).clearViewArticle(FIRST);
+        writes.verify(views).clearArticle(FIRST);
         writes.verify(articleMapper).deleteScoped(FIRST, null);
     }
 
@@ -170,9 +177,13 @@ class ArticleDeletionTest {
         CommentServiceImpl comments = new CommentServiceImpl(sessions.getMapper(CommentMapper.class),
                 null, actualArticleMapper, null, actualUserMapper, userService, sessionManager,
                 authorizationProvider, json, null, null, null, database.fileReferences());
+        ArticleLikeServiceImpl articleLikes = new ArticleLikeServiceImpl(sessions.getMapper(ArticleLikeMapper.class),
+                actualArticleMapper, actualUserMapper, userService, sessionManager, authorizationProvider);
+        PageViewServiceImpl pageViews = new PageViewServiceImpl(sessions.getMapper(PageViewMapper.class),
+                actualUserMapper, userService, sessionManager, authorizationProvider);
         ArticleServiceImpl tested = new ArticleServiceImpl(failingArticleMapper, comments, tags,
-                null, null, actualUserMapper, userService, sessionManager, authorizationProvider,
-                mock(ArticleAttachmentPolicy.class), null, json, database.fileReferences());
+                null, null, actualUserMapper, articleLikes, pageViews, userService, sessionManager, authorizationProvider,
+                mock(ArticleAttachmentPolicy.class), null, json, database.fileReferences(), sessions.getMapper(FileMapper.class));
 
         List<Long> articleIds = jdbc.queryForList("""
                 SELECT article_id FROM blog_article

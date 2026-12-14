@@ -31,4 +31,9 @@
           AND user_id = #{user}
     </delete>
 
+    <!-- 永久删除文章前清理点赞 -->
+    <delete id="deleteByArticle">
+        DELETE FROM blog_article_like
+        WHERE article_id = #{id}
+    </delete>
 </mapper>

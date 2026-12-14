@@ -68,10 +68,6 @@ if ($Offline) {
 # 3. 同步源码到独立短路径构建目录，规避 Windows 下 Ninja / CMake 260 字符路径限制。
 #    按完整路径排除根目录的 node_modules / android / build 等目录，避免误排除 modules/app-build-info/android。
 New-Item -ItemType Directory -Path $BuildStageDir -Force | Out-Null
-$lockBefore = if (Test-Path -LiteralPath (Join-Path $BuildStageDir 'package-lock.json')) {
-    (Get-FileHash (Join-Path $BuildStageDir 'package-lock.json') -Algorithm SHA256).Hash
-} else { '' }
-
 $excludeDirs = @(
     (Join-Path $appDir 'node_modules'),
     (Join-Path $appDir 'android'),
@@ -96,18 +92,20 @@ if (-not (Test-Path -LiteralPath (Join-Path $BuildStageDir 'modules\app-build-in
     throw '本地原生模块 modules/app-build-info/android 未同步到构建目录'
 }
 
-$lockAfter = (Get-FileHash (Join-Path $BuildStageDir 'package-lock.json') -Algorithm SHA256).Hash
-$needInstall = (-not (Test-Path -LiteralPath (Join-Path $BuildStageDir 'node_modules'))) -or ($lockBefore -ne $lockAfter)
-
 Push-Location $BuildStageDir
 try {
-    if ($needInstall) {
-        & npm.cmd ci
-        if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败' }
+    # 每次校验依赖清单和锁文件，已安装的依赖由 pnpm 复用。
+    $installArgs = @('install', '--frozen-lockfile')
+    if ($Offline) {
+        $installArgs += '--offline'
+    }
+    & pnpm.cmd @installArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw 'pnpm 安装依赖失败'
     }
 
     if (-not $SkipPrebuild) {
-        & npx.cmd expo prebuild --platform android --clean --no-install
+        & pnpm.cmd exec expo prebuild --platform android --clean --no-install
         if ($LASTEXITCODE -ne 0) { throw 'expo prebuild 失败' }
     }
 

@@ -1,15 +1,31 @@
 package com.xuan.service.impl;
 
+import com.xuan.exception.BusinessException;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
-import com.xuan.service.FileReferences;
+import com.xuan.mapper.UserMapper;
+import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.IUserService;
+import com.xuan.session.SessionManager;
+import com.xuan.store.FileReferences;
+import com.xuan.store.FileStore;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FileReferencesTest {
 
@@ -60,12 +76,75 @@ class FileReferencesTest {
             assertFalse(files.hasReference(id));
             files.addPendingDeletion(files.selectById(id));
             files.deleteScoped(id, null);
-            references.images("MESSAGE", 1L, url);
-            assertTrue(files.hasReference(id));
-            files.removePendingDeletion(id);
-            files.clearDeletedFileReferences(id);
+            assertThrows(BusinessException.class, () -> references.images("MESSAGE", 1L, url));
             assertFalse(files.hasReference(id));
             status.setRollbackOnly();
         });
+    }
+
+    /** 文件行已删除时，不能把待清理记录当作展示图片。 */
+    @Test
+    void rejectsMissingImageBeforeReplacingReferences() {
+        var references = new FileReferences(mock(FileMapper.class), mock(FileStore.class));
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> references.images("MESSAGE", 1L, "/blog/display-images/35"));
+        assertEquals(404, failure.getStatus());
+        assertEquals("NOT_FOUND", failure.getCode());
+    }
+
+    /** 在提交后、删除对象前另开事务保存图片，验证回滚和按原id重试。 */
+    @Test
+    void refusesNewReferenceDuringCleanupAndChecksExistingReferencesOnRetry() throws Exception {
+        var database = RelationsMySqlTestDatabase.connect();
+        var jdbc = database.jdbc();
+        var files = database.sessions().getMapper(FileMapper.class);
+        var references = database.fileReferences();
+        var transaction = database.transaction();
+        long id = transaction.execute(status -> {
+            jdbc.update("""
+                    INSERT INTO blog_file (uploader_id, original_name, object_key, mime_type, size_bytes)
+                    VALUES (1, 'race.png', 'publicimage/race.png', 'image/png', 1)
+                    """);
+            return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        });
+        var users = mock(IUserService.class);
+        var session = mock(SessionManager.class);
+        when(users.requireCurrent()).thenReturn(1L);
+        when(session.currentUserId()).thenReturn(1L);
+        var store = mock(FileStore.class);
+        var service = new FileServiceImpl(null, files, null, null, database.sessions().getMapper(UserMapper.class),
+                users, session, mock(AuthorizationProvider.class), null, store, null, null,
+                transaction.getTransactionManager());
+        var writer = new TransactionTemplate(transaction.getTransactionManager());
+        writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        writer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        String url = "/blog/display-images/" + id;
+        doAnswer(call -> {
+            BusinessException rejected = assertThrows(BusinessException.class, () -> writer.executeWithoutResult(status -> {
+                jdbc.update("INSERT INTO blog_music (title, audio_url, cover_url, status) VALUES (?, ?, ?, 0)",
+                        "并发引用", "https://example.org/race.mp3", url);
+                references.images("MUSIC_IMAGE", jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class), url);
+            }));
+            assertEquals(404, rejected.getStatus());
+            throw new BusinessException(503, "SERVICE_UNAVAILABLE", "模拟存储失败");
+        }).doNothing().when(store).delete(any());
+
+        BusinessException failed = assertThrows(BusinessException.class,
+                () -> transaction.executeWithoutResult(status -> service.delete(id)));
+        assertEquals(503, failed.getStatus());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM blog_music WHERE cover_url = ?", Integer.class, url));
+        assertFalse(files.hasReference(id));
+        assertNotNull(files.pendingDeletion(id, null));
+
+        // 模拟旧数据中的引用，解除后才能重试。
+        files.addReferences("MESSAGE", Long.toString(id), List.of(id));
+        BusinessException conflict = assertThrows(BusinessException.class,
+                () -> transaction.executeWithoutResult(status -> service.delete(id)));
+        assertEquals(409, conflict.getStatus());
+        assertEquals("RESOURCE_IN_USE", conflict.getCode());
+        assertTrue(files.hasReference(id));
+        references.clear("MESSAGE", id);
+        transaction.executeWithoutResult(status -> service.delete(id));
+        assertNull(files.pendingDeletion(id, null));
     }
 }

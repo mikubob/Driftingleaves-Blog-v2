@@ -21,4 +21,10 @@ public interface IPageViewService extends IService<BlogPageView> {
      * 批量删除浏览记录，单条也走此入口，所有数据库修改一起提交。
      */
     void deleteBatch(List<String> ids);
+
+    /** 永久删除文章时保留浏览记录并清空文章id。调用方须已锁定目标记录。 */
+    void clearArticle(long articleId);
+
+    /** 删除访客时保留浏览记录并清空访客id。调用方须已锁定目标记录。 */
+    void clearVisitor(long visitorId);
 }

@@ -1,0 +1,4 @@
+# 缩短 Windows 原生构建路径，避免 CMake 和 Ninja 超出路径限制。
+nodeLinker: hoisted
+allowBuilds:
+  esbuild: true

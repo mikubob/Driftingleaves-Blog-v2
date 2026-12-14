@@ -30,6 +30,26 @@
         ORDER BY create_time DESC, file_id DESC
     </select>
 
+    <!-- 加行锁查询文件记录，写引用与删文件共用此锁 -->
+    <select id="lockFile" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
+               size_bytes, create_time
+        FROM blog_file
+        WHERE file_id = #{id}
+        FOR UPDATE
+    </select>
+
+    <!-- 按上传者权限范围查询文件记录 -->
+    <select id="scopedFile" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
+               size_bytes, create_time
+        FROM blog_file
+        WHERE file_id = #{id}
+        <if test="uploader != null">
+            AND uploader_id = #{uploader}
+        </if>
+    </select>
+
     <sql id="lockFileIds">
         WHERE file_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
@@ -43,16 +63,6 @@
         FROM blog_file
         <include refid="lockFileIds"/>
     </select>
-
-    <select id="lockPendingFiles" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, storage_type, object_key
-        FROM blog_file_deletion
-        <include refid="lockFileIds"/>
-    </select>
-
-    <delete id="clearDeletedFileReferences">
-        DELETE FROM blog_file_reference WHERE file_id = #{id}
-    </delete>
 
     <delete id="clearReferences">
         DELETE FROM blog_file_reference WHERE source_type = #{type} AND source_key = #{key}

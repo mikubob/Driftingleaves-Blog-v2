@@ -21,7 +21,7 @@ def appProject = projectDir.toPath().resolve('../../..').normalize().toFile()
 def previewAssets = layout.buildDirectory.dir('generated/articlePreviewAssets')
 def bundleArticlePreview = tasks.register('bundleArticlePreview', Exec) {
   inputs.dir(new File(appProject, 'preview'))
-  inputs.files(new File(appProject, 'scripts/build-article-preview.mjs'), new File(appProject, 'package-lock.json'))
+  inputs.files(new File(appProject, 'scripts/build-article-preview.mjs'), new File(appProject, 'pnpm-lock.yaml'))
   outputs.dir(previewAssets)
   workingDir appProject
   commandLine 'node', 'scripts/build-article-preview.mjs',

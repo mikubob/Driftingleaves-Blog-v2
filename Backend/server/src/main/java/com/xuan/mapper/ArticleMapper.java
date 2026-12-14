@@ -5,14 +5,13 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogCategory;
-import com.xuan.entity.BlogFile;
 import com.xuan.entity.BlogTag;
 import com.xuan.model.ArticleFilter;
 import com.xuan.model.ArticleRow;
+import com.xuan.model.CommentNode;
 import com.xuan.vo.ArchiveVO;
 import com.xuan.vo.ArticlePublicVO.Navigation;
 import com.xuan.vo.AuthorPublicVO;
-import lombok.Data;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.ibatis.annotations.Mapper;
@@ -184,23 +183,6 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     Long lockCategory(@Param("id") long id);
 
     /**
-     * 加行锁查询文件记录，调用方按文件 ID 升序锁定且早于文章锁。
-     *
-     * @param id 文件 ID
-     * @return 文件记录，不存在时返回 null
-     */
-    BlogFile lockFile(@Param("id") long id);
-
-    /**
-     * 按上传者权限范围查询文件记录
-     *
-     * @param id 文件 ID
-     * @param uploader SELF 范围上传者 ID，ALL 范围为 null
-     * @return 范围内的文件记录，不存在或越界时返回 null
-     */
-    BlogFile scopedFile(@Param("id") long id, @Param("uploader") Long uploader);
-
-    /**
      * 更新文章可写资料，并在 SQL 中限制操作者作者范围。
      *
      * @param article 待更新的文章实体
@@ -218,14 +200,11 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     /** 清除回收时间，并保存恢复后的状态。 */
     int restore(@Param("article") BlogArticle article, @Param("author") Long author);
 
+    /** 清除文章的分类引用。 */
+    void clearCategory(@Param("id") long id);
+
     /** 根据文章id删除正文。 */
     void deleteContent(@Param("id") long id);
-
-    /** 根据文章id删除点赞。 */
-    void deleteLikes(@Param("id") long id);
-
-    /** 保留浏览明细并清除文章引用。 */
-    void clearViewArticle(@Param("id") long id);
 
     /**
      * 保存或更新文章 Markdown 正文及服务端渲染的安全 HTML
@@ -354,21 +333,6 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @return 评论节点列表
      */
     List<CommentNode> commentNodesByArticles(@Param("ids") List<Long> ids);
-
-    /**
-     * 评论可见性校验节点模型
-     */
-    @Data
-    class CommentNode {
-
-        private Long commentId;
-        private Long articleId;
-        private Long userId;
-        private Long parentId;
-        private Long rootId;
-        private Integer status;
-        private LocalDateTime createTime;
-    }
 
     /**
      * 批量查询文章标签时的关联投影

@@ -34,8 +34,8 @@
 
 - 所有接口要求有效管理端会话和 `:update` 权限，GET 另外要求 `:query`。权限的数据范围与各资源原有查询和编辑规则一致。
 - 菜单接口可带 `parentId` 查询参数，使用十进制字符串。省略表示根菜单。GET 和 PUT 使用相同父菜单范围。其余资源按完整后台列表排序，包括隐藏记录。
-- PUT 请求体示例为 `{"ids":["42","12","17"]}`。每条记录必须属于该范围且恰好出现一次。成功返回 `OK`，`data` 固定为 `null`。顺序变化时，服务端按提交顺序写入从 0 开始的排序值。
-- 参数无效返回 400，权限不足返回 403，缺少版本返回 428。排序范围的成员或顺序已变时返回 412，页面需重新加载后调整。
+- PUT 请求体示例为 `{"ids":["42","12","17"]}`。`ids` 必须为非空数组（即使当前列表为空也不能提交空数组），每项须为非空白的合法 ID 字符串，且该范围内每条记录恰好出现一次。成功返回 `OK`，`data` 固定为 `null`，不返回新版本（再次调整前需重新 GET 排序列表和版本）。顺序变化时，服务端按提交顺序写入从 0 开始的排序值。
+- 参数无效返回 400，权限不足返回 403，缺少版本返回 428。版本摘要覆盖排序范围、父 ID、各记录 ID 及实际 `sortOrder` 数值；成员、顺序或任一记录的排序值已变时均返回 412，页面需重新加载后调整。
 
 GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。
 
@@ -123,7 +123,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 #### 补充说明
 
-- 先验证 REGISTER 用途的邮箱验证码；新账号自动分配 member 角色；仅返回资料，不自动登录，不接受角色、状态或客户端 userId。
+- 先校验注册限流与图形验证码，再验证 REGISTER 用途的邮箱验证码（图形验证码失败不会消耗邮箱验证码）；新账号自动分配 member 角色；仅返回资料，不自动登录，不接受角色、状态或客户端 userId。
 - 用户名、邮箱或二者重复时，返回 [409/UNIQUE_CONFLICT 及对应字段提示](API.md#user-unique-conflict)。
 
 <a id="admin-api-2"></a>
@@ -372,7 +372,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `source` | string | 是 | [Path] 服务端已启用平台的大写标识；未知或未启用 404 |
-| `__Host-dl-oauth-browser` | string | 是（发起时可由后端新设） | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
+| `__Host-dl-oauth-browser` | string | 发起端处理回调时必填（登记端仅转发时不要求） | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
 | `state` | string | 是 | 与当前浏览器、平台和流程匹配，一次性 |
 | `code` | string | 成功时 | 所选平台 GET 回调授权码；适配器负责平台实际参数 |
 | `error` | string | 拒绝时 | 平台取消/错误标记，不透传平台说明 |
@@ -426,7 +426,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `ticket` | string | 是 | 回调得到的本站一次性票据；有效期 60 秒，不是平台 code 或本站 Token |
+| `ticket` | string | 是 | 回调得到的本站一次性票据，须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 400）；有效期 60 秒，不是平台 code 或本站 Token |
 | `__Host-dl-oauth-browser` | string | 是 | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
 | `X-Expected-User-Id` | string | 仅 BIND | [Header] 页面预期账号，使用十进制用户 ID。 |
 | `Origin` | string | 与 Referer 至少提供一项 | [Header] 匹配所属端 HTTPS Origin，缺失时按通用规则核对 Referer。 |
@@ -434,7 +434,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 请求参数样例：
 
 ```json
-{"ticket":"<one-time-ticket>"}
+{"ticket":"d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg"}
 ```
 
 #### 响应数据
@@ -877,7 +877,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"roleCodes":["member"],"permissionCodes":["blog:article:like"],"dataScopes":{"blog:article:like":"SELF",
+  "data": {"roleCodes":["member"],"permissionCodes":["blog:article:like","blog:comment:create","blog:comment:deleteOwn","blog:message:create","blog:message:deleteOwn"],"dataScopes":{"blog:article:like":"SELF",
     "blog:comment:create":"SELF","blog:comment:deleteOwn":"SELF","blog:message:create":"SELF",
     "blog:message:deleteOwn":"SELF"}},
   "errors": []
@@ -1282,7 +1282,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 响应数据样例：
 
-`Location: /api/v1/admin/menus/10`
+`Location: /api/v1/admin/menus/300`
 
 ```json
 {
@@ -1330,11 +1330,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `routeName` | string | 是，可为 null | D/M 非空且唯一，[A-Za-z][A-Za-z0-9_]* ≤64；B 必须 null |
 | `path` | string | 是，可为 null | D/M 以 / 起始的唯一内部路径 ≤255；无 ..、反斜线、协议、查询串、fragment；B 为 null |
 | `component` | string | 是，可为 null | D/M 为组件注册白名单键 ≤255，B 为 null |
-| `icon` | string | 是，可为 null | 图标白名单键 ≤64，默认 null |
+| `icon` | string | 是，可为 null | 图标白名单键 ≤64，须显式提交（可为 null） |
 | `permissionId` | string | 是，可为 null | D 必须 null；M/B 指向已存在权限 |
-| `sortOrder` | 整数 | 是 | 32 位整数，默认 0，升序 |
-| `isVisible` | 整数 | 是 | 0/1，默认 1；B 默认且必须 0 |
-| `keepAlive` | 整数 | 是 | 默认 0；仅 M 可为 1 |
+| `sortOrder` | 整数 | 是 | 32 位整数，不可为 null，升序 |
+| `isVisible` | 整数 | 是 | 0/1，不可为 null；B 必须为 0 |
+| `keepAlive` | 整数 | 是 | 0/1，不可为 null；仅 M 可为 1 |
 
 请求参数样例：
 
@@ -1550,7 +1550,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `password` | string | 是 | 8~64 个字符且 UTF-8 ≤72 字节；不去除首尾空白、不截断 |
 | `nickname` | string | 是 | 1~64 字符 |
 | `email` | string | 否 | 同本人资料，默认 null |
-| `avatar` | string | 否 | 仅外部 http(s)，默认 null |
+| `avatar` | string | 否 | 合法绝对 HTTP(S) 图片地址（允许本站公开展示图片，禁止附件 API 地址），≤2048 字符，默认 null |
 | `intro` | string | 否 | ≤500 字符，默认 null |
 | `status` | 整数 | 否 | 0 禁用、1 启用，默认 1；不接受 roleIds |
 
@@ -1614,7 +1614,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `nickname` | string | 是 | 1~64 字符 |
 | `email` | string | 是 | 合法邮箱，≤254 字符，唯一；仅当前未绑定时可传 null |
 | `emailCode` | string | 更换或首次绑定时必填 | 新邮箱收到的六位验证码 |
-| `avatar` | string | 是，可为 null | 仅外部 http(s) URL |
+| `avatar` | string | 是，可为 null | 合法绝对 HTTP(S) 图片地址（允许本站公开展示图片，禁止附件 API 地址），≤2048 字符 |
 | `intro` | string | 是，可为 null | ≤500 字符 |
 
 请求参数样例：
@@ -2093,8 +2093,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `roleId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `roleName` | string | 是 | 1~64 字符 |
-| `description` | string | 是，可为 null | ≤255 字符，默认 null |
-| `dataScope` | string | 是 | ALL/SELF，默认 SELF |
+| `description` | string | 是，可为 null | ≤255 字符，须显式提交（可为 null） |
+| `dataScope` | string | 是 | ALL/SELF，须显式提交 |
 
 请求参数样例：
 
@@ -2125,10 +2125,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- roleCode 不可改；dataScope 或 status 实际变化时撤销全部关联用户的所有会话（包含禁用用户），角色禁用后保留权限与菜单关联，重新启用不恢复旧 Token。
-- 仅修改 roleName/description 不撤销会话。管理员角色仍须满足最后有效管理员保护，不能缩为 SELF 或停用。
-
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换角色状态](#batch-roles-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- `roleCode` 不可改；`dataScope` 实际变化时撤销全部关联用户的所有会话（包含禁用用户），撤销失败则回滚数据库修改。
+- 仅修改 `roleName`/`description` 不撤销会话。管理员角色仍须满足最后有效管理员保护，不能缩为 SELF。
+- 本接口只修改资料，不接收 `status`，保留当前状态。状态统一使用[批量切换角色状态](#batch-roles-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
 
 <a id="api-26"></a>
 
@@ -2338,7 +2337,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `permissionCode` | string | 是 | ≤100 字符；模块:资源:动作，允许 admin:access 例外，创建后不可变 |
+| `permissionCode` | string | 是 | ≤100 字符；须匹配 `admin:access\|[a-z][a-z0-9]*:[a-z][A-Za-z0-9]*:[a-z][A-Za-z0-9]*`（首段不允许大写，各段不允许下划线或连字符），创建后不可变 |
 | `permissionName` | string | 是 | 1~64 字符 |
 | `module` | string | 是 | [a-z][a-z0-9_]{0,31} |
 | `description` | string | 否 | ≤255 字符，默认 null |
@@ -2401,7 +2400,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `permissionName` | string | 是 | 1~64 字符 |
 | `module` | string | 是 | [a-z][a-z0-9_]{0,31} |
-| `description` | string | 是，可为 null | ≤255 字符，默认 null |
+| `description` | string | 是，可为 null | ≤255 字符，须显式提交（可为 null） |
 
 请求参数样例：
 
@@ -2432,14 +2431,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- permissionCode 创建后不可改，PUT 不接受该字段。
-- 仅名称、模块或说明变化不撤销会话；status 实际变化（停用或重新启用）撤销经任意角色关联该权限的全部用户的所有会话，包含禁用用户、禁用角色的关联，同一用户去重。
-- 停用保留 sys_role_permission 和菜单门禁引用；实时授权和菜单查询排除禁用权限，重新启用不恢复旧 Token。同值 PUT 仍须校验版本，业务值相同可保留版本和会话。
-
-- 确认会话有效、账号启用且拥有两项权限后，校验版本。
-- 固定管理员保护权限停用受 LAST_ADMIN 约束。会话撤销失败返回 503，资料和状态均保持原值。授权和菜单变更后立即生效。
-
-  本接口只修改资料，保留当前 status。状态统一使用[批量切换权限状态](#batch-permissions-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- `permissionCode` 创建后不可改，PUT 不接受 `permissionCode` 或 `status`。
+- 确认会话有效、账号启用且拥有权限后校验版本；同值 PUT 仍须校验版本，业务值相同可保留原版本。仅修改名称、模块或说明不撤销会话。
+- 本接口只修改资料，保留当前 `status`。状态切换、最后管理员保护和关联会话撤销统一使用[批量切换权限状态](#batch-permissions-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
 
 <a id="admin-group-7"></a>
 
@@ -2675,9 +2669,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
 | `summary` | string | 否 | 0~500 字符，默认空串，不可为 null |
 | `categoryId` | string | 否 | 默认 null，非 null 必须存在 |
-| `coverUrl` | string | 否 | URL ≤2048，默认 null；内部文件只能引用当前文章上下文，创建时不可指定未知文章 ID |
+| `coverUrl` | string | 否 | URL ≤2048，默认 null；创建阶段正文和封面均不能引用本站文章附件 |
 | `articleType` | 整数 | 否 | 1 原创、2 转载、3 翻译，默认 1 |
-| `originalUrl` | string | 否 | 默认 null；转载/翻译必须提供合法 URL |
+| `originalUrl` | string | 否 | URL ≤2048，默认 null；非空时（含原创）须通过 URL 校验，转载/翻译必填 |
 | `visibility` | 整数 | 否 | 1 公开、2 私密，默认 1 |
 | `isTop` | 整数 | 否 | 0/1，默认 0 |
 | `allowComment` | 整数 | 否 | 0/1，默认 1 |
@@ -2713,10 +2707,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。创建并取得 ID 后再添加本站附件引用。
-
-- 创建成功返回详情 Location 与当前聚合 X-Revision；封面中的等价绝对本站附件 URL 保存为规范公开相对路径。
-- 后台详情的 coverUrl 也保留此规范写入值，HTML 内的本站附件属性则转换为后台文章上下文；后台预览封面需使用对应后台上下文并通过同源请求获取，不能向图片 URL 添加 Token。
+- 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。创建阶段正文和封面均不能引用任何本站文章附件，取得文章 ID 后再通过[编辑文章](#api-43)添加本站附件引用。
+- 创建成功返回详情 `Location` 与当前聚合 `X-Revision`。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
 
 <a id="api-43"></a>
 
@@ -2730,7 +2722,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 接口描述：编辑文章
 >
-> 访问权限：后台（`blog:article:update`，ALL/SELF）
+> 访问权限：后台（`blog:article:update`，ALL/SELF；已发布文章另需 `blog:article:publish` 及对应范围；引用本站文章附件时另需 `blog:file:query` 及对应范围）
 >
 > 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
@@ -2746,14 +2738,14 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 1~200 字符 |
 | `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
-| `summary` | string | 是 | 0~500 字符，默认空串，不可为 null |
-| `categoryId` | string | 是，可为 null | 默认 null，非 null 必须存在 |
-| `coverUrl` | string | 是，可为 null | URL ≤2048，默认 null；内部文件只能引用当前文章上下文，创建时不可指定未知文章 ID |
-| `articleType` | 整数 | 是 | 1 原创、2 转载、3 翻译，默认 1 |
-| `originalUrl` | string | 是，可为 null | 默认 null；转载/翻译必须提供合法 URL |
-| `visibility` | 整数 | 是 | 1 公开、2 私密，默认 1 |
-| `isTop` | 整数 | 是 | 0/1，默认 0 |
-| `allowComment` | 整数 | 是 | 0/1，默认 1 |
+| `summary` | string | 是 | 0~500 字符，须显式提交，不可为 null |
+| `categoryId` | string | 是，可为 null | 须显式提交，非 null 必须存在 |
+| `coverUrl` | string | 是，可为 null | 须显式提交，URL ≤2048；内部文件只能引用当前文章上下文，等价绝对本站附件 URL 规范化保存为公开相对路径 |
+| `articleType` | 整数 | 是 | 1 原创、2 转载、3 翻译，须显式提交 |
+| `originalUrl` | string | 是，可为 null | 须显式提交，URL ≤2048；非空时（含原创）须通过 URL 校验，转载/翻译必填 |
+| `visibility` | 整数 | 是 | 1 公开、2 私密，须显式提交 |
+| `isTop` | 整数 | 是 | 0/1，须显式提交 |
+| `allowComment` | 整数 | 是 | 0/1，须显式提交 |
 | `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
 | `tagIds` | string[] | 是 | ≤20 个，不重复且全部存在，空数组清空标签关联 |
 
@@ -2788,8 +2780,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 回收站不可编辑；当前已发布时还须 publish 权限及其数据范围。拒绝 status/authorId/publishTime/htmlContent 等服务端字段。
-- 保存时完整替换文章的标签关联，标签字典保留。引用的标签不存在时返回 `400/VALIDATION_ERROR`，文章资料、正文及原有关联都保留。
+- 回收站不可编辑；当前已发布时还须 `blog:article:publish` 权限及其数据范围。正文或封面引用本站文章附件时，还须具备 `blog:file:query`（缺少权限返回 `403/FORBIDDEN`），且文件存在、在文件查询范围内并确认存储对象可用（文件不存在或超出文件范围返回 `400/VALIDATION_ERROR`，存储不可用返回 `503/SERVICE_UNAVAILABLE`）。拒绝 `status`/`authorId`/`publishTime`/`htmlContent` 等服务端字段。
+- 保存时完整替换文章的标签关联，标签字典保留。引用的标签不存在时返回 `400/VALIDATION_ERROR`，文章资料、正文及原有关联都保留。后台详情返回 Markdown 原文（不含 `htmlContent`），封面中的等价绝对本站附件 URL 保存为规范公开相对路径。
 
 <a id="api-86"></a>
 
@@ -2827,7 +2819,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的 image/png 或 image/jpeg |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |
@@ -3056,8 +3048,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `categoryName` | string | 是 | 1~64，按库排序规则唯一 |
 | `slug` | string | 是 | ASCII slug ≤100，区分大小写唯一 |
-| `description` | string | 是，可为 null | ≤255，默认 null |
-| `sortOrder` | 整数 | 是 | 32 位整数，默认 0 |
+| `description` | string | 是，可为 null | ≤255，须显式提交（可为 null） |
+| `sortOrder` | 整数 | 是 | 32 位整数，须显式提交且不可为 null |
 
 请求参数样例：
 
@@ -3595,7 +3587,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `parentId` | string | 是 | 直接回复目标；根留言为 null |
 | `rootParentId` | string | 是 | 仅本人留言列表使用，管理端返回 null |
 | `page` | 整数 | 是 | 仅本人留言列表使用，管理端返回 null |
-| `author` | object | 是 | 留言作者的公开资料，可为 null |
+| `author` | object | 是 | 留言作者的公开资料（始终返回对象，内部属性按实际可空） |
 | `\|- userId` | string | 是 | 本站用户ID |
 | `\|- nickname` | string | 是 | 当前昵称 |
 | `\|- avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
@@ -3647,7 +3639,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/messages/{messageId}`
+> 请求路径：`/api/v1/admin/messages/{id}`
 >
 > 请求方式：`GET`
 >
@@ -3665,7 +3657,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `messageId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 留言 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/messages/301`
 
@@ -3774,13 +3766,13 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/messages/{messageId}/replies`
+> 请求路径：`/api/v1/admin/messages/{id}/replies`
 >
 > 请求方式：`POST`
 >
 > 接口描述：后台回复留言
 >
-> 访问权限：后台（`blog:message:review`，ALL）
+> 访问权限：后台（`blog:message:review`，ALL；手机 Bearer 另需 `blog:message:query` 的 ALL 范围）
 >
 > 成功状态：`201 Created`
 
@@ -3792,7 +3784,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `messageId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 留言 ID，十进制正整数字符串 |
 | `content` | string | 是 | 去首尾空白后非空；Markdown保留原文内部空白，1~2000 字 |
 | `contentFormat` | 整数 | 是 | 0 纯文本、1 Markdown |
 | `notifyReply` | 整数 | 是 | 0/1；见留言通知边界 |
@@ -3816,7 +3808,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"messageId":"301","parentId":null,"author":{"userId":"12","nickname":"落叶","avatar":null},
+  "data": {"messageId":"302","parentId":"301","author":{"userId":"12","nickname":"落叶","avatar":null},
     "location":"江苏省 南京市","userAgentOs":"Windows","userAgentBrowser":"Edge","content":"你好，欢迎交流。",
     "htmlContent":"<p>你好，欢迎交流。</p>","contentFormat":0,"status":1},
   "errors": []
@@ -3825,8 +3817,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 不要求图形验证码，也无需发送 X-Captcha-Id/X-Captcha-Code；仍须后台登录、blog:message:review 的 ALL 范围及用户/IP 限流。
-- 作者为当前后台用户，回复目标由路径指定，整组留言的私密设置不变，初始 `status=1`。父链必须允许展示，待审/驳回/占位目标409；message.enabled=false时拒绝。
+- 不要求图形验证码，也无需发送 X-Captcha-Id/X-Captcha-Code；仍须后台登录、`blog:message:review` 的 ALL 范围（手机 Bearer 须同时具备 `blog:message:query` 与 `blog:message:review` 的 ALL 范围）及用户/IP 限流。
+- 作者为当前后台用户，回复目标由路径指定，整组留言的私密设置不变，初始 `status=1`。父链记录不存在返回 `404/NOT_FOUND`，目标或其祖先未通过审核返回 `409/STATE_CONFLICT`；`message.enabled=false` 时返回 `409/STATE_CONFLICT`。
 - 不接受isAdminReply标志，展示管理员身份时实时核验有效角色。 创建成功不设置Location，通过响应ID及本人/后台详情入口定位。
 
 <a id="admin-group-11"></a>
@@ -4278,7 +4270,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `configKey` | string | 是 | [Path] 仅 site/comment/message，未知键 404 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
-| `configValue` | object | 是 | site: title/description/icp/publicSecurityRecord/startDate；comment或message: enabled/reviewRequired；完整白名单对象，UTF-8 ≤16KiB |
+| `configValue` | object | 是 | 完整白名单对象，UTF-8 ≤16 KiB。`site` 须精确包含 `title`（1~100 字）、`description`（0~500 字）、`icp`（0~100 字）、`publicSecurityRecord`（0~100 字，以上字符串去首尾空白按 Unicode 字符计长）和 `startDate`（`null` 或合法 `YYYY-MM-DD`，年份 0001~9999）；`comment`/`message` 须精确包含布尔值 `enabled` 与 `reviewRequired` |
 | `description` | string | 是，可为 null | ≤255 字符 |
 | `isPublic` | 整数 | 是 | site 为 0/1；comment/message 必须 0 |
 
@@ -4313,7 +4305,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 完整替换值；site={title,description,icp,publicSecurityRecord,startDate}，comment/message={enabled,reviewRequired}且isPublic必须0；未知内外字段400。
+- 完整替换值；`site={title,description,icp,publicSecurityRecord,startDate}`，`comment`/`message={enabled,reviewRequired}` 且 `isPublic` 必须为 0；未知内外字段、类型或长度/日期非法返回 `400/VALIDATION_ERROR`。
 
 <a id="admin-group-13"></a>
 
@@ -4345,7 +4337,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `pageSize` | 整数 | 否 | 默认 10，范围 1~100 |
 | `keyword` | string | 否 | 可选 1~255 字，匹配原始文件名或存储文件名中的字面内容，不按 SQL 通配符解释 |
 | `uploaderId` | string | 否 | 可选，上传者筛选，不扩大 SELF |
-| `mimeType` | string | 否 | 可选 ≤100，按已确认 MIME 类型筛选 |
+| `mimeType` | string | 否 | 可选，去首尾空白后 1~100 字符，按已确认 MIME 类型筛选 |
 
 请求参数样例：`/api/v1/admin/files?page=1&pageSize=10`
 
@@ -4555,7 +4547,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的 image/png 或 image/jpeg |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |
@@ -4712,10 +4704,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `nickname` | string | 是 | 公开昵称，1~64 字 |
 | `tagline` | string | 是 | 个人标签或一句话介绍，最多 100 字，可为空串 |
 | `description` | string | 是，可为 null | 公开简介，null 表示清空，1~500 字 |
-| `avatar` | string | 是，可为 null | 公开头像，HTTP(S) 图片地址 |
-| `website` | string | 是，可为 null | 个人网站，HTTP(S) 链接 |
+| `avatar` | string | 是，可为 null | 公开头像，非 null 时 1~2048 字符的 HTTP(S) 图片地址 |
+| `website` | string | 是，可为 null | 个人网站，非 null 时 1~2048 字符的 HTTP(S) 链接 |
 | `publicEmail` | string | 是，可为 null | ≤254，合法联系邮箱；明确自愿公开，不自动读取登录邮箱 |
-| `githubUrl` | string | 是，可为 null | GitHub主页，HTTP(S) 链接 |
+| `githubUrl` | string | 是，可为 null | GitHub主页，非 null 时 1~2048 字符的 HTTP(S) 链接 |
 | `location` | string | 是，可为 null | 自愿公开的所在地，1~100 字 |
 
 请求参数样例：
@@ -4746,7 +4738,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 固定profileId=1。展示资料与登录资料独立，只有publicEmail可公开；禁止从sys_user.email自动补全。头像和URL遵守公开资源约束。
-- 首次设置前也要先用 GET 获取空资料的版本，再用 PUT 创建或完整替换资料。成功均返回 200。
+- 首次设置前也要先用 GET 获取空资料的版本，再用 PUT 创建或完整替换资料。成功均返回 200；管理保护检查点未初始化时返回 `503/SERVICE_UNAVAILABLE`。
 
 <a id="api-92"></a>
 
@@ -4816,7 +4808,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/home/social-links/{socialId}`
+> 请求路径：`/api/v1/admin/home/social-links/{id}`
 >
 > 请求方式：`GET`
 >
@@ -4834,7 +4826,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `socialId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 社交链接 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/home/social-links/21`
 
@@ -4882,8 +4874,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `name` | string | 是 | 社交平台或链接名称，1~64 字 |
-| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或前端注册图标键，禁止任意HTML |
-| `url` | string | 是 | 外部HTTP(S)目标链接，邮箱链接可使用经过校验的mailto:邮箱 |
+| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`），禁止任意HTML |
+| `url` | string | 是 | 1~2048 字符；外部 HTTP(S) 目标链接，或经过校验的 `mailto:` 单一邮箱（邮箱 ≤254 字符，不接受查询参数或 `#` 片段） |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 | `status` | 整数 | 是 | 0 隐藏、1 展示 |
 
@@ -4922,7 +4914,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/home/social-links/{socialId}`
+> 请求路径：`/api/v1/admin/home/social-links/{id}`
 >
 > 请求方式：`PUT`
 >
@@ -4940,11 +4932,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `socialId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 社交链接 ID，十进制正整数字符串 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `name` | string | 是 | 社交平台或链接名称，1~64 字 |
-| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或前端注册图标键，禁止任意HTML |
-| `url` | string | 是 | 外部HTTP(S)目标链接，邮箱链接可使用经过校验的mailto:邮箱 |
+| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`），禁止任意HTML |
+| `url` | string | 是 | 1~2048 字符；外部 HTTP(S) 目标链接，或经过校验的 `mailto:` 单一邮箱（邮箱 ≤254 字符，不接受查询参数或 `#` 片段） |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 
 请求参数样例：
@@ -5058,7 +5050,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/cv/experiences/{experienceId}`
+> 请求路径：`/api/v1/admin/cv/experiences/{id}`
 >
 > 请求方式：`GET`
 >
@@ -5076,7 +5068,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `experienceId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 经历 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/cv/experiences/31`
 
@@ -5126,7 +5118,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `experienceType` | 整数 | 是 | 0 教育、1 工作或实习、2 项目 |
 | `title` | string | 是 | 学校、公司或项目名称，1~200 字 |
 | `subtitle` | string | 是，可为 null | 专业、职位或项目角色，1~200 字 |
-| `logoUrl` | string | 是，可为 null | 公开 HTTP(S) 图片地址 |
+| `logoUrl` | string | 是，可为 null | 非 null 时 1~2048 字符的公开 HTTP(S) 图片地址 |
 | `content` | string | 是 | 非空Markdown，UTF-8最多65535字节 |
 | `startDate` | string | 是 | 合法YYYY-MM-DD，1000~9999年 |
 | `endDate` | string | 是，可为 null | 结束日期不得早于开始；null表示至今（YYYY-MM-DD） |
@@ -5169,7 +5161,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/cv/experiences/{experienceId}`
+> 请求路径：`/api/v1/admin/cv/experiences/{id}`
 >
 > 请求方式：`PUT`
 >
@@ -5187,12 +5179,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `experienceId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 经历 ID，十进制正整数字符串 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `experienceType` | 整数 | 是 | 0 教育、1 工作或实习、2 项目 |
 | `title` | string | 是 | 学校、公司或项目名称，1~200 字 |
 | `subtitle` | string | 是，可为 null | 专业、职位或项目角色，1~200 字 |
-| `logoUrl` | string | 是，可为 null | 公开 HTTP(S) 图片地址 |
+| `logoUrl` | string | 是，可为 null | 非 null 时 1~2048 字符的公开 HTTP(S) 图片地址 |
 | `content` | string | 是 | 非空Markdown，UTF-8最多65535字节 |
 | `startDate` | string | 是 | 合法YYYY-MM-DD，1000~9999年 |
 | `endDate` | string | 是，可为 null | 结束日期不得早于开始；null表示至今（YYYY-MM-DD） |
@@ -5300,7 +5292,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/cv/skills/{skillId}`
+> 请求路径：`/api/v1/admin/cv/skills/{id}`
 >
 > 请求方式：`GET`
 >
@@ -5318,7 +5310,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `skillId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 技能 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/cv/skills/41`
 
@@ -5367,7 +5359,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `name` | string | 是 | 技能名称，1~64 字 |
 | `description` | string | 是，可为 null | 技能描述，1~500 字 |
-| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或注册图标键 |
+| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`） |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 | `status` | 整数 | 是 | 0 隐藏、1 展示 |
 
@@ -5406,7 +5398,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/cv/skills/{skillId}`
+> 请求路径：`/api/v1/admin/cv/skills/{id}`
 >
 > 请求方式：`PUT`
 >
@@ -5424,11 +5416,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `skillId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 技能 ID，十进制正整数字符串 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `name` | string | 是 | 技能名称，1~64 字 |
 | `description` | string | 是，可为 null | 技能描述，1~500 字 |
-| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或注册图标键 |
+| `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`） |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 
 请求参数样例：
@@ -5540,7 +5532,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/music/{musicId}`
+> 请求路径：`/api/v1/admin/music/{id}`
 >
 > 请求方式：`GET`
 >
@@ -5558,7 +5550,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `musicId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 音乐 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/music/51`
 
@@ -5591,7 +5583,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 接口描述：创建音乐
 >
-> 访问权限：后台（`blog:music:create`，ALL）
+> 访问权限：后台（`blog:music:create`，ALL；引用本站音乐文件时另需 `blog:file:query` 及对应范围）
 >
 > 成功状态：`201 Created`
 >
@@ -5608,9 +5600,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
-| `coverUrl` | string | 是，可为 null | 外部HTTP(S)封面或规范音乐文件路径 |
-| `audioUrl` | string | 是 | 外部HTTP(S)音频或规范音乐文件路径；外链保存不触发下载 |
-| `lyricUrl` | string | 是，可为 null | 外部HTTP(S)歌词或规范音乐文件路径；无歌词时为 null |
+| `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
+| `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
+| `lyricUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 歌词或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；无歌词时为 null |
 | `lyricType` | string | 是，可为 null | lrc/json/txt；必须与lyricUrl同时为空或同时非空 |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 | `status` | 整数 | 是 | 0 隐藏、1 展示 |
@@ -5643,7 +5635,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- lyricUrl与lyricType同时为空或同时非空；durationSeconds可为 null。使用独立上传服务的外部资源时，运营者自行确保URL可公开播放，不接受本站私密附件路径。
+- `lyricUrl` 与 `lyricType` 同时为空或同时非空；`durationSeconds` 可为 null。使用独立上传服务的外部资源时，运营者自行确保 URL 可公开播放，不接受本站私密附件路径。
+- 引用本站音乐文件（`/api/v1/blog/music/files/{fileId}/content`）时（无论 `status` 为隐藏还是展示），须具备 `blog:file:query` 权限并检查 ALL/SELF 文件范围；封面须为图片、音频须为音频、歌词文件扩展名须与 `lyricType` 一致，同时校验存储对象可用。文件不存在、超出文件范围或类型不匹配返回 `400/VALIDATION_ERROR`，缺少文件查询权限返回 `403/FORBIDDEN`，存储不可用返回 `503/SERVICE_UNAVAILABLE`。
 
 <a id="api-124"></a>
 
@@ -5651,13 +5644,13 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/music/{musicId}`
+> 请求路径：`/api/v1/admin/music/{id}`
 >
 > 请求方式：`PUT`
 >
 > 接口描述：修改音乐
 >
-> 访问权限：后台（`blog:music:update`，ALL）
+> 访问权限：后台（`blog:music:update`，ALL；引用本站音乐文件时另需 `blog:file:query` 及对应范围）
 >
 > 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
@@ -5669,14 +5662,14 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `musicId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 音乐 ID，十进制正整数字符串 |
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
-| `coverUrl` | string | 是，可为 null | 外部HTTP(S)封面或规范音乐文件路径 |
-| `audioUrl` | string | 是 | 外部HTTP(S)音频或规范音乐文件路径；外链保存不触发下载 |
-| `lyricUrl` | string | 是，可为 null | 外部HTTP(S)歌词或规范音乐文件路径；无歌词时为 null |
+| `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
+| `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
+| `lyricUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 歌词或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；无歌词时为 null |
 | `lyricType` | string | 是，可为 null | lrc/json/txt；必须与lyricUrl同时为空或同时非空 |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
 
@@ -5710,7 +5703,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 完整替换；隐藏后立即从公开列表消失，不等于删除外部存储对象。
+- 完整替换；隐藏后立即从公开列表消失，不等于删除外部存储对象。引用本站音乐文件时（即使曲目处于隐藏状态）同样执行 `blog:file:query` 权限/范围、文件类型与存储可用性校验，规则同[创建音乐](#api-123)。
 
 - 本接口只修改资料，保留当前 status。状态统一使用[批量切换音乐状态](#batch-music-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
 
@@ -5788,7 +5781,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/rss-subscriptions/{subscriptionId}`
+> 请求路径：`/api/v1/admin/rss-subscriptions/{id}`
 >
 > 请求方式：`GET`
 >
@@ -5806,7 +5799,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `subscriptionId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 订阅 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/rss-subscriptions/401`
 
@@ -5912,7 +5905,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/visitors/{visitorId}`
+> 请求路径：`/api/v1/admin/visitors/{id}`
 >
 > 请求方式：`GET`
 >
@@ -5930,7 +5923,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `visitorId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 访客 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/visitors/501`
 
@@ -6150,7 +6143,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 按UTC日期ASC补全每一天，无数据为字符串0。begin/end默认UTC今天；站点筛选不改变日边界。
+- 按 UTC 统计周期起始日升序返回（日/月/年按对应周期递增），缺失周期补零，无数据为字符串 `"0"`。`begin`/`end` 默认 UTC 今天；站点筛选不改变周期边界。
 
 <a id="api-148"></a>
 
@@ -6198,7 +6191,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": [{"date":"2026-10-30","newVisitorCount":"2","cumulativeNewVisitorCount":"4"}],
+  "data": [{"date":"2026-10-30","newVisitorCount":"2","cumulativeNewVisitorCount":"2"}],
   "errors": []
 }
 ```
@@ -6398,8 +6391,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `page` | 整数 | 否 | 默认1，1~100000 |
 | `pageSize` | 整数 | 否 | 默认10，1~100 |
 | `userId` | string | 否 | 操作人筛选 |
-| `operationType` | string | 否 | ASCII类型精确匹配，1~32 字 |
-| `operationTarget` | string | 否 | ASCII模块精确匹配，1~100 字 |
+| `operationType` | string | 否 | 精确匹配，须满足 `[A-Za-z0-9:_-]{1,32}` |
+| `operationTarget` | string | 否 | 精确匹配，须满足 `[A-Za-z0-9:_-]{1,100}` |
 | `targetId` | string | 否 | 目标资源 |
 | `result` | 整数 | 否 | 0 失败、1 成功 |
 | `begin` | string | 否 | operationTime含下界（UTC 时间） |
@@ -6452,7 +6445,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/operation-logs/{logId}`
+> 请求路径：`/api/v1/admin/operation-logs/{id}`
 >
 > 请求方式：`GET`
 >
@@ -6468,7 +6461,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `logId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 操作日志 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/operation-logs/701`
 
@@ -6637,7 +6630,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 权限检查不因目标已处于同状态而省略。
 
-超时或响应丢失先重新查询确认；删除后重放返回 404，旧版本重放返回 412，不承诺通用幂等键。
+超时或响应丢失先重新查询确认；除存在待清理对象的文件删除可按原 ID 重试（见[批量删除文件](#batch-file-delete)）外，删除后重放返回 404，旧版本重放返回 412，不承诺通用幂等键。
 
 <a id="api-44"></a>
 
@@ -6647,13 +6640,13 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 `PUT /api/v1/admin/articles/batch-status`
 
-- 权限：`blog:article:publish`，逐篇检查 ALL/SELF
+- 权限：`blog:article:publish`，逐篇检查 ALL/SELF；目标状态为发布且引用本站文章附件时，另需 `blog:file:query` 及对应文件范围
 - 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 发布、2 下架）。
 - 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
 
-按[业务规则](API_CONTRACT.md#model-12-4)逐篇检查正文、来源、关联和文件可用性。
-回收站文章不得操作；草稿不能直接下架。
-首次发布各自写服务端发布时间，重发保留原首次时间；首次公开发布通知仅在整批提交后触发，不因同状态重放重复发送。
+回收站文章不得操作；草稿不能直接下架（返回 `409/STATE_CONFLICT`）。
+仅在目标状态为发布（`status=1`）时按[业务规则](API_CONTRACT.md#model-12-4)逐篇检查正文可发布性、来源链接及附件可用性（引用本站附件还需 `blog:file:query` 权限与文件范围）；下架（`status=2`）不执行可发布性与附件检查。
+首次发布各自写服务端发布时间，重发保留原首次时间；仅文章首次发布且当时可见性为公开（`visibility=1`）时在整批提交后触发订阅通知（首次私密发布已写入发布时间，后续再改公开或重发不触发通知）。
 
 <a id="api-45"></a>
 
@@ -6744,7 +6737,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 `PUT /api/v1/admin/comments/batch-review`
 
-- 权限：`blog:comment:review`；SELF 按每条评论所属文章的 authorId 检查
+- 权限：`blog:comment:review`；SELF 按每条评论所属文章的 authorId 检查（手机 Bearer 另需 `blog:comment:query`，查询与审核范围取交集，任一为 SELF 均限本人文章）
 - 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 通过、2 驳回）。
 - 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
 
@@ -6775,11 +6768,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 `PUT /api/v1/admin/messages/batch-review`
 
-- 权限：`blog:message:review`（ALL）
+- 权限：`blog:message:review`（ALL；手机 Bearer 须同时具备 `blog:message:query` 与 `blog:message:review` 的 ALL 范围）
 - 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 通过、2 驳回）。
 - 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
 
-- 按[业务规则](API_CONTRACT.md#model-12-10)的完整父链与私密性规则，占位不可复活；只变更所选节点。
+- 按[业务规则](API_CONTRACT.md#model-12-10)的完整父链与私密性规则执行，只变更所选节点；记录不存在返回 `404/NOT_FOUND`。
 - 通过校验基于整批拟提交的最终状态：被选中且本次通过的祖先可满足子节点条件，未选中的隐藏祖先仍导致整批 409，不由请求数组顺序决定结果。
 - 实际从非通过变为通过的节点在整批提交后通知，不泄露悄悄话原文。
 
@@ -6795,7 +6788,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-不要求版本，按[业务规则](API_CONTRACT.md#model-12-10)，物理清理目标与全部后代，含悄悄话、其他作者回复。
+不要求版本，按[业务规则](API_CONTRACT.md#model-12-10)，物理清理目标与全部后代，含悄悄话、其他作者回复，并同步解除对应的本站文件引用关系（不直接删除文件对象）。
 全部显式 ID 先校验，再对重叠分支求并集并按子到父清理；任一原始目标不存在整批 404。
 关闭留言开关不阻止历史清理。
 
@@ -6814,7 +6807,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 可物理删除任一状态的友链。
 - 若友链已绑定账号，[本人申请查询](API_BLOG.md#link-application-get)随即不再返回该申请。
 - 申请名额释放，当日已用次数保留，申请人可在剩余额度内重新提交。
-- 展示中的记录从公开列表移除，外部站点和图标资源不受影响。
+- 展示中的记录从公开列表移除，同步解除对应的本站文件引用关系（不直接删除文件对象），外部站点和图标资源不受影响。
 - 任一目标已删除或版本不符时整批失败。当前后台单条删除按钮检查 `blog:link:delete`，多选删除按钮额外要求 `ALL`。
 
 <a id="api-84"></a>
@@ -6873,7 +6866,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-9)，删除后各公开端不再显示这些链接；不修改站长资料，不删除外部图标。
+按[业务规则](API_CONTRACT.md#model-12-9)，删除后各公开端不再显示这些链接，并同步解除对应的本站文件引用关系（不直接删除文件对象）；不修改站长资料，不删除外部图标。
 
 <a id="api-102"></a>
 
@@ -6887,7 +6880,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-9)，允许混选教育、工作和项目类型，不修改其他经历或站长资料。
+按[业务规则](API_CONTRACT.md#model-12-9)，允许混选教育、工作和项目类型，并同步解除对应的本站文件引用关系（不直接删除文件对象），不修改其他经历或站长资料。
 
 <a id="api-108"></a>
 
@@ -6901,7 +6894,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-9)，删除后不再展示这些技能，不删除外部图标或改写其他技能排序。
+按[业务规则](API_CONTRACT.md#model-12-9)，删除后不再展示这些技能，并同步解除对应的本站文件引用关系（不直接删除文件对象），不删除外部图标或改写其他技能排序。
 
 <a id="api-125"></a>
 
@@ -6915,7 +6908,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-11)，只删除曲目和歌词元数据，从播放列表移除曲目，不下载或删除外部音频、歌词与封面。
+按[业务规则](API_CONTRACT.md#model-12-11)，只删除曲目和歌词元数据并同步解除对应的本站文件引用关系（不直接删除文件对象），从播放列表移除曲目，不下载或删除外部音频、歌词与封面。
 
 <a id="api-133"></a>
 
@@ -6961,7 +6954,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）和 `blockedUntil`。
 - 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
 
-- 使用各记录已保存的封禁 IP，首次设置时固定为该记录最近的可信客户端 IP。
+- 仅当前封禁仍然生效时复用已保存的封禁 IP；首次封禁或原封禁已过期后重新封禁时，均重新选取该记录最近的可信客户端 IP。
 - 无可用地址返回 `400/VALIDATION_ERROR`，整批回滚。
 - 所选记录使用同一个 `blockedUntil`，明确传 `null` 表示永久。
 - 该地址的公开站点 API 返回 `403/ACCESS_BLOCKED`，包括内容读取、评论及留言。
@@ -7113,9 +7106,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 重新校验权限、存在性及每项版本后才能写入。
 - 任一目标仍被文章（含回收站）、评论、上传文件或留言引用，返回 `409/RESOURCE_IN_USE`，整批保留；须先按各模块规则处理引用，不能以删除用户为由自动删除内容。
 - 删除后的整批结果必须保留最后有效管理员，否则 `409/LAST_ADMIN`。
-- 应用清理角色关联、OAuth 绑定、点赞、友链申请额度及邮件订阅。
+- 应用清理角色关联、OAuth 绑定、点赞、友链申请额度、邮件订阅及用户头像对应的本站文件引用关系（不直接删除文件对象）。
 - 友链保留并清除申请人，浏览记录和操作日志保留并将 userId 置 null。
-- 删除前撤销所有目标用户的会话；撤销或成功审计失败则数据库整批回滚，已撤销会话不恢复。
+- 事务内完成关联清理、用户删除及最后有效管理员校验后，在事务提交前撤销所有目标用户的会话；撤销或成功审计失败则数据库整批回滚，已撤销会话不恢复。
 - 审计记录所选 ID 和数量，不记录密码、Token、OAuth 身份。
 - 删除后重新统计，文章点赞数按剩余点赞明细计算。
 

@@ -105,7 +105,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FileVO detail(long id) {
-        return view(requireFile(articleMapper.scopedFile(id, requireAdmin("query"))));
+        return view(requireFile(fileMapper.scopedFile(id, requireAdmin("query"))));
     }
 
     /**
@@ -208,7 +208,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent original(long id) {
-        BlogFile file = readOnly(() -> requireFile(articleMapper.scopedFile(id, requireAdmin("query"))));
+        BlogFile file = readOnly(() -> requireFile(fileMapper.scopedFile(id, requireAdmin("query"))));
         return content(file);
     }
 
@@ -217,7 +217,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent displayImage(long id) {
-        BlogFile file = readOnly(() -> requireFile(articleMapper.scopedFile(id, null)));
+        BlogFile file = readOnly(() -> requireFile(fileMapper.scopedFile(id, null)));
         if (!fileStore.isPublicImage(file)) {
             throw missing();
         }
@@ -239,9 +239,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         // 锁住操作者和目标文件，再检查删除权限和范围。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("delete");
-        articleMapper.lockFile(id);
+        fileMapper.lockFile(id);
         Long scope = requireAdmin("delete");
-        BlogFile row = articleMapper.scopedFile(id, scope);
+        BlogFile row = fileMapper.scopedFile(id, scope);
         boolean retry = row == null;
         if (retry) {
             row = requireFile(fileMapper.pendingDeletion(id, scope));
@@ -258,7 +258,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
         // 文件记录和审计日志一起提交，提交后才删除对象。
         scope = requireAdmin("delete");
-        requireFile(articleMapper.scopedFile(id, scope));
+        requireFile(fileMapper.scopedFile(id, scope));
         fileMapper.addPendingDeletion(row);
         fileMapper.deleteScoped(id, scope);
         deleteAfterCommit(row);
@@ -273,10 +273,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 fileStore.delete(file);
                 TransactionTemplate cleanup = new TransactionTemplate(transactionManager);
                 cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                cleanup.executeWithoutResult(status -> {
-                    fileMapper.removePendingDeletion(file.getFileId());
-                    fileMapper.clearDeletedFileReferences(file.getFileId());
-                });
+                cleanup.executeWithoutResult(status -> fileMapper.removePendingDeletion(file.getFileId()));
             }
         });
     }
@@ -287,7 +284,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     public FileContent attachment(long articleId, long fileId, boolean admin) {
         BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(articleMapper.scopedFile(fileId, admin ? requireAdmin("query") : null));
+            BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, admin ? requireAdmin("query") : null));
             ArticleRow article = admin ? articleMapper.scoped(articleId, articleScope(), false)
                     : articleMapper.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
             if (article == null) {
@@ -307,7 +304,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     public FileContent musicAttachment(long fileId) {
         BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(articleMapper.scopedFile(fileId, null));
+            BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, null));
             if (!musicMapper.hasPublicFileReference(fileId)) {
                 throw missing();
             }

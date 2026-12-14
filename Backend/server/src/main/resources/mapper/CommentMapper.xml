@@ -46,7 +46,7 @@
     </select>
 
     <!-- 分页查询文章下对当前读者可见的顶层根评论节点，按时间倒序排列 -->
-    <select id="visibleRootPage" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="visibleRootPage" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, article_id, user_id, parent_id, root_id, status, create_time
         FROM blog_comment
         WHERE article_id = #{article}
@@ -61,7 +61,7 @@
     </select>
 
     <!-- 批量查询文章下指定根评论的全部回复节点，走 idx_comment_root 索引 -->
-    <select id="nodesByRoots" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="nodesByRoots" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, article_id, user_id, parent_id, root_id, status, create_time
         FROM blog_comment
         WHERE article_id = #{article}
@@ -73,7 +73,7 @@
     </select>
 
     <!-- 查询单棵评论会话树（根节点及全部回复），分别走主键与 idx_comment_root 索引 -->
-    <select id="treeNodes" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="treeNodes" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, article_id, user_id, parent_id, root_id, status, create_time
         FROM blog_comment
         WHERE article_id = #{article}
@@ -87,7 +87,7 @@
     </select>
 
     <!-- 查询目标评论的父链和回复分支，不读取同会话里的兄弟分支。 -->
-    <select id="publicReplyBranch" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="publicReplyBranch" resultType="com.xuan.model.CommentNode">
         WITH RECURSIVE ancestors (comment_id, parent_id) AS (
             SELECT comment_id, parent_id FROM blog_comment WHERE comment_id = #{parentId} AND article_id = #{article}
             UNION DISTINCT
@@ -107,7 +107,7 @@
     </select>
 
     <!-- 批量查询文章下多棵评论会话树（根节点及全部回复），供本人评论列表计算可见性 -->
-    <select id="treeNodesByRoots" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="treeNodesByRoots" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, article_id, user_id, parent_id, root_id, status, create_time
         FROM blog_comment
         WHERE article_id = #{article}
@@ -127,7 +127,7 @@
     </select>
 
     <!-- 加行锁查询单棵评论会话树节点，按主键升序加锁，调用方须先持有文章锁 -->
-    <select id="lockTree" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="lockTree" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, parent_id, status
         FROM blog_comment
         WHERE article_id = #{article}

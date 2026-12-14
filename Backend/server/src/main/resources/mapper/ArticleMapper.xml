@@ -152,7 +152,7 @@
     </select>
 
     <!-- 加行锁查询文章下的全部评论节点，调用方须先持有文章锁 -->
-    <select id="lockComments" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="lockComments" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, parent_id, status
         FROM blog_comment
         WHERE article_id = #{id}
@@ -316,26 +316,6 @@
         FOR SHARE
     </select>
 
-    <!-- 加行锁查询文件记录，写引用与删文件共用此锁 -->
-    <select id="lockFile" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
-        FROM blog_file
-        WHERE file_id = #{id}
-        FOR UPDATE
-    </select>
-
-    <!-- 按上传者权限范围查询文件记录 -->
-    <select id="scopedFile" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
-        FROM blog_file
-        WHERE file_id = #{id}
-        <if test="uploader != null">
-            AND uploader_id = #{uploader}
-        </if>
-    </select>
-
     <!-- 完整更新文章可写字段，显式写入可空字段并限制操作者作者范围 -->
     <update id="updateArticle">
         UPDATE blog_article
@@ -392,19 +372,6 @@
         DELETE FROM blog_article_content
         WHERE article_id = #{id}
     </delete>
-
-    <!-- 永久删除文章前清理点赞 -->
-    <delete id="deleteLikes">
-        DELETE FROM blog_article_like
-        WHERE article_id = #{id}
-    </delete>
-
-    <!-- 永久删除文章前清空浏览明细中的文章id，保留浏览记录 -->
-    <update id="clearViewArticle">
-        UPDATE blog_page_view
-        SET article_id = NULL
-        WHERE article_id = #{id}
-    </update>
 
     <!-- 保存或覆盖文章 Markdown 正文及服务端清理后的 HTML -->
     <insert id="saveContent">
@@ -550,7 +517,7 @@
     </select>
 
     <!-- 查询文章下全部评论节点，用于父链可见性校验 -->
-    <select id="commentNodes" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="commentNodes" resultType="com.xuan.model.CommentNode">
         SELECT comment_id, user_id, parent_id, status
         FROM blog_comment
         WHERE article_id = #{id}
@@ -558,7 +525,7 @@
     </select>
 
     <!-- 批量查询多篇文章的评论节点 -->
-    <select id="commentNodesByArticles" resultType="com.xuan.mapper.ArticleMapper$CommentNode">
+    <select id="commentNodesByArticles" resultType="com.xuan.model.CommentNode">
         SELECT article_id, comment_id, parent_id, status
         FROM blog_comment
         WHERE article_id IN
@@ -567,4 +534,10 @@
         </foreach>
     </select>
 
+    <!-- 删除分类前清空文章的分类id，保留文章 -->
+    <update id="clearCategory">
+        UPDATE blog_article
+        SET category_id = NULL, update_time = update_time
+        WHERE category_id = #{id}
+    </update>
 </mapper>

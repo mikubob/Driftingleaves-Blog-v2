@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -33,6 +34,13 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
+
+    /** 永久删除文章时清理点赞。 */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteByArticle(long articleId) {
+        articleLikeMapper.deleteByArticle(articleId);
+    }
 
     /**
      * 查询本人对公开文章的点赞状态，在同一个只读事务中检查文章和点赞记录，不要求点赞权限。

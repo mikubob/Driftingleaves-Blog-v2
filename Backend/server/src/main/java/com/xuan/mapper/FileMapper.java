@@ -38,14 +38,25 @@ public interface FileMapper extends BaseMapper<BlogFile> {
      */
     int deleteScoped(@Param("id") long id, @Param("uploader") Long uploader);
 
+    /**
+     * 加行锁查询文件记录，调用方按文件 ID 升序锁定且早于文章锁。
+     *
+     * @param id 文件 ID
+     * @return 文件记录，不存在时返回 null
+     */
+    BlogFile lockFile(@Param("id") long id);
+
+    /**
+     * 按上传者权限范围查询文件记录
+     *
+     * @param id 文件 ID
+     * @param uploader SELF 范围上传者 ID，ALL 范围为 null
+     * @return 范围内的文件记录，不存在或越界时返回 null
+     */
+    BlogFile scopedFile(@Param("id") long id, @Param("uploader") Long uploader);
+
     /** 按id顺序锁定一批文件。 */
     List<BlogFile> lockFiles(@Param("ids") List<Long> ids);
-
-    /** 锁住等待存储清理的文件，用于检查展示图片。 */
-    List<BlogFile> lockPendingFiles(@Param("ids") List<Long> ids);
-
-    /** 清除物理删除成功前新登记的展示图片引用。 */
-    void clearDeletedFileReferences(@Param("id") long id);
 
     /** 按文件id检查站内引用。 */
     boolean hasReference(@Param("fileId") long fileId);

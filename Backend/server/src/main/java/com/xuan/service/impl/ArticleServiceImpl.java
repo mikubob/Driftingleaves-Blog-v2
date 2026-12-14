@@ -30,11 +30,12 @@ import com.xuan.entity.BlogTag;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper.ArticleTagRow;
-import com.xuan.mapper.ArticleMapper.CommentNode;
 import com.xuan.mapper.ArticleMapper;
+import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleFilter;
 import com.xuan.model.ArticleRow;
+import com.xuan.model.CommentNode;
 import com.xuan.notification.SubscriptionNotifier;
 import com.xuan.policy.ArticleAttachmentPolicy.References;
 import com.xuan.policy.ArticleAttachmentPolicy;
@@ -42,12 +43,14 @@ import com.xuan.policy.CommentVisibilityPolicy;
 import com.xuan.policy.UrlPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
-import com.xuan.service.FileReferences;
+import com.xuan.service.IArticleLikeService;
 import com.xuan.service.IArticleService;
 import com.xuan.service.ICommentService;
+import com.xuan.service.IPageViewService;
 import com.xuan.service.ITagService;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
+import com.xuan.store.FileReferences;
 import com.xuan.store.FileStore;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -72,6 +75,7 @@ import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -104,6 +108,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     private final ObjectProvider<IArticleService> self;
     private final SubscriptionNotifier subscriptionNotifier;
     private final UserMapper userMapper;
+    private final IArticleLikeService articleLikeService;
+    private final IPageViewService pageViewService;
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
@@ -111,10 +117,18 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     private final FileStore fileStore;
     private final JsonMapper jsonMapper;
     private final FileReferences fileReferences;
+    private final FileMapper fileMapper;
 
     /** 保存文章前锁定的文件和标签。 */
     private record LockedRelations(Map<Long, BlogFile> files, Set<Long> tags) {
 
+    }
+
+    /** 删除分类时清空文章分类，保留文章修改时间。 */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearCategory(long categoryId) {
+        articleMapper.clearCategory(categoryId);
     }
 
     /**
@@ -586,7 +600,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         String scope = authorizationProvider.requireScope(actor, "blog:file:query");
         for (long id : new TreeSet<>(ids)) {
             BlogFile file = locked.get(id);
-            if (file == null || articleMapper.scopedFile(id, DataScope.SELF.equals(scope) ? actor : null) == null) {
+            if (file == null || fileMapper.scopedFile(id, DataScope.SELF.equals(scope) ? actor : null) == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.REFERENCED_FILE_NOT_ACCESSIBLE);
             }
             fileStore.requireAvailable(file);
@@ -1065,10 +1079,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             // 4. 清理关联并清空浏览明细中的文章id，最后删文章。分类、标签和文件本身都保留。
             articleMapper.deleteContent(articleId);
             articleMapper.clearTags(articleId);
-            articleMapper.deleteLikes(articleId);
+            articleLikeService.deleteByArticle(articleId);
             articleMapper.clearFiles(articleId);
             fileReferences.clear("ARTICLE_IMAGE", articleId);
-            articleMapper.clearViewArticle(articleId);
+            pageViewService.clearArticle(articleId);
             if (articleMapper.deleteScoped(articleId, requireAdmin("purge")) != 1) {
                 throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
             }

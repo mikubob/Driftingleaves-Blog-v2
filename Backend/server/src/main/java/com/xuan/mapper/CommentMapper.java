@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogSiteConfig;
-import com.xuan.mapper.ArticleMapper.CommentNode;
+import com.xuan.model.CommentNode;
 import com.xuan.model.CommentRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

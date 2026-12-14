@@ -57,11 +57,11 @@ Vite 将本端 API 转发到 `http://localhost:5922`。后端地址不同时，�
 
 ### Android
 
-Windows 开发使用 PowerShell 7、Node.js 24、JDK 21 和 Android SDK。Expo Prebuild 生成原生宿主，Gradle 编译 APK。SDK 与 NDK 版本见 [Android 开发环境](App-Android/README.md#windows-开发环境)，ABI 选择、生成宿主和安装开发包的步骤见[原生构建说明](App-Android/README.md#修改-kotlin-或原生配置)。
+Windows 开发使用 PowerShell 7、Node.js 24、pnpm 11.9.0、JDK 21 和 Android SDK。Expo Prebuild 生成原生宿主，Gradle 编译 APK。SDK 与 NDK 版本见 [Android 开发环境](App-Android/README.md#windows-开发环境)，ABI 选择、生成宿主和安装开发包的步骤见[原生构建说明](App-Android/README.md#修改-kotlin-或原生配置)。
 
-1. 通过 [SDK 配置脚本](App-Android/scripts/Set-AndroidSdk.ps1)加载本机 Android 工具链，在 `App-Android/` 执行 `npm.cmd ci`。
+1. 通过 [SDK 配置脚本](App-Android/scripts/Set-AndroidSdk.ps1)加载本机 Android 工具链，在 `App-Android/` 执行 `pnpm.cmd install --frozen-lockfile`。
 2. 参照 [Android 环境模板](App-Android/.env.example)设置 `EXPO_PUBLIC_API_BASE_URL`，填写可访问的后端源地址，省略 `/api/v1`。开发包可通过 `adb reverse` 连接本机 HTTP，正式包要求 HTTPS。
-3. 首次构建并安装开发包后，运行 `npx.cmd expo start --dev-client --localhost --port 8081`，按 [Metro 和 adb 步骤](App-Android/README.md#修改-typescript-或样式)连接设备。修改 Kotlin 或 Android 配置后重新构建并安装 APK。
+3. 首次构建并安装开发包后，运行 `pnpm.cmd exec expo start --dev-client --localhost --port 8081`，按 [Metro 和 adb 步骤](App-Android/README.md#修改-typescript-或样式)连接设备。修改 Kotlin 或 Android 配置后重新构建并安装 APK。
 
 ## 构建与发布
 
@@ -79,5 +79,5 @@ Android 正式包使用 [Build-ReleaseApk.ps1](App-Android/scripts/Build-Release
 - [接口开发约定](docs/API_CONTRACT.md)和[后端编写与接口文档同步规范](docs/后端编写与接口文档同步规范.md)记录服务编写、并发控制、资源访问与接口变更的文档要求。
 - [数据库说明](sql/README.md)和[演示数据](sql/README.md#演示数据)记录建库、初始化授权、迁移和隔离验证流程。
 - [Android 界面与交互规范](docs/Android-UI.md)记录移动端页面及小组件验收要求。
-- 修改接口时，同步检查调用方、对应端文档与索引。按改动运行 Maven 验证、对应前端构建或 Android 的 `npm.cmd run lint` 和 `npx.cmd tsc --noEmit`。数据库验证使用隔离环境。
+- 修改接口时，同步检查调用方、对应端文档与索引。按改动运行 Maven 验证、对应前端构建或 Android 的 `pnpm.cmd run lint` 和 `pnpm.cmd exec tsc --noEmit`。数据库验证使用隔离环境。
 - 版本库保留源码、锁文件、配置模板与迁移脚本。实际环境配置、凭据、证书、APK 签名材料和构建产物按 [Git 忽略规则](.gitignore)留在本地或部署环境。

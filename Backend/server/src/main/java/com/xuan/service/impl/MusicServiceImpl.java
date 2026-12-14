@@ -18,7 +18,7 @@ import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.mapper.ArticleMapper;
+import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.mapper.UserMapper;
@@ -27,11 +27,11 @@ import com.xuan.model.ResourceVersion;
 import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
-import com.xuan.service.FileReferences;
 import com.xuan.service.IMusicService;
 import com.xuan.service.IUserService;
 import com.xuan.service.ManualOrderService;
 import com.xuan.session.SessionManager;
+import com.xuan.store.FileReferences;
 import com.xuan.store.FileStore;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -72,7 +72,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private final JsonMapper jsonMapper;
     private final MusicAttachmentPolicy musicAttachmentPolicy;
     private final FileStore fileStore;
-    private final ArticleMapper articleMapper;
+    private final FileMapper fileMapper;
     private final FileReferences fileReferences;
 
     /**
@@ -206,7 +206,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             long actor = userService.requireCurrent();
             sessionManager.requireActive(sessionManager.currentToken(), actor);
             String scope = authorizationProvider.requireScope(actor, "blog:file:query");
-            var file = articleMapper.scopedFile(id, DataScope.ALL.equals(scope) ? null : actor);
+            var file = fileMapper.scopedFile(id, DataScope.ALL.equals(scope) ? null : actor);
             if (file == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.REFERENCED_FILE_NOT_ACCESSIBLE);
             }
@@ -328,7 +328,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 }
             }
             for (long fileId : fileIds) {
-                articleMapper.lockFile(fileId);
+                fileMapper.lockFile(fileId);
             }
         }
 

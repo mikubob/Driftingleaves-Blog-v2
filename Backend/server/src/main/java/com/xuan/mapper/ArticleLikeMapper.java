@@ -34,4 +34,7 @@ public interface ArticleLikeMapper {
      * @param user 用户 ID
      */
     void remove(@Param("article") long article, @Param("user") long user);
+
+    /** 根据文章id删除点赞。 */
+    void deleteByArticle(@Param("id") long id);
 }

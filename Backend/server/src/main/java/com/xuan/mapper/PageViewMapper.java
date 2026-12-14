@@ -42,4 +42,10 @@ public interface PageViewMapper extends BaseMapper<BlogPageView> {
      * @return 锁定的浏览记录，不存在时返回 null
      */
     BlogPageView lockById(@Param("id") long id);
+
+    /** 保留浏览明细并清除文章引用。 */
+    void clearArticle(@Param("id") long id);
+
+    /** 保留浏览明细并清除访客引用。 */
+    void clearVisitor(@Param("id") long id);
 }

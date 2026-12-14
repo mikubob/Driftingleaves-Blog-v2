@@ -140,7 +140,8 @@ class RelationCleanupTest {
         ArticleAttachmentPolicy attachments = mock(ArticleAttachmentPolicy.class);
         when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
         ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
-                tags, null, null, users, writerIdentity, actor(1L), authorization, attachments, null, json, database.fileReferences());
+                tags, null, null, users, null, null, writerIdentity, actor(1L), authorization,
+                attachments, null, json, database.fileReferences(), null);
 
         jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");
         long tagId = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'relations-concurrent-tag'", Long.class);

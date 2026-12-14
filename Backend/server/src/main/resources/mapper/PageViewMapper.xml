@@ -45,4 +45,17 @@
         FOR UPDATE
     </select>
 
+    <!-- 永久删除文章前清空浏览明细中的文章id，保留浏览记录 -->
+    <update id="clearArticle">
+        UPDATE blog_page_view
+        SET article_id = NULL
+        WHERE article_id = #{id}
+    </update>
+
+    <!-- 删除访客前清空浏览明细中的访客id，保留浏览记录 -->
+    <update id="clearVisitor">
+        UPDATE blog_page_view
+        SET visitor_id = NULL
+        WHERE visitor_id = #{id}
+    </update>
 </mapper>

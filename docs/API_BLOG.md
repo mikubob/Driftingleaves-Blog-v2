@@ -8,7 +8,7 @@
 
 共用接口见[图形验证码](API.md#captcha)和[未知路由上报](API.md#request-protection)。
 
-登录使用 `__Host-dl-blog-session` Cookie。受保护写请求须校验来源并携带 `X-Expected-User-Id`（页面预期的十进制用户 ID），受保护读取传入时也会校验。账号不符或缺少必填头返回 `409/SESSION_ACCOUNT_CHANGED`。示例省略通用请求头，详见[鉴权规则](API.md#common)。
+登录使用 `__Host-dl-blog-session` Cookie。受保护写请求须校验来源并携带 `X-Expected-User-Id`（页面预期的十进制用户 ID），受保护读取传入时也会校验。账号不符或缺少必填头返回 `409/SESSION_ACCOUNT_CHANGED`。请求示例省略通用请求头，部分响应 JSON 样例仅展示主要字段，完整字段以各接口字段表为准，详见[鉴权规则](API.md#common)。
 
 <a id="article-scenarios"></a>
 
@@ -376,9 +376,9 @@ Set-Cookie: __Host-dl-oauth-browser=<browser-id>; Max-Age=600; Path=/; Secure; H
 >
 > 接口描述：接收平台授权结果并跳转到固定完成页
 >
-> 访问权限：仅平台回调；校验 state、OAuth 流程 Cookie、流程及原会话；回调无需登录 Cookie
+> 访问权限：仅平台回调；发起端处理回调时校验 state、OAuth 流程 Cookie、流程及原会话（登记端与发起端不同时仅转发回发起端，不校验浏览器 Cookie 也不消费 state）；回调无需登录 Cookie
 >
-> 成功状态：`303 See Other`（可信流程）
+> 成功状态：`303 See Other`（可信流程或跨端中转）
 
 #### 请求参数
 
@@ -389,7 +389,7 @@ Set-Cookie: __Host-dl-oauth-browser=<browser-id>; Max-Age=600; Path=/; Secure; H
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
 | `source` | string | 是 | [Path] 服务端已启用平台的大写标识；未知或未启用 404 |
-| `__Host-dl-oauth-browser` | string | 是（发起时可由后端新设） | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
+| `__Host-dl-oauth-browser` | string | 发起端处理回调时必填（登记端仅转发时不要求） | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
 | `state` | string | 是 | 与当前浏览器、平台和流程匹配，一次性 |
 | `code` | string | 成功时 | 所选平台 GET 回调授权码；适配器负责平台实际参数 |
 | `error` | string | 拒绝时 | 平台取消/错误标记，不透传平台说明 |
@@ -406,7 +406,7 @@ Set-Cookie: __Host-dl-oauth-browser=<browser-id>; Max-Age=600; Path=/; Secure; H
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `Location` | string | 是 | 固定前端完成页；成功 fragment 携带 ticket，可信失败携带白名单错误码 |
+| `Location` | string | 是 | 跨端登记回调时重定向至发起端 `/api/v1/{site}/auth/oauth/{source}/callback`；发起端最终重定向至固定前端完成页，成功 fragment 携带 `ticket` 与 `operation`（`LOGIN` 或 `BIND`），可信失败携带白名单错误码 |
 | `Cache-Control` | string | 是 | no-store |
 | `Referrer-Policy` | string | 是 | no-referrer |
 | 响应体 | — | — | 成功重定向不返回 Result；不可信/无效流程直接返回对应 HTTP JSON 错误 |
@@ -414,14 +414,15 @@ Set-Cookie: __Host-dl-oauth-browser=<browser-id>; Max-Age=600; Path=/; Secure; H
 响应数据样例：
 ```http
 303 See Other
-Location: https://blog.example.com/oauth/complete#ticket=<one-time-ticket>
+Location: https://blog.example.com/oauth/complete#ticket=<one-time-ticket>&operation=LOGIN
 Cache-Control: no-store
 Referrer-Policy: no-referrer
 ```
 
 #### 补充说明
 
-- 顶层 GET 使用流程 Cookie。BIND 还需原会话有效且属于目标用户。回调不签发本站 Token。
+- 当平台注册的回调端与流程发起端不同时，登记端仅按 `state` 重定向回发起端回调地址，此时不校验浏览器 Cookie、也不消费 `state`；由发起端完成浏览器 Cookie 校验与 `state` 消费。
+- 顶层 GET 使用流程 Cookie。BIND 还需原会话有效且属于目标用户，成功跳转 fragment 为 `#ticket=<one-time-ticket>&operation=BIND`。回调不签发本站 Token。
 - 可信流程已消费后若数据库访问或提交失败，303 跳转到完成页 `#error=SERVICE_UNAVAILABLE`，不发票据，state 不可重放。
 
 <a id="api-7"></a>
@@ -446,14 +447,14 @@ Referrer-Policy: no-referrer
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `ticket` | string | 是 | 回调得到的本站一次性票据；有效期 60 秒，不是平台 code 或本站 Token |
+| `ticket` | string | 是 | 回调得到的本站一次性票据，须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 400）；有效期 60 秒，不是平台 code 或本站 Token |
 | `__Host-dl-oauth-browser` | string | 是 | [Cookie] Secure、HttpOnly、SameSite=Lax、Path=/，仅绑定浏览器，不是业务登录凭证 |
 | `X-Expected-User-Id` | string | BIND 是，LOGIN 否 | [Header] 页面预期账号，使用十进制用户 ID。 |
 | `Origin` | string | 与 Referer 至少提供一项 | [Header] 匹配所属端 HTTPS Origin，缺失时按通用规则核对 Referer。 |
 
 请求参数样例：
 ```json
-{"ticket":"<one-time-ticket>"}
+{"ticket":"d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg"}
 ```
 
 #### 响应数据
@@ -813,10 +814,10 @@ X-Revision: "<current-revision>"
 |---|---|---|---|
 | `If-Revision` | string | 是 | [Header] 原样携带详情 X-Revision |
 | `nickname` | string | 否 | 提供时不可为 null，1~64 字符 |
-| `email` | string | 否 | 合法邮箱，≤254 字符，唯一；已绑定时不能清空，可为 null |
+| `email` | string | 否 | 去首尾空白（空白串转为 `null`），合法邮箱，≤254 字符，唯一；已绑定时不能传 `null` 或空白值（否则返回 `400/VALIDATION_ERROR`） |
 | `emailCode` | string | 更换或首次绑定时必填 | 新邮箱收到的六位验证码 |
-| `avatar` | string | 否 | 外部 http(s) URL ≤2048 字符；null 清空 |
-| `intro` | string | 否 | 纯文本 ≤500 字符；null 清空；四项至少提供一项 |
+| `avatar` | string | 否 | 去首尾空白（空白串转为 `null`），外部 http(s) URL ≤2048 字符；`null` 或空白串清空 |
+| `intro` | string | 否 | 去首尾空白（空白串转为 `null`），纯文本 ≤500 字符；`null` 或空白串清空；四项至少提供一项 |
 
 请求参数样例：`If-Revision: "<revision-from-detail>"`
 
@@ -888,7 +889,7 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `email` | string | 是 | 待绑定的新邮箱 |
+| `email` | string | 是 | 待绑定的新邮箱，去首尾空白并转小写，非空，合法邮箱格式，≤254 字符 |
 
 请求参数样例：
 ```json
@@ -954,7 +955,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 最近认证；有密码验证 currentPassword，无密码必须由最近第三方登录证明身份。成功撤销本人全部会话。
+- 最近 5 分钟认证（超时或无密码账号不满足近期 OAuth 认证返回 `403/REAUTH_REQUIRED`）；有密码验证 `currentPassword`（错误返回 `401/AUTH_FAILED`），无密码必须由最近第三方登录证明身份。成功撤销本人全部会话。
 - 已有密码但未填写当前密码时，返回 400 和 `VALIDATION_ERROR`，提示“必须提供正确密码”。
 
 <a id="api-11"></a>
@@ -999,7 +1000,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 最近认证并验证现密码；需确认至少保留一种可用第三方登录方式，成功撤销全部会话。
+- 最近 5 分钟认证（超时返回 `403/REAUTH_REQUIRED`）并验证现密码（错误返回 `401/AUTH_FAILED`，无密码账号返回 `409/STATE_CONFLICT`）；需确认至少保留一种可用第三方登录方式（否则返回 `409/LAST_LOGIN_METHOD`），成功撤销全部会话。
 
 <a id="api-12"></a>
 
@@ -1348,7 +1349,7 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `slug` | string | 是 | [Path] 文章 slug ≤200，区分大小写 |
+| `slug` | string | 是 | [Path] 文章 slug，匹配 `[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*`，≤200，区分大小写 |
 
 请求参数样例：`/api/v1/blog/articles/first-leaf`
 
@@ -1422,7 +1423,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开、正文附件是否可访问，并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。
+- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。正文附件的引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
 - 私密、草稿、下架、回收站或未到发布时间均返回 404，携带 Token 也一样。上下篇和推荐只含公开文章，见[导航与阅读统计](API_CONTRACT.md#model-12-15)。
 - 详情必须含字符串 `markdownContent`，空串有效，缺失或类型错误应拒绝响应。列表不含正文。网页渲染原文后须清理 HTML，排版偏好只保存在浏览器。写入只接受 Markdown，拒绝 `htmlContent`，见[接口开发约定](API_CONTRACT.md)。
 
@@ -1524,7 +1525,7 @@ X-Revision: "<current-revision>"
 | `title` | string | 是 | 标题 |
 | `slug` | string | 是 | URL标识 |
 | `summary` | string | 是 | 摘要 |
-| `coverUrl` | string | 是 | 外部公开封面，HTTP(S) 链接，可为 null |
+| `coverUrl` | string | 是 | 外部 HTTP(S) 公开封面或当前文章的规范附件路径（如 `/api/v1/blog/articles/101/files/42/content`），可为 null |
 | `viewCount` | string | 是 | 文章累计阅读数 |
 | `likeCount` | string | 是 | 当前点赞明细数 |
 | `hotValue` | string | 是 | 按metric选择的累计阅读数或点赞数 |
@@ -1536,7 +1537,7 @@ X-Revision: "<current-revision>"
   "code": "OK", "msg": "成功",
   "data": [{
     "articleId": "101", "title": "第一片落叶", "slug": "first-leaf", "summary": "记录与分享", "coverUrl": null,
-    "viewCount": "120"
+    "viewCount": "120", "likeCount": "15", "hotValue": "120", "publishTime": "2026-10-30T02:00:00.000Z"
   }],
   "errors": []
 }
@@ -1891,7 +1892,7 @@ X-Revision: "<current-revision>"
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
 | 响应体 | 二进制 | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的 image/png 或 image/jpeg |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（如 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |
@@ -2337,7 +2338,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `replyable` | 布尔值 | 是 | 当前留言及全部祖先是否通过审核；发表仍须满足私密范围、权限与开关 |
 | `siteAuthor` | 布尔值 | 是 | 留言者当前有启用的作者或管理员角色，显示本站作者 |
 | `siteAdmin` | 布尔值 | 是 | 留言者当前有启用的管理员角色 |
-| `author` | 对象 | 是 | 留言者的公开资料，可为 null |
+| `author` | 对象 | 是 | 留言者的公开资料（始终返回对象，内部属性按实际可空） |
 | \|- `author.userId` | string | 是 | 本站用户ID，十进制字符串 |
 | \|- `author.nickname` | string | 是 | 当前昵称 |
 | \|- `author.avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
@@ -2373,7 +2374,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 补充说明
 
-- 匿名只读取审核通过的公开节点；合法会话可额外读取本人待审/驳回节点及当前私密线程允许的内容。
+- 匿名只读取审核通过的公开节点；合法会话可额外读取本人待审/驳回节点及当前私密线程允许的内容。从根节点向下检查时，首个私密节点的作者作为该私密链的接收者；进入私密链后，每个节点均要求当前查看者为该接收者或该节点作者，并继续检查审核状态。
 - 完整祖先链必须可见，total统计当前查询范围内的可见节点。replyCount为当前读者可见的全部后代数量，以字符串返回，与以该节点为parentId查询整组回复的total一致。
 - 根留言及整组回复均按createTime ASC,messageId ASC排序。不可见父节点404。
 - 响应parentId保留真实的直接回复目标；replyTarget返回直接回复对象的昵称及最多120字符原文摘要，跨页仍可查看。replyable要求当前节点及全部祖先通过审核；私密范围、会话权限及开关仍由发表接口复核。
@@ -2407,7 +2408,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `parentId` | string | 是，可为 null | 直接回复目标；根留言为 null，回复创建后不可改，十进制字符串 |
 | `content` | string | 是 | 去首尾空白后非空；Markdown保留原文内部空白，1~2000 字 |
 | `contentFormat` | 整数 | 是 | 0 纯文本、1 Markdown |
-| `isSecret` | 整数 | 是 | 0 公开、1 悄悄话；私密回复必须继承完整父链限制 |
+| `isSecret` | 整数 | 是 | 0 公开、1 悄悄话；若父链任一节点为私密，即使请求传 `0`，服务端也会强制按 `1` 保存 |
 | `notifyReply` | 整数 | 是 | 0/1；见留言通知边界 |
 
 请求参数样例：`X-Captcha-Id: <captchaId>`，`X-Captcha-Code: 81`
@@ -2430,7 +2431,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `parentId` | string | 是 | 直接回复目标；根留言为 null，十进制字符串 |
 | `rootParentId` | string | 是 | 本接口固定为 `null` |
 | `page` | 整数 | 是 | 本接口固定为 `null` |
-| `author` | 对象 | 是 | 留言者的公开资料，可为 null |
+| `author` | 对象 | 是 | 留言者的公开资料（始终返回对象，内部属性按实际可空） |
 | \|- `author.userId` | string | 是 | 本站用户ID，十进制字符串 |
 | \|- `author.nickname` | string | 是 | 当前昵称 |
 | \|- `author.avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
@@ -2714,7 +2715,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `parentId` | string | 是 | 直接回复目标；根留言为 null，十进制字符串 |
 | `rootParentId` | string | 是 | 本人列表中回复所属的根留言 ID，按十进制字符串返回；根留言为 null |
 | `page` | 整数 | 是 | 本人列表中目标根留言在当前读者留言板的页码，从 1 起，每页 10 条；目标未通过审核、父链对当前读者不可见时为 null |
-| `author` | 对象 | 是 | 留言者的公开资料，可为 null |
+| `author` | 对象 | 是 | 留言者的公开资料（始终返回对象，内部属性按实际可空） |
 | \|- `author.userId` | string | 是 | 本站用户ID，十进制字符串 |
 | \|- `author.nickname` | string | 是 | 当前昵称 |
 | \|- `author.avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
@@ -2764,7 +2765,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 基本信息
 
-> 请求路径：`/api/v1/blog/me/messages/{messageId}`
+> 请求路径：`/api/v1/blog/me/messages/{id}`
 >
 > 请求方式：`GET`
 >
@@ -2782,7 +2783,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `messageId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 留言 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/blog/me/messages/301`
 
@@ -2800,7 +2801,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `parentId` | string | 是 | 直接回复目标；根留言为 null，十进制字符串 |
 | `rootParentId` | string | 是 | 本接口固定为 `null` |
 | `page` | 整数 | 是 | 本接口固定为 `null` |
-| `author` | 对象 | 是 | 留言者的公开资料，可为 null |
+| `author` | 对象 | 是 | 留言者的公开资料（始终返回对象，内部属性按实际可空） |
 | \|- `author.userId` | string | 是 | 本站用户ID，十进制字符串 |
 | \|- `author.nickname` | string | 是 | 当前昵称 |
 | \|- `author.avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
@@ -2848,7 +2849,7 @@ X-Revision: "<current-revision>"
 
 #### 基本信息
 
-> 请求路径：`/api/v1/blog/me/messages/{messageId}`
+> 请求路径：`/api/v1/blog/me/messages/{id}`
 >
 > 请求方式：`DELETE`
 >
@@ -2864,7 +2865,7 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `messageId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `id` | string | 是 | [Path] 留言 ID，十进制正整数字符串 |
 
 请求参数样例：`/api/v1/blog/me/messages/301`
 
@@ -3130,11 +3131,11 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `ticket` | string | 是 | 从确认邮件完成页读取的不透明票据；不得放日志，1~512 字 |
+| `ticket` | string | 是 | 从确认邮件完成页读取的不透明票据；DTO 长度 1~512 字，实际签发与校验须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 `400/SUBSCRIPTION_TICKET_INVALID`），不得放日志 |
 
 请求参数样例：
 ```json
-{"ticket":"confirmation-ticket-example"}
+{"ticket":"d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg"}
 ```
 
 #### 响应数据
@@ -3569,7 +3570,7 @@ X-Revision: "<current-revision>"
   "code": "OK", "msg": "成功",
   "data": {
     "nickname": "落叶", "tagline": "记录与分享", "description": null, "avatar": null,
-    "website": "https://example.test", "publicEmail": null
+    "website": "https://example.test", "publicEmail": null, "githubUrl": null, "location": null
   },
   "errors": []
 }
@@ -3781,11 +3782,11 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `ticket` | string | 是 | 仅限本订阅退订的不可猜票据，1~512 字 |
+| `ticket` | string | 是 | 仅限本订阅退订的不可猜票据；DTO 长度 1~512 字，实际签发与校验须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 `400/SUBSCRIPTION_TICKET_INVALID`） |
 
 请求参数样例：
 ```json
-{"ticket":"unsubscribe-ticket-example"}
+{"ticket":"b712338a-dbd0-4ef6-cdec-a84bfa234e16HiJkLmo"}
 ```
 
 #### 响应数据
@@ -3855,15 +3856,15 @@ X-Revision: "<current-revision>"
 响应数据样例：
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>DriftingLeaves</title><link>https://blog.example.test/</link><description>记录与分享</description><item><title>第一片落叶</title><link>https://blog.example.test/articles/first-leaf</link><guid isPermaLink="true">https://blog.example.test/articles/first-leaf</guid><pubDate>Fri, 30 Oct 2026 02:00:00 GMT</pubDate><description>记录与分享</description><content:encoded>&lt;h1 id="第一片落叶"&gt;第一片落叶&lt;/h1&gt;</content:encoded></item></channel></rss>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>DriftingLeaves</title><link>https://blog.example.test</link><description>记录与分享</description><item><title>第一片落叶</title><link>https://blog.example.test/articles/first-leaf</link><guid isPermaLink="true">https://blog.example.test/articles/first-leaf</guid><pubDate>Fri, 30 Oct 2026 02:00:00 GMT</pubDate><description>记录与分享</description><content:encoded>&lt;h1 id="第一片落叶"&gt;第一片落叶&lt;/h1&gt;</content:encoded></item></channel></rss>
 ```
 
 #### 补充说明
 
 - RSS 2.0 取最近20篇公开文章，publishTime DESC,articleId DESC；guid使用稳定本站文章URL，link使用规范slug，pubDate为RFC822日期。
-- description输出转义后的摘要；content:encoded输出经XML转义的正式HTML全文，复用文章详情的Markdown渲染、清理和附件检查，不输出原始Markdown、私密正文或邮箱。
-- 标题 id 按服务端规则生成并保留代码原文；网页使用另一套解析器，支持范围与清理约定见[接口开发约定](API_CONTRACT.md)；页内锚点和相对链接补全为文章地址，受管附件使用app.sites.api-base-url（含/api/v1）补全为公开接口地址，仍会检查文章是否公开、附件是否被引用。
-- 读取 RSS 不增加文章阅读量。配置的公开博客基址由app.sites.blog-base-url提供，文章前端规范路径为/articles/{slug}，不能信任任意Host头。
+- description输出转义后的摘要；content:encoded输出经XML转义的正式HTML全文，优先使用数据库已保存的非空 `htmlContent`，仅当其为空时回退重新解析 Markdown 并规范化附件路径，不输出原始Markdown、私密正文或邮箱。
+- 标题 id 按服务端规则生成并保留代码原文；网页使用另一套解析器，支持范围与清理约定见[接口开发约定](API_CONTRACT.md)；页内锚点和相对链接补全为文章地址，受管附件使用app.sites.api-base-url（含/api/v1）补全为公开接口地址。生成 RSS 时不逐个复核附件引用，实际访问附件时由[公开文章附件接口](#api-85)校验文章公开状态与引用关系。
+- 读取 RSS 不增加文章阅读量。配置的公开博客基址由app.sites.blog-base-url提供（自动去除尾部斜杠），文章前端规范路径为/articles/{slug}，不能信任任意Host头。若 `site` 配置缺失/不公开，或公开文章正文记录缺失，返回 `503/SERVICE_UNAVAILABLE`。
 
 <a id="api-136"></a>
 
@@ -3910,12 +3911,12 @@ X-Revision: "<current-revision>"
 响应数据样例：
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://blog.example.test/articles/first-leaf</loc><lastmod>2026-10-30T02:00:00.000Z</lastmod></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://blog.example.test</loc></url><url><loc>https://blog.example.test/articles/first-leaf</loc><lastmod>2026-10-30T02:00Z</lastmod></url></urlset>
 ```
 
 #### 补充说明
 
-- 只输出站点公开入口、公开文章及可公开分类/标签URL；使用安全XML编码，lastmod取公开资源更新时间，UTC格式。
+- 首先收录博客首页及已配置的 Home、Cv 首页，再输出公开文章及符合条件的分类/标签 URL（分类须 `status=1` 且至少关联一篇公开文章，标签须至少关联一篇公开文章，空分类/空标签不收录）。使用安全 XML 编码，`lastmod` 按 UTC ISO-8601 格式输出（秒与小数部分按实际时间值输出，不强制补齐毫秒）。
 - 超过单文件50000条或未压缩50MiB时返回sitemapindex；同一路径支持page正整数查询读取有界子图，未知页404。不得悄悄截断已发布URL。
 - 子图链接使用app.sites.api-base-url（含/api/v1）加/blog/sitemap.xml?page=...；公开入口使用已配置home/blog/cv基址，分类/标签前端路径为/categories/{slug}与/tags/{slug}。
 - 文章发布、下架、移入回收站、可见性或 slug 改变后，缓存随即失效，站点地图只保留公开地址。
@@ -4009,8 +4010,8 @@ X-Revision: "<current-revision>"
 | `fingerprint` | string | 是 | ASCII字母数字或连字符16~150；浏览器随机统计标识，可伪造，不能作为身份 |
 | `siteCode` | string | 是 | 固定为 `blog` |
 | `pagePath` | string | 是 | 规范站内路径，必须以/起始，剔除fragment及全部query，1~2048 字 |
-| `pageTitle` | string | 是，可为 null | 展示标题，不作为鉴权或资源定位依据，1~200 字 |
-| `referer` | string | 是，可为 null | 来源URL；服务端再次脱敏并去掉query/fragment，HTTP(S) 链接 |
+| `pageTitle` | string | 是，可为 null | 展示标题，不作为鉴权或资源定位依据；非 null 时去首尾空白后须为 1~200 字，不接受空串 |
+| `referer` | string | 是，可为 null | 来源 URL；非 null 时去首尾空白后须为 1~2048 字的 HTTP(S) 链接，不接受空串（无来源请传 `null`），服务端再次脱敏并去掉 query/fragment |
 | `articleId` | string | 是，可为 null | 仅博客文章详情页可传十进制 ID 字符串。文章须公开，且 slug 与 `pagePath` 匹配 |
 
 请求参数样例：
@@ -4096,7 +4097,7 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `ticket` | string | 是 | 一次性随机票据 |
+| `ticket` | string | 是 | 43 位一次性随机票据（匹配 `[A-Za-z0-9_-]{43}`） |
 | `expiresIn` | 整数 | 是 | 有效秒数，30 秒 |
 
 响应数据样例：
@@ -4138,7 +4139,7 @@ X-Revision: "<current-revision>"
 |---|---|---|---|
 | `Origin` | string | 是 | [Header] 与票据绑定的来源一致 |
 | `type` | string | 是 | 首帧 `join`，心跳 `ping` |
-| `ticket` | string | join 时 | 当前端一次性票据 |
+| `ticket` | string | join 时 | 当前端签发的 43 位一次性票据（匹配 `[A-Za-z0-9_-]{43}`） |
 
 请求参数样例：`ws(s)://<API主机>/api/v1/blog/ws/online`
 
@@ -4150,7 +4151,7 @@ X-Revision: "<current-revision>"
 
 参数格式：WebSocket JSON 文本帧
 
-参数说明：`type=online.count`，加入后立即发送快照，人数变化时广播。`data` 中的字段如下。
+参数说明：`type=online.count`，成功 `join` 后若人数发生变化则向全部已加入连接广播，若人数未变化则仅向当前新加入连接单发快照；普通 `ping` 仅返回 `pong`，不额外推送快照。`data` 中的字段如下。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
@@ -4174,7 +4175,7 @@ X-Revision: "<current-revision>"
 - 建连后 5 秒内完成 join（含原会话及账号复核），票据仅消费一次，每连接只加入一次。跨端或无效票据返回 `ONLINE_TICKET_INVALID`。
 - 三项人数均为非负、无前导零的十进制字符串。登录账号按 userId 去重，访客优先按三站共用的 `browserId` 去重，缺失时按站点、Origin 和 `fingerprint` 去重。浏览器键有有效登录连接时只计登录用户，该浏览器的匿名连接在其最后一个登录连接移除后恢复计为访客。`onlineCount=userCount+guestCount`。不返回用户、IP、连接清单或凭据。
 - 客户端每25秒发送 `{"type":"ping"}`，服务端单发 `{"type":"pong","code":"OK","msg":"成功","data":null,"errors":[]}`。10秒等不到pong则关闭旧连接并重签票据；服务端75秒未收到合法心跳即过期，每5秒回收。每25秒重查原登录会话与账号，正常依赖条件下撤销最晚约30秒移除；不会因认证超过300秒误踢，也不续期Token。
-- 仅接受不超过 1 KiB 的 JSON 文本，拒绝二进制、未知或重复字段、重复 join 和加入前 ping。错误帧含 `type=error`、`data=null` 及 `code/msg/errors`。
+- 每条连接每 60 秒最多发送 30 条消息（在解析 JSON 及区分 `join`/`ping` 前计数）；第 31 条返回 `RATE_LIMITED` 错误帧并以关闭码 `1008` 关闭连接。仅接受不超过 1 KiB 的 JSON 文本，拒绝二进制、未知或重复字段、重复 join 和加入前 ping。错误帧含 `type=error`、`data=null` 及 `code/msg/errors`。
 
 | 情况 | 错误码或关闭码 | 处理 |
 |---|---|---|
@@ -4196,7 +4197,7 @@ X-Revision: "<current-revision>"
 >
 > 请求方式：`GET`（支持 `HEAD`）
 >
-> 接口描述：按文件 ID 获取公开展示的 PNG 或 JPEG 图片
+> 接口描述：按文件 ID 获取公开展示的 PNG、JPEG 或 WebP 图片
 >
 > 访问权限：公开，仅限通过[展示图片上传入口](API_ADMIN.md#display-image-upload)上传的图片
 
@@ -4218,15 +4219,15 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| 响应体 | 二进制 | GET | PNG 或 JPEG 图片，HEAD 仅返回响应头 |
-| `Content-Type` | string | 是 | image/png 或 image/jpeg |
+| 响应体 | 二进制 | GET | PNG、JPEG 或 WebP 图片（默认压缩配置输出 WebP），HEAD 仅返回响应头 |
+| `Content-Type` | string | 是 | `image/webp`、`image/png` 或 `image/jpeg` |
 | `Cache-Control` | string | 是 | no-store |
 | `X-Content-Type-Options` | string | 是 | nosniff |
-| `Content-Disposition` | string | 是 | inline，使用固定文件名 |
+| `Content-Disposition` | string | 是 | inline，使用固定文件名（`image.webp`、`image.png` 或 `image.jpg`） |
 
 响应数据样例：
 
-`Content-Type: image/png`，GET 返回 PNG 字节，HEAD 仅返回响应头。
+`Content-Type: image/webp`，GET 返回图片字节，HEAD 仅返回响应头。
 
 #### 补充说明
 

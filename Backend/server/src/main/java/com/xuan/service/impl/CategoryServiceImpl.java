@@ -22,6 +22,7 @@ import com.xuan.model.ManualOrderRow;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.IArticleService;
 import com.xuan.service.ICategoryService;
 import com.xuan.service.IUserService;
 import com.xuan.service.ManualOrderService;
@@ -61,6 +62,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 
     private final CategoryMapper categoryMapper;
     private final UserMapper userMapper;
+    private final IArticleService articleService;
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
@@ -289,7 +291,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         // 2. 全部通过后先清除文章的分类引用，再删分类，文章继续保留。
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            categoryMapper.clearArticleCategory(id);
+            articleService.clearCategory(id);
             categoryMapper.deleteById(id);
         }
     }

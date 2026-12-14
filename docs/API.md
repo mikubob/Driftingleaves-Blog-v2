@@ -6,13 +6,13 @@
 
 | 端 | 路径前缀 | 用途 | HTTP 路由数 |
 | --- | --- | --- | ---: |
-| [Admin 管理端](API_ADMIN.md#client-admin) | `/api/v1/admin` | 管理内容、用户、权限和站点设置 | 142 |
+| [Admin 管理端](API_ADMIN.md#client-admin) | `/api/v1/admin` | 管理内容、用户、权限和站点设置 | 156 |
 | [Blog 博客端](API_BLOG.md#client-blog) | `/api/v1/blog` | 阅读文章、评论、留言、订阅和账号设置 | 64 |
 | [Home 主页端](API_HOME.md#client-home) | `/api/v1/home` | 展示站长资料和社交链接，记录访问 | 5 |
 | [Cv 简历端](API_CV.md#client-cv) | `/api/v1/cv` | 展示资料、经历和技能，记录访问 | 7 |
 | [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 查看工作台、审核互动、编辑文章和上传图片 | 27 |
 
-路由按各端文档中的请求方法和路径去重统计。通用图形验证码、未知路由上报和 WebSocket 入口另列。
+路由按各端文档中的请求方法和路径去重统计（Admin 含 7 类资源的 GET/PUT 手动排序接口，Android 含手机图形验证码接口）。网页端通用图形验证码、未知路由上报和 WebSocket 入口另列。
 
 <a id="common"></a>
 
@@ -112,12 +112,12 @@
 ### 1.4 编辑防冲突（`X-Revision` 版本号）
 
 1. **打开编辑页。** 先查详情，保存响应头 `X-Revision` 的完整值，包括两端的双引号。列表里没有每条记录的版本号。
-2. **保存修改。** 在请求头 `If-Revision` 中原样传回该值。保存成功后，用响应中的新版本号继续编辑。
+2. **保存修改。** 在请求头 `If-Revision` 中原样传回该值。普通资料更新成功后，用响应中的新版本号继续编辑；手动排序保存成功后不返回新版本号，再次调整前需重新 `GET` 排序列表和版本。
 3. **处理失败。** `412` 表示数据已变化，保留草稿，重新读取详情并让用户合并修改。`428` 表示缺少版本号，先查详情补齐再提交。
 
 <a id="transactions"></a>
 
-[后台批量操作](API_ADMIN.md#admin-batch)每次提交 1 至 100 项，在请求体 `items` 数组中为每项填写 `revision`，单条也用数组。不要给整批请求设置统一的版本号。创建请求超时时先查询是否已创建，防止重复提交。哪些改动会一起保存或回滚，见[后端开发约定](API_CONTRACT.md#transactions)。
+[后台批量操作](API_ADMIN.md#admin-batch)每次提交 1 至 100 项，单条也用数组。需要版本校验的操作在请求体 `items` 数组中为每项填写 `id` 和 `revision`；评论/留言分支删除、文件删除、浏览明细清理和操作日志清理仅提交 `ids` 数组，不带逐项版本。批量接口均拒绝 `If-Revision` 请求头和额外查询参数。创建请求超时时先查询是否已创建，防止重复提交。哪些改动会一起保存或回滚，见[后端开发约定](API_CONTRACT.md#transactions)。
 
 <a id="common-apis"></a>
 
@@ -273,7 +273,7 @@ Blog、Home、Cv 合计在线人数，Admin 不参与。下表的 `{site}` 分�
 | `POST /blog/articles/{articleId}/comments` | IP、用户各 10 次 | 评论和回复共用 |
 | `PUT` 或 `DELETE /blog/articles/{articleId}/like` | IP、用户各 60 次 | 所有文章的点赞和取消点赞共用 |
 | `POST /blog/messages` | IP、用户各 10 次 | 留言和回复共用 |
-| `POST /admin/messages/{messageId}/replies` | IP、用户各 10 次 | 回复不同留言也累计 |
+| `POST /admin/messages/{id}/replies` | IP、用户各 10 次 | 回复不同留言也累计 |
 | 上传 `/admin/files`、`/admin/files/display-images`、`/mobile-admin/article-images` | IP、用户各 10 次 | 三个上传入口共用 |
 | `PUT /blog/me/rss-subscription` | IP、用户各 5 次 | 申请和重发共用 |
 | `POST /blog/me/rss-subscription/confirm` | IP、用户各 10 次 | 超限不消耗确认票据 |
@@ -287,7 +287,7 @@ Blog、Home、Cv 合计在线人数，Admin 不参与。下表的 `{site}` 分�
 | `GET /blog/rss.xml`、`GET /blog/sitemap.xml` | 每 IP 另限 30 次 | RSS 和全部站点地图页共用 |
 | `GET /blog/articles/{articleId}/files/{fileId}/content` | 每 IP 120 次 | 文章附件单独计数，所有文章和文件共用 |
 | `/blog/display-images/{fileId}` | 每 IP 120 次 | 所有展示图片共用，含 HEAD |
-| `GET /admin/statistics/` 下的五类报表 | IP、用户各 30 次 | `overview`、`page-views`、`visitors`、`provinces`、`articles` 共用，换日期或站点也累计 |
+| `GET /admin/statistics/` 下的六类报表 | IP、用户各 30 次 | `overview`、`page-views`、`visitors`、`provinces`、`articles`、`referers` 共用，换日期或站点也累计 |
 
 HTTP 超限返回 `429/RATE_LIMITED`，读取响应头 `Retry-After`，等待指定秒数后再请求。
 

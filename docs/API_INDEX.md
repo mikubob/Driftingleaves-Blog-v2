@@ -4,7 +4,7 @@
 
 [管理端](#index-admin) · [博客端](#index-blog) · [主页端](#index-home) · [简历端](#index-cv) · [手机后台](#index-mobile-admin)
 
-按端和业务查找 HTTP 接口与 WebSocket 入口。点击接口名称查看参数、响应和示例。
+按端和业务查找 HTTP 接口与 WebSocket 入口（不包含服务端内部 Servlet 错误分派入口 `/error`）。点击接口名称查看参数、响应和示例。
 
 <a id="index-mobile-admin"></a>
 
@@ -50,9 +50,15 @@
 
 ## 1. [Admin 管理端](API_ADMIN.md#client-admin)
 
-| 跨模块接口 | 方法与路径 |
+| 跨模块接口（手动排序） | 方法与完整路径 |
 | --- | --- |
-| [查询及保存手动排序](API_ADMIN.md#manual-order) | `GET / PUT <后台资源路径>/sort-order`，适用于菜单、分类、友链、音乐、社交链接、简历经历和技能 |
+| [查询及保存菜单手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/menus/sort-order` |
+| [查询及保存分类手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/categories/sort-order` |
+| [查询及保存友链手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/links/sort-order` |
+| [查询及保存音乐手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/music/sort-order` |
+| [查询及保存社交链接手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/home/social-links/sort-order` |
+| [查询及保存简历经历手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/cv/experiences/sort-order` |
+| [查询及保存简历技能手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/cv/skills/sort-order` |
 
 ### 1.1 认证与第三方授权
 
@@ -181,9 +187,9 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询后台留言](API_ADMIN.md#api-115) | `GET /api/v1/admin/messages` |
-| [查询后台留言详情](API_ADMIN.md#api-116) | `GET /api/v1/admin/messages/{messageId}` |
+| [查询后台留言详情](API_ADMIN.md#api-116) | `GET /api/v1/admin/messages/{id}` |
 | [查询后台留言对话](API_ADMIN.md#admin-messages-conversation) | `GET /api/v1/admin/messages/{id}/conversation` |
-| [后台回复留言](API_ADMIN.md#api-119) | `POST /api/v1/admin/messages/{messageId}/replies` |
+| [后台回复留言](API_ADMIN.md#api-119) | `POST /api/v1/admin/messages/{id}/replies` |
 | [批量审核留言](API_ADMIN.md#batch-message-review) | `PUT /api/v1/admin/messages/batch-review` |
 | [批量删除留言分支](API_ADMIN.md#batch-message-delete) | `POST /api/v1/admin/messages/batch-delete` |
 
@@ -226,9 +232,9 @@
 | [查询后台站长资料](API_ADMIN.md#api-89) | `GET /api/v1/admin/home/profile` |
 | [设置站长资料](API_ADMIN.md#api-90) | `PUT /api/v1/admin/home/profile` |
 | [查询后台社交链接](API_ADMIN.md#api-92) | `GET /api/v1/admin/home/social-links` |
-| [查询社交链接详情](API_ADMIN.md#api-93) | `GET /api/v1/admin/home/social-links/{socialId}` |
+| [查询社交链接详情](API_ADMIN.md#api-93) | `GET /api/v1/admin/home/social-links/{id}` |
 | [创建社交链接](API_ADMIN.md#api-94) | `POST /api/v1/admin/home/social-links` |
-| [修改社交链接](API_ADMIN.md#api-95) | `PUT /api/v1/admin/home/social-links/{socialId}` |
+| [修改社交链接](API_ADMIN.md#api-95) | `PUT /api/v1/admin/home/social-links/{id}` |
 | [批量切换社交链接状态](API_ADMIN.md#batch-home-social-links-status) | `PUT /api/v1/admin/home/social-links/batch-status` |
 | [批量删除社交链接](API_ADMIN.md#batch-social-delete) | `POST /api/v1/admin/home/social-links/batch-delete` |
 
@@ -237,15 +243,15 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [查询后台简历经历](API_ADMIN.md#api-98) | `GET /api/v1/admin/cv/experiences` |
-| [查询简历经历详情](API_ADMIN.md#api-99) | `GET /api/v1/admin/cv/experiences/{experienceId}` |
+| [查询简历经历详情](API_ADMIN.md#api-99) | `GET /api/v1/admin/cv/experiences/{id}` |
 | [创建简历经历](API_ADMIN.md#api-100) | `POST /api/v1/admin/cv/experiences` |
-| [修改简历经历](API_ADMIN.md#api-101) | `PUT /api/v1/admin/cv/experiences/{experienceId}` |
+| [修改简历经历](API_ADMIN.md#api-101) | `PUT /api/v1/admin/cv/experiences/{id}` |
 | [批量切换简历经历状态](API_ADMIN.md#batch-cv-experiences-status) | `PUT /api/v1/admin/cv/experiences/batch-status` |
 | [批量删除简历经历](API_ADMIN.md#batch-experience-delete) | `POST /api/v1/admin/cv/experiences/batch-delete` |
 | [查询后台简历技能](API_ADMIN.md#api-104) | `GET /api/v1/admin/cv/skills` |
-| [查询技能详情](API_ADMIN.md#api-105) | `GET /api/v1/admin/cv/skills/{skillId}` |
+| [查询技能详情](API_ADMIN.md#api-105) | `GET /api/v1/admin/cv/skills/{id}` |
 | [创建简历技能](API_ADMIN.md#api-106) | `POST /api/v1/admin/cv/skills` |
-| [修改简历技能](API_ADMIN.md#api-107) | `PUT /api/v1/admin/cv/skills/{skillId}` |
+| [修改简历技能](API_ADMIN.md#api-107) | `PUT /api/v1/admin/cv/skills/{id}` |
 | [批量切换技能状态](API_ADMIN.md#batch-cv-skills-status) | `PUT /api/v1/admin/cv/skills/batch-status` |
 | [批量删除简历技能](API_ADMIN.md#batch-skill-delete) | `POST /api/v1/admin/cv/skills/batch-delete` |
 
@@ -254,9 +260,9 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询后台音乐](API_ADMIN.md#api-121) | `GET /api/v1/admin/music` |
-| [查询音乐详情](API_ADMIN.md#api-122) | `GET /api/v1/admin/music/{musicId}` |
+| [查询音乐详情](API_ADMIN.md#api-122) | `GET /api/v1/admin/music/{id}` |
 | [创建音乐](API_ADMIN.md#api-123) | `POST /api/v1/admin/music` |
-| [修改音乐](API_ADMIN.md#api-124) | `PUT /api/v1/admin/music/{musicId}` |
+| [修改音乐](API_ADMIN.md#api-124) | `PUT /api/v1/admin/music/{id}` |
 | [批量切换音乐状态](API_ADMIN.md#batch-music-status) | `PUT /api/v1/admin/music/batch-status` |
 | [批量删除音乐](API_ADMIN.md#batch-music-delete) | `POST /api/v1/admin/music/batch-delete` |
 
@@ -265,7 +271,7 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询后台邮件订阅](API_ADMIN.md#api-131) | `GET /api/v1/admin/rss-subscriptions` |
-| [查询邮件订阅详情](API_ADMIN.md#api-132) | `GET /api/v1/admin/rss-subscriptions/{subscriptionId}` |
+| [查询邮件订阅详情](API_ADMIN.md#api-132) | `GET /api/v1/admin/rss-subscriptions/{id}` |
 | [批量管理邮件订阅状态](API_ADMIN.md#batch-subscription-status) | `PUT /api/v1/admin/rss-subscriptions/batch-status` |
 | [批量删除邮件订阅](API_ADMIN.md#batch-subscription-delete) | `POST /api/v1/admin/rss-subscriptions/batch-delete` |
 
@@ -274,7 +280,7 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询访客](API_ADMIN.md#api-138) | `GET /api/v1/admin/visitors` |
-| [查询访客详情](API_ADMIN.md#api-139) | `GET /api/v1/admin/visitors/{visitorId}` |
+| [查询访客详情](API_ADMIN.md#api-139) | `GET /api/v1/admin/visitors/{id}` |
 | [批量封禁访客 IP](API_ADMIN.md#batch-visitor-block) | `PUT /api/v1/admin/visitors/batch-block` |
 | [批量解除访客封禁](API_ADMIN.md#batch-visitor-unblock) | `PUT /api/v1/admin/visitors/batch-unblock` |
 | [批量删除访客统计记录](API_ADMIN.md#batch-visitor-delete) | `POST /api/v1/admin/visitors/batch-delete` |
@@ -304,7 +310,7 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询操作日志](API_ADMIN.md#api-151) | `GET /api/v1/admin/operation-logs` |
-| [查询操作日志详情](API_ADMIN.md#api-152) | `GET /api/v1/admin/operation-logs/{logId}` |
+| [查询操作日志详情](API_ADMIN.md#api-152) | `GET /api/v1/admin/operation-logs/{id}` |
 | [查询操作类型字典](API_ADMIN.md#operation-log-types) | `GET /api/v1/admin/operation-logs/types` |
 | [批量清理操作日志](API_ADMIN.md#batch-log-delete) | `POST /api/v1/admin/operation-logs/batch-delete` |
 
@@ -406,8 +412,8 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询本人留言](API_BLOG.md#api-111) | `GET /api/v1/blog/me/messages` |
-| [查询本人留言详情](API_BLOG.md#api-112) | `GET /api/v1/blog/me/messages/{messageId}` |
-| [删除本人留言](API_BLOG.md#api-114) | `DELETE /api/v1/blog/me/messages/{messageId}` |
+| [查询本人留言详情](API_BLOG.md#api-112) | `GET /api/v1/blog/me/messages/{id}` |
+| [删除本人留言](API_BLOG.md#api-114) | `DELETE /api/v1/blog/me/messages/{id}` |
 
 ### 2.9 本人点赞记录
 

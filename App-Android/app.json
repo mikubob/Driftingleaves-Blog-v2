@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-router"],
+    "plugins": ["expo-router", "expo-status-bar"],
     "extra": {
       "splashBackgroundColor": "#242424"
     },

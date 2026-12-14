@@ -17,6 +17,7 @@
 | 403 | `FORBIDDEN` | 失去后台访问权或业务权限不足 |
 | 409 | `SESSION_ACCOUNT_CHANGED` | 写入缺少预期账号，或所传账号与会话不符 |
 | 412 | `REVISION_CONFLICT` | 提交的版本已过期 |
+| 428 | `PRECONDITION_REQUIRED` | 需要版本校验的请求缺少版本（格式错误返回 `400/VALIDATION_ERROR`，过期返回 `412/REVISION_CONFLICT`） |
 
 ## 1. 认证与会话
 
@@ -50,7 +51,7 @@
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `captchaId` | string | 是 | 手机验证码标识 |
+| `captchaId` | string | 是 | 43 位手机验证码标识（匹配 `[A-Za-z0-9_-]{43}`），实际请求须使用刚获取的 ID |
 | `imageBase64` | string | 是 | 带 `data:image/png;base64,` 前缀的六位数字图片 |
 | `expiresIn` | integer | 是 | 120 秒 |
 
@@ -58,7 +59,7 @@
 
 ```json
 {
-  "captchaId": "img-a",
+  "captchaId": "d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg",
   "imageBase64": "data:image/png;base64,...",
   "expiresIn": 120
 }
@@ -67,7 +68,7 @@
 #### 补充说明
 
 - Redis 用 `captcha:mobile-admin:` 将手机验证码与网页验证码隔离。
-- 账密登录、邮箱发码和邮箱登录通过参数校验及限流后，先原子读取并删除验证码，再比较答案、验证账号。提交后重新获取，重复使用或过期返回 `400/CAPTCHA_INVALID`。
+- 账密登录和邮箱登录通过参数校验及登录限流后，先原子读取并删除图形验证码，再比较答案、验证账号；邮箱发码先检查登录失败次数，再消费图形验证码，随后才检查邮件发送限流（同一 IP 每分钟 5 次、同一邮箱每分钟 1 次）。提交后均需重新获取图形验证码（邮箱发码在邮件限流阶段触发 429 时图形验证码也已消费），重复使用、格式不符或过期返回 `400/CAPTCHA_INVALID`。
 - 验证码生成、登录分别与网页对应入口共享每个可信 IP 每 60 秒 30 次的窗口。限流返回 429 和 `Retry-After`，Redis 不可用返回 503。
 
 <a id="mobile-login"></a>
@@ -92,14 +93,14 @@
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Id` | string | 是 | [Header] 43 位手机图形验证码标识（`[A-Za-z0-9_-]{43}`） |
 | `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
 | `username` | string | 是 | 3～64 位字母、数字或下划线 |
 | `password` | string | 是 | 8～64 个 Unicode 字符，UTF-8 最多 72 字节 |
 
 请求参数样例：
 
-`X-Captcha-Id: img-a`、`X-Captcha-Code: 012345`
+`X-Captcha-Id: d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg`、`X-Captcha-Code: 012345`
 
 ```json
 {
@@ -170,13 +171,13 @@
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Id` | string | 是 | [Header] 43 位手机图形验证码标识（`[A-Za-z0-9_-]{43}`） |
 | `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
-| `email` | string | 是 | 后台账号邮箱 |
+| `email` | string | 是 | 后台账号邮箱，去首尾空白并转小写，非空，合法邮箱格式，最多 254 字符 |
 
 请求参数样例：
 
-`X-Captcha-Id: img-a`、`X-Captcha-Code: 012345`
+`X-Captcha-Id: d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg`、`X-Captcha-Code: 012345`
 
 ```json
 {
@@ -198,7 +199,7 @@ null
 
 #### 补充说明
 
-- 邮件验证码五分钟内有效，沿用网页管理端的后台用途与发送频率，和博客邮箱验证码隔离。
+- 邮件验证码五分钟内有效，沿用网页管理端的后台用途与发送频率（同一 IP 每分钟 5 次、同一邮箱每分钟 1 次），和博客邮箱验证码隔离。发码先校验登录失败次数，再消费图形验证码，随后检查邮件发送限流；若在邮件限流阶段返回 429，需重新获取图形验证码。
 - 发码与邮箱登录均可能返回 `400/CAPTCHA_INVALID`（图形验证码无效）、`401/AUTH_FAILED`（邮箱未注册）、403（停用或无权限）或 429（限流，见 `Retry-After`）。
 
 ### 1.4 邮箱验证码登录
@@ -221,14 +222,14 @@ null
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Id` | string | 是 | [Header] 43 位手机图形验证码标识（`[A-Za-z0-9_-]{43}`） |
 | `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
-| `email` | string | 是 | 后台账号邮箱 |
+| `email` | string | 是 | 后台账号邮箱，去首尾空白并转小写，非空，合法邮箱格式，最多 254 字符 |
 | `emailCode` | string | 是 | 邮件中的六位数字，保留前导零 |
 
 请求参数样例：
 
-`X-Captcha-Id: img-b`、`X-Captcha-Code: 012345`
+`X-Captcha-Id: b712338a-dbd0-4ef6-cdec-a84bfa234e16HiJkLmo`、`X-Captcha-Code: 012345`
 
 ```json
 {
@@ -286,7 +287,7 @@ null
 
 #### 请求参数
 
-参数格式：请求头，无查询参数或请求体
+参数格式：请求头，禁止查询参数；客户端无需提交请求体（服务端不读取请求体）
 
 参数说明：
 
@@ -913,7 +914,7 @@ null
 >
 > 访问权限：手机 Bearer（`admin:access` + `blog:comment:query` + `blog:comment:review`（逐项检查 ALL/SELF 文章范围））
 >
-> 版本校验：逐项提交 单条详情返回的版本 `revision`
+> 版本校验：逐项提交单条详情返回的版本 `revision`（带双引号的 64 位小写十六进制 SHA-256 摘要，JSON 中转义双引号；禁止携带 `If-Revision` 请求头或查询参数）
 
 #### 请求参数
 
@@ -926,7 +927,7 @@ null
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
 | `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
 | \|- `id` | string | 是 | 目标 ID |
-| \|- `revision` | string | 是 | 带引号的当前版本 |
+| \|- `revision` | string | 是 | 带双引号的 64 位小写十六进制当前版本 |
 | `status` | integer | 是 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -938,7 +939,7 @@ null
   "items": [
     {
       "id": "201",
-      "revision": "\"v1\""
+      "revision": "\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\""
     }
   ],
   "status": 1
@@ -964,7 +965,7 @@ null
   "items": [
     {
       "id": "201",
-      "revision": "\"v2\""
+      "revision": "\"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\""
     }
   ]
 }
@@ -973,7 +974,7 @@ null
 #### 补充说明
 
 - 状态写入与成功审计在同一事务完成。驳回父评论后，后代审核状态保持不变，公开查询隐藏整个分支。
-- 遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
+- 禁止携带 `If-Revision` 头或查询参数（返回 `400/VALIDATION_ERROR`）；缺少版本返回 `428/PRECONDITION_REQUIRED`，格式错误返回 `400/VALIDATION_ERROR`。遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
 
 ### 4.8 审核留言
 
@@ -987,7 +988,7 @@ null
 >
 > 访问权限：手机 Bearer（`admin:access` + `blog:message:query` + `blog:message:review`（均为 ALL））
 >
-> 版本校验：逐项提交 单条详情返回的版本 `revision`
+> 版本校验：逐项提交单条详情返回的版本 `revision`（带双引号的 64 位小写十六进制 SHA-256 摘要，JSON 中转义双引号；禁止携带 `If-Revision` 请求头或查询参数）
 
 #### 请求参数
 
@@ -1000,7 +1001,7 @@ null
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
 | `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
 | \|- `id` | string | 是 | 目标 ID |
-| \|- `revision` | string | 是 | 带引号的当前版本 |
+| \|- `revision` | string | 是 | 带双引号的 64 位小写十六进制当前版本 |
 | `status` | integer | 是 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -1012,7 +1013,7 @@ null
   "items": [
     {
       "id": "201",
-      "revision": "\"v1\""
+      "revision": "\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\""
     }
   ],
   "status": 1
@@ -1038,7 +1039,7 @@ null
   "items": [
     {
       "id": "201",
-      "revision": "\"v2\""
+      "revision": "\"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\""
     }
   ]
 }
@@ -1047,7 +1048,7 @@ null
 #### 补充说明
 
 - 状态写入与成功审计在同一事务完成。
-- 遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
+- 禁止携带 `If-Revision` 头或查询参数（返回 `400/VALIDATION_ERROR`）；缺少版本返回 `428/PRECONDITION_REQUIRED`，格式错误返回 `400/VALIDATION_ERROR`。遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
 
 <a id="mobile-review-reply"></a>
 
@@ -1140,7 +1141,7 @@ null
 | --- | --- | --- | --- |
 | `page` | integer | 否 | 1～100000，默认 1 |
 | `pageSize` | integer | 否 | 1～100，默认 10 |
-| `keyword` | string | 否 | 搜索关键词 |
+| `keyword` | string | 否 | 搜索关键词，去首尾空白后须为 1～100 个 Unicode 字符，不接受空白值 |
 | `status` | integer | 否 | 0 草稿，1 已发布，2 已下架 |
 
 请求参数样例： `GET /api/v1/mobile-admin/articles?page=1&pageSize=10&status=0`
@@ -1247,17 +1248,17 @@ null
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
-| `title` | string | 是 | 1～200 字符 |
-| `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
-| `summary` | string | 否 | 0～500 字符，默认空串，不可 null |
+| `title` | string | 是 | 去首尾空白，1～200 字符 |
+| `slug` | string | 是 | 去首尾空白，≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
+| `summary` | string | 否 | 去首尾空白，0～500 字符，默认空串，不可 null |
 | `categoryId` | string／null | 否 | 默认 null，非 null 必须存在 |
-| `coverUrl` | string／null | 否 | URL ≤2048，默认 null；内部文件只能引用当前文章上下文，创建时不可指定未知文章 ID |
+| `coverUrl` | string／null | 否 | 去首尾空白（空白转 null），URL ≤2048，默认 null；创建时不能引用本站文章附件 |
 | `articleType` | integer | 否 | 1 原创、2 转载、3 翻译，默认 1 |
-| `originalUrl` | string／null | 否 | 默认 null；转载/翻译必须提供合法 URL |
+| `originalUrl` | string／null | 否 | 去首尾空白（空白转 null），URL ≤2048，默认 null；非空时（含原创）须通过 URL 校验，转载/翻译必填 |
 | `visibility` | integer | 否 | 1 公开、2 私密，默认 1 |
 | `isTop` | integer | 否 | 0/1，默认 0 |
 | `allowComment` | integer | 否 | 0/1，默认 1 |
-| `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
+| `markdownContent` | string | 是 | UTF-8 ≤1 MiB（超限返回 `413/PAYLOAD_TOO_LARGE`）；草稿可空串，发布须非空白；拒绝 htmlContent |
 | `tagIds` | string[] | 否 | ≤20 个，不重复且全部存在，默认 [] |
 
 请求参数样例：
@@ -1319,23 +1320,23 @@ null
 | --- | --- | --- | --- |
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
 | `articleId` | string | 是 | [Path] 文章 ID |
-| `If-Revision` | string | 是 | [Header] 原样传回详情版本 |
-| `title` | string | 是 | 1～200 字符 |
-| `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
-| `summary` | string | 是 | 0～500 字符，不可 null |
+| `If-Revision` | string | 是 | [Header] 原样传回详情版本（带双引号的 64 位小写十六进制 SHA-256 摘要） |
+| `title` | string | 是 | 去首尾空白，1～200 字符 |
+| `slug` | string | 是 | 去首尾空白，≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
+| `summary` | string | 是 | 去首尾空白，0～500 字符，不可 null |
 | `categoryId` | string／null | 是 | 非 null 必须存在 |
-| `coverUrl` | string／null | 是 | URL ≤2048；内部文件只能引用当前文章上下文 |
+| `coverUrl` | string／null | 是 | 去首尾空白（空白转 null），URL ≤2048；内部文件只能引用当前文章上下文 |
 | `articleType` | integer | 是 | 1 原创、2 转载、3 翻译 |
-| `originalUrl` | string／null | 是 | 原创可传 null，转载或翻译必须提供合法 URL |
+| `originalUrl` | string／null | 是 | 去首尾空白（空白转 null），URL ≤2048；非空时（含原创）须通过 URL 校验，原创可传 null，转载或翻译必填 |
 | `visibility` | integer | 是 | 1 公开、2 私密 |
 | `isTop` | integer | 是 | 0/1 |
 | `allowComment` | integer | 是 | 0/1 |
-| `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
+| `markdownContent` | string | 是 | UTF-8 ≤1 MiB（超限返回 `413/PAYLOAD_TOO_LARGE`）；草稿可空串，发布须非空白；拒绝 htmlContent |
 | `tagIds` | string[] | 是 | ≤20 个，不重复且全部存在，空数组清空关联 |
 
 请求参数样例：
 
-`X-Expected-User-Id: 12`、`If-Revision: "v1"`
+`X-Expected-User-Id: 12`、`If-Revision: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"`
 
 ```json
 {
@@ -1392,7 +1393,7 @@ null
 >
 > 访问权限：手机 Bearer（`admin:access` + `blog:article:publish`（ALL/SELF））
 >
-> 版本校验：逐项提交 保存或详情返回的版本 `revision`
+> 版本校验：逐项提交保存或详情返回的版本 `revision`（带双引号的 64 位小写十六进制 SHA-256 摘要，JSON 中转义双引号；禁止携带 `If-Revision` 请求头或查询参数）
 
 #### 请求参数
 
@@ -1405,7 +1406,7 @@ null
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
 | `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
 | \|- `id` | string | 是 | 目标 ID |
-| \|- `revision` | string | 是 | 带引号的当前版本 |
+| \|- `revision` | string | 是 | 带双引号的 64 位小写十六进制当前版本 |
 | `status` | integer | 是 | 1 发布，2 下架 |
 
 请求参数样例：
@@ -1417,7 +1418,7 @@ null
   "items": [
     {
       "id": "101",
-      "revision": "\"v1\""
+      "revision": "\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\""
     }
   ],
   "status": 1
@@ -1443,7 +1444,7 @@ null
   "items": [
     {
       "id": "101",
-      "revision": "\"v2\""
+      "revision": "\"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210\""
     }
   ]
 }
@@ -1451,7 +1452,7 @@ null
 
 #### 补充说明
 
-- 沿用[后台状态条件、首次发布时间及审计规则](API_ADMIN.md#batch-article-status)。任一项失败则整批回滚。
+- 沿用[后台状态条件、首次发布时间及审计规则](API_ADMIN.md#batch-article-status)。任一项失败则整批回滚。禁止携带 `If-Revision` 头或查询参数（返回 `400/VALIDATION_ERROR`）；缺少版本返回 `428/PRECONDITION_REQUIRED`。
 - Android 先确认文章和可见范围，保存当前快照，再用保存返回的版本发布。发布失败保留草稿 ID，重试前重读草稿。版本变化时由操作者核对确认。
 
 <a id="mobile-article-images"></a>
@@ -1479,7 +1480,7 @@ null
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
-| `file` | file | 是 | 单个 PNG、JPEG 或 WebP 文件，最多 10 MiB |
+| `file` | file | 是 | 单个非空 PNG、JPEG 或 WebP 文件，最多 10 MiB（超限返回 `413/PAYLOAD_TOO_LARGE`）；清理后文件名非空且 ≤255 个 Unicode 字符，扩展名与真实格式一致，宽高分别 ≤10000、总像素 ≤2500 万且完整可解码 |
 | `usage` | string | 是 | `ARTICLE_IMAGE` 正文插图，`ARTICLE_COVER` 封面 |
 
 请求参数样例：
@@ -1495,7 +1496,7 @@ usage=ARTICLE_IMAGE
 
 参数格式：`application/json`
 
-参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回上传后的[文件信息](API_ADMIN.md#api-82)，`uploaderId` 为当前账号的 ID。
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回上传后的[文件信息](API_ADMIN.md#api-82)，`uploaderId` 为当前账号的 ID。默认开启图片压缩并转为 WebP，`mimeType` 以处理后的实际存储格式为准（保留 `originalName`；关闭压缩时返回原格式如 `image/png`）。
 
 响应数据样例：
 
@@ -1504,7 +1505,7 @@ usage=ARTICLE_IMAGE
   "fileId": "501",
   "uploaderId": "12",
   "originalName": "leaf.png",
-  "mimeType": "image/png"
+  "mimeType": "image/webp"
 }
 ```
 
@@ -1548,8 +1549,10 @@ usage=ARTICLE_IMAGE
 
 ```http
 HTTP/1.1 200 OK
-Content-Type: image/png
-Content-Disposition: inline
+Content-Type: image/webp
+Content-Length: 12345
+Content-Disposition: inline; filename="leaf.png"; filename*=UTF-8''leaf.png
+X-Content-Type-Options: nosniff
 Cache-Control: no-store
 
 <图片字节流>
@@ -1679,14 +1682,14 @@ Cache-Control: no-store
 | 查询本人可访问菜单树 | `GET /api/v1/mobile-admin/me/menus` | `GET /api/v1/admin/me/menus` | 沿用本人可见菜单树。 |
 | 查询工作台摘要 | `GET /api/v1/mobile-admin/summary` | 保留当前手机入口 | 桌面提醒依赖同一时点的计数、范围和待审窗口。 |
 | 分页查询待审评论 | `GET /api/v1/mobile-admin/review/comments` | 保留当前手机入口 | 待审队列取查询与审核范围交集；只读账号按查询范围。全状态列表复用 `GET /api/v1/admin/comments`。 |
-| 分页查询待审留言 | `GET /api/v1/mobile-admin/review/messages` | 保留当前手机入口 | 待审队列返回脱敏预览及可审核标记。全状态列表复用 `GET /api/v1/admin/messages`，私密正文在列表折叠。 |
+| 分页查询待审留言 | `GET /api/v1/mobile-admin/review/messages` | 保留当前手机入口 | 待审队列在服务端将私密留言 `preview` 置为 `null` 并返回可审核标记。全状态列表复用 `GET /api/v1/admin/messages`（服务端向有权账号返回完整正文，列表折叠属于客户端展示行为）。 |
 | 查询评论详情 | `GET /api/v1/mobile-admin/review/comments/{id}` | `GET /api/v1/admin/comments/{commentId}` | 保留详情版本和文章作者范围。 |
 | 查询评论对话 | `GET /api/v1/mobile-admin/review/comments/{id}/conversation` | `GET /api/v1/admin/comments/{commentId}/conversation` | 保留当前节点定位及分页。 |
-| 查询留言详情 | `GET /api/v1/mobile-admin/review/messages/{id}` | `GET /api/v1/admin/messages/{messageId}` | 保留详情版本和私密留言权限。 |
-| 查询留言对话 | `GET /api/v1/mobile-admin/review/messages/{id}/conversation` | `GET /api/v1/admin/messages/{messageId}/conversation` | 保留当前节点定位及分页。 |
+| 查询留言详情 | `GET /api/v1/mobile-admin/review/messages/{id}` | `GET /api/v1/admin/messages/{id}` | 保留详情版本和私密留言权限。 |
+| 查询留言对话 | `GET /api/v1/mobile-admin/review/messages/{id}/conversation` | `GET /api/v1/admin/messages/{id}/conversation` | 保留当前节点定位及分页。 |
 | 审核评论 | `PUT /api/v1/mobile-admin/review/comments/batch-review` | `PUT /api/v1/admin/comments/batch-review` | 服务端同时核对查询、审核权限及文章范围。 |
 | 审核留言 | `PUT /api/v1/mobile-admin/review/messages/batch-review` | `PUT /api/v1/admin/messages/batch-review` | 查询和审核均须 ALL。 |
-| 回复留言 | `POST /api/v1/mobile-admin/review/messages/{id}/replies` | `POST /api/v1/admin/messages/{messageId}/replies` | 查询和审核均须 ALL，保留私密范围与回复超时核对。 |
+| 回复留言 | `POST /api/v1/mobile-admin/review/messages/{id}/replies` | `POST /api/v1/admin/messages/{id}/replies` | 查询和审核均须 ALL，保留私密范围与回复超时核对。 |
 | 分页查询文章 | `GET /api/v1/mobile-admin/articles` | `GET /api/v1/admin/articles` | 正常列表传 trash=0，回收站传 trash=1。可组合提交 keyword、status、visibility、categoryId、tagId、authorId。 |
 | 读取文章详情 | `GET /api/v1/mobile-admin/articles/{articleId}` | `GET /api/v1/admin/articles/{articleId}` | 保留 X-Revision 和访问范围。 |
 | 创建草稿 | `POST /api/v1/mobile-admin/articles` | `POST /api/v1/admin/articles` | 使用后台返回的 Location 和草稿 ID。 |
@@ -1706,7 +1709,14 @@ Cache-Control: no-store
 
 - 本人资料　`PATCH /api/v1/admin/me/profile`
 - 第 6 步分类管理接口（`GET/PUT /api/v1/admin/categories/{categoryId}`、`POST /api/v1/admin/categories`、`PUT /api/v1/admin/categories/batch-status`、`POST /api/v1/admin/categories/batch-delete`、`GET/PUT /api/v1/admin/categories/sort-order`）
-- 第 7 步内容管理接口（文章回收/恢复/永久删除、标签增删改查与批量删除、评论与留言全量列表及分支删除、友链增删改查/状态/批删/排序、文件查询/公开展示图/原文件流式读取/批删、音乐增删改查/状态/批删/排序及邮件订阅查询/状态/批删）
+- 第 7 步内容管理接口（均以 `/api/v1/admin` 为前缀）：
+  - 文章回收站：`POST /articles/batch-recycle`、`POST /articles/batch-restore`、`POST /articles/batch-permanent-delete`
+  - 标签管理：`POST /tags`、`GET/PUT /tags/{tagId}`、`POST /tags/batch-delete`
+  - 评论与留言：`GET /comments`、`POST /comments/batch-delete`、`GET /messages`、`POST /messages/batch-delete`
+  - 友链管理：`GET/POST /links`、`GET/PUT /links/{linkId}`、`PUT /links/batch-status`、`POST /links/batch-delete`、`GET/PUT /links/sort-order`
+  - 文件管理：`GET /files`、`GET /files/{fileId}`、`POST /files/display-images`、`GET /files/{fileId}/content`、`POST /files/batch-delete`
+  - 背景音乐：`GET/POST /music`、`GET/PUT /music/{id}`、`PUT /music/batch-status`、`POST /music/batch-delete`、`GET/PUT /music/sort-order`
+  - 邮件订阅：`GET /rss-subscriptions`、`GET /rss-subscriptions/{id}`、`PUT /rss-subscriptions/batch-status`、`POST /rss-subscriptions/batch-delete`
 
 第 8 步开放以下站点、简历与统计接口。
 
@@ -1737,13 +1747,13 @@ Cache-Control: no-store
 
 [操作类型字典](API_ADMIN.md#operation-log-types)要求 `sys:log:query` 的 ALL 范围。手机用返回的 `code` 和 `label` 生成筛选项及列表、详情的操作名称，并按类型码显示与 Web 管理端一致的浅色、深色标签。未知类型以中性色显示原始类型码。
 
-[用户会话](API_ADMIN.md#admin-user-sessions)使用服务端返回的会话摘要，按设备或全账号撤销后重新查询。
+[用户会话](API_ADMIN.md#admin-user-sessions)三个接口均要求 `sys:user:update` 权限，使用服务端返回的会话摘要定位单台设备（目标会话不存在返回 `404/NOT_FOUND`），按设备或全账号撤销后重新查询。
 
 角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，按角色版本提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。
 
 清理操作日志只发送 `ids`，清理事务另记本次审计。其他字段、权限及失败语义见[管理端接口](API_ADMIN.md)与[后台统一操作](API_ADMIN.md#admin-batch)。
 
-邮箱验证码按用户与新邮箱核对，过期、错误或重复使用返回 `EMAIL_CODE_INVALID`。密码设置、清除或解除第三方绑定依赖最近五分钟的认证，手机账密与邮箱会话可用于已有密码或已有绑定的操作。无密码账号首次设置密码需在网页端通过近期 OAuth 认证后完成。服务端拒绝清除最后一种可用登录方式，返回 `LAST_LOGIN_METHOD`。密码及解绑成功会撤销账号的全部会话，App 回到登录页；资料变更后 App 重新读取本人、权限与菜单。
+邮箱验证码按用户与新邮箱核对，过期、错误或重复使用返回 `EMAIL_CODE_INVALID`。密码设置、清除或解除第三方绑定依赖最近五分钟的认证（认证超时或要求 OAuth 认证但当前认证方式不满足时返回 `403/REAUTH_REQUIRED`），手机账密与邮箱会话可用于已有密码或已有绑定的操作。已有密码时修改或清除密码须验证当前密码，尚无密码时清除密码返回 `409/STATE_CONFLICT`；无密码账号首次设置密码需在网页端通过近期 OAuth 认证后完成。服务端拒绝清除最后一种可用登录方式，返回 `409/LAST_LOGIN_METHOD`。密码及解绑成功会撤销账号的全部会话，App 回到登录页；资料变更后 App 重新读取本人、权限与菜单。
 
 退出或换号时清除旧账号的提醒和桌面摘要。桌面数字开关按站点与用户保存，换号读取当前账号的设置。
 

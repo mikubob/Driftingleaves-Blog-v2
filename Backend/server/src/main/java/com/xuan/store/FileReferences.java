@@ -1,10 +1,13 @@
-package com.xuan.service;
+package com.xuan.store;
 
 import cn.hutool.core.collection.ListUtil;
+import com.xuan.constant.ErrorCode;
+import com.xuan.constant.FileMessages;
 import com.xuan.entity.BlogFile;
+import com.xuan.exception.BusinessException;
 import com.xuan.mapper.FileMapper;
-import com.xuan.store.FileStore;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -69,23 +72,17 @@ public class FileReferences {
         return files;
     }
 
-    /** 从已锁文件中选出展示图片，包含等待重试存储清理的图片。 */
+    /** 校验展示图片。删除先提交时，缺失的文件不能再写回业务记录。 */
     public Set<Long> displayFiles(Set<Long> ids, Map<Long, BlogFile> locked) {
         Set<Long> images = new TreeSet<>();
-        List<Long> missing = new ArrayList<>();
-        for (long id : new TreeSet<>(ids)) {
+        for (long id : ids) {
             BlogFile file = locked.get(id);
             if (file == null) {
-                missing.add(id);
-            } else if (fileStore.isPublicImage(file)) {
-                images.add(id);
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                        FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
             }
-        }
-        for (List<Long> batch : ListUtil.partition(missing, BATCH_SIZE)) {
-            for (BlogFile file : fileMapper.lockPendingFiles(batch)) {
-                if (fileStore.isPublicImage(file)) {
-                    images.add(file.getFileId());
-                }
+            if (fileStore.isPublicImage(file)) {
+                images.add(id);
             }
         }
         return images;

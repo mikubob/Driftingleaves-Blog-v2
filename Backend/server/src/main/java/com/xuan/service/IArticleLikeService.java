@@ -21,4 +21,7 @@ public interface IArticleLikeService {
      * 取消文章点赞，只能操作公开文章，没点过赞也返回成功；非公开文章的历史点赞记录保留。
      */
     LikeStateVO unlike(long article);
+
+    /** 永久删除文章时清理点赞。调用方须已锁定目标记录。 */
+    void deleteByArticle(long articleId);
 }

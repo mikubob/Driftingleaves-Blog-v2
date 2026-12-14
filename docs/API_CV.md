@@ -135,7 +135,9 @@
     "description": null,
     "avatar": null,
     "website": "https://example.test",
-    "publicEmail": null
+    "publicEmail": null,
+    "githubUrl": null,
+    "location": null
   },
   "errors": []
 }
@@ -276,7 +278,10 @@
         "title": "示例大学",
         "subtitle": "计算机科学",
         "logoUrl": null,
-        "startDate": "2022-09-01"
+        "startDate": "2022-09-01",
+        "endDate": null,
+        "sortOrder": 0,
+        "htmlContent": "<p>主修计算机科学与技术</p>"
       }
     ]
   },
@@ -392,8 +397,8 @@
 | `fingerprint` | string | 是 | 16~150 位 ASCII 字母、数字或连字符；浏览器随机统计标识，可伪造，不能作为身份 |
 | `siteCode` | string | 是 | 固定为 `cv` |
 | `pagePath` | string | 是 | 规范站内路径，必须以 `/` 起始，剔除 fragment 及全部 query，1~2048 字 |
-| `pageTitle` | string | 是，可为 null | 展示标题，不作为鉴权或资源定位依据，1~200 字 |
-| `referer` | string | 是，可为 null | 来源 URL，服务端再次脱敏并去掉 query/fragment，HTTP(S) 链接 |
+| `pageTitle` | string | 是，可为 null | 展示标题，不作为鉴权或资源定位依据；非 null 时去首尾空白后须为 1~200 字，不接受空串 |
+| `referer` | string | 是，可为 null | 来源 URL；非 null 时去首尾空白后须为 1~2048 字的 HTTP(S) 链接，不接受空串（无来源请传 `null`），服务端再次脱敏并去掉 query/fragment |
 | `articleId` | null | 是 | 本端固定提交 null |
 
 请求参数样例：`Origin: https://cv.example.com`
@@ -436,7 +441,7 @@
 
 #### 补充说明
 
-- `siteCode` 不匹配返回 `400/VALIDATION_ERROR`。来源或路径不匹配返回 `403/FORBIDDEN`。
+- `siteCode` 不匹配或 `pagePath` 格式非法返回 `400/VALIDATION_ERROR`（采集入口会剥离合法 `pagePath` 的 query 与 fragment）；`Origin` 不合法或合法路径与站点归属不匹配返回 `403/FORBIDDEN`。
 - 服务端读取 IP、UA、`viewTime` 和 `userId`，不接受 `visitorId`、用户 ID、会话 ID 或 Token。匿名浏览不会创建账号。
 - 访客访问时间和浏览记录都保存成功后才返回 `recorded=true`，失败返回 503。重复提交可能多记，服务端不会自动去重，不更新文章阅读数。
 - `403/VISITOR_BLOCKED` 仅限制该统计标识采集，不影响公开阅读。
@@ -514,8 +519,8 @@
 
 #### 补充说明
 
-- `Origin` 须在 `app.sites` 中明确允许，按最长路径前缀匹配站点。来源或路径不符返回 `403/FORBIDDEN`。
-- 拒绝查询参数、未知字段、重复字段及类型错误。`siteCode` 不符返回 `400/VALIDATION_ERROR`。
+- `Origin` 须在 `app.sites` 中明确允许，按最长路径前缀匹配站点。`pagePath` 格式非法（含 query 或 fragment）或 `siteCode` 不符返回 `400/VALIDATION_ERROR`；`Origin` 不合法或合法路径与站点归属不符返回 `403/FORBIDDEN`。
+- 拒绝查询参数、未知字段、重复字段及类型错误。
 - 每 60 秒每可信 IP 120 次、每在线浏览器键 30 次。429 按 `Retry-After` 等待，Redis 不可用返回 503。
 - 响应为 `Cache-Control: no-store`，无版本头。申请不增加人数，票据仅限同端、同源的一次 `join`。
 
@@ -588,8 +593,8 @@
 
 #### 补充说明
 
-- 从 API 地址切换至 `ws` 或 `wss`，追加 `/cv/ws/online`。只接受精确 GET Upgrade，普通 GET 返回 400。禁止查询参数、Authorization 和子协议传身份，代理须移除 Cookie。
-- 建连后 5 秒内完成 `join`，每连接仅一次。跨端或来源不符返回 `ONLINE_TICKET_INVALID`。成功立即收到快照，随后人数变化时广播。
+- 从 API 地址切换至 `ws` 或 `wss`，追加 `/cv/ws/online`。只接受精确 GET Upgrade，普通 GET 返回 400。握手阶段 `Origin` 不符直接返回 HTTP `403/FORBIDDEN` 并拒绝建连；禁止查询参数、Authorization 和子协议传身份，代理须移除 Cookie。
+- 建连后 5 秒内完成 `join`，每连接仅一次。已建连后的 `join` 票据与连接站点或 `Origin` 不符返回 `ONLINE_TICKET_INVALID`。成功立即收到快照，随后人数变化时广播。
 - 每 25 秒发 `{"type":"ping"}`，10 秒未收到 `pong` 则关闭并重新签票。消息上限 1 KiB。
 - 错误帧 `type=error`、`data=null`。身份失效为 `UNAUTHENTICATED` 或 `ACCOUNT_DISABLED`，协议错误为 `VALIDATION_ERROR`，限流为 `RATE_LIMITED`，依赖异常为 `SERVICE_UNAVAILABLE`。
 - 三站合计在线人数。登录用户按 `userId` 去重，访客优先按 `browserId` 去重，缺失时按站点、来源和 `fingerprint` 去重。同一浏览器有登录连接时只计登录用户。本端只登记，不展示人数。断线后须重新申请票据，限流时至少等待 60 秒。

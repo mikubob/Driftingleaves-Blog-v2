@@ -8,7 +8,7 @@ import com.xuan.dto.CommentOwnQueryDTO;
 import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.entity.BlogComment;
-import com.xuan.mapper.ArticleMapper.CommentNode;
+import com.xuan.model.CommentNode;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.BatchVersionsVO;

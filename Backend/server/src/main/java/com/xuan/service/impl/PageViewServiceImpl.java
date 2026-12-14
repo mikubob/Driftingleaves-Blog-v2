@@ -29,6 +29,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -46,6 +47,20 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
+
+    /** 删除访客时保留浏览记录并清空访客id。 */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearVisitor(long visitorId) {
+        pageViewMapper.clearVisitor(visitorId);
+    }
+
+    /** 永久删除文章时保留浏览记录并清空文章id。 */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearArticle(long articleId) {
+        pageViewMapper.clearArticle(articleId);
+    }
 
     /**
      * 分页查询后台浏览记录。

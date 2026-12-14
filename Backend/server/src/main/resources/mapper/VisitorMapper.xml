@@ -122,11 +122,4 @@
         </where>
         ORDER BY last_visit_time DESC, visitor_id DESC
     </select>
-
-    <!-- 删除访客前清空浏览明细中的访客id，保留浏览记录 -->
-    <update id="clearPageViewVisitor">
-        UPDATE blog_page_view
-        SET visitor_id = NULL
-        WHERE visitor_id = #{id}
-    </update>
 </mapper>

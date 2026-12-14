@@ -1,7 +1,7 @@
 package com.xuan.policy;
 
 import com.xuan.constant.ReviewStatus;
-import com.xuan.mapper.ArticleMapper.CommentNode;
+import com.xuan.model.CommentNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;

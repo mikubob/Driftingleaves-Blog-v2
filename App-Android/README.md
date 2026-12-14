@@ -19,30 +19,32 @@
 
 ## Windows 开发环境
 
-本地构建使用 Node.js 24、JDK 21 和 Android SDK。Expo SDK 58 生成的宿主使用 compile SDK 37、target SDK 36 和 NDK 27.1.12297006。
+本地构建使用 Node.js 24、pnpm 11.9.0、JDK 21 和 Android SDK。Expo SDK 58 生成的宿主使用 compile SDK 37、target SDK 36 和 NDK 27.1.12297006。
 
 在仓库根目录的 PowerShell 7 中加载本机 SDK 配置，再安装并检查依赖。
 
 ```powershell
 & .\App-Android\scripts\Set-AndroidSdk.ps1 -ConfigPath 'D:\CodeEnvironment\DriftingLeavesV2.Android.psd1'
 Set-Location .\App-Android
-npm.cmd ci
-npx.cmd expo install --check
-npm.cmd run lint
-npx.cmd tsc --noEmit
-npx.cmd expo config --type public
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd exec expo install --check
+pnpm.cmd run lint
+pnpm.cmd exec tsc --noEmit
+pnpm.cmd exec expo config --type public
 ```
 
-首次安装依赖与构建需要下载 npm、Gradle 和 Android 工具链组件。开发客户端在手机上加载 JS 时需要能访问开发机的 Metro。
+在 `App-Android/` 内单独管理依赖。新增 Expo 或 React Native 依赖时使用 `pnpm.cmd exec expo install 包名 --pnpm`，同步提交 `package.json` 和 `pnpm-lock.yaml`。
 
-`npm.cmd run lint` 检查 Android 项目源码、本地模块的 TypeScript 入口和应用配置。lint 和类型检查都略过 `*.web.ts` 和 `*.web.tsx`。
+首次安装依赖与构建需要下载项目依赖、Gradle 和 Android 工具链组件。开发客户端在手机上加载 JS 时需要能访问开发机的 Metro。
+
+`pnpm.cmd run lint` 检查 Android 项目源码、本地模块的 TypeScript 入口和应用配置。lint 和类型检查都略过 `*.web.ts` 和 `*.web.tsx`。
 
 ## 修改 TypeScript 或样式
 
 已安装开发包时，在 `App-Android` 启动 Metro。更改 TS、TSX 或样式后保存，开发包通过 Fast Refresh 载入改动。需重新加载时，在 Expo 终端按 `r`。
 
 ```powershell
-npx.cmd expo start --dev-client --localhost --port 8081
+pnpm.cmd exec expo start --dev-client --localhost --port 8081
 ```
 
 在另一个已加载 SDK 的终端用 `adb devices -l` 确认设备序列号，再建立转发。将示例设备序列号替换为实际设备。
@@ -60,7 +62,7 @@ adb -s $device shell am start -W -a android.intent.action.VIEW -d 'driftingleave
 修改 `modules/app-build-info` 的 Kotlin、原生依赖、配置插件或 `app.json` 的 Android 配置后，重新生成宿主、编译 APK 并覆盖安装。首次构建时从干净目录执行以下命令。若开发目录已有生成的 `android/`，在 Prebuild 命令加 `--clean` 重新生成。
 
 ```powershell
-npx.cmd expo prebuild --platform android --no-install
+pnpm.cmd exec expo prebuild --platform android --no-install
 Push-Location android
 .\gradlew.bat -I ../scripts/windows-cmake-paths.init.gradle :app:assembleDebug -PreactNativeArchitectures=x86_64 --console=plain
 Pop-Location
@@ -84,7 +86,7 @@ adb -s $device shell dumpsys package xyz.driftingleaves.admin.dev | Select-Strin
 
 正文工具作用于当前选区，列表、标题和引用作用于整行。撤销与重做用于本轮工具操作，继续键入后开始新的一轮。切换到预览会渲染当前输入，返回编辑保留光标和滚动位置。文章详情的只读预览也使用同一套渲染，展示已保存的完整正文。预览排版保存在设备上。
 
-Gradle 从 `preview/` 和 `package-lock.json` 生成 APK 内的预览 HTML、CSS 和 JS。修改这些资源或 Android 预览视图后应重建 APK。Markdown、代码高亮和目录可离线使用。未保存的本机插图从选择器读取，已保存的图片由原生层按当前文章和账号读取，单张失败可重试。可用 `node --test preview/article-writing.test.mjs` 检查选区工具。
+Gradle 从 `preview/` 和 `pnpm-lock.yaml` 生成 APK 内的预览 HTML、CSS 和 JS。修改这些资源或 Android 预览视图后应重建 APK。Markdown、代码高亮和目录可离线使用。未保存的本机插图从选择器读取，已保存的图片由原生层按当前文章和账号读取，单张失败可重试。可用 `node --test preview/article-writing.test.mjs` 检查选区工具。
 
 「工作台」的系统组按当前授权提供用户和手机会话、角色的 ALL/SELF 与完整授权、权限字典、分层菜单及操作日志。「我的」进入账号设置，可修改本人资料、换绑邮箱、设置或清除密码以及查询或解绑第三方账号。密码或解绑成功后需要重新登录。[手机系统接口](../docs/API_MOBILE_ADMIN.md#mobile-system)
 
@@ -115,7 +117,7 @@ Gradle 从 `preview/` 和 `package-lock.json` 生成 APK 内的预览 HTML、CSS
 
 在独立构建目录设置 `DL_ANDROID_VARIANT=internal` 和 `EXPO_PUBLIC_API_BASE_URL`，再生成宿主和编译 release APK。内部包 `xyz.driftingleaves.admin.internal` 可与开发包同时安装，内置 JS bundle，站点必须使用 HTTPS。对 `127.0.0.1` 隔离站点，可用 `DL_ANDROID_FIXTURE_CERT` 指定该站点的本地证书。连接物理手机可访问的隔离 HTTPS 站点时，使用 Android 信任的证书链。
 
-1. 在独立构建目录运行 `npm.cmd ci` 与 `npx.cmd expo prebuild --platform android --no-install`。用上文相同 ABI 参数和 Gradle 初始化脚本，将 `:app:assembleDebug` 换成 `:app:assembleRelease`。
+1. 在独立构建目录运行 `pnpm.cmd install --frozen-lockfile` 与 `pnpm.cmd exec expo prebuild --platform android --no-install`。用上文相同 ABI 参数和 Gradle 初始化脚本，将 `:app:assembleDebug` 换成 `:app:assembleRelease`。
 2. 用 Android SDK Build Tools 的 `apksigner sign` 给 release APK 签名，再执行 `apksigner verify --verbose --print-certs`。覆盖安装沿用原应用 ID 和签名，并递增 `versionCode`。签名材料保存在版本库之外。
 
 ## 桌面小组件

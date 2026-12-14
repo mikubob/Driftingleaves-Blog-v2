@@ -106,4 +106,7 @@ public interface IArticleService extends IService<BlogArticle> {
      * 批量永久删除回收站文章，单条也走此入口，任一失败则整批回滚。
      */
     void purgeBatch(List<BatchItemDTO> items);
+
+    /** 删除分类时清空文章分类，保留文章修改时间。调用方须已锁定目标记录。 */
+    void clearCategory(long categoryId);
 }

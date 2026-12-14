@@ -21,6 +21,7 @@ import com.xuan.mapper.VisitorMapper;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.IPageViewService;
 import com.xuan.service.IUserService;
 import com.xuan.service.IVisitorService;
 import com.xuan.session.SessionManager;
@@ -58,6 +59,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
     private final VisitorMapper visitorMapper;
     private final UserMapper userMapper;
+    private final IPageViewService pageViewService;
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
@@ -194,7 +196,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         // 2. 先清空浏览明细中的访客id，再删访客，保留浏览历史。
         for (var item : sorted) {
             long id = IdUtils.parse(item.getId());
-            visitorMapper.clearPageViewVisitor(id);
+            pageViewService.clearVisitor(id);
             visitorMapper.deleteById(id);
         }
 

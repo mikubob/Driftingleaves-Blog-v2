@@ -74,11 +74,4 @@
             sort_order = #{category.sortOrder}
         WHERE category_id = #{category.categoryId}
     </update>
-
-    <!-- 删除分类前清空文章的分类id，保留文章 -->
-    <update id="clearArticleCategory">
-        UPDATE blog_article
-        SET category_id = NULL, update_time = update_time
-        WHERE category_id = #{id}
-    </update>
 </mapper>
