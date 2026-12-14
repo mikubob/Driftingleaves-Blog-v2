@@ -42,6 +42,7 @@ import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 
 const {
@@ -320,7 +321,9 @@ const batchActions = computed(() => {
         <el-table-column prop="description" label="说明" min-width="220" show-overflow-tooltip />
         <el-table-column label="数据范围" width="140">
           <template #default="{ row }">
-            {{ row.dataScope === 'ALL' ? '全部数据' : '本人数据' }}
+            <AdminBadge :tone="row.dataScope === 'ALL' ? 'violet' : 'blue'">
+              {{ row.dataScope === 'ALL' ? '全部数据' : '本人数据' }}
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110" align="center">

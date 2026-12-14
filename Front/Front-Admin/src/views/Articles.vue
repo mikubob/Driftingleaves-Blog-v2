@@ -16,7 +16,6 @@ import {
   ElSelect,
   ElTable,
   ElTableColumn,
-  ElTag,
 } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
@@ -31,7 +30,6 @@ import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import 'element-plus/es/components/tag/style/css'
 import { getOptions, request } from '../api.js'
 import { can } from '../session.js'
 import { formatCount, formatTime } from '../format.js'
@@ -40,6 +38,7 @@ import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import StatusTag from '../components/StatusTag.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 
 const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
@@ -341,13 +340,15 @@ const batchActions = computed(() => {
         <el-table-column label="文章" min-width="290">
           <template #default="{ row }">
             <button class="table-title" @click="view(row)">{{ row.title }}</button>
-            <span v-if="row.isTop" class="small-badge">置顶</span>
+            <AdminBadge v-if="row.isTop" class="article-pin" tone="cyan">置顶</AdminBadge>
             <p class="table-secondary">
               {{ row.author?.nickname }}
               <span>·</span>
               {{ row.category?.categoryName || '未分类' }}
               <span>·</span>
-              {{ row.visibility === 1 ? '公开' : '私密' }}
+              <AdminBadge :tone="row.visibility === 1 ? 'teal' : 'violet'">
+                {{ row.visibility === 1 ? '公开' : '私密' }}
+              </AdminBadge>
             </p>
           </template>
         </el-table-column>
@@ -435,19 +436,27 @@ const batchActions = computed(() => {
             </el-descriptions-item>
             <el-descriptions-item label="状态">
               <StatusTag :value="detail.status" kind="article" />
-              <el-tag v-if="detail.deletedAt" type="danger">回收站</el-tag>
-              <el-tag v-if="detail.isTop">置顶</el-tag>
+              <AdminBadge v-if="detail.deletedAt" tone="red">回收站</AdminBadge>
+              <AdminBadge v-if="detail.isTop" tone="cyan">置顶</AdminBadge>
             </el-descriptions-item>
-            <el-descriptions-item label="可见性">{{ detail.visibility === 1 ? '公开' : '私密' }}</el-descriptions-item>
+            <el-descriptions-item label="可见性">
+              <AdminBadge :tone="detail.visibility === 1 ? 'teal' : 'violet'">
+                {{ detail.visibility === 1 ? '公开' : '私密' }}
+              </AdminBadge>
+            </el-descriptions-item>
             <el-descriptions-item label="分类">{{ detail.category?.categoryName || '未分类' }}</el-descriptions-item>
             <el-descriptions-item label="标签">
               <template v-if="detail.tags.length">
-                <el-tag v-for="tag in detail.tags" :key="tag.tagId">{{ tag.tagName }}</el-tag>
+                <AdminBadge v-for="tag in detail.tags" :key="tag.tagId">{{ tag.tagName }}</AdminBadge>
               </template>
               <span v-else>无标签</span>
             </el-descriptions-item>
             <el-descriptions-item label="URL 标识">{{ detail.slug }}</el-descriptions-item>
-            <el-descriptions-item label="文章类型">{{ { 1: '原创', 2: '转载', 3: '翻译' }[detail.articleType] }}</el-descriptions-item>
+            <el-descriptions-item label="文章类型">
+              <AdminBadge :tone="{ 1: 'teal', 2: 'sky', 3: 'indigo' }[detail.articleType]">
+                {{ { 1: '原创', 2: '转载', 3: '翻译' }[detail.articleType] }}
+              </AdminBadge>
+            </el-descriptions-item>
             <el-descriptions-item v-if="detail.originalUrl" label="原文地址">{{ detail.originalUrl }}</el-descriptions-item>
             <el-descriptions-item v-if="detail.coverUrl" label="封面地址">{{ detail.coverUrl }}</el-descriptions-item>
             <el-descriptions-item label="摘要"><span class="article-summary">{{ detail.summary || '暂无摘要' }}</span></el-descriptions-item>
@@ -480,7 +489,8 @@ const batchActions = computed(() => {
 .article-detail :deep(.el-descriptions__label) {
   width: 145px;
 }
-.article-detail .el-tag + .el-tag {
+.article-pin,
+.article-detail :deep(.status-tag + .status-tag) {
   margin-left: 6px;
 }
 .article-summary {

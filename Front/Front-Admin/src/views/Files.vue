@@ -39,6 +39,9 @@ import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 import FileUploadProgress from '../components/FileUploadProgress.vue'
 import ImagePreview from '../components/ImagePreview.vue'
+import AdminBadge from '../components/AdminBadge.vue'
+
+const storageTones = { local: 'cyan', oss: 'indigo' }
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -316,7 +319,11 @@ const batchActions = computed(() => {
         <el-table-column label="大小" width="130" align="right">
           <template #default="{ row }">{{ formatCount(row.sizeBytes) }} B</template>
         </el-table-column>
-        <el-table-column prop="storageType" label="存储" width="90" />
+        <el-table-column label="存储" width="90">
+          <template #default="{ row }">
+            <AdminBadge :tone="storageTones[row.storageType]">{{ row.storageType }}</AdminBadge>
+          </template>
+        </el-table-column>
         <el-table-column label="上传时间" width="180" align="right">
           <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
         </el-table-column>
@@ -349,7 +356,9 @@ const batchActions = computed(() => {
           <el-descriptions-item label="类型">{{ detail.mimeType }}</el-descriptions-item>
           <el-descriptions-item label="大小">{{ formatCount(detail.sizeBytes) }} B</el-descriptions-item>
           <el-descriptions-item label="用途">{{ fileUsage(detail) }}</el-descriptions-item>
-          <el-descriptions-item label="存储">{{ detail.storageType }}</el-descriptions-item>
+          <el-descriptions-item label="存储">
+            <AdminBadge :tone="storageTones[detail.storageType]">{{ detail.storageType }}</AdminBadge>
+          </el-descriptions-item>
           <el-descriptions-item label="上传时间" :span="2">{{ formatTime(detail.createTime) }}</el-descriptions-item>
         </el-descriptions>
         <div class="card-heading preview-heading"><h2>文件预览</h2></div>

@@ -6,6 +6,7 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 
 import { formatTime } from '../format.js'
 import DiscussionAuthor from './DiscussionAuthor.vue'
 import StatusTag from './StatusTag.vue'
+import AdminBadge from './AdminBadge.vue'
 
 const SafeHtml = defineAsyncComponent(() => import('./SafeHtml.vue'))
 
@@ -38,7 +39,9 @@ onBeforeUnmount(() => media.removeEventListener('change', updateColumns))
     <el-descriptions-item label="操作系统">{{ detail.userAgentOs || '未知' }}</el-descriptions-item>
     <el-descriptions-item label="浏览器">{{ detail.userAgentBrowser || '未知' }}</el-descriptions-item>
     <template v-if="!isComment">
-      <el-descriptions-item label="可见性">{{ detail.isSecret ? '悄悄话' : '公开留言' }}</el-descriptions-item>
+      <el-descriptions-item label="可见性">
+        <AdminBadge :tone="detail.isSecret ? 'violet' : 'teal'">{{ detail.isSecret ? '悄悄话' : '公开留言' }}</AdminBadge>
+      </el-descriptions-item>
       <el-descriptions-item label="内容格式">{{ detail.contentFormat === 1 ? 'Markdown' : '纯文本' }}</el-descriptions-item>
     </template>
     <el-descriptions-item label="发表时间">{{ formatTime(detail.createTime) }}</el-descriptions-item>

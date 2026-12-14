@@ -20,7 +20,6 @@ import {
   ElSelect,
   ElTable,
   ElTableColumn,
-  ElTag,
 } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
@@ -36,7 +35,6 @@ import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import 'element-plus/es/components/tag/style/css'
 import { getOptions, request } from '../api.js'
 import { prepareBatch, syncRowStatus } from '../batch.js'
 import { can } from '../session.js'
@@ -49,6 +47,7 @@ import BatchActions from '../components/BatchActions.vue'
 import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 
 const {
@@ -230,10 +229,10 @@ const sourceLabels = {
   UNKNOWN: '未知来源',
 }
 
-const sourceTagTypes = {
-  APPLICATION: 'primary',
-  ADMIN: 'success',
-  UNKNOWN: 'info',
+const sourceTones = {
+  APPLICATION: 'blue',
+  ADMIN: 'teal',
+  UNKNOWN: 'bronze',
 }
 
 /** 格式化友链来源名称。 */
@@ -357,9 +356,9 @@ const batchActions = computed(() => {
         <el-table-column prop="url" label="站点地址" min-width="220" show-overflow-tooltip />
         <el-table-column label="来源" width="110" align="center">
           <template #default="{ row }">
-            <el-tag :type="sourceTagTypes[row.source] || 'info'" effect="plain">
+            <AdminBadge :tone="sourceTones[row.source]">
               {{ sourceLabel(row.source) }}
-            </el-tag>
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column label="申请人" min-width="180" show-overflow-tooltip>
@@ -436,9 +435,9 @@ const batchActions = computed(() => {
         <el-descriptions-item label="排序">{{ detail.sortOrder }}</el-descriptions-item>
         <el-descriptions-item label="审核状态"><StatusTag :value="detail.status" kind="link" /></el-descriptions-item>
         <el-descriptions-item label="友链来源">
-          <el-tag :type="sourceTagTypes[detail.source] || 'info'" effect="plain">
+          <AdminBadge :tone="sourceTones[detail.source]">
             {{ sourceLabel(detail.source) }}
-          </el-tag>
+          </AdminBadge>
         </el-descriptions-item>
         <el-descriptions-item label="申请人">
           <template v-if="detail.applicant">

@@ -21,8 +21,6 @@
   --admin-warning-bg: #fff3e6;
   --admin-danger: #c2413b;
   --admin-danger-bg: #fff0f0;
-  --admin-private: #7c3aed;
-  --admin-private-bg: #f3e8ff;
   --admin-radius: 16px;
   --report-height: 264px;
 }
@@ -37,8 +35,6 @@ html.dark {
   --admin-control-border: #7c7c7c;
   --admin-disabled-text: #a1a1a7;
   --admin-disabled-border: #595959;
-  --admin-blue-badge-text: #a8ceff;
-  --admin-blue-badge-bg: rgba(99, 156, 233, 0.16);
   --admin-text-1: #f4f4f5;
   --admin-text-2: #bcbcc0;
   --admin-text-3: #a6a6ac;
@@ -57,8 +53,6 @@ html.dark {
   --admin-warning-bg: rgba(230, 162, 60, 0.14);
   --admin-danger: #ffaaa8;
   --admin-danger-bg: #492829;
-  --admin-private: #b794f4;
-  --admin-private-bg: rgba(183, 148, 244, 0.14);
 }
 
 * {
@@ -480,7 +474,6 @@ html.dark .el-table .el-link:is(.el-link--default, .el-link--primary):not(.is-di
   line-height: 1.7;
 }
 
-.small-badge,
 .plain-tag {
   display: inline-block;
   padding: 1px 8px;
@@ -489,13 +482,6 @@ html.dark .el-table .el-link:is(.el-link--default, .el-link--primary):not(.is-di
   border-radius: 4px;
   color: var(--admin-text-2);
   font-size: 10px;
-}
-
-.small-badge {
-  margin-left: 8px;
-  color: var(--admin-private);
-  background: var(--admin-private-bg);
-  border-color: var(--admin-private);
 }
 
 .plain-tag {
@@ -521,30 +507,6 @@ html.dark .el-table .el-link:is(.el-link--default, .el-link--primary):not(.is-di
   height: 4px;
   background: currentColor;
   border-radius: 50%;
-}
-
-.status-tag.is-success {
-  color: var(--admin-success);
-  background: var(--admin-success-bg);
-  border-color: var(--admin-success);
-}
-
-.status-tag.is-warning {
-  color: var(--admin-warning);
-  background: var(--admin-warning-bg);
-  border-color: var(--admin-warning);
-}
-
-.status-tag.is-danger {
-  color: var(--admin-danger);
-  background: var(--admin-danger-bg);
-  border-color: var(--admin-danger);
-}
-
-.status-tag.is-purple {
-  color: var(--admin-private);
-  background: var(--admin-private-bg);
-  border-color: var(--admin-private);
 }
 
 .list-pager {

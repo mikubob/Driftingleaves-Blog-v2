@@ -14,7 +14,6 @@ import {
   ElSelect,
   ElTable,
   ElTableColumn,
-  ElTag,
 } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
@@ -29,7 +28,6 @@ import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import 'element-plus/es/components/tag/style/css'
 import { request } from '../api.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
@@ -38,6 +36,7 @@ import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -61,6 +60,31 @@ const operationTypes = ref([])
 const operationTypeByCode = computed(() => new Map(operationTypes.value.map((item) => [item.code, item])))
 const typesLoading = ref(false)
 const typesError = ref('')
+
+// 按类型码选色，批量操作用更醒目的同色系实底。
+const operationTones = new Map([
+  ['create', 'green'],
+  ['update', 'blue'],
+  ['delete', 'red'],
+  ['status', 'cyan'],
+  ['review', 'amber'],
+  ['restore', 'teal'],
+  ['purge', 'burgundy'],
+  ['block', 'orange'],
+  ['unblock', 'lime'],
+  ['grant', 'violet'],
+  ['reply', 'pink'],
+  ['upload', 'sky'],
+  ['sort-order', 'indigo'],
+  ['revoke-sessions', 'bronze'],
+  ['batch-status', 'strong-cyan'],
+  ['batch-review', 'strong-amber'],
+  ['batch-restore', 'strong-teal'],
+  ['batch-delete', 'strong-red'],
+  ['batch-purge', 'strong-burgundy'],
+  ['batch-block', 'strong-orange'],
+  ['batch-unblock', 'strong-lime'],
+])
 
 /** 查询操作类型字典，失败时仍可查看日志。 */
 async function loadOperationTypes() {
@@ -234,14 +258,12 @@ const batchActions = computed(() => {
         <el-table-column prop="logId" label="ID" min-width="100" align="right" show-overflow-tooltip />
         <el-table-column label="操作类型" width="150" align="center">
           <template #default="{ row }">
-            <el-tag
-              class="operation-type"
-              :type="operationTypeByCode.get(row.operationType)?.tone ?? 'info'"
+            <AdminBadge
+              :tone="operationTones.get(row.operationType)"
               :title="row.operationType"
-              size="small"
             >
               {{ operationLabel(row) }}
-            </el-tag>
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column
@@ -259,10 +281,9 @@ const batchActions = computed(() => {
         />
         <el-table-column label="结果" width="90">
           <template #default="{ row }">
-            <span :class="['status-tag', row.result === 1 ? 'is-success' : 'is-danger']">
-              <i aria-hidden="true"></i>
+            <AdminBadge :tone="row.result === 1 ? 'green' : 'red'" dot>
               {{ row.result === 1 ? '成功' : '失败' }}
-            </span>
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column label="操作时间" width="180" align="right">
@@ -290,13 +311,17 @@ const batchActions = computed(() => {
         <el-descriptions-item label="日志 ID">{{ detail.logId }}</el-descriptions-item>
         <el-descriptions-item label="操作人 ID">{{ detail.userId ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="操作类型">
-          <span :title="detail.operationType">{{ operationLabel(detail) }}</span>
+          <AdminBadge :tone="operationTones.get(detail.operationType)" :title="detail.operationType">
+            {{ operationLabel(detail) }}
+          </AdminBadge>
         </el-descriptions-item>
         <el-descriptions-item label="操作目标">{{ detail.operationTarget }}</el-descriptions-item>
         <el-descriptions-item label="目标 ID">{{ detail.targetId ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="权限码">{{ detail.permissionCode ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="结果">
-          {{ detail.result === 1 ? '成功' : '失败' }}
+          <AdminBadge :tone="detail.result === 1 ? 'green' : 'red'" dot>
+            {{ detail.result === 1 ? '成功' : '失败' }}
+          </AdminBadge>
         </el-descriptions-item>
         <el-descriptions-item label="错误摘要">{{ detail.errorMessage ?? '—' }}</el-descriptions-item>
         <el-descriptions-item label="操作 IP">{{ detail.ipAddress ?? '—' }}</el-descriptions-item>
@@ -311,11 +336,3 @@ const batchActions = computed(() => {
     </el-dialog>
   </section>
 </template>
-
-<style scoped>
-.operation-type.el-tag--primary {
-  --el-tag-text-color: var(--admin-text-1);
-  --el-tag-bg-color: var(--admin-accent-bg);
-  --el-tag-border-color: var(--admin-border);
-}
-</style>

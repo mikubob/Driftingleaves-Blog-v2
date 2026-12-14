@@ -9,6 +9,7 @@ import BatchActions from './BatchActions.vue'
 import DiscussionAuthor from './DiscussionAuthor.vue'
 import ListPager from './ListPager.vue'
 import StatusTag from './StatusTag.vue'
+import AdminBadge from './AdminBadge.vue'
 
 /** 按列表接口的顺序平铺评论或留言，批量栏和表头复选框只操作本页。 */
 const props = defineProps({
@@ -52,7 +53,7 @@ defineExpose({ disabled })
       <el-table-column v-if="!isMessage" prop="articleTitle" label="所属文章" min-width="140" show-overflow-tooltip />
       <el-table-column v-if="isMessage" label="可见性" width="100" align="center">
         <template #default="{ row }">
-          <span :class="['status-tag', { 'is-purple': row.isSecret }]">{{ row.isSecret ? '悄悄话' : '公开留言' }}</span>
+          <AdminBadge :tone="row.isSecret ? 'violet' : 'teal'">{{ row.isSecret ? '悄悄话' : '公开留言' }}</AdminBadge>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="90" align="center">

@@ -46,6 +46,9 @@ import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
 import AdminIcon from '../components/AdminIcon.vue'
+import AdminBadge from '../components/AdminBadge.vue'
+
+const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' }
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -409,7 +412,10 @@ const batchActions = computed(() => {
           <template #default="{ row }">{{ formatDuration(row.durationSeconds) }}</template>
         </el-table-column>
         <el-table-column label="歌词" width="85" align="center">
-          <template #default="{ row }">{{ row.lyricUrl ? (row.lyricType || '有').toUpperCase() : '—' }}</template>
+          <template #default="{ row }">
+            <AdminBadge v-if="row.lyricType" :tone="lyricTones[row.lyricType]">{{ row.lyricType.toUpperCase() }}</AdminBadge>
+            <span v-else>{{ row.lyricUrl ? '有' : '—' }}</span>
+          </template>
         </el-table-column>
         <el-table-column prop="sortOrder" label="排序" width="80" align="right" />
         <el-table-column label="状态" width="110" align="center">

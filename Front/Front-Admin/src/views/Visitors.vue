@@ -33,6 +33,7 @@ import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -51,6 +52,13 @@ function isBlocked(row) {
   return (
     row.isBlocked === 1 && (!row.blockedUntil || new Date(row.blockedUntil).getTime() > Date.now())
   )
+}
+
+/** 区分已封禁的 IP、限制采集的访客和正常记录。 */
+function blockStatus(row) {
+  if (!isBlocked(row)) return { label: '正常', tone: 'green' }
+  if (row.blockedIpAddress) return { label: 'IP 已封禁', tone: 'red' }
+  return { label: '限制采集', tone: 'amber' }
 }
 
 /** 有效的 IP 封禁记录要先解封，才能删除。 */
@@ -274,11 +282,7 @@ const batchActions = computed(() => {
         </el-table-column>
         <el-table-column label="本条封禁" width="110" align="center">
           <template #default="{ row }">
-            <span :class="['status-tag', isBlocked(row) ? 'is-danger' : 'is-success']">
-              <i aria-hidden="true"></i>
-              <template v-if="isBlocked(row)">{{ row.blockedIpAddress ? 'IP 已封禁' : '限制采集' }}</template>
-              <template v-else>正常</template>
-            </span>
+            <AdminBadge :tone="blockStatus(row).tone" dot>{{ blockStatus(row).label }}</AdminBadge>
           </template>
         </el-table-column>
         <el-table-column label="首次访问" width="180" align="center">
@@ -344,6 +348,9 @@ const batchActions = computed(() => {
         </el-descriptions-item>
         <el-descriptions-item label="最近访问">
           {{ formatTime(detail.lastVisitTime) }}
+        </el-descriptions-item>
+        <el-descriptions-item label="本条封禁">
+          <AdminBadge :tone="blockStatus(detail).tone" dot>{{ blockStatus(detail).label }}</AdminBadge>
         </el-descriptions-item>
         <el-descriptions-item label="封禁结束">
           {{

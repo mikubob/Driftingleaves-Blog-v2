@@ -1,11 +1,11 @@
 <script setup>
-import { ElDescriptionsItem, ElTag } from 'element-plus'
+import { ElDescriptionsItem } from 'element-plus'
 import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/tag/style/css'
 import { formatTime } from '../format.js'
 import ImagePreview from './ImagePreview.vue'
 import ResourceDetail from './ResourceDetail.vue'
 import StatusTag from './StatusTag.vue'
+import AdminBadge from './AdminBadge.vue'
 
 /** 展示指定用户的资料和角色。 */
 defineProps({ userId: { type: String, required: true } })
@@ -39,13 +39,13 @@ defineEmits(['close'])
       <el-descriptions-item label="本站密码">{{ detail.hasPassword ? '已设置' : '未设置' }}</el-descriptions-item>
       <el-descriptions-item label="已分配角色">
         <div v-if="detail.roles.length" class="user-roles">
-          <el-tag
+          <AdminBadge
             v-for="role in detail.roles"
             :key="role.roleId"
-            :type="role.status === 1 ? 'info' : 'danger'"
+            :tone="role.status === 1 ? 'violet' : 'red'"
           >
             {{ role.roleName }}（{{ role.roleCode }} / ID：{{ role.roleId }}）{{ role.status === 0 ? '（已禁用）' : '' }}
-          </el-tag>
+          </AdminBadge>
         </div>
         <span v-else>未分配角色</span>
       </el-descriptions-item>
@@ -68,7 +68,7 @@ defineEmits(['close'])
   flex-wrap: wrap;
   gap: 6px;
 }
-.user-roles :deep(.el-tag) {
+.user-roles :deep(.status-tag) {
   max-width: 100%;
   height: auto;
   min-height: 24px;

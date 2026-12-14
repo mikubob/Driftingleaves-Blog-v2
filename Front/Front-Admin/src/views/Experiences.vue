@@ -48,6 +48,7 @@ import BatchActions from '../components/BatchActions.vue'
 import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 
 const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
@@ -60,9 +61,9 @@ const {
   { keyword: '', status: '', experienceType: '' },
 )
 const experienceTypeMeta = {
-  0: { label: '教育经历', tone: 'is-purple', titleLabel: '学校名称', subtitleLabel: '专业 / 学历' },
-  1: { label: '工作 / 实习', tone: 'is-success', titleLabel: '公司名称', subtitleLabel: '职位 / 部门' },
-  2: { label: '项目经历', tone: 'is-warning', titleLabel: '项目名称', subtitleLabel: '担任角色 / 技术栈' },
+  0: { label: '教育经历', tone: 'violet', titleLabel: '学校名称', subtitleLabel: '专业 / 学历' },
+  1: { label: '工作 / 实习', tone: 'teal', titleLabel: '公司名称', subtitleLabel: '职位 / 部门' },
+  2: { label: '项目经历', tone: 'amber', titleLabel: '项目名称', subtitleLabel: '担任角色 / 技术栈' },
 }
 const listTypeMeta = computed(() => experienceTypeMeta[filters.experienceType])
 const detailId = ref('')
@@ -338,10 +339,9 @@ const batchActions = computed(() => {
         <el-table-column v-if="batchActions.length" type="selection" width="48" fixed="left" :selectable="batch?.selectable" />
         <el-table-column label="类型" width="120" align="center">
           <template #default="{ row }">
-            <span :class="['status-tag', experienceTypeMeta[row.experienceType]?.tone || 'is-muted']">
-              <i aria-hidden="true"></i>
+            <AdminBadge :tone="experienceTypeMeta[row.experienceType]?.tone">
               {{ experienceTypeMeta[row.experienceType]?.label || '未知类型' }}
-            </span>
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column
@@ -410,10 +410,9 @@ const batchActions = computed(() => {
       <template #default="{ detail }">
         <el-descriptions-item label="经历 ID">{{ detail.experienceId }}</el-descriptions-item>
         <el-descriptions-item label="经历类型">
-          <span :class="['status-tag', experienceTypeMeta[detail.experienceType]?.tone || 'is-muted']">
-            <i aria-hidden="true"></i>
+          <AdminBadge :tone="experienceTypeMeta[detail.experienceType]?.tone">
             {{ experienceTypeMeta[detail.experienceType]?.label || '未知类型' }}
-          </span>
+          </AdminBadge>
         </el-descriptions-item>
         <el-descriptions-item :label="experienceTypeMeta[detail.experienceType]?.titleLabel || '名称'">
           {{ detail.title }}

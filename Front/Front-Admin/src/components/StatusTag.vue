@@ -1,4 +1,6 @@
 <script setup>
+import AdminBadge from './AdminBadge.vue'
+
 defineProps({ value: Number, kind: { type: String, default: 'display' } })
 const labels = {
   display: { 0: '已隐藏', 1: '展示中' },
@@ -9,18 +11,17 @@ const labels = {
   subscription: { 0: '待验证', 1: '已订阅', 2: '已退订' },
 }
 const tones = {
-  display: { 0: 'muted', 1: 'success' },
-  enabled: { 0: 'danger', 1: 'success' },
-  article: { 0: 'warning', 1: 'success', 2: 'muted' },
-  review: { 0: 'warning', 1: 'success', 2: 'danger' },
-  link: { 0: 'warning', 1: 'success', 2: 'muted' },
-  subscription: { 0: 'warning', 1: 'success', 2: 'muted' },
+  display: { 0: 'violet', 1: 'green' },
+  enabled: { 0: 'red', 1: 'green' },
+  article: { 0: 'amber', 1: 'green', 2: 'bronze' },
+  review: { 0: 'amber', 1: 'green', 2: 'red' },
+  link: { 0: 'amber', 1: 'green', 2: 'red' },
+  subscription: { 0: 'amber', 1: 'green', 2: 'red' },
 }
 </script>
 
 <template>
-  <span :class="['status-tag', `is-${tones[kind]?.[value] ?? 'muted'}`]">
-    <i aria-hidden="true"></i>
+  <AdminBadge :tone="tones[kind]?.[value]" dot>
     {{ labels[kind]?.[value] ?? '未知状态' }}
-  </span>
+  </AdminBadge>
 </template>

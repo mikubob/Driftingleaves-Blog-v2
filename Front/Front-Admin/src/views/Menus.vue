@@ -15,7 +15,6 @@ import {
   ElSwitch,
   ElTable,
   ElTableColumn,
-  ElTag,
 } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
@@ -31,7 +30,6 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import 'element-plus/es/components/tag/style/css'
 import { getOptions, request } from '../api.js'
 import { prepareBatch, syncRowStatus } from '../batch.js'
 import { can, session } from '../session.js'
@@ -42,6 +40,7 @@ import BatchActions from '../components/BatchActions.vue'
 import ManualOrder from '../components/ManualOrder.vue'
 import RowStatusActions from '../components/RowStatusActions.vue'
 import StatusTag from '../components/StatusTag.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 import AdminIcon from '../components/AdminIcon.vue'
 
 const rows = ref([])
@@ -362,13 +361,9 @@ const batchActions = computed(() => {
         <el-table-column prop="menuName" label="菜单名称" min-width="230" />
         <el-table-column label="类型" width="80">
           <template #default="{ row }">
-            <el-tag
-              :type="{ D: 'warning', M: 'primary', B: 'success' }[row.menuType]"
-              :class="{ 'tag-page': row.menuType === 'M' }"
-              size="small"
-            >
-              {{ { D: '目录', M: '页面', B: '按钮' }[row.menuType] }}
-            </el-tag>
+            <AdminBadge :tone="{ D: 'amber', M: 'blue', B: 'teal' }[row.menuType]">
+              {{ { D: '目录', M: '页面', B: '按钮' }[row.menuType] ?? row.menuType }}
+            </AdminBadge>
           </template>
         </el-table-column>
         <el-table-column label="路由路径" min-width="180" show-overflow-tooltip>
@@ -391,9 +386,7 @@ const batchActions = computed(() => {
         </el-table-column>
         <el-table-column label="显示" width="80">
           <template #default="{ row }">
-            <el-tag :type="row.isVisible ? 'success' : 'info'" size="small">
-              {{ row.isVisible ? '显示' : '隐藏' }}
-            </el-tag>
+            <StatusTag :value="row.isVisible" />
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110" align="center">
@@ -551,18 +544,3 @@ const batchActions = computed(() => {
     </el-dialog>
   </section>
 </template>
-
-<style scoped>
-/* 主题把 --el-color-primary 改成了黑色，type="primary" 的「页面」标签会渲染成灰白；这里单独给回蓝色 */
-.el-tag.el-tag--primary.tag-page {
-  --el-tag-bg-color: var(--admin-accent-bg);
-  --el-tag-border-color: var(--admin-border);
-  --el-tag-text-color: #2b6cb0;
-}
-
-html.dark .el-tag.el-tag--primary.tag-page {
-  --el-tag-bg-color: var(--admin-blue-badge-bg);
-  --el-tag-border-color: transparent;
-  --el-tag-text-color: var(--admin-blue-badge-text);
-}
-</style>

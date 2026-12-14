@@ -32,8 +32,10 @@ import ListPager from '../components/ListPager.vue'
 import RequestError from '../components/RequestError.vue'
 import BatchActions from '../components/BatchActions.vue'
 import AdminIcon from '../components/AdminIcon.vue'
+import AdminBadge from '../components/AdminBadge.vue'
 
 const siteLabels = { home: '主页', blog: '博客', cv: '简历' }
+const siteTones = { home: 'teal', blog: 'blue', cv: 'violet' }
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -215,7 +217,9 @@ const batchActions = computed(() => {
       >
         <el-table-column v-if="batchActions.length" type="selection" width="48" fixed="left" :selectable="batch?.selectable" />
         <el-table-column label="站点" width="90" align="center">
-          <template #default="{ row }">{{ siteLabels[row.siteCode] || row.siteCode }}</template>
+          <template #default="{ row }">
+            <AdminBadge :tone="siteTones[row.siteCode]">{{ siteLabels[row.siteCode] || row.siteCode }}</AdminBadge>
+          </template>
         </el-table-column>
         <el-table-column label="页面标题" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">{{ row.pageTitle || '—' }}</template>
@@ -256,7 +260,9 @@ const batchActions = computed(() => {
         <el-descriptions-item label="用户 ID">{{ detail.userId || '—' }}</el-descriptions-item>
         <el-descriptions-item label="文章 ID">{{ detail.articleId || '—' }}</el-descriptions-item>
         <el-descriptions-item label="页面标题">{{ detail.pageTitle || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="站点">{{ siteLabels[detail.siteCode] || detail.siteCode }}</el-descriptions-item>
+        <el-descriptions-item label="站点">
+          <AdminBadge :tone="siteTones[detail.siteCode]">{{ siteLabels[detail.siteCode] || detail.siteCode }}</AdminBadge>
+        </el-descriptions-item>
         <el-descriptions-item label="页面路径">{{ detail.pagePath }}</el-descriptions-item>
         <el-descriptions-item label="来源">{{ detail.referer || '—' }}</el-descriptions-item>
         <el-descriptions-item label="IP 地址">{{ detail.ipAddress || '—' }}</el-descriptions-item>
