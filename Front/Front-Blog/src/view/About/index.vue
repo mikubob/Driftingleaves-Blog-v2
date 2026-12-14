@@ -74,9 +74,11 @@ onMounted(() => {
             </h3>
             <div class="section-body">
               <p>
-                <strong>{{ info.nickname || blogStore.site.title }}</strong>
+                我是 <strong>{{ info.nickname || blogStore.site.title }}</strong>，25 级湖南文理学院计算机科学与技术专业的一名学生。
               </p>
-              <p style="white-space: pre-wrap">{{ info.description || info.tag }}</p>
+              <p>
+                热爱编程与折腾技术，喜欢把脑海里的想法一步步做成看得见、用得上的作品；在写代码与修 Bug 之外，也习惯用文字记录学习笔记、日常思绪和偶尔闪现的小灵感。
+              </p>
               <p>这里存放着我的思考、热爱与偶尔的迷茫，愿与你一同探索世界的温柔与深邃。</p>
             </div>
           </section>

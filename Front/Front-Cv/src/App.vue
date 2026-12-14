@@ -110,9 +110,10 @@ const contactLinks = computed(() => {
   return links
 })
 
-/** 社交链接胶囊：过滤掉已在上方联系栏展示的重复地址和当前简历页自身入口。 */
+/** 社交链接胶囊：保留后台配置的 GitHub、博客等入口，仅过滤简历页自身、重复邮箱及列表内重复地址。 */
 const socialLinks = computed(() => {
-  const seen = new Set(contactLinks.value.map((item) => normalizeLinkKey(item.url)).filter(Boolean))
+  const publicEmail = resources.profile.data?.publicEmail
+  const seen = new Set(publicEmail ? [normalizeLinkKey(`mailto:${publicEmail}`)] : [])
   return resources.socials.data.filter((link) => {
     if (link.name === '简历') {
       return false
