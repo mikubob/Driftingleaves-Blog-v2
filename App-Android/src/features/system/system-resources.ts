@@ -1,5 +1,6 @@
 
 import type { OperationLogType, SystemRecord, SystemResource } from '@/api/system';
+import type { BadgeColor } from '@/constants/badge-colors';
 import { SessionError } from '@/lib/api-client';
 import { recordText, statusOptions, validatePasswordInput, type Field, type Values } from './system-controls';
 
@@ -27,10 +28,44 @@ export const logTargetOptions = Object.entries({
   'sys:log': '操作日志',
 }).map(([value, label]) => ({ value, label }));
 
-/** 按日志保存的类型码显示中文名称。 */
-export function formatLogOperationType(code: string, types?: readonly OperationLogType[]) {
-  return types?.find((type) => type.code === code)?.label ?? code;
+// 按类型码选色，批量操作用更醒目的同色系实底。
+const operationTones = new Map<string, BadgeColor>([
+  ['create', 'green'],
+  ['update', 'blue'],
+  ['delete', 'red'],
+  ['status', 'cyan'],
+  ['review', 'amber'],
+  ['restore', 'teal'],
+  ['purge', 'burgundy'],
+  ['block', 'orange'],
+  ['unblock', 'lime'],
+  ['grant', 'violet'],
+  ['reply', 'pink'],
+  ['upload', 'sky'],
+  ['sort-order', 'indigo'],
+  ['revoke-sessions', 'bronze'],
+  ['batch-status', 'strong-cyan'],
+  ['batch-review', 'strong-amber'],
+  ['batch-restore', 'strong-teal'],
+  ['batch-delete', 'strong-red'],
+  ['batch-purge', 'strong-burgundy'],
+  ['batch-block', 'strong-orange'],
+  ['batch-unblock', 'strong-lime'],
+]);
+
+/** 按日志保存的类型码显示中文名称和颜色。 */
+export function logOperationBadge(code: string, types?: readonly OperationLogType[]) {
+  return {
+    label: types?.find((type) => type.code === code)?.label ?? code,
+    tone: operationTones.get(code),
+  };
 }
+
+export const menuBadges = new Map<string, { label: string; tone: BadgeColor }>([
+  ['D', { label: '目录', tone: 'amber' }],
+  ['M', { label: '页面', tone: 'blue' }],
+  ['B', { label: '按钮', tone: 'teal' }],
+]);
 
 const status: Field = { key: 'status', label: '状态', options: statusOptions };
 const integer = { key: 'sortOrder', label: '排序值' };
@@ -87,9 +122,7 @@ export const resources: Record<SystemResource, ResourceSpec> = {
     fields: [
       { key: 'menuName', label: '菜单名称' },
       { key: 'parentId', label: '父节点 ID（根节点留空）' },
-      { key: 'menuType', label: '类型', options: [
-        { label: '目录', value: 'D' }, { label: '页面', value: 'M' }, { label: '按钮', value: 'B' },
-      ] },
+      { key: 'menuType', label: '类型', options: Array.from(menuBadges, ([value, { label }]) => ({ value, label })) },
       { key: 'routeName', label: '路由名称' },
       { key: 'path', label: '站内路径' },
       { key: 'component', label: '组件' },

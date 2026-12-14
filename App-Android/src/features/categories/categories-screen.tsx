@@ -5,13 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   batchDeleteCategories,
@@ -26,6 +23,8 @@ import {
   type CategoryItem,
   type CategoryStatus,
 } from '@/api/category';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
+import { AdminScreen } from '@/components/admin-screen';
 import { AdminBadge } from '@/components/admin-badge';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
@@ -44,7 +43,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ToolbarButton } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
-import { cardShadow, Fonts, MaxContentWidth, Radii } from '@/constants/theme';
+import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseCategories, hasPermission, useSession } from '@/session/session';
@@ -650,62 +649,23 @@ function CategoriesContent() {
   }
 
   return (
-    <SafeAreaView style={[styles.page, { backgroundColor: colors.background }]}>
-      <ToastPill message={toast?.message} tone={toast?.tone} />
-
-      <View style={[styles.header, { borderBottomColor: colors.hairline }]}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back' }}
-            size={20}
-            tintColor={colors.text}
-            accessible={false}
-          />
-        </PressableScale>
-        <View style={styles.headerTitleWrap}>
-          <ThemedText accessibilityRole="header" type="heading" numberOfLines={1} style={styles.headerTitle}>
-            分类管理
-          </ThemedText>
-          {!loading && !error && (
-            <ThemedText type="caption" themeColor="textMuted">
-              共 {total} 条
-            </ThemedText>
-          )}
-        </View>
-        <View style={styles.headerActions}>
-          {canUpdate && (
-            <ToolbarButton icon="sort" label="调整分类排序" onPress={() => setSortOpen(true)} />
-          )}
-          {canCreate && (
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="新建分类"
-              onPress={openCreateForm}
-              style={[styles.headerPrimaryChip, { backgroundColor: colors.action }]}>
-              <ThemedText type="small" style={[styles.headerChipText, { color: colors.actionText }]}>
-                新建
-              </ThemedText>
-            </PressableScale>
-          )}
-        </View>
-      </View>
-
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void loadList(1, true)}
-            tintColor={colors.text}
-            colors={[colors.text]}
-            progressBackgroundColor={colors.surface}
-          />
+    <>
+      <AdminScreen
+        title="分类管理"
+        titleMeta={
+          !loading && !error && (
+            <ThemedText type="caption" themeColor="textMuted">共 {total} 条</ThemedText>
+          )
         }
-        contentContainerStyle={styles.content}>
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+        primary={canCreate && { label: '新建', onPress: openCreateForm }}
+        secondary={[
+          canUpdate && { icon: 'sort', label: '调整分类排序', onPress: () => setSortOpen(true) },
+          canBatch && { icon: 'select', label: '多选分类', onPress: () => setSelecting(true) },
+        ]}
+        onFinishSelection={canBatch && selecting && exitSelection}
+        refreshing={refreshing}
+        onRefresh={() => void loadList(1, true)}>
         <View style={styles.toolbarRow}>
           <View
             style={[
@@ -741,7 +701,7 @@ function CategoriesContent() {
               onSubmitEditing={submitSearch}
               style={[styles.searchInput, { color: colors.text }]}
             />
-            {search.length > 0 && (
+            {(search.length > 0 || keyword.length > 0) && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="清除搜索"
@@ -758,32 +718,25 @@ function CategoriesContent() {
           </View>
 
           <ToolbarButton icon="filter" label="筛选分类" count={statusFilter !== null ? 1 : 0} onPress={openFilterDrawer} />
-
-          {canBatch && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选分类'}
-              active={selecting}
-              onPress={() => (selecting ? exitSelection() : setSelecting(true))}
-            />
-          )}
         </View>
 
         {hasActiveFilter && (
           <View style={styles.activeFilterRow}>
             {statusFilter !== null && (
-              <AdminBadge label={statusFilter === 1 ? '状态：展示中' : '状态：已隐藏'} tone="neutral" pill />
+              <AdminBadge label={statusFilter === 1 ? '状态：展示中' : '状态：已隐藏'} tone={statusFilter === 1 ? 'success' : 'violet'} pill />
             )}
             {keyword.length > 0 && <AdminBadge label={`关键词：${keyword}`} tone="neutral" pill />}
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel="重置筛选"
-              onPress={resetAllFilters}
-              style={styles.resetLink}>
-              <ThemedText type="caption" themeColor="textSecondary" style={styles.resetLinkText}>
-                重置筛选
-              </ThemedText>
-            </PressableScale>
+            {statusFilter !== null && (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="重置筛选"
+                onPress={resetAllFilters}
+                style={styles.resetLink}>
+                <ThemedText type="caption" themeColor="textSecondary" style={styles.resetLinkText}>
+                  重置筛选
+                </ThemedText>
+              </PressableScale>
+            )}
           </View>
         )}
 
@@ -793,7 +746,7 @@ function CategoriesContent() {
             allVisibleSelected={allVisibleSelected}
             busy={busyAction}
             onToggleSelectAll={toggleSelectAll}
-            onExit={exitSelection}
+            onClear={() => setSelectedIds(new Set())}
             actions={batchActions}
           />
         )}
@@ -839,7 +792,7 @@ function CategoriesContent() {
                   </View>
                   <AdminBadge
                     label={row.status === 1 ? '展示中' : '已隐藏'}
-                    tone={row.status === 1 ? 'success' : 'neutral'}
+                    tone={row.status === 1 ? 'success' : 'violet'}
                     dot
                   />
                 </View>
@@ -871,15 +824,15 @@ function CategoriesContent() {
           <ResourceEmptyCard
             icon={{ ios: 'folder', android: 'folder' }}
             title={hasActiveFilter ? '没有匹配的分类' : '暂无分类'}
-            actionLabel={hasActiveFilter ? '重置筛选' : undefined}
-            onAction={hasActiveFilter ? resetAllFilters : undefined}
           />
         )}
 
         {!loading && !error && page < totalPages && (
           <ActionButton label="加载更多" variant="secondary" onPress={() => void loadList(page + 1)} />
         )}
-      </ScrollView>
+      </AdminScreen>
+
+      <ToastPill message={toast?.message} tone={toast?.tone} />
 
       {filterOpen && (
         <FilterDrawer
@@ -917,7 +870,7 @@ function CategoriesContent() {
                 <DetailRow label="展示状态">
                   <AdminBadge
                     label={detailData.category.status === 1 ? '展示中' : '已隐藏'}
-                    tone={detailData.category.status === 1 ? 'success' : 'neutral'}
+                    tone={detailData.category.status === 1 ? 'success' : 'violet'}
                     dot
                   />
                 </DetailRow>
@@ -1118,13 +1071,6 @@ function CategoriesContent() {
 
           <View style={styles.formFooter}>
             <ActionButton
-              label="取消"
-              variant="secondary"
-              disabled={formSaving}
-              onPress={() => setFormOpen(false)}
-              style={styles.formBtn}
-            />
-            <ActionButton
               label={formSaving ? '正在保存…' : '保存分类'}
               disabled={formSaving || editConflict}
               onPress={() => void handleSaveForm()}
@@ -1150,7 +1096,7 @@ function CategoriesContent() {
       )}
 
       {confirmDialog && (
-        <BottomSheet
+        <BottomSheet hideCloseButton
           title={confirmDialog.kind === 'delete' ? '删除分类' : '状态变更'}
           dismissDisabled={!!busyAction}
           close={() => setConfirmDialog(null)}
@@ -1176,64 +1122,11 @@ function CategoriesContent() {
           </View>
         </BottomSheet>
       )}
-    </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-  },
-  header: {
-    minHeight: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitleWrap: {
-    flex: 1,
-    gap: 1,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingRight: 4,
-  },
-  headerPrimaryChip: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerChipText: {
-    lineHeight: 20,
-    includeFontPadding: false,
-    fontWeight: '600',
-  },
-  content: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: 16,
-    gap: 12,
-    paddingBottom: 32,
-  },
   toolbarRow: {
     flexDirection: 'row',
     alignItems: 'center',

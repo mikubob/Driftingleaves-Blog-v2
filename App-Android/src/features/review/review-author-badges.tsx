@@ -9,9 +9,9 @@ export function ReviewAuthorBadges({ node }: { node: ReviewNode }) {
 
   return (
     <View style={styles.badges}>
-      {node.articleAuthor && <AdminBadge label="本文作者" tone="author" />}
-      {node.siteAuthor && <AdminBadge label="本站作者" tone="siteAuthor" />}
-      {node.siteAdmin && <AdminBadge label="站点管理员" tone="private" />}
+      {node.articleAuthor && <AdminBadge label="本文作者" tone="pink" />}
+      {node.siteAuthor && <AdminBadge label="本站作者" tone="teal" />}
+      {node.siteAdmin && <AdminBadge label="站点管理员" tone="blue" />}
     </View>
   );
 }

@@ -12,6 +12,7 @@ import {
   updateTag,
   type TagItem,
 } from '@/api/tag';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
@@ -19,7 +20,6 @@ import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type ResourcePageError } from '@/components/resource-state-view';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -333,42 +333,29 @@ export default function TagsScreen() {
 
   if (!account) return null;
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
     <AdminScreen
       title="标签管理"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
-        </PressableScale>
-      }
-      accessory={
-        <View style={styles.headerActions}>
-          {canDelete && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((flag) => !flag);
-                setSelectedIds([]);
-              }}
-            />
-          )}
-          {canCreate && (
-            <ActionButton
-              label="新建"
-              onPress={openCreate}
-              leading={<SymbolView name={{ ios: 'plus', android: 'add' }} size={16} tintColor={colors.actionText} accessible={false} />}
-              style={styles.compactButton}
-            />
-          )}
-        </View>
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      primary={canCreate && { label: '新建', onPress: openCreate }}
+      secondary={[
+        canDelete && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <View
@@ -411,10 +398,7 @@ export default function TagsScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.tagId))}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -562,21 +546,13 @@ export default function TagsScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict ? (
+              {formConflict && (
                 <ActionButton
                   label="重读最新版本"
                   variant="secondary"
                   loading={saving}
                   disabled={saving}
                   onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              ) : (
-                <ActionButton
-                  label="取消"
-                  variant="secondary"
-                  disabled={saving}
-                  onPress={() => setEditorMode(null)}
                   style={styles.sheetBtn}
                 />
               )}
@@ -593,7 +569,7 @@ export default function TagsScreen() {
       )}
 
       {confirmDeleteIds && (
-        <BottomSheet title="删除标签" compact close={() => setConfirmDeleteIds(null)}>
+        <BottomSheet hideCloseButton title="删除标签" compact close={() => setConfirmDeleteIds(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认删除选中的 {confirmDeleteIds.length} 个标签？删除后将解除与文章的标签关联且不可恢复。
@@ -613,21 +589,6 @@ export default function TagsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  compactButton: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
   searchBar: {
     minHeight: 48,
     borderRadius: 14,

@@ -19,7 +19,8 @@ import {
   type DownloadedAdminFile,
   type FileItem,
 } from '@/api/file';
-import { AdminBadge } from '@/components/admin-badge';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
+import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
@@ -38,6 +39,8 @@ import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseFiles, hasPermission, useSession } from '@/session/session';
+
+const storageTones = new Map<string, BadgeTone>([['local', 'cyan'], ['oss', 'indigo']]);
 
 const fileUsageLabels: Record<string, string> = {
   ARTICLE_COVER: '文章封面',
@@ -409,37 +412,29 @@ export default function FilesScreen() {
 
   if (!account) return null;
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
     <AdminScreen
       title="文件管理"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
-        </PressableScale>
-      }
-      accessory={
-        <View style={styles.headerActions}>
-          {canDelete && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((flag) => !flag);
-                setSelectedIds([]);
-              }}
-            />
-          )}
-          {canUpload && (
-            <ActionButton label="上传" onPress={() => setUploadSheetOpen(true)} style={styles.compactButton} />
-          )}
-        </View>
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      primary={canUpload && { label: '上传', onPress: () => setUploadSheetOpen(true) }}
+      secondary={[
+        canDelete && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <View style={styles.searchRow}>
@@ -486,10 +481,7 @@ export default function FilesScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.fileId))}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -530,8 +522,9 @@ export default function FilesScreen() {
               <View style={styles.rowBetween}>
                 <View style={styles.tagRow}>
                   {selecting && <SelectionCheckbox selected={checked} />}
-                  <AdminBadge label={row.publicImage ? '公开展示图' : '普通附件'} tone={row.publicImage ? 'success' : 'neutral'} />
-                  <AdminBadge label={usageText} tone="info" />
+                  <AdminBadge label={row.publicImage ? '公开展示图' : '普通附件'} tone={row.publicImage ? 'teal' : 'blue'} />
+                  <ThemedText type="caption" themeColor="textSecondary">{usageText}</ThemedText>
+                  <AdminBadge label={row.storageType} tone={storageTones.get(row.storageType)} />
                 </View>
                 <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right' }} size={16} tintColor={colors.textMuted} accessible={false} />
               </View>
@@ -653,7 +646,7 @@ export default function FilesScreen() {
               <DetailCard>
                 <DetailRow label="文件名称" value={detailData.originalName} />
                 <DetailRow label="类型">
-                  <AdminBadge label={detailData.publicImage ? '公开展示图' : '普通附件'} tone={detailData.publicImage ? 'success' : 'neutral'} />
+                  <AdminBadge label={detailData.publicImage ? '公开展示图' : '普通附件'} tone={detailData.publicImage ? 'teal' : 'blue'} />
                 </DetailRow>
                 <DetailRow label="用途" value={formatFileUsage(detailData.usages, detailData.publicImage)} />
                 <DetailRow label="文件 ID" value={detailData.fileId} mono />
@@ -661,7 +654,9 @@ export default function FilesScreen() {
                 <DetailRow label="MIME" value={detailData.mimeType} mono />
                 <DetailRow label="大小" value={formatFileSize(detailData.sizeBytes)} mono />
                 <DetailRow label="存储名" value={detailData.storedName} mono />
-                <DetailRow label="存储类型" value={detailData.storageType} />
+                <DetailRow label="存储类型">
+                  <AdminBadge label={detailData.storageType} tone={storageTones.get(detailData.storageType)} />
+                </DetailRow>
                 {!!detailData.createTime && (
                   <DetailRow label="上传时间" value={new Date(detailData.createTime).toLocaleString('zh-CN', { hour12: false })} mono />
                 )}
@@ -727,7 +722,7 @@ export default function FilesScreen() {
       )}
 
       {confirmDeleteIds && (
-        <BottomSheet title="删除文件" compact close={() => setConfirmDeleteIds(null)}>
+        <BottomSheet hideCloseButton title="删除文件" compact close={() => setConfirmDeleteIds(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认删除选中的 {confirmDeleteIds.length} 个文件？未被引用的文件将被永久清理，仍被文章、音乐或站点资料引用的受保护文件将被跳过并逐项回显原因。
@@ -777,21 +772,6 @@ export default function FilesScreen() {
 }
 
 const styles = StyleSheet.create({
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  compactButton: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import { readSystemList, systemRequest, type OAuthBinding } from '@/api/system';
 import { AdminScreen } from '@/components/admin-screen';
@@ -36,7 +37,6 @@ export default function AccountSettingsScreen() {
 
 /** 账号设置主体：切换本人资料、密码与第三方绑定三个分区。 */
 function AccountSettings({ account }: { account: Account }) {
-  const colors = useTheme();
   const { browserBindingVersion } = useSession();
   const [section, setSection] = useState<'profile' | 'password' | 'bindings'>('profile');
   const [toast, setToast] = useState<{ text: string; tone: ToastTone }>();
@@ -55,20 +55,7 @@ function AccountSettings({ account }: { account: Account }) {
     <>
       <AdminScreen
         title="账号设置"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            style={styles.back}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/me' as Href))}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={21}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }>
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace('/me' as Href))} />}>
         <SegmentedControl
           value={section}
           onChange={setSection}
@@ -277,7 +264,7 @@ function Password({ account, onToast }: { account: Account; onToast: ToastHandle
         </Actions>
       </Panel>
       {confirmMode && (
-        <BottomSheet
+        <BottomSheet hideCloseButton
           title={confirmMode === 'clear' ? '清除密码' : hasPassword ? '修改密码' : '设置密码'}
           compact
           close={() => setConfirmMode(null)}>
@@ -354,7 +341,7 @@ function Bindings({ generation, onToast }: { generation: string; onToast: ToastH
         );
       })}
       {confirmUnbind && (
-        <BottomSheet title={`解绑 ${confirmUnbind.name}？`} compact close={() => setConfirmUnbind(null)}>
+        <BottomSheet hideCloseButton title={`解绑 ${confirmUnbind.name}？`} compact close={() => setConfirmUnbind(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               解绑成功后，该账号的所有会话都将退出，需要重新登录。
@@ -371,7 +358,6 @@ function Bindings({ generation, onToast }: { generation: string; onToast: ToastH
 }
 
 const styles = StyleSheet.create({
-  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
   avatarRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarTouch: { position: 'relative' },
   avatarPreview: { width: 64, height: 64, borderRadius: 32, borderWidth: 1 },

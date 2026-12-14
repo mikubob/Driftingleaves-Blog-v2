@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, TextInput, View } from 'react-native';
 
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { readSiteOwnerProfile, saveSiteOwnerProfile, type SiteOwnerProfile } from '@/api/config';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import { AdminScreen } from '@/components/admin-screen';
@@ -215,20 +216,7 @@ export default function OwnerProfileScreen() {
     <>
       <AdminScreen
         title="站长资料"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
         refreshing={refreshing}
         onRefresh={() => void load({ pullRefresh: true })}>
 
@@ -470,13 +458,6 @@ export default function OwnerProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radii.control,
-  },
   card: {
     borderRadius: Radii.card,
     borderWidth: 1,

@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
 import {
   batchDeleteSocialLinks,
@@ -28,7 +28,6 @@ import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type Resour
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -452,67 +451,30 @@ export default function SocialsScreen() {
       : []),
   ];
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
       <AdminScreen
         title="社交链接"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
-        accessory={
-          <View style={styles.headerActions}>
-            {canUpdate ? (
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="调整顺序"
-                onPress={() => setOrderOpen(true)}
-                style={[styles.iconBtn, { backgroundColor: colors.backgroundElement }]}>
-                <SymbolView
-                  name={{ ios: 'arrow.up.arrow.down', android: 'swap_vert' }}
-                  size={18}
-                  tintColor={colors.text}
-                  accessible={false}
-                />
-              </PressableScale>
-            ) : null}
-            {canAnyBatch ? (
-              <ToolbarButton
-                icon={activeSelecting ? 'close' : 'select'}
-                label={activeSelecting ? '退出多选' : '多选'}
-                active={activeSelecting}
-                onPress={() => {
-                  setSelecting((v) => !v);
-                  setSelectedIds([]);
-                }}
-              />
-            ) : null}
-            {canCreate ? (
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="新建社交链接"
-                onPress={openCreate}
-                style={[styles.iconBtn, { backgroundColor: colors.action }]}>
-                <SymbolView
-                  name={{ ios: 'plus', android: 'add' }}
-                  size={18}
-                  tintColor={colors.actionText}
-                  accessible={false}
-                />
-              </PressableScale>
-            ) : null}
-          </View>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+        primary={canCreate && { label: '新建', onPress: openCreate }}
+        secondary={[
+          canUpdate && { icon: 'sort', label: '调整顺序', onPress: () => setOrderOpen(true) },
+          canAnyBatch && {
+            icon: 'select',
+            label: '多选',
+            onPress: () => {
+              setSelectedIds([]);
+              setSelecting(true);
+            },
+          },
+        ]}
+        onFinishSelection={activeSelecting && exitSelection}
         refreshing={refreshing}
         onRefresh={() => {
           paging.current = false;
@@ -531,10 +493,7 @@ export default function SocialsScreen() {
             onToggleSelectAll={() =>
               setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.socialId))
             }
-            onExit={() => {
-              setSelecting(false);
-              setSelectedIds([]);
-            }}
+            onClear={() => setSelectedIds([])}
           />
         ) : null}
 
@@ -614,7 +573,7 @@ export default function SocialsScreen() {
                   </View>
                   <AdminBadge
                     label={item.status === 1 ? '展示中' : '已隐藏'}
-                    tone={item.status === 1 ? 'success' : 'neutral'}
+                    tone={item.status === 1 ? 'success' : 'violet'}
                     pill
                   />
                 </View>
@@ -654,7 +613,7 @@ export default function SocialsScreen() {
                 <DetailRow label="展示状态">
                   <AdminBadge
                     label={detailData.social.status === 1 ? '展示中' : '已隐藏'}
-                    tone={detailData.social.status === 1 ? 'success' : 'neutral'}
+                    tone={detailData.social.status === 1 ? 'success' : 'violet'}
                     dot
                   />
                 </DetailRow>
@@ -845,9 +804,6 @@ export default function SocialsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBtn: { width: 48, height: 48, borderRadius: Radii.control, alignItems: 'center', justifyContent: 'center' },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,3 +1,4 @@
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -612,38 +613,30 @@ export default function MusicScreen() {
 
   if (!account) return null;
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
     <AdminScreen
       title="音乐管理"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
-        </PressableScale>
-      }
-      accessory={
-        <View style={styles.headerActions}>
-          {canUpdate && (
-            <ToolbarButton icon="sort" label="手动排序" onPress={() => setOrderOpen(true)} />
-          )}
-          {canAnyBatch && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((flag) => !flag);
-                setSelectedIds([]);
-              }}
-            />
-          )}
-          {canCreate && <ActionButton label="新建" onPress={openCreate} style={styles.compactButton} />}
-        </View>
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      primary={canCreate && { label: '新建', onPress: openCreate }}
+      secondary={[
+        canUpdate && { icon: 'sort', label: '手动排序', onPress: () => setOrderOpen(true) },
+        canAnyBatch && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <View style={styles.searchRow}>
@@ -690,10 +683,7 @@ export default function MusicScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.musicId))}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -735,8 +725,8 @@ export default function MusicScreen() {
               <View style={styles.rowBetween}>
                 <View style={styles.tagRow}>
                   {selecting && <SelectionCheckbox selected={checked} />}
-                  <AdminBadge label={row.status === 1 ? '展示中' : '已隐藏'} tone={row.status === 1 ? 'success' : 'neutral'} dot />
-                  {row.lyricType && <AdminBadge label={row.lyricType.toUpperCase()} tone="neutral" />}
+                  <AdminBadge label={row.status === 1 ? '展示中' : '已隐藏'} tone={row.status === 1 ? 'success' : 'violet'} dot />
+                  {row.lyricType && <AdminBadge label={row.lyricType.toUpperCase()} tone={lyricTones[row.lyricType]} />}
                 </View>
                 <PressableScale
                   accessibilityRole="button"
@@ -804,7 +794,7 @@ export default function MusicScreen() {
                 <DetailRow label="展示状态">
                   <AdminBadge
                     label={detailData.music.status === 1 ? '展示中' : '已隐藏'}
-                    tone={detailData.music.status === 1 ? 'success' : 'neutral'}
+                    tone={detailData.music.status === 1 ? 'success' : 'violet'}
                     dot
                   />
                 </DetailRow>
@@ -813,7 +803,11 @@ export default function MusicScreen() {
                 <DetailRow label="时长" value={detailData.music.durationSeconds != null ? `${detailData.music.durationSeconds} 秒` : '未设置'} />
                 <DetailRow label="音频地址" value={detailData.music.audioUrl} mono />
                 <DetailRow label="歌词地址" value={detailData.music.lyricUrl || '无'} mono />
-                {!!detailData.music.lyricType && <DetailRow label="歌词格式" value={detailData.music.lyricType.toUpperCase()} />}
+                {detailData.music.lyricType && (
+                  <DetailRow label="歌词格式">
+                    <AdminBadge label={detailData.music.lyricType.toUpperCase()} tone={lyricTones[detailData.music.lyricType]} />
+                  </DetailRow>
+                )}
               </DetailCard>
               <ActionButton
                 label={playingKey === `detail:${detailData.music.musicId}` ? '停止试听' : '试听音频'}
@@ -1047,25 +1041,13 @@ export default function MusicScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict ? (
+              {formConflict && (
                 <ActionButton
                   label="重读最新版本"
                   variant="secondary"
                   loading={saving}
                   disabled={saving}
                   onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              ) : (
-                <ActionButton
-                  label="取消"
-                  variant="secondary"
-                  disabled={saving || !!uploadingField}
-                  onPress={() => {
-                    void stopNativeAudio();
-                    setPlayingKey(null);
-                    setEditorMode(null);
-                  }}
                   style={styles.sheetBtn}
                 />
               )}
@@ -1098,7 +1080,7 @@ export default function MusicScreen() {
       )}
 
       {confirmDeleteIds && (
-        <BottomSheet title="删除曲目" compact close={() => setConfirmDeleteIds(null)}>
+        <BottomSheet hideCloseButton title="删除曲目" compact close={() => setConfirmDeleteIds(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认删除选中的 {confirmDeleteIds.length} 首曲目？删除后将解除对音频、歌词与封面的文件引用且不可恢复。
@@ -1117,22 +1099,9 @@ export default function MusicScreen() {
   );
 }
 
+const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' } as const;
+
 const styles = StyleSheet.create({
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  compactButton: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

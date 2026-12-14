@@ -7,6 +7,9 @@ import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 const icons = {
+  add: { ios: 'plus', android: 'add' },
+  back: { ios: 'chevron.left', android: 'arrow_back' },
+  done: { ios: 'checkmark', android: 'check' },
   filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   select: { ios: 'checklist', android: 'checklist' },
   close: { ios: 'xmark', android: 'close' },
@@ -25,10 +28,8 @@ const defaultShortLabels: Partial<Record<keyof typeof icons, string>> = {
   sort: '排序',
 };
 
-/** 显示工具栏按钮，统一 4px 间距刻度与 20px 图标规格，非直觉图标附带简短文字。 */
-export function ToolbarButton({
-  icon, label, text, iconOnly = false, onPress, count = 0, active, disabled = false, loading = false,
-}: {
+/** 描述一个工具栏操作及其可访问名称和状态。 */
+export type ToolbarAction = {
   icon: keyof typeof icons;
   label: string;
   /** 可选按钮可见简短文案；未传时对 select/sort 等非通用图标自动展示默认短文案。 */
@@ -40,16 +41,45 @@ export function ToolbarButton({
   active?: boolean;
   disabled?: boolean;
   loading?: boolean;
-}) {
+};
+
+/** 显示工具栏按钮，顶栏使用 40dp 控件和 48dp 触控区。 */
+export function ToolbarButton({
+  icon, label, text, iconOnly = false, onPress, count = 0, active, disabled = false, loading = false,
+  variant = 'default',
+}: ToolbarAction & { variant?: 'default' | 'header' | 'primary' | 'menu' }) {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();
+  const compact = variant === 'header' || variant === 'primary';
+  const primary = variant === 'primary';
+  const menu = variant === 'menu';
+  const back = icon === 'back';
   const highlighted = active || count > 0;
   const unavailable = disabled || loading;
-  const tint = highlighted ? colors.info : colors.textSecondary;
+  let tint: string = colors.textSecondary;
+  if (primary) tint = colors.actionText;
+  else if (highlighted) tint = colors.info;
+  else if (back || menu) tint = colors.text;
+
   const symbol = icons[icon];
-  const visibleText = iconOnly ? undefined : (text ?? defaultShortLabels[icon]);
-  // Android 与网页用字体渲染图标，给大字号预留相应尺寸。
-  const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
+  let visibleText = iconOnly ? undefined : text ?? defaultShortLabels[icon];
+  if (menu) visibleText = label;
+  const symbolSize = primary ? 16 : 20;
+  // 固定顶栏限制图标放大，内容区和抽屉按系统字号预留空间。
+  const iconScale = compact ? Math.min(1.25, fontScale) : fontScale;
+  const symbolBox = Platform.OS === 'ios' ? symbolSize : Math.ceil(symbolSize * Math.max(1, iconScale));
+  let backgroundColor: string = colors.surface;
+  let borderColor: string = colors.controlBorder;
+  if (primary) {
+    backgroundColor = colors.action;
+    borderColor = colors.action;
+  } else if (highlighted) {
+    backgroundColor = colors.backgroundSelected;
+    borderColor = colors.selectionBorder;
+  } else if (back || menu) {
+    backgroundColor = 'transparent';
+    borderColor = 'transparent';
+  }
 
   return (
     <PressableScale
@@ -60,34 +90,48 @@ export function ToolbarButton({
         busy: loading,
         selected: count > 0 || active,
       }}
-      hitSlop={4}
+      hitSlop={menu ? undefined : 4}
       disabled={unavailable}
       onPress={onPress}
       style={[
         styles.button,
-        visibleText ? styles.buttonWithText : null,
-        {
-          backgroundColor: highlighted ? colors.backgroundSelected : colors.surface,
-          borderColor: highlighted ? colors.selectionBorder : colors.controlBorder,
-        },
+        compact && styles.compact,
+        compact && visibleText && styles.compactWithText,
+        compact && !visibleText && !count && styles.compactIcon,
+        menu && styles.menuItem,
+        { backgroundColor, borderColor },
       ]}>
       {loading ? (
         <ActivityIndicator size="small" color={tint} />
       ) : (
         <SymbolView
           name={{ ...symbol, web: symbol.android }}
-          size={20}
+          size={symbolSize}
           tintColor={tint}
           accessible={false}
           style={{ width: symbolBox, height: symbolBox }}
         />
       )}
       {visibleText ? (
-        <ThemedText type="caption" numberOfLines={1} style={[styles.textLabel, { color: tint }]}>
+        <ThemedText
+          type="caption"
+          numberOfLines={1}
+          maxFontSizeMultiplier={compact ? 1.25 : undefined}
+          style={[styles.textLabel, menu && styles.menuLabel, { color: tint }]}>
           {visibleText}
         </ThemedText>
       ) : null}
-      {count > 0 && <ThemedText type="caption" style={[styles.countLabel, { color: tint }]}>{count}</ThemedText>}
+      {count > 0 && (
+        <ThemedText
+          type="caption"
+          maxFontSizeMultiplier={compact ? 1.25 : undefined}
+          style={[styles.countLabel, { color: tint }]}>
+          {count}
+        </ThemedText>
+      )}
+      {menu && active && count === 0 && (
+        <SymbolView name={{ ...icons.done, web: icons.done.android }} size={16} tintColor={tint} accessible={false} />
+      )}
     </PressableScale>
   );
 }
@@ -104,8 +148,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  buttonWithText: {
+  compact: {
+    height: 40,
+    minHeight: 40,
+    minWidth: 40,
+    paddingHorizontal: 8,
+    gap: 4,
+  },
+  compactWithText: {
     paddingHorizontal: 12,
+  },
+  compactIcon: {
+    width: 40,
+    paddingHorizontal: 0,
+  },
+  menuItem: {
+    justifyContent: 'flex-start',
+    borderWidth: 0,
+    gap: 12,
+  },
+  menuLabel: {
+    flex: 1,
+    fontSize: 15,
   },
   textLabel: {
     fontSize: 13,

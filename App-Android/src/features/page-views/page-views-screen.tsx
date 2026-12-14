@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { batchDeletePageViews, readPageViews, type PageViewItem } from '@/api/page-view';
 import type { SiteCode } from '@/api/statistics';
-import { AdminBadge } from '@/components/admin-badge';
+import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DateTimeRangeFields } from '@/components/date-time-range-fields';
@@ -16,7 +16,7 @@ import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type Resour
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -26,6 +26,7 @@ import { dateTimeRangeError } from '@/lib/date-time-range';
 import { canBrowsePageViews, hasAllScope, useSession } from '@/session/session';
 
 const SITE_LABELS: Record<string, string> = { home: '主页', blog: '博客', cv: '简历' };
+const SITE_TONES = new Map<string, BadgeTone>([['home', 'teal'], ['blog', 'blue'], ['cv', 'violet']]);
 
 /** 将服务端时间字符串转换为本地时区展示文本，解析失败时原样返回。 */
 function formatLocalTime(iso?: string | null) {
@@ -265,62 +266,55 @@ export default function PageViewsScreen() {
     ? [{ key: 'delete', label: '清理明细', variant: 'danger', onPress: () => setConfirmDeleteIds([...selectedIds]) }]
     : [];
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
+  const filterAction = {
+    icon: 'filter',
+    label: '筛选条件',
+    active: hasDrawerFilters,
+    onPress: () => {
+      setDraftVisitorId(visitorIdFilter);
+      setDraftUserId(userIdFilter);
+      setDraftArticleId(articleIdFilter);
+      setDraftPagePath(pagePathFilter);
+      setDraftReferer(refererFilter);
+      setDraftBegin(beginFilter);
+      setDraftEnd(endFilter);
+      setFilterOpen(true);
+    },
+  } satisfies ToolbarAction;
+
   return (
     <>
       <AdminScreen
         title="浏览记录"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
-        accessory={
-          <View style={styles.headerActions}>
-            <ToolbarButton
-              icon="filter"
-              label="筛选条件"
-              active={hasDrawerFilters}
-              onPress={() => {
-                setDraftVisitorId(visitorIdFilter);
-                setDraftUserId(userIdFilter);
-                setDraftArticleId(articleIdFilter);
-                setDraftPagePath(pagePathFilter);
-                setDraftReferer(refererFilter);
-                setDraftBegin(beginFilter);
-                setDraftEnd(endFilter);
-                setFilterOpen(true);
-              }}
-            />
-            {canDelete ? (
-              <ToolbarButton
-                icon={activeSelecting ? 'close' : 'select'}
-                label={activeSelecting ? '退出多选' : '多选清理'}
-                active={activeSelecting}
-                onPress={() => {
-                  setSelecting((v) => !v);
-                  setSelectedIds([]);
-                }}
-              />
-            ) : null}
-          </View>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+        secondary={[
+          canDelete && {
+            icon: 'select',
+            label: '多选清理',
+            onPress: () => {
+              setSelectedIds([]);
+              setSelecting(true);
+            },
+          },
+        ]}
+        onFinishSelection={activeSelecting && exitSelection}
         refreshing={refreshing}
         onRefresh={() => {
           paging.current = false;
           void load(1, true);
         }}>
-        <ThemedText type="small" themeColor="textSecondary">
-          共 {total} 条明细
-        </ThemedText>
+        <View style={styles.filterRow}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.filterSummary}>
+            共 {total} 条明细
+          </ThemedText>
+          <ToolbarButton {...filterAction} text="筛选" />
+        </View>
 
         {activeSelecting ? (
           <SelectionBar
@@ -331,10 +325,7 @@ export default function PageViewsScreen() {
             onToggleSelectAll={() =>
               setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.viewId))
             }
-            onExit={() => {
-              setSelecting(false);
-              setSelectedIds([]);
-            }}
+            onClear={() => setSelectedIds([])}
           />
         ) : null}
 
@@ -384,7 +375,7 @@ export default function PageViewsScreen() {
                       {item.pagePath}
                     </ThemedText>
                   </View>
-                  <AdminBadge label={SITE_LABELS[item.siteCode] || item.siteCode} tone="neutral" pill />
+                  <AdminBadge label={SITE_LABELS[item.siteCode] || item.siteCode} tone={SITE_TONES.get(item.siteCode)} pill />
                 </View>
                 <View style={styles.cardFooter}>
                   <ThemedText type="small" themeColor="textMuted" numberOfLines={1}>
@@ -512,7 +503,9 @@ export default function PageViewsScreen() {
             <DetailCard>
               <DetailRow label="页面标题" value={detailItem.pageTitle || '—'} />
               <DetailRow label="页面路径" value={detailItem.pagePath} mono />
-              <DetailRow label="站点" value={SITE_LABELS[detailItem.siteCode] || detailItem.siteCode} />
+              <DetailRow label="站点">
+                <AdminBadge label={SITE_LABELS[detailItem.siteCode] || detailItem.siteCode} tone={SITE_TONES.get(detailItem.siteCode)} />
+              </DetailRow>
               <DetailRow label="记录 ID" value={detailItem.viewId} mono />
               <DetailRow label="访客 ID" value={detailItem.visitorId || '—'} mono />
               <DetailRow label="用户 ID" value={detailItem.userId || '—'} mono />
@@ -560,8 +553,15 @@ export default function PageViewsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterSummary: {
+    flex: 1,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   list: { gap: 10 },
   card: { borderRadius: Radii.card, borderWidth: 1, padding: 14, gap: 8 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },

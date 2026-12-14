@@ -1,5 +1,4 @@
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -17,8 +16,9 @@ import {
   type ExperienceStatus,
   type ExperienceType,
 } from '@/api/experience';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { pickAdminFile, uploadDisplayImage } from '@/api/file';
-import { AdminBadge } from '@/components/admin-badge';
+import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { DetailCard, DetailRow } from '@/components/detail-card';
@@ -30,7 +30,7 @@ import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type Resour
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -44,10 +44,10 @@ import { canBrowseExperiences, hasAllScope, hasPermission, useSession } from '@/
 
 type TypeTab = 'all' | '0' | '1' | '2';
 
-const TYPE_META: Record<ExperienceType, { label: string; titleLabel: string; subtitleLabel: string }> = {
-  0: { label: '教育经历', titleLabel: '学校名称', subtitleLabel: '专业 / 学历' },
-  1: { label: '工作 / 实习', titleLabel: '公司名称', subtitleLabel: '职位 / 部门' },
-  2: { label: '项目经历', titleLabel: '项目名称', subtitleLabel: '担任角色 / 技术栈' },
+const TYPE_META: Record<ExperienceType, { label: string; tone: BadgeTone; titleLabel: string; subtitleLabel: string }> = {
+  0: { label: '教育经历', tone: 'violet', titleLabel: '学校名称', subtitleLabel: '专业 / 学历' },
+  1: { label: '工作 / 实习', tone: 'teal', titleLabel: '公司名称', subtitleLabel: '职位 / 部门' },
+  2: { label: '项目经历', tone: 'amber', titleLabel: '项目名称', subtitleLabel: '担任角色 / 技术栈' },
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -513,84 +513,51 @@ export default function ExperiencesScreen() {
       : []),
   ];
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
+  const filterAction = {
+    icon: 'filter',
+    label: '筛选条件',
+    active: statusFilter !== null,
+    onPress: () => {
+      setDraftStatus(statusFilter);
+      setFilterOpen(true);
+    },
+  } satisfies ToolbarAction;
+
   return (
     <>
       <AdminScreen
         title="简历经历"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
-        accessory={
-          <View style={styles.headerActions}>
-            <ToolbarButton
-              icon="filter"
-              label="筛选条件"
-              active={statusFilter !== null}
-              onPress={() => {
-                setDraftStatus(statusFilter);
-                setFilterOpen(true);
-              }}
-            />
-            {canUpdate ? (
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="调整顺序"
-                onPress={() => setOrderOpen(true)}
-                style={[styles.iconBtn, { backgroundColor: colors.backgroundElement }]}>
-                <SymbolView
-                  name={{ ios: 'arrow.up.arrow.down', android: 'swap_vert' }}
-                  size={18}
-                  tintColor={colors.text}
-                  accessible={false}
-                />
-              </PressableScale>
-            ) : null}
-            {canAnyBatch ? (
-              <ToolbarButton
-                icon={activeSelecting ? 'close' : 'select'}
-                label={activeSelecting ? '退出多选' : '多选'}
-                active={activeSelecting}
-                onPress={() => {
-                  setSelecting((v) => !v);
-                  setSelectedIds([]);
-                }}
-              />
-            ) : null}
-            {canCreate ? (
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="新建简历经历"
-                onPress={openCreate}
-                style={[styles.iconBtn, { backgroundColor: colors.action }]}>
-                <SymbolView
-                  name={{ ios: 'plus', android: 'add' }}
-                  size={18}
-                  tintColor={colors.actionText}
-                  accessible={false}
-                />
-              </PressableScale>
-            ) : null}
-          </View>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+        primary={canCreate && { label: '新建', onPress: openCreate }}
+        secondary={[
+          canUpdate && { icon: 'sort', label: '调整顺序', onPress: () => setOrderOpen(true) },
+          canAnyBatch && {
+            icon: 'select',
+            label: '多选',
+            onPress: () => {
+              setSelectedIds([]);
+              setSelecting(true);
+            },
+          },
+        ]}
+        onFinishSelection={activeSelecting && exitSelection}
         refreshing={refreshing}
         onRefresh={() => {
           paging.current = false;
           void load(1, true);
         }}>
-        <ThemedText type="small" themeColor="textSecondary">
-          共 {total} 条
-        </ThemedText>
+        <View style={styles.filterRow}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.filterSummary}>
+            共 {total} 条
+          </ThemedText>
+          <ToolbarButton {...filterAction} text="筛选" />
+        </View>
 
         {activeSelecting ? (
           <SelectionBar
@@ -601,10 +568,7 @@ export default function ExperiencesScreen() {
             onToggleSelectAll={() =>
               setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.experienceId))
             }
-            onExit={() => {
-              setSelecting(false);
-              setSelectedIds([]);
-            }}
+            onClear={() => setSelectedIds([])}
           />
         ) : null}
 
@@ -686,14 +650,14 @@ export default function ExperiencesScreen() {
                   </View>
                   <AdminBadge
                     label={item.status === 1 ? '展示中' : '已隐藏'}
-                    tone={item.status === 1 ? 'success' : 'neutral'}
+                    tone={item.status === 1 ? 'success' : 'violet'}
                     pill
                   />
                 </View>
                 <View style={styles.cardFooter}>
                   <View style={styles.metaBadges}>
-                    <AdminBadge label={meta.label} tone="neutral" pill />
-                    <ThemedText type="small" themeColor="textMuted">
+                    <AdminBadge label={meta.label} tone={meta.tone} pill />
+                    <ThemedText type="small" themeColor="textMuted" style={styles.cardDates}>
                       {item.startDate} ~ {item.endDate || '至今'}
                     </ThemedText>
                   </View>
@@ -753,7 +717,10 @@ export default function ExperiencesScreen() {
           ) : detailData ? (
             <View style={styles.detailBody}>
               <DetailCard>
-                <DetailRow label="经历类型" value={TYPE_META[detailData.experience.experienceType].label} />
+                <DetailRow label="经历类型">
+                  <AdminBadge label={TYPE_META[detailData.experience.experienceType].label}
+                    tone={TYPE_META[detailData.experience.experienceType].tone} />
+                </DetailRow>
                 <DetailRow label={TYPE_META[detailData.experience.experienceType].titleLabel} value={detailData.experience.title} />
                 <DetailRow label={TYPE_META[detailData.experience.experienceType].subtitleLabel} value={detailData.experience.subtitle || '—'} />
                 <DetailRow label="起止时间" value={`${detailData.experience.startDate} ～ ${detailData.experience.endDate || '至今'}`} />
@@ -763,7 +730,7 @@ export default function ExperiencesScreen() {
                 <DetailRow label="展示状态">
                   <AdminBadge
                     label={detailData.experience.status === 1 ? '展示中' : '已隐藏'}
-                    tone={detailData.experience.status === 1 ? 'success' : 'neutral'}
+                    tone={detailData.experience.status === 1 ? 'success' : 'violet'}
                     dot
                   />
                 </DetailRow>
@@ -1018,9 +985,15 @@ export default function ExperiencesScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  iconBtn: { width: 48, height: 48, borderRadius: Radii.control, alignItems: 'center', justifyContent: 'center' },
+  filterSummary: {
+    flex: 1,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1037,7 +1010,8 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   cardTitleWrap: { flex: 1, gap: 2 },
   cardFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  metaBadges: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  metaBadges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: 1 },
+  cardDates: { flexShrink: 1 },
   centerBox: { paddingVertical: 28, alignItems: 'center' },
   detailBody: { gap: 12, paddingBottom: 16 },
   detailActions: { gap: 8, marginTop: 8 },

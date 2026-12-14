@@ -148,7 +148,6 @@ export function ManualOrderSheet({
         <View style={styles.footer}>
           {!!error && <ThemedText type="small" themeColor="danger" accessibilityLiveRegion="polite">{error}</ThemedText>}
           <View style={styles.footerActions}>
-            <ActionButton label="取消" variant="secondary" disabled={saving} onPress={close} style={styles.footerButton} />
             {conflict ? (
               <ActionButton label="重新加载顺序" onPress={() => void load()} style={styles.footerButton} />
             ) : (

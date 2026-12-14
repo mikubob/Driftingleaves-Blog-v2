@@ -216,7 +216,7 @@ export function UserDevices({ generation, id, onToast }: Pick<AccessProps, 'gene
           onPress={() => setConfirmation({})} />
       </Actions>
       {confirmation && (
-        <BottomSheet compact title={confirmation.sessionId ? '撤销此设备' : '撤销全部会话'}
+        <BottomSheet hideCloseButton compact title={confirmation.sessionId ? '撤销此设备' : '撤销全部会话'}
           close={() => setConfirmation(null)} footer={
             <Actions>
               <ActionButton label="取消" variant="secondary" onPress={() => setConfirmation(null)} />

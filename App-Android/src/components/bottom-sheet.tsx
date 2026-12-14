@@ -32,8 +32,11 @@ import { hapticLight } from '@/lib/haptics';
 type BottomSheetProps = {
   title: string;
   headerAction?: ReactNode;
+  /** 抽屉已有取消按钮时，隐藏标题栏的关闭按钮。 */
+  hideCloseButton?: boolean;
   close: () => void;
-  children: ReactNode;
+  /** 菜单项可先收起抽屉，再由 close 执行已选操作。 */
+  children: ReactNode | ((dismiss: () => void) => ReactNode);
   footer?: ReactNode;
   dismissDisabled?: boolean;
   /** 紧凑确认抽屉按内容自适应高度，长内容抽屉默认支持半屏/全屏双停靠点。 */
@@ -43,7 +46,7 @@ type BottomSheetProps = {
 };
 
 /** 苹果风格底部抽屉：独立遮罩淡入 + 100% 不透明抽屉主体上滑，支持跟手拖拽、键盘避让与半屏/全屏停靠。 */
-export function BottomSheet({ title, headerAction, close, children, footer, dismissDisabled = false, compact = false, toast }: BottomSheetProps) {
+export function BottomSheet({ title, headerAction, hideCloseButton = false, close, children, footer, dismissDisabled = false, compact = false, toast }: BottomSheetProps) {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -153,6 +156,12 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
   });
 
   const footerContent = footer && <View style={[styles.footer, { borderTopColor: colors.hairline }]}>{footer}</View>;
+  const handle = (
+    <View style={[styles.handle, {
+      backgroundColor: colors.textMuted,
+      opacity: colors.isDark ? 0.8 : 0.35,
+    }]} />
+  );
 
   return (
     <Modal transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
@@ -186,45 +195,43 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
                   <View
                     onLayout={(event) => headerHeight.set(event.nativeEvent.layout.height)}
                     style={[styles.dragRegion, { borderBottomColor: colors.hairline }]}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={compact ? '关闭抽屉' : expanded ? '缩小抽屉' : '展开抽屉'}
-                      accessibilityState={{ disabled: dismissDisabled || dismissing }}
-                      hitSlop={{ top: 12, bottom: 16, left: 24, right: 24 }}
-                      disabled={dismissDisabled || dismissing}
-                      onPress={() => {
-                        if (compact) dismiss();
-                        else {
-                          changeDetent(!expanded);
-                        }
-                      }}
-                      style={styles.handleRow}>
-                      <View style={[styles.handle, {
-                        backgroundColor: colors.textMuted,
-                        opacity: colors.isDark ? 0.8 : 0.35,
-                      }]} />
-                    </Pressable>
+                    {compact ? (
+                      <View style={styles.handleRow}>{handle}</View>
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={expanded ? '缩小抽屉' : '展开抽屉'}
+                        accessibilityState={{ disabled: dismissDisabled || dismissing }}
+                        hitSlop={{ top: 12, bottom: 16, left: 24, right: 24 }}
+                        disabled={dismissDisabled || dismissing}
+                        onPress={() => changeDetent(!expanded)}
+                        style={styles.handleRow}>
+                        {handle}
+                      </Pressable>
+                    )}
                     <View style={styles.headerRow}>
                       <ThemedText accessibilityRole="header" type="heading" style={styles.heading}>
                         {title}
                       </ThemedText>
                       {headerAction}
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="关闭"
-                        accessibilityState={{ disabled: dismissDisabled || dismissing }}
-                        disabled={dismissDisabled || dismissing}
-                        onPress={dismiss}
-                        style={styles.closeHit}>
-                        <View style={[styles.closeCircle, { backgroundColor: colors.backgroundElement }]}>
-                          <SymbolView
-                            name={{ ios: 'xmark', android: 'close' }}
-                            size={15}
-                            tintColor={dismissDisabled ? colors.textMuted : colors.textSecondary}
-                            accessible={false}
-                          />
-                        </View>
-                      </Pressable>
+                      {!hideCloseButton && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="关闭"
+                          accessibilityState={{ disabled: dismissDisabled || dismissing }}
+                          disabled={dismissDisabled || dismissing}
+                          onPress={dismiss}
+                          style={styles.closeHit}>
+                          <View style={[styles.closeCircle, { backgroundColor: colors.backgroundElement }]}>
+                            <SymbolView
+                              name={{ ios: 'xmark', android: 'close' }}
+                              size={15}
+                              tintColor={dismissDisabled ? colors.textMuted : colors.textSecondary}
+                              accessible={false}
+                            />
+                          </View>
+                        </Pressable>
+                      )}
                     </View>
                   </View>
                   <GestureDetector gesture={nativeScroll}>
@@ -237,7 +244,7 @@ export function BottomSheet({ title, headerAction, close, children, footer, dism
                       bounces={false}
                       overScrollMode="never"
                       showsVerticalScrollIndicator={false}>
-                      {children}
+                      {typeof children === 'function' ? children(dismiss) : children}
                     </Animated.ScrollView>
                   </GestureDetector>
                   {compact && footerContent}

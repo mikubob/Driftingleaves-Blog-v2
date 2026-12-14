@@ -437,7 +437,7 @@ export default function MeScreen() {
       )}
 
       {confirmSignOut && (
-        <BottomSheet title="退出当前会话" compact close={() => setConfirmSignOut(false)}>
+        <BottomSheet hideCloseButton title="退出当前会话" compact close={() => setConfirmSignOut(false)}>
           <View
             style={[
               styles.warnBox,

@@ -1,9 +1,7 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -11,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdminNavigationBar, HeaderBackButton } from '@/components/admin-navigation-bar';
 import { batchDeleteDiscussion, readReviewDetail, replyToMessage, reviewNodeId, submitReview } from '@/api/review';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { selectionCardStyle } from '@/components/selection-bar';
@@ -238,21 +237,10 @@ function Conversation({
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.hairline, backgroundColor: colors.surface }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={goBack} style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'chevron_left' }}
-            size={18}
-            tintColor={colors.text}
-            accessible={false}
-          />
-          <ThemedText type="smallBold">返回</ThemedText>
-        </Pressable>
-        <ThemedText accessibilityRole="header" type="heading" style={styles.title} numberOfLines={1}>
-          {queue === 'comments' ? '评论对话' : '留言详情'}
-        </ThemedText>
-        <View style={styles.headerSpacer} />
-      </View>
+      <AdminNavigationBar
+        title={queue === 'comments' ? '评论对话' : '留言详情'}
+        leading={<HeaderBackButton onPress={goBack} />}
+      />
 
       <KeyboardAvoidingView style={styles.screen} behavior="padding">
         <ScrollView
@@ -490,7 +478,7 @@ function Conversation({
       </KeyboardAvoidingView>
 
       {confirmReject && (
-        <BottomSheet title={queue === 'comments' ? '驳回父评论' : '驳回父留言'} compact close={() => setConfirmReject(false)}>
+        <BottomSheet hideCloseButton title={queue === 'comments' ? '驳回父评论' : '驳回父留言'} compact close={() => setConfirmReject(false)}>
           <View
             style={[
               styles.warnBox,
@@ -518,7 +506,7 @@ function Conversation({
       )}
 
       {confirmDeleteBranch && (
-        <BottomSheet title="删除分支" compact close={() => setConfirmDeleteBranch(false)}>
+        <BottomSheet hideCloseButton title="删除分支" compact close={() => setConfirmDeleteBranch(false)}>
           <View
             style={[
               styles.warnBox,
@@ -564,28 +552,6 @@ function reviewError(failure: unknown, fallback: string) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-  },
-  header: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  back: {
-    minWidth: 64,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 6,
-  },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-  },
-  headerSpacer: {
-    minWidth: 64,
   },
   content: {
     padding: 16,

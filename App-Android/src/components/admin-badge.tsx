@@ -1,27 +1,21 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radii, type ThemeColor } from '@/constants/theme';
+import { badgeColors } from '@/constants/badge-colors';
+import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-const tones: Record<
-  'neutral' | 'success' | 'pending' | 'private' | 'danger' | 'info' | 'solid' | 'author' | 'siteAuthor',
-  readonly [ThemeColor, ThemeColor, ThemeColor]
-> = {
-  neutral: ['textSecondary', 'backgroundElement', 'hairline'],
-  success: ['success', 'successSoft', 'successBorder'],
-  pending: ['comment', 'commentSoft', 'commentBorder'],
-  private: ['privateText', 'privateSoft', 'privateBorder'],
-  danger: ['danger', 'dangerSoft', 'dangerBorder'],
-  info: ['info', 'infoSoft', 'hairline'],
-  solid: ['actionText', 'action', 'action'],
-  author: ['author', 'authorSoft', 'authorBorder'],
-  siteAuthor: ['message', 'messageSoft', 'hairline'],
+const tones = {
+  ...badgeColors,
+  success: badgeColors.green,
+  pending: badgeColors.amber,
+  private: badgeColors.violet,
+  danger: badgeColors.red,
 };
 
-export type BadgeTone = keyof typeof tones;
+export type BadgeTone = keyof typeof tones | 'neutral' | 'solid';
 
-/** 状态标签：沿用 Web 管理端 .status-tag 细描边与圆点样式。 */
+/** 显示带主题色的状态或类型标签。 */
 export function AdminBadge({
   label,
   tone = 'neutral',
@@ -34,7 +28,19 @@ export function AdminBadge({
   pill?: boolean;
 }) {
   const colors = useTheme();
-  const [foreground, background, border] = tones[tone];
+  let foreground: string = colors.textSecondary;
+  let background: string = colors.backgroundElement;
+  let border: string = colors.hairline;
+  if (tone === 'solid') {
+    foreground = colors.actionText;
+    background = colors.action;
+    border = colors.action;
+  } else if (tone !== 'neutral') {
+    const [lightText, lightBackground, darkText, darkBackground] = tones[tone];
+    foreground = colors.isDark ? darkText : lightText;
+    background = colors.isDark ? darkBackground : lightBackground;
+    border = tone.startsWith('strong-') ? background : `${foreground}4d`;
+  }
 
   return (
     <View
@@ -43,14 +49,14 @@ export function AdminBadge({
       style={[
         styles.badge,
         {
-          backgroundColor: colors[background],
-          borderColor: colors[border],
+          backgroundColor: background,
+          borderColor: border,
           borderRadius: pill ? Radii.pill : Radii.tag,
         },
       ]}>
-      {dot && <View style={[styles.dot, { backgroundColor: colors[foreground] }]} />}
+      {dot && <View style={[styles.dot, { backgroundColor: foreground }]} />}
       <ThemedText
-        style={[styles.label, { color: colors[foreground] }]}
+        style={[styles.label, { color: foreground }]}
         numberOfLines={1}>
         {label}
       </ThemedText>

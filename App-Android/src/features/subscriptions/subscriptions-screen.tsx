@@ -1,3 +1,4 @@
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -31,7 +32,7 @@ import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client
 import { canBrowseSubscriptions, hasAllScope, useSession } from '@/session/session';
 
 const statusLabels: Record<SubscriptionStatus, string> = { 0: '待验证', 1: '已订阅', 2: '已退订' };
-const statusTones: Record<SubscriptionStatus, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'neutral' };
+const statusTones: Record<SubscriptionStatus, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'danger' };
 
 /** 邮件订阅管理页面，支持按邮箱和状态筛选、查看详情以及批量切换订阅状态与删除。 */
 export default function SubscriptionsScreen() {
@@ -336,32 +337,28 @@ export default function SubscriptionsScreen() {
 
   if (!account) return null;
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
     <AdminScreen
       title="邮件订阅"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
-        </PressableScale>
-      }
-      accessory={
-        canAnyBatch && (
-          <ToolbarButton
-            icon={selecting ? 'close' : 'select'}
-            label={selecting ? '退出多选' : '多选'}
-            active={selecting}
-            onPress={() => {
-              setSelecting((flag) => !flag);
-              setSelectedIds([]);
-            }}
-          />
-        )
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      secondary={[
+        canAnyBatch && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <View style={styles.searchRow}>
@@ -409,10 +406,7 @@ export default function SubscriptionsScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.subscriptionId))}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -594,7 +588,7 @@ export default function SubscriptionsScreen() {
       )}
 
       {confirmDeleteIds && (
-        <BottomSheet title="删除邮件订阅" compact close={() => setConfirmDeleteIds(null)}>
+        <BottomSheet hideCloseButton title="删除邮件订阅" compact close={() => setConfirmDeleteIds(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认删除选中的 {confirmDeleteIds.length} 条邮件订阅记录？删除后不可恢复。
@@ -614,12 +608,6 @@ export default function SubscriptionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

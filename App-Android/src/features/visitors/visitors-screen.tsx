@@ -1,7 +1,6 @@
 import { Checkbox, Host } from '@expo/ui';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 
@@ -17,6 +16,7 @@ import {
   visitorBlockTarget,
   type VisitorItem,
 } from '@/api/visitor';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -27,7 +27,7 @@ import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type Resour
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -48,6 +48,13 @@ function formatLocalTime(iso?: string | null) {
 /** 拼接访客的国家、省份和城市展示文本。 */
 function formatRegion(item: VisitorItem) {
   return [item.country, item.province, item.city].filter(Boolean).join(' / ') || '未知地域';
+}
+
+/** 区分已封禁的 IP、限制采集的访客和正常记录。 */
+function visitorBlockBadge(item: VisitorItem, blocked = isVisitorBlocked(item)) {
+  if (!blocked) return { label: '正常', tone: 'success' } as const;
+  if (item.blockedIpAddress) return { label: 'IP 已封禁', tone: 'danger' } as const;
+  return { label: '限制采集', tone: 'pending' } as const;
 }
 
 /** 访客管理页面，支持按封禁状态与地域筛选、查看详情、封禁解封 IP 及删除统计记录。 */
@@ -416,58 +423,51 @@ export default function VisitorsScreen() {
       : []),
   ];
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
+  const filterAction = {
+    icon: 'filter',
+    label: '地域筛选',
+    active: hasRegionFilter,
+    onPress: () => {
+      setDraftCountry(countryFilter);
+      setDraftProvince(provinceFilter);
+      setDraftCity(cityFilter);
+      setFilterOpen(true);
+    },
+  } satisfies ToolbarAction;
+
   return (
     <>
       <AdminScreen
         title="访客管理"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
-        accessory={
-          <View style={styles.headerActions}>
-            <ToolbarButton
-              icon="filter"
-              label="地域筛选"
-              active={hasRegionFilter}
-              onPress={() => {
-                setDraftCountry(countryFilter);
-                setDraftProvince(provinceFilter);
-                setDraftCity(cityFilter);
-                setFilterOpen(true);
-              }}
-            />
-            {canAnyBatch ? (
-              <ToolbarButton
-                icon={activeSelecting ? 'close' : 'select'}
-                label={activeSelecting ? '退出多选' : '多选'}
-                active={activeSelecting}
-                onPress={() => {
-                  setSelecting((v) => !v);
-                  setSelectedIds([]);
-                }}
-              />
-            ) : null}
-          </View>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+        secondary={[
+          canAnyBatch && {
+            icon: 'select',
+            label: '多选',
+            onPress: () => {
+              setSelectedIds([]);
+              setSelecting(true);
+            },
+          },
+        ]}
+        onFinishSelection={activeSelecting && exitSelection}
         refreshing={refreshing}
         onRefresh={() => {
           paging.current = false;
           void load(1, true);
         }}>
-        <ThemedText type="small" themeColor="textSecondary">
-          共 {total} 位 · 封禁 IP 与删除统计分开操作
-        </ThemedText>
+        <View style={styles.filterRow}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.filterSummary}>
+            共 {total} 位 · 封禁 IP 与删除统计分开操作
+          </ThemedText>
+          <ToolbarButton {...filterAction} text="筛选" />
+        </View>
 
         {activeSelecting ? (
           <SelectionBar
@@ -478,10 +478,7 @@ export default function VisitorsScreen() {
             onToggleSelectAll={() =>
               setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.visitorId))
             }
-            onExit={() => {
-              setSelecting(false);
-              setSelectedIds([]);
-            }}
+            onClear={() => setSelectedIds([])}
           />
         ) : null}
 
@@ -532,8 +529,7 @@ export default function VisitorsScreen() {
                     </ThemedText>
                   </View>
                   <AdminBadge
-                    label={blocked ? (item.blockedIpAddress ? 'IP 已封禁' : '限制采集') : '正常'}
-                    tone={blocked ? 'danger' : 'success'}
+                    {...visitorBlockBadge(item, blocked)}
                     pill
                   />
                 </View>
@@ -634,6 +630,9 @@ export default function VisitorsScreen() {
                 <DetailRow label="访客 ID" value={detailData.visitor.visitorId} mono />
                 <DetailRow label="统计标识" value={detailData.visitor.fingerprint} mono />
                 <DetailRow label="最近访问 IP" value={detailData.visitor.ipAddress || '—'} mono />
+                <DetailRow label="本条封禁">
+                  <AdminBadge {...visitorBlockBadge(detailData.visitor)} dot />
+                </DetailRow>
                 {isVisitorBlocked(detailData.visitor) && detailData.visitor.blockedIpAddress && (
                   <DetailRow label="当前封禁 IP">
                     <ThemedText type="small" themeColor="danger">
@@ -841,11 +840,18 @@ export default function VisitorsScreen() {
 }
 
 const styles = StyleSheet.create({
+  filterSummary: {
+    flex: 1,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   permanentCheck: { width: '100%' },
   expiryActions: { flexDirection: 'row', gap: 8 },
   expiryButton: { flex: 1 },
-  backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   list: { gap: 10 },
   card: { borderRadius: Radii.card, borderWidth: 1, padding: 14, gap: 8 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },

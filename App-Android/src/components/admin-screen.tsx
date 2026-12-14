@@ -1,167 +1,164 @@
-import { BlurTargetView, BlurView } from 'expo-blur';
 import { useScrollToTop } from 'expo-router';
 import { createContext, use, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
+  runOnJS,
   useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useDerivedValue,
+  useReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scheduleOnRN } from 'react-native-worklets';
 
+import { AdminHeaderActions, AdminNavigationBar, type AdminHeaderActionsProps } from '@/components/admin-navigation-bar';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { getAdminHeaderScroll, SMALL_TITLE_ENTER_OFFSET } from '@/lib/admin-header';
 
 /** 提供底部页签栏实际高度，供滚动内容区底部留白避开遮挡。 */
 export const TabBarHeight = createContext(0);
 
-type AdminScreenProps = {
+type AdminScreenProps = AdminHeaderActionsProps & {
   title: string;
-  /** 可选自定义大标题节点（例如工作台“你好，昵称.”灰色句点）。 */
   titleNode?: ReactNode;
+  titleMeta?: ReactNode;
   leading?: ReactNode;
-  accessory?: ReactNode;
-  floatingAccessory?: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   children: ReactNode;
 };
 
-/** 一级页主壳：首屏展示 28sp 苹果大标题，向下滚动后悬浮毛玻璃顶栏平滑浮现。 */
+/** 固定管理页导航栏，随滚动在大小标题之间交接。 */
 export function AdminScreen({
   title,
   titleNode,
+  titleMeta,
   leading,
-  accessory,
-  floatingAccessory = accessory,
+  primary,
+  secondary,
+  onFinishSelection,
+  selectionBusy,
   refreshing = false,
   onRefresh,
   children,
 }: AdminScreenProps) {
   const colors = useTheme();
-  const { top, bottom } = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   const barHeight = use(TabBarHeight);
-  const blurTarget = useRef<ComponentRef<typeof BlurTargetView>>(null);
-  const scrollView = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-  const scrollY = useSharedValue(0);
-  const [floatingActive, setFloatingActive] = useState(false);
-  const [accessoryWidth, setAccessoryWidth] = useState(0);
-  const titleInset = Math.min(accessoryWidth, Math.max(0, Math.min(width, MaxContentWidth) - accessoryWidth - 168));
+  const scrollView = useRef<ComponentRef<typeof ScrollView>>(null);
+  const offset = useSharedValue(0);
+  const titleEnd = useSharedValue(0);
+  const contentHeight = useSharedValue(0);
+  const viewportHeight = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+  const [collapsed, setCollapsed] = useState(false);
   useScrollToTop(scrollView);
 
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
-    },
+  const onScroll = useAnimatedScrollHandler(({ contentOffset }) => {
+    offset.value = contentOffset.y;
   });
+  const headerScroll = useDerivedValue(() =>
+    getAdminHeaderScroll(offset.value, titleEnd.value, contentHeight.value, viewportHeight.value),
+  );
 
+  // 只有标题交接时才通知 React，滚动插值留在 UI 线程。
   useAnimatedReaction(
-    () => scrollY.value >= 24,
-    (active, previous) => {
-      if (active !== previous) scheduleOnRN(setFloatingActive, active);
+    () => headerScroll.value.collapsed,
+    (next, previous) => {
+      if (next !== previous && (previous !== null || next)) {
+        runOnJS(setCollapsed)(next);
+      }
     },
   );
 
-  const barOpacityStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [18, 42], [0, 1], Extrapolation.CLAMP),
+  const largeTitleStyle = useAnimatedStyle(() => {
+    const { scroll, titleEnd, canCollapse, collapsed, largeFadeStart } = headerScroll.value;
+    if (!canCollapse) return { opacity: 1 };
+    if (reduceMotion) return { opacity: collapsed ? 0 : 1 };
+    return {
+      opacity: interpolate(scroll, [largeFadeStart, titleEnd], [1, 0], Extrapolation.CLAMP),
+    };
+  });
+  const smallTitleOpacity = useDerivedValue(() => {
+    const { scroll, titleEnd, collapsed, smallFadeEnd } = headerScroll.value;
+    if (!collapsed) return 0;
+    if (reduceMotion || smallFadeEnd <= titleEnd) return 1;
+    return interpolate(scroll, [titleEnd, smallFadeEnd], [0, 1], Extrapolation.CLAMP);
+  });
+  const smallTitleStyle = useAnimatedStyle(() => ({
+    opacity: smallTitleOpacity.value,
+    transform: [{ translateY: reduceMotion ? 0 : (1 - smallTitleOpacity.value) * SMALL_TITLE_ENTER_OFFSET }],
   }));
-
-  const titleMotionStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: interpolate(scrollY.value, [18, 42], [5, 0], Extrapolation.CLAMP) }],
-  }));
+  const separatorStyle = useAnimatedStyle(() => ({ opacity: smallTitleOpacity.value }));
 
   return (
-    <SafeAreaView edges={['left', 'right']} style={[styles.page, { backgroundColor: colors.background }]}>
-      <BlurTargetView ref={blurTarget} style={styles.page}>
-        <Animated.ScrollView
-          ref={scrollView}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            onRefresh ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                progressViewOffset={top}
-                tintColor={colors.text}
-                colors={[colors.text]}
-                progressBackgroundColor={colors.surface}
-              />
-            ) : undefined
-          }
-          contentContainerStyle={[
-            styles.content,
-            { paddingTop: top + 12, paddingBottom: 20 + Math.max(bottom, barHeight) },
-          ]}>
-          <View style={styles.heading}>
-            <View style={styles.headingLeft}>
-              {leading}
-              {titleNode ?? (
-                <ThemedText accessibilityRole="header" type="title" style={styles.title}>
-                  {title}
-                </ThemedText>
-              )}
-            </View>
-            {!!accessory && (
-              <View
-                pointerEvents={floatingActive ? 'none' : 'auto'}
-                importantForAccessibility={floatingActive ? 'no-hide-descendants' : 'auto'}
-                accessibilityElementsHidden={floatingActive}>
-                {accessory}
-              </View>
-            )}
-          </View>
-          {children}
-        </Animated.ScrollView>
-      </BlurTargetView>
-
-      <Animated.View
-        pointerEvents={floatingActive ? 'auto' : 'none'}
-        importantForAccessibility={floatingActive ? 'auto' : 'no-hide-descendants'}
-        accessibilityElementsHidden={!floatingActive}
-        style={[
-          styles.floatingBar,
-          { paddingTop: top, borderBottomColor: colors.hairline },
-          barOpacityStyle,
-        ]}>
-        <BlurView
-          blurTarget={blurTarget}
-          blurMethod="dimezisBlurViewSdk31Plus"
-          tint={colors.isDark ? 'dark' : 'light'}
-          intensity={26}
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}>
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
-        </BlurView>
-        <View style={styles.floatingContent}>
-          {!!floatingAccessory && titleInset > 0 && <View style={{ width: titleInset }} />}
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.page, { backgroundColor: colors.background }]}>
+      <AdminNavigationBar
+        leading={leading}
+        trailing={
+          <AdminHeaderActions
+            primary={primary}
+            secondary={secondary}
+            onFinishSelection={onFinishSelection}
+            selectionBusy={selectionBusy}
+          />
+        }
+        separatorStyle={separatorStyle}>
+        <Animated.View
+          style={[styles.smallTitle, smallTitleStyle]}
+          pointerEvents={collapsed ? 'auto' : 'none'}
+          accessibilityElementsHidden={!collapsed}
+          importantForAccessibility={collapsed ? 'auto' : 'no-hide-descendants'}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${title}，回到顶部`}
-            onPress={() => scrollView.current?.scrollTo({ y: 0, animated: true })}
-            style={styles.floatingTitleWrap}>
-            <Animated.View style={titleMotionStyle}>
-              <ThemedText type="heading" numberOfLines={1} style={styles.floatingTitle}>
-                {title}
-              </ThemedText>
-            </Animated.View>
+            onPress={() => scrollView.current?.scrollTo({ y: 0, animated: !reduceMotion })}
+            style={styles.titleButton}>
+            <ThemedText type="heading" numberOfLines={1} maxFontSizeMultiplier={2} style={styles.centeredText}>
+              {title}
+            </ThemedText>
           </Pressable>
-          {!!floatingAccessory && (
-            <View
-              style={styles.floatingActions}
-              onLayout={(event) => setAccessoryWidth(event.nativeEvent.layout.width)}>
-              {floatingAccessory}
-            </View>
-          )}
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </AdminNavigationBar>
+
+      <Animated.ScrollView
+        ref={scrollView}
+        onScroll={onScroll}
+        onLayout={({ nativeEvent }) => viewportHeight.set(nativeEvent.layout.height)}
+        onContentSizeChange={(_, height) => contentHeight.set(height)}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.text}
+              colors={[colors.text]}
+              progressBackgroundColor={colors.surface}
+            />
+          ) : undefined
+        }
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 20 + Math.max(bottom, barHeight) },
+        ]}>
+        <Animated.View
+          style={[styles.largeTitle, largeTitleStyle]}
+          onLayout={({ nativeEvent: { layout } }) => titleEnd.set(layout.y + layout.height)}
+          pointerEvents={collapsed ? 'none' : 'auto'}
+          accessibilityElementsHidden={collapsed}
+          importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>
+          {titleNode ?? <ThemedText accessibilityRole="header" type="title">{title}</ThemedText>}
+          {titleMeta}
+        </Animated.View>
+        {children}
+      </Animated.ScrollView>
     </SafeAreaView>
   );
 }
@@ -170,35 +167,15 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
   },
-  floatingBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  floatingContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  floatingTitleWrap: {
+  smallTitle: {
     flex: 1,
-    minHeight: 48,
+    opacity: 0,
+  },
+  titleButton: {
+    flex: 1,
     justifyContent: 'center',
   },
-  floatingActions: {
-    maxWidth: '64%',
-  },
-  floatingTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: -0.2,
+  centeredText: {
     textAlign: 'center',
   },
   content: {
@@ -206,26 +183,12 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: 16,
+    paddingTop: 12,
     gap: 12,
   },
-  heading: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingHorizontal: 2,
-    paddingBottom: 2,
-  },
-  headingLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+  largeTitle: {
+    alignItems: 'flex-start',
     gap: 4,
-    minWidth: 160,
-  },
-  title: {
-    flexGrow: 1,
-    flexShrink: 1,
+    paddingBottom: 4,
   },
 });

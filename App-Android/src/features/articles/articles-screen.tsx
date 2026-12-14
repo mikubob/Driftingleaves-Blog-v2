@@ -25,7 +25,7 @@ import { ResourceEmptyCard, ResourceErrorCard, ResourceListSkeleton, type Resour
 import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -36,7 +36,9 @@ import { ArticlePreview } from './article-preview';
 import { ArticleFilterDrawer, emptyArticleFilters } from './article-filter-drawer';
 
 const statusLabels = ['草稿', '已发布', '已下架'] as const;
-const statusTones = ['pending', 'success', 'neutral'] as const;
+const statusTones = ['pending', 'success', 'bronze'] as const;
+const articleTypeLabels = { 1: '原创', 2: '转载', 3: '翻译' } as const;
+const articleTypeTones = { 1: 'teal', 2: 'sky', 3: 'indigo' } as const;
 
 type ConfirmAction =
   | { kind: 'publish'; ids: string[] }
@@ -413,55 +415,35 @@ export default function ArticlesScreen() {
 
   if (!account) return null;
 
-  const headerActions = (
-    <>
-      {canAnyBatch && (
-        <ToolbarButton
-          icon={selecting ? 'close' : 'select'}
-          label={selecting ? '退出多选' : '多选'}
-          active={selecting}
-          onPress={() => {
-            setSelecting((current) => !current);
-            setSelectedIds([]);
-          }}
-        />
-      )}
-      {canCreate && !trash && (
-        <ActionButton
-          label="新建"
-          onPress={() => router.push('/article-editor')}
-          leading={
-            <SymbolView
-              name={{ ios: 'plus', android: 'add' }}
-              size={16}
-              tintColor={colors.actionText}
-              accessible={false}
-            />
-          }
-          style={styles.createButton}
-        />
-      )}
-    </>
-  );
-  const filterButton = (
-    <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={() => setFilterOpen(true)} />
-  );
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
+  const filterAction = {
+    icon: 'filter',
+    label: '筛选条件',
+    count: activeFilterCount,
+    onPress: () => setFilterOpen(true),
+  } satisfies ToolbarAction;
 
   return (
     <>
     <AdminScreen
       title="文章"
-      accessory={
-        <View style={styles.headerActions}>
-          {headerActions}
-        </View>
-      }
-      floatingAccessory={
-        <View style={styles.headerActions}>
-          {headerActions}
-          {filterButton}
-        </View>
-      }
+      primary={canCreate && !trash && { label: '新建', onPress: () => router.push('/article-editor') }}
+      secondary={[
+        canAnyBatch && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <SegmentedControl
@@ -524,7 +506,7 @@ export default function ArticlesScreen() {
           )}
         </View>
 
-        {filterButton}
+        <ToolbarButton {...filterAction} text="筛选" />
       </View>
 
       {activeSelecting && (
@@ -533,10 +515,7 @@ export default function ArticlesScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={toggleSelectAll}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -577,7 +556,8 @@ export default function ArticlesScreen() {
                   <AdminBadge label={statusLabels[row.status]} tone={statusTones[row.status]} dot />
                   {trash && <AdminBadge label="回收站" tone="danger" />}
                   {row.visibility === 2 && <AdminBadge label="私密" tone="private" />}
-                  {row.articleType !== 1 && <AdminBadge label={row.articleType === 2 ? '转载' : '翻译'} />}
+                  {row.articleType !== 1 && <AdminBadge label={articleTypeLabels[row.articleType]} tone={articleTypeTones[row.articleType]} />}
+                  {row.isTop === 1 && <AdminBadge label="置顶" tone="cyan" />}
                 </View>
                 <SymbolView
                   name={{ ios: 'chevron.right', android: 'chevron_right' }}
@@ -669,9 +649,16 @@ export default function ArticlesScreen() {
                   <View style={styles.tagRow}>
                     <AdminBadge label={statusLabels[detailData.data.status]} tone={statusTones[detailData.data.status]} dot />
                     {detailData.data.deletedAt && <AdminBadge label="回收站" tone="danger" />}
+                    {detailData.data.isTop === 1 && <AdminBadge label="置顶" tone="cyan" />}
                   </View>
                 </DetailRow>
-                <DetailRow label="可见范围" value={detailData.data.visibility === 2 ? '私密' : '公开'} />
+                <DetailRow label="可见范围">
+                  <AdminBadge label={detailData.data.visibility === 2 ? '私密' : '公开'}
+                    tone={detailData.data.visibility === 2 ? 'private' : 'teal'} />
+                </DetailRow>
+                <DetailRow label="文章类型">
+                  <AdminBadge label={articleTypeLabels[detailData.data.articleType]} tone={articleTypeTones[detailData.data.articleType]} />
+                </DetailRow>
                 {!!detailData.data.summary && <DetailRow label="摘要" value={detailData.data.summary} />}
                 <DetailRow label="文章 ID" value={detailData.data.articleId} mono />
                 {!!detailData.data.author?.nickname && <DetailRow label="作者" value={detailData.data.author.nickname} />}
@@ -771,7 +758,7 @@ export default function ArticlesScreen() {
       )}
 
       {confirmAction && (
-        <BottomSheet
+        <BottomSheet hideCloseButton
           title={
             confirmAction.kind === 'publish'
               ? '发布文章'
@@ -863,15 +850,6 @@ export default function ArticlesScreen() {
 }
 
 const styles = StyleSheet.create({
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  createButton: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -18,7 +18,7 @@ import {
   Actions, EmailVerification, Fields, fieldsFromRecord, formatLocalTime, LoadState, Panel, recordText,
   useSystemAction, useSystemRead, type ToastHandler,
 } from './system-controls';
-import { editFields, editPayload, formatLogOperationType, initialValues, resources } from './system-resources';
+import { editFields, editPayload, initialValues, logOperationBadge, menuBadges, resources } from './system-resources';
 
 type EditorProps = {
   account: Account;
@@ -260,14 +260,22 @@ function SystemRecordDetails({ resource, record, operationTypes }: {
 }) {
   const spec = resources[resource];
   if (resource === 'operation-logs') {
+    const operation = logOperationBadge(recordText(record.operationType), operationTypes);
+    const succeeded = record.result === 1;
     return (
       <DetailCard>
         <Details record={record} fields={[
           { key: 'logId', label: '日志 ID' }, { key: 'userId', label: '操作人 ID' },
-          { key: 'operationType', label: '操作类型', format: (value) => formatLogOperationType(recordText(value), operationTypes) },
+        ]} />
+        <DetailRow label="操作类型"><AdminBadge {...operation} /></DetailRow>
+        <Details record={record} fields={[
           { key: 'operationTarget', label: '操作模块' },
           { key: 'targetId', label: '目标 ID' }, { key: 'permissionCode', label: '权限' },
-          { key: 'result', label: '结果', options: [{ value: '1', label: '成功' }, { value: '0', label: '失败' }] },
+        ]} />
+        <DetailRow label="结果">
+          <AdminBadge label={succeeded ? '成功' : '失败'} tone={succeeded ? 'success' : 'danger'} dot />
+        </DetailRow>
+        <Details record={record} fields={[
           { key: 'errorMessage', label: '错误详情' }, { key: 'ipAddress', label: 'IP 地址' },
           { key: 'operationTime', label: '操作时间', format: formatLocalTime },
         ]} />
@@ -278,10 +286,12 @@ function SystemRecordDetails({ resource, record, operationTypes }: {
     );
   }
 
+  const menuKind = resource === 'menus' ? menuBadges.get(recordText(record.menuType)) : undefined;
+  const dataScope = resource === 'roles' ? recordText(record.dataScope) : '';
   const fields = [
     { key: spec.id, label: 'ID' },
     resource === 'users' ? { key: 'username', label: '用户名' } : { key: spec.caption, label: '编码' },
-    ...spec.fields,
+    ...spec.fields.filter(({ key }) => !(menuKind && key === 'menuType') && !(dataScope && key === 'dataScope')),
     { key: 'createTime', label: '创建时间', format: formatLocalTime },
     { key: 'updateTime', label: '修改时间', format: formatLocalTime },
   ];
@@ -289,8 +299,14 @@ function SystemRecordDetails({ resource, record, operationTypes }: {
     <DetailCard>
       <DetailRow label={resource === 'users' ? '昵称' : '名称'} value={recordText(record[spec.name])} />
       <DetailRow label="状态">
-        <AdminBadge label={record.status === 1 ? '已启用' : '已禁用'} tone={record.status === 1 ? 'success' : 'neutral'} dot />
+        <AdminBadge label={record.status === 1 ? '已启用' : '已禁用'} tone={record.status === 1 ? 'success' : 'danger'} dot />
       </DetailRow>
+      {menuKind && <DetailRow label="类型"><AdminBadge {...menuKind} /></DetailRow>}
+      {dataScope && (
+        <DetailRow label="数据范围">
+          <AdminBadge label={dataScope === 'ALL' ? '全部数据' : '本人数据'} tone={dataScope === 'ALL' ? 'violet' : 'blue'} />
+        </DetailRow>
+      )}
       <Details record={record} fields={fields} />
       {resource === 'users' && (
         <Details record={record} fields={[

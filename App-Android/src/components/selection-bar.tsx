@@ -42,8 +42,7 @@ type SelectionBarProps = {
   maxSelection?: number;
   busy?: boolean;
   onToggleSelectAll: () => void;
-  onClear?: () => void;
-  onExit: () => void;
+  onClear: () => void;
   actions: readonly SelectionAction[];
 };
 
@@ -81,7 +80,7 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
   );
 }
 
-/** 可复用的批量选择状态栏：展示已选数量、全选本页、退出选择与当前资源支持的批量动作。 */
+/** 显示已选数量、选择范围和批量操作。 */
 export function SelectionBar({
   selectedCount,
   allVisibleSelected,
@@ -89,7 +88,6 @@ export function SelectionBar({
   busy = false,
   onToggleSelectAll,
   onClear,
-  onExit,
   actions,
 }: SelectionBarProps) {
   const colors = useTheme();
@@ -128,7 +126,7 @@ export function SelectionBar({
               {allVisibleSelected ? '取消全选' : '全选'}
             </ThemedText>
           </PressableScale>
-          {onClear && selectedCount > 0 && !allVisibleSelected && (
+          {selectedCount > 0 && !allVisibleSelected && (
             <PressableScale
               accessibilityRole="button"
               accessibilityLabel="取消选择"
@@ -140,16 +138,6 @@ export function SelectionBar({
               </ThemedText>
             </PressableScale>
           )}
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="退出选择"
-            disabled={busy}
-            onPress={onExit}
-            style={[styles.textButton, { backgroundColor: colors.surface, borderColor: colors.controlBorder }]}>
-            <ThemedText type="small" themeColor="text" style={styles.textButtonLabel}>
-              完成
-            </ThemedText>
-          </PressableScale>
         </View>
       </View>
 

@@ -9,15 +9,16 @@ import {
   readMenuOrder, readOperationLogTypes, readSystemList, readSystemPage, saveMenuOrder, submitSystemBatch, type SystemMenu,
   type SystemRecord, type SystemResource,
 } from '@/api/system';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { AdminScreen } from '@/components/admin-screen';
-import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
+import { AdminBadge } from '@/components/admin-badge';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ManualOrderSheet } from '@/components/manual-order-sheet';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { ResourceEmptyCard } from '@/components/resource-state-view';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
@@ -29,7 +30,7 @@ import { SystemDetail, SystemEditor } from './system-detail';
 import { Actions, LoadState, Panel, recordText, toggleId, useSystemAction, useSystemRead,
   type Values } from './system-controls';
 import { SystemFilterDrawer } from './system-filter-drawer';
-import { formatLogOperationType, resources } from './system-resources';
+import { logOperationBadge, menuBadges, resources } from './system-resources';
 
 type BatchAction = 'enable' | 'disable' | 'delete';
 type Sheet =
@@ -39,11 +40,6 @@ type Sheet =
   | { type: 'detail'; id: string };
 
 const labels = { enable: '启用', disable: '禁用', delete: '删除' };
-const menuTypes: Record<string, { label: string; tone: BadgeTone }> = {
-  D: { label: '目录', tone: 'info' },
-  M: { label: '页面', tone: 'private' },
-  B: { label: '按钮', tone: 'neutral' },
-};
 
 /** 系统管理通用列表页面，统一承接用户、角色、权限、菜单和操作日志的查询、筛选、批处理与抽屉编辑。 */
 export default function SystemScreen({ resource, account, title }: { resource: SystemResource; account: Account; title: string }) {
@@ -156,10 +152,15 @@ export default function SystemScreen({ resource, account, title }: { resource: S
     const id = recordText(item[spec.id]);
     const isLog = resource === 'operation-logs';
     const rawName = recordText(item[spec.name]) || recordText(item[spec.caption]);
-    const name = isLog ? formatLogOperationType(rawName, operationTypes.data) : rawName;
-    const status = isLog ? (item.result === 1 ? '成功' : '失败') : (item.status === 1 ? '启用' : '禁用');
+    const operation = isLog ? logOperationBadge(recordText(item.operationType), operationTypes.data) : null;
+    const name = operation?.label || rawName;
+    const active = (isLog ? item.result : item.status) === 1;
+    const status = isLog ? (active ? '成功' : '失败') : (active ? '启用' : '禁用');
     const caption = recordText(item[spec.caption]);
-    const statusTone: BadgeTone = item.result === 1 || item.status === 1 ? 'success' : isLog ? 'danger' : 'neutral';
+    const statusTone = active ? 'success' : 'danger';
+    const heading = operation
+      ? <AdminBadge label={name} tone={operation.tone} />
+      : <ThemedText type="heading" numberOfLines={1}>{name}</ThemedText>;
     if (selection) {
       const selected = selection.includes(id);
       return (
@@ -172,9 +173,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           style={[styles.selectCard, selectionCardStyle(colors, selected), cardShadow(isDark)]}>
           <View style={styles.recordHeader}>
             <SelectionCheckbox selected={selected} disabled={action.busy} />
-            <ThemedText type="heading" style={styles.grow} numberOfLines={1}>
-              {name}
-            </ThemedText>
+            <View style={styles.grow}>{heading}</View>
             <AdminBadge label={status} dot tone={statusTone} />
           </View>
           {!!caption && (
@@ -186,18 +185,25 @@ export default function SystemScreen({ resource, account, title }: { resource: S
       );
     }
     return (
-      <PressableScale
-        accessibilityRole="button"
-        accessibilityLabel={name}
-        onPress={() => setSheet({ type: 'detail', id })}
-        onLongPress={() => {
-          if (selectionActions.length === 0 || action.busy) return;
-          setSelection([id]);
-        }}>
-        <Panel>
+      <Panel>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={`${name}详情`}
+          onPress={() => setSheet({ type: 'detail', id })}
+          onLongPress={() => {
+            if (selectionActions.length === 0 || action.busy) return;
+            setSelection([id]);
+          }}
+          style={styles.recordDetail}>
           <View style={styles.recordHeader}>
-            <ThemedText type="heading" style={styles.grow}>{name}</ThemedText>
+            <View style={styles.grow}>{heading}</View>
             <AdminBadge label={status} dot tone={statusTone} />
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'chevron_right' }}
+              size={16}
+              tintColor={colors.textMuted}
+              accessible={false}
+            />
           </View>
           <ThemedText type="code" themeColor="textSecondary">{caption}</ThemedText>
           {isLog && !!recordText(item.operationTime) && (
@@ -205,16 +211,16 @@ export default function SystemScreen({ resource, account, title }: { resource: S
               {new Date(recordText(item.operationTime)).toLocaleString('zh-CN', { hour12: false })}
             </ThemedText>
           )}
+        </PressableScale>
+        {(canUpdate || canDelete) && (
           <Actions>
-            <ActionButton label="详情" accessibilityLabel={`${name}详情`} variant="secondary"
-              onPress={() => setSheet({ type: 'detail', id })} />
             {canUpdate && <ActionButton label={item.status === 1 ? '禁用' : '启用'} variant={item.status === 1 ? 'warning' : 'success'} disabled={action.busy}
               onPress={() => confirm(item.status === 1 ? 'disable' : 'enable', [id])} />}
             {canDelete && <ActionButton label={deleteLabel} variant="danger" disabled={action.busy}
               onPress={() => confirm('delete', [id])} />}
           </Actions>
-        </Panel>
-      </PressableScale>
+        )}
+      </Panel>
     );
   }
 
@@ -222,7 +228,6 @@ export default function SystemScreen({ resource, account, title }: { resource: S
   function renderMenu(node: SystemMenu, disclosure: ReactNode) {
     const id = node.menuId;
     const name = node.menuName || node.menuCode;
-    const details = () => setSheet({ type: 'detail', id });
     if (selection) {
       return (
         <View style={styles.recordHeader}>
@@ -231,11 +236,9 @@ export default function SystemScreen({ resource, account, title }: { resource: S
         </View>
       );
     }
-    const kind = menuTypes[node.menuType];
+    const kind = menuBadges.get(node.menuType);
     const enabled = node.status === 1;
-    const options: { label: string; color: string; run: () => void }[] = [
-      { label: '详情', color: colors.info, run: details },
-    ];
+    const options: { label: string; color: string; run: () => void }[] = [];
     if (node.menuType !== 'B') {
       if (canCreate) {
         options.push({
@@ -262,7 +265,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={`${name}详情`}
-          onPress={details}
+          onPress={() => setSheet({ type: 'detail', id })}
           onLongPress={() => {
             if (selectionActions.length === 0 || action.busy) return;
             setSelection([id]);
@@ -272,11 +275,11 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           <ThemedText type="code" themeColor="textSecondary" numberOfLines={1}>{node.menuCode}</ThemedText>
           <View style={styles.badges}>
             {kind && <AdminBadge label={kind.label} tone={kind.tone} />}
-            <AdminBadge label={enabled ? '启用' : '禁用'} tone={enabled ? 'success' : 'neutral'} dot />
-            {node.menuType !== 'B' && node.isVisible === 0 && <AdminBadge label="隐藏" tone="pending" />}
+            <AdminBadge label={enabled ? '启用' : '禁用'} tone={enabled ? 'success' : 'danger'} dot />
+            {node.menuType !== 'B' && node.isVisible === 0 && <AdminBadge label="隐藏" tone="violet" />}
           </View>
         </PressableScale>
-        {options.length > 1 && (
+        {options.length > 0 && (
           <Host matchContents colorScheme={isDark ? 'dark' : 'light'}>
             <DropdownMenu
               expanded={menuActionsId === id}
@@ -318,34 +321,63 @@ export default function SystemScreen({ resource, account, title }: { resource: S
     close();
   }
 
+  const filterAction = {
+    icon: 'filter',
+    label: '筛选条件',
+    active: Object.values(filters).some(Boolean),
+    disabled: action.busy,
+    onPress: () => setSheet({ type: 'filters' }),
+  } satisfies ToolbarAction;
+
+  function exitSelection() {
+    setSelection(null);
+  }
+
   return (
     <>
-    <AdminScreen title={title} leading={
-      <PressableScale accessibilityRole="button" accessibilityLabel="返回" style={styles.back}
-        onPress={() => router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF)}>
-        <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={21} tintColor={colors.text} accessible={false} />
-      </PressableScale>
-    }>
-      <Actions>
-        {spec.filters.length > 0 && <ToolbarButton icon="filter" label="筛选条件" active={Object.values(filters).some(Boolean)}
-          disabled={action.busy} onPress={() => setSheet({ type: 'filters' })} />}
-        {canCreate && <ActionButton label="新建" disabled={action.busy} onPress={() => setSheet({ type: 'create', parentId: null })} />}
-        {resource === 'menus' && canUpdate && <ToolbarButton icon="sort" label="根节点排序" disabled={action.busy}
-          onPress={() => setSheet({ type: 'order', parentId: null })} />}
-        {!selection && selectionActions.length > 0 && visibleIds.length > 0 && (
-          <ToolbarButton icon="select" label="多选" disabled={action.busy} onPress={() => setSelection([])} />
-        )}
-        <ToolbarButton icon="refresh" label="刷新" disabled={action.busy} onPress={() => {
-          setSelection(null);
-          result.reload();
-          void revalidateAccount();
-        }} />
-      </Actions>
+    <AdminScreen
+      title={title}
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      primary={canCreate && {
+        label: '新建',
+        disabled: action.busy,
+        onPress: () => setSheet({ type: 'create', parentId: null }),
+      }}
+      secondary={[
+        resource === 'menus' && canUpdate && {
+          icon: 'sort',
+          label: '根节点排序',
+          disabled: action.busy,
+          onPress: () => setSheet({ type: 'order', parentId: null }),
+        },
+        selectionActions.length > 0 && visibleIds.length > 0 && {
+          icon: 'select',
+          label: '多选',
+          disabled: action.busy,
+          onPress: () => setSelection([]),
+        },
+        {
+          icon: 'refresh',
+          label: '刷新',
+          disabled: action.busy,
+          onPress: () => {
+            setSelection(null);
+            result.reload();
+            void revalidateAccount();
+          },
+        },
+      ]}
+      onFinishSelection={selection !== null && selectionActions.length > 0 && exitSelection}
+      selectionBusy={action.busy}>
+      {spec.filters.length > 0 && (
+        <Actions>
+          <ToolbarButton {...filterAction} text="筛选" />
+        </Actions>
+      )}
       {selection && selectionActions.length > 0 && (
         <SelectionBar selectedCount={selection.length} allVisibleSelected={allSelected} busy={action.busy}
           onToggleSelectAll={() => setSelection(allSelected ? [] : visibleIds)}
           onClear={() => setSelection([])}
-          onExit={() => setSelection(null)}
           actions={selectionActions} />
       )}
       {!result.data && <LoadState {...result} />}
@@ -400,7 +432,7 @@ export default function SystemScreen({ resource, account, title }: { resource: S
           onSaved={() => { saved('排序已保存'); void revalidateAccount(); }} />
       )}
       {confirmBatch && (
-        <BottomSheet title={`${confirmBatch.label} ${confirmBatch.ids.length} 条记录？`} compact close={() => setConfirmBatch(null)}>
+        <BottomSheet hideCloseButton title={`${confirmBatch.label} ${confirmBatch.ids.length} 条记录？`} compact close={() => setConfirmBatch(null)}>
           {confirmBatch.warning ? (
             <View
               style={[
@@ -448,8 +480,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
 }
 
 const styles = StyleSheet.create({
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   recordHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recordDetail: { gap: 10 },
   selectCard: { borderRadius: Radii.card, padding: 14, gap: 8 },
   grow: { flex: 1, minWidth: 0 },
   warnBox: { borderRadius: Radii.control, borderWidth: 1, padding: 12 },

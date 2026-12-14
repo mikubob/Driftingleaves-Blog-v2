@@ -6,7 +6,6 @@ import {
   findNodeHandle,
   Keyboard,
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -23,6 +22,7 @@ import {
   type ArticleDetail,
   type ArticleFields,
 } from '@/api/article';
+import { AdminNavigationBar, HeaderBackButton } from '@/components/admin-navigation-bar';
 import { ActionButton, PressableScale } from '@/components/pressable-scale';
 import { SkeletonBox } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
@@ -577,32 +577,21 @@ function ArticleEditor({ id }: { id?: string }) {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.page, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.hairline, backgroundColor: colors.glass }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => {
-            if (preview) {
-              closePreview();
-              return;
-            }
-            if (router.canGoBack()) router.back();
-            else router.replace('/articles');
-          }}
-          style={styles.back}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'chevron_left' }}
-            size={18}
-            tintColor={colors.text}
-            accessible={false}
+      <AdminNavigationBar
+        title={existing || id ? '编辑文章' : '新文章'}
+        leading={
+          <HeaderBackButton
+            onPress={() => {
+              if (preview) {
+                closePreview();
+                return;
+              }
+              if (router.canGoBack()) router.back();
+              else router.replace('/articles');
+            }}
           />
-          <ThemedText type="smallBold">返回</ThemedText>
-        </Pressable>
-        <ThemedText accessibilityRole="header" type="heading" style={styles.headerTitle} numberOfLines={1}>
-          {existing || id ? '编辑文章' : '新文章'}
-        </ThemedText>
-        <View style={styles.headerSpacer} />
-      </View>
+        }
+      />
 
       {loading && (
         <View style={styles.loadingWrap}>
@@ -931,7 +920,7 @@ function ArticleEditor({ id }: { id?: string }) {
       )}
 
       {confirmLive && (
-        <ArticleSheet title="更新线上文章" compact close={() => setConfirmLive(false)}>
+        <ArticleSheet hideCloseButton title="更新线上文章" compact close={() => setConfirmLive(false)}>
           <View style={[styles.infoBox, { backgroundColor: colors.commentSoft, borderColor: colors.commentBorder }]}>
             <ThemedText type="small" themeColor="comment">
               保存后会立即更新线上内容。
@@ -958,7 +947,7 @@ function ArticleEditor({ id }: { id?: string }) {
       )}
 
       {confirmPublish && (
-        <ArticleSheet title="发布前确认" compact close={() => setConfirmPublish(false)}>
+        <ArticleSheet hideCloseButton title="发布前确认" compact close={() => setConfirmPublish(false)}>
           <View
             style={[
               styles.summaryBox,
@@ -1018,7 +1007,7 @@ function ArticleEditor({ id }: { id?: string }) {
       )}
 
       {leave && !allowLeave && (
-        <ArticleSheet title="放弃未保存的修改？" compact dismissDisabled={saving} close={() => setLeave(null)}>
+        <ArticleSheet hideCloseButton title="放弃未保存的修改？" compact dismissDisabled={saving} close={() => setLeave(null)}>
           <ThemedText type="small" themeColor="textSecondary">
             离开后，本次未保存的输入会丢失。
           </ThemedText>
@@ -1068,28 +1057,6 @@ function ArticleEditor({ id }: { id?: string }) {
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-  },
-  header: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  back: {
-    minWidth: 64,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 6,
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-  },
-  headerSpacer: {
-    minWidth: 64,
   },
   loadingWrap: {
     padding: 16,

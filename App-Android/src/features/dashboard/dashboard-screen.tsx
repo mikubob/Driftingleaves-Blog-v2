@@ -11,7 +11,6 @@ import { ResourceErrorCard } from '@/components/resource-state-view';
 import { RollingNumber } from '@/components/rolling-number';
 import { SkeletonBox } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
 import { reviewQueues } from '@/constants/review-queues';
 import { CATEGORIES_HREF, managePageHref } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
@@ -28,12 +27,8 @@ import {
   useSession,
 } from '@/session/session';
 
-/** 按登记组件跳转对应入口：文章与审核复用已有页签，避免双入口双状态。 */
+/** 打开管理页，审核队列复用已有页签。 */
 function openManagementPage(component: PageComponentKey) {
-  if (component === 'content/article/index') {
-    router.navigate('/articles');
-    return;
-  }
   if (component === 'content/comment/index') {
     router.navigate({ pathname: '/review', params: { queue: 'comments' } });
     return;
@@ -133,7 +128,22 @@ export default function DashboardScreen() {
   const summaryViews = !summary?.statisticsDate || summary.statisticsDate === today ? summary?.pageViewCount : undefined;
   const todayViews = summaryViews ?? todayRow?.pageViewCount;
   const todayVisitors = todayRow?.visitorCount;
-  const managementItems = getVisibleMenuGroups(account).flatMap((group) => group.items);
+  const managementItems = getVisibleMenuGroups(account)
+    .flatMap((group) => group.items)
+    .filter(({ component }) => {
+      // 文章由底部页签打开，报表由今日访问打开，待办保留对应审核队列的入口。
+      switch (component) {
+        case 'content/article/index':
+        case 'statistics/overview/index':
+          return false;
+        case 'content/comment/index':
+          return !pendingQueues.some(({ queue }) => queue === 'comments');
+        case 'content/message/index':
+          return !pendingQueues.some(({ queue }) => queue === 'messages');
+        default:
+          return true;
+      }
+    });
   const priorityItems = shortcutPriority.flatMap((key) => managementItems.filter((item) => item.component === key));
   const shortcuts = [
     ...priorityItems,
@@ -165,15 +175,6 @@ export default function DashboardScreen() {
     );
   }
 
-  const refreshButton = (
-    <ToolbarButton
-      icon="refresh"
-      label="刷新摘要"
-      loading={updating}
-      onPress={refreshDashboard}
-    />
-  );
-
   return (
     <AdminScreen
       title={`你好，${displayName}.`}
@@ -185,7 +186,6 @@ export default function DashboardScreen() {
           </ThemedText>
         </ThemedText>
       }
-      accessory={refreshButton}
       refreshing={refreshing}
       onRefresh={refreshDashboard}>
       <View style={styles.statusRow}>

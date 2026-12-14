@@ -291,8 +291,6 @@ export function ArticleSettings({
           />
         </View>
       </View>
-
-      <ActionButton label="完成" onPress={close} />
     </ArticleSheet>
   );
 }

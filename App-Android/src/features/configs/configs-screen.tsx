@@ -13,6 +13,7 @@ import {
   type DiscussionConfigValue,
   type SiteConfigValue,
 } from '@/api/config';
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { AdminBadge } from '@/components/admin-badge';
 import { AdminScreen } from '@/components/admin-screen';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -284,20 +285,7 @@ export default function ConfigsScreen() {
     <>
       <AdminScreen
         title="站点配置"
-        leading={
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="返回"
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-            style={styles.backBtn}>
-            <SymbolView
-              name={{ ios: 'chevron.left', android: 'arrow_back' }}
-              size={20}
-              tintColor={colors.text}
-              accessible={false}
-            />
-          </PressableScale>
-        }
+        leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
         refreshing={refreshing}
         onRefresh={() => void loadList(true)}>
         {loading && rows.length === 0 ? <ResourceListSkeleton count={3} /> : null}
@@ -334,7 +322,7 @@ export default function ConfigsScreen() {
                     </View>
                     <AdminBadge
                       label={item.isPublic === 1 ? '公开' : '仅后台'}
-                      tone={item.isPublic === 1 ? 'success' : 'neutral'}
+                      tone={item.isPublic === 1 ? 'teal' : 'violet'}
                       pill
                     />
                   </View>
@@ -392,7 +380,7 @@ export default function ConfigsScreen() {
               <View style={styles.metaStrip}>
                 <AdminBadge
                   label={activeKey === 'site' ? (isPublicInput === 1 ? '公开配置' : '隐藏配置') : '仅后台配置'}
-                  tone={activeKey === 'site' && isPublicInput === 1 ? 'success' : 'neutral'}
+                  tone={activeKey === 'site' && isPublicInput === 1 ? 'teal' : 'violet'}
                   pill
                 />
                 {serverSnapshot?.updateTime ? (
@@ -604,13 +592,6 @@ export default function ConfigsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radii.control,
-  },
   list: {
     gap: 12,
   },

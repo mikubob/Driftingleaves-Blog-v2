@@ -4,8 +4,9 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AdminNavigationBar, HeaderBackButton } from '@/components/admin-navigation-bar';
 import { AdminBadge } from '@/components/admin-badge';
-import { ActionButton, PressableScale } from '@/components/pressable-scale';
+import { ActionButton } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
 import {
   CATEGORIES_HREF,
@@ -83,24 +84,14 @@ export default function ManagePageScreen() {
 
   return (
     <SafeAreaView style={[styles.page, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.hairline }]}>
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back' }}
-            size={20}
-            tintColor={colors.text}
-            accessible={false}
+      <AdminNavigationBar
+        title="无法访问页面"
+        leading={
+          <HeaderBackButton
+            onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
           />
-        </PressableScale>
-        <ThemedText accessibilityRole="header" type="heading" numberOfLines={1} style={styles.headerTitle}>
-          无法访问页面
-        </ThemedText>
-        <View style={styles.backButton} />
-      </View>
+        }
+      />
 
       <View style={styles.body}>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
@@ -132,26 +123,6 @@ export default function ManagePageScreen() {
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-  },
-  header: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backButton: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '600',
   },
   body: {
     flex: 1,

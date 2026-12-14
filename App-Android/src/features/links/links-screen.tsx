@@ -1,3 +1,4 @@
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { ActionRow } from '@/components/action-row';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -45,6 +46,7 @@ import { canBrowseLinks, hasPermission, useSession } from '@/session/session';
 const statusLabels: Record<LinkStatus, string> = { 0: '待审核', 1: '展示中', 2: '已驳回/下架' };
 const statusTones: Record<LinkStatus, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'danger' };
 const sourceLabels: Record<LinkSource, string> = { APPLICATION: '用户申请', ADMIN: '后台创建', UNKNOWN: '历史数据' };
+const sourceTones: Record<LinkSource, BadgeTone> = { APPLICATION: 'blue', ADMIN: 'teal', UNKNOWN: 'bronze' };
 
 /** 友链管理页面，提供搜索筛选、详情查看、新建编辑、状态审核、排序及批量删除功能。 */
 export default function LinksScreen() {
@@ -548,40 +550,30 @@ export default function LinksScreen() {
 
   if (!account) return null;
 
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
   return (
     <>
     <AdminScreen
       title="友链管理"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back' }} size={20} tintColor={colors.text} accessible={false} />
-        </PressableScale>
-      }
-      accessory={
-        <View style={styles.headerActions}>
-          {canUpdate && (
-            <ToolbarButton icon="sort" label="手动排序" onPress={() => setOrderOpen(true)} />
-          )}
-          {canAnyBatch && (
-            <ToolbarButton
-              icon={selecting ? 'close' : 'select'}
-              label={selecting ? '退出多选' : '多选'}
-              active={selecting}
-              onPress={() => {
-                setSelecting((flag) => !flag);
-                setSelectedIds([]);
-              }}
-            />
-          )}
-          {canCreate && (
-            <ActionButton label="新建" onPress={openCreate} style={styles.compactButton} />
-          )}
-        </View>
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
+      primary={canCreate && { label: '新建', onPress: openCreate }}
+      secondary={[
+        canUpdate && { icon: 'sort', label: '手动排序', onPress: () => setOrderOpen(true) },
+        canAnyBatch && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <View style={styles.searchRow}>
@@ -628,10 +620,7 @@ export default function LinksScreen() {
           allVisibleSelected={allVisibleSelected}
           busy={batchBusy}
           onToggleSelectAll={() => setSelectedIds(allVisibleSelected ? [] : rows.map((row) => row.linkId))}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
+          onClear={() => setSelectedIds([])}
           actions={selectionActions}
         />
       )}
@@ -672,7 +661,7 @@ export default function LinksScreen() {
                 <View style={styles.tagRow}>
                   {selecting && <SelectionCheckbox selected={checked} />}
                   <AdminBadge label={statusLabels[row.status]} tone={statusTones[row.status]} dot />
-                  <AdminBadge label={sourceLabels[row.source] ?? row.source} tone="neutral" />
+                  <AdminBadge label={sourceLabels[row.source] ?? row.source} tone={sourceTones[row.source]} />
                 </View>
                 <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right' }} size={16} tintColor={colors.textMuted} accessible={false} />
               </View>
@@ -764,7 +753,10 @@ export default function LinksScreen() {
                 {!!detailData.link.description && <DetailRow label="描述" value={detailData.link.description} />}
                 <DetailRow label="友链 ID" value={detailData.link.linkId} mono />
                 <DetailRow label="排序权重" value={detailData.link.sortOrder} mono />
-                <DetailRow label="来源" value={sourceLabels[detailData.link.source] ?? detailData.link.source} />
+                <DetailRow label="来源">
+                  <AdminBadge label={sourceLabels[detailData.link.source] ?? detailData.link.source}
+                    tone={sourceTones[detailData.link.source]} />
+                </DetailRow>
                 <DetailRow
                   label="绑定账号"
                   value={detailData.link.applicant
@@ -940,21 +932,13 @@ export default function LinksScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict ? (
+              {formConflict && (
                 <ActionButton
                   label="重读最新版本"
                   variant="secondary"
                   loading={saving}
                   disabled={saving}
                   onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              ) : (
-                <ActionButton
-                  label="取消"
-                  variant="secondary"
-                  disabled={saving}
-                  onPress={() => setEditorMode(null)}
                   style={styles.sheetBtn}
                 />
               )}
@@ -987,7 +971,7 @@ export default function LinksScreen() {
       )}
 
       {confirmDeleteIds && (
-        <BottomSheet title="删除友链" compact close={() => setConfirmDeleteIds(null)}>
+        <BottomSheet hideCloseButton title="删除友链" compact close={() => setConfirmDeleteIds(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认删除选中的 {confirmDeleteIds.length} 条友链？删除后不可恢复。
@@ -1007,21 +991,6 @@ export default function LinksScreen() {
 }
 
 const styles = StyleSheet.create({
-  backButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  compactButton: {
-    minHeight: 48,
-    paddingHorizontal: 12,
-  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

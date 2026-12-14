@@ -1,7 +1,7 @@
+import { HeaderBackButton } from '@/components/admin-navigation-bar';
 import { ActionRow } from '@/components/action-row';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { router, useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -21,7 +21,7 @@ import {
   type ViewTrendRow,
 } from '@/api/statistics';
 import { AdminScreen } from '@/components/admin-screen';
-import { ActionButton, PressableScale } from '@/components/pressable-scale';
+import { ActionButton } from '@/components/pressable-scale';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { DASHBOARD_HREF } from '@/constants/routes';
@@ -326,20 +326,7 @@ export default function StatisticsScreen() {
   return (
     <AdminScreen
       title="统计报表"
-      leading={
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel="返回"
-          onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))}
-          style={styles.backBtn}>
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back' }}
-            size={20}
-            tintColor={colors.text}
-            accessible={false}
-          />
-        </PressableScale>
-      }
+      leading={<HeaderBackButton onPress={() => (router.canGoBack() ? router.back() : router.replace(DASHBOARD_HREF))} />}
       refreshing={refreshing}
       onRefresh={() => {
         const { begin, end, siteCode } = activeQuery.current;
@@ -416,8 +403,10 @@ export default function StatisticsScreen() {
         {rangeError ? (
           <View style={styles.panelError}>
             <ThemedText type="small" style={{ color: colors.danger }}>{rangeError}</ThemedText>
-            <ActionButton label="重置查询条件" variant="secondary" onPress={resetQuery} />
           </View>
+        ) : null}
+        {(rangeError || overview.error || views.error || visitors.error || provinces.error || articles.error || referers.error) ? (
+          <ActionButton label="重置查询条件" variant="secondary" onPress={resetQuery} />
         ) : null}
       </View>
 
@@ -436,11 +425,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {overview.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : (
           <View style={styles.metricsGrid}>
@@ -477,11 +461,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {views.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : views.data.length === 0 ? (
           <ThemedText type="small" themeColor="textMuted">
@@ -560,11 +539,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {visitors.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : visitors.data.length === 0 ? (
           <ThemedText type="small" themeColor="textMuted">
@@ -648,11 +622,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {articles.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : articles.data.length === 0 ? (
           <ThemedText type="small" themeColor="textMuted">
@@ -733,11 +702,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {provinces.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : provinces.data.length === 0 ? (
           <ThemedText type="small" themeColor="textMuted">
@@ -810,11 +774,6 @@ export default function StatisticsScreen() {
             <ThemedText type="small" style={{ color: colors.danger }}>
               {referers.error}
             </ThemedText>
-            <ActionButton
-              label="重置查询条件"
-              variant="secondary"
-              onPress={resetQuery}
-            />
           </View>
         ) : referers.data.length === 0 ? (
           <ThemedText type="small" themeColor="textMuted">
@@ -880,7 +839,6 @@ export default function StatisticsScreen() {
 }
 
 const styles = StyleSheet.create({
-  backBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.control },
   filterCard: { borderRadius: Radii.card, borderWidth: 1, padding: 14, gap: 10 },
   quickRow: { gap: 8 },
   quickBtns: { gap: 8 },

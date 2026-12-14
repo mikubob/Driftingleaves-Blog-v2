@@ -30,7 +30,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { SelectionBar, SelectionCheckbox, selectionCardStyle, type SelectionAction } from '@/components/selection-bar';
 import { ReviewAuthorBadges } from '@/features/review/review-author-badges';
 import { ThemedText } from '@/components/themed-text';
-import { ToolbarButton } from '@/components/toolbar-button';
+import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { reviewQueues } from '@/constants/review-queues';
 import { DASHBOARD_HREF } from '@/constants/routes';
@@ -500,42 +500,42 @@ function QueueScreen({
     messages: summary?.pendingMessageCount,
   };
 
-  const batchToggle = canAnyBatch && (
-    <ToolbarButton
-      icon={selecting ? 'close' : 'select'}
-      label={selecting ? '退出多选' : '多选'}
-      active={selecting}
-      onPress={() => {
-        setSelecting((currentFlag) => !currentFlag);
-        setSelectedIds([]);
-      }}
-    />
-  );
-  const filterButton = mode === 'all' && (
-    <ToolbarButton icon="filter" label="筛选条件" count={activeFilterCount} onPress={openFilterDrawer} />
-  );
+  /** 退出多选并清空已选项。 */
+  function exitSelection() {
+    setSelecting(false);
+    setSelectedIds([]);
+  }
+
+  const filterAction = {
+    icon: 'filter',
+    label: '筛选条件',
+    count: activeFilterCount,
+    onPress: openFilterDrawer,
+  } satisfies ToolbarAction;
 
   return (
     <>
     <AdminScreen
       title="审核"
-      accessory={
-        <View style={styles.headerActions}>
-          {batchToggle}
-          {mode === 'pending' && loadedPending && (
-            <AdminBadge
-              label={(loadedPending.scope === 'SELF' ? '我的文章' : '全部') + (loadedPending.canReview ? '' : ' · 只读')}
-              pill
-            />
-          )}
-        </View>
+      titleMeta={
+        mode === 'pending' && loadedPending && (
+          <AdminBadge
+            label={(loadedPending.scope === 'SELF' ? '我的文章' : '全部') + (loadedPending.canReview ? '' : ' · 只读')}
+            pill
+          />
+        )
       }
-      floatingAccessory={
-        <View style={styles.headerActions}>
-          {batchToggle}
-          {filterButton}
-        </View>
-      }
+      secondary={[
+        canAnyBatch && {
+          icon: 'select',
+          label: '多选',
+          onPress: () => {
+            setSelectedIds([]);
+            setSelecting(true);
+          },
+        },
+      ]}
+      onFinishSelection={activeSelecting && exitSelection}
       refreshing={refreshing}
       onRefresh={() => void load(1, true)}>
       <SegmentedControl
@@ -568,7 +568,7 @@ function QueueScreen({
             ]}
           />
         </View>
-        {filterButton}
+        {mode === 'all' && <ToolbarButton {...filterAction} text="筛选" />}
       </View>
 
       {activeSelecting && (
@@ -578,10 +578,6 @@ function QueueScreen({
           busy={batchBusy}
           onToggleSelectAll={toggleSelectAll}
           onClear={() => setSelectedIds([])}
-          onExit={() => {
-            setSelecting(false);
-            setSelectedIds([]);
-          }}
           actions={selectionActions}
         />
       )}
@@ -789,7 +785,7 @@ function QueueScreen({
       )}
 
       {confirmBatch && (
-        <BottomSheet
+        <BottomSheet hideCloseButton
           title={confirmBatch === 'reject' ? '批量驳回确认' : '批量删除分支'}
           compact
           close={() => setConfirmBatch(null)}>
@@ -822,7 +818,7 @@ function QueueScreen({
       )}
 
       {confirmQuickRejectId && (
-        <BottomSheet title="驳回确认" compact close={() => setConfirmQuickRejectId(null)}>
+        <BottomSheet hideCloseButton title="驳回确认" compact close={() => setConfirmQuickRejectId(null)}>
           <View style={[styles.warnBox, { backgroundColor: colors.commentSoft, borderColor: colors.commentBorder }]}>
             <ThemedText type="small" themeColor="danger">
               确认驳回该记录？若包含子回复，其下所有回复都会从公开页面隐藏，子回复原有审核状态保留。
@@ -1107,11 +1103,6 @@ function AdminDiscussionCard({
 }
 
 const styles = StyleSheet.create({
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   modeRow: {
     flexDirection: 'row',
     alignItems: 'center',
