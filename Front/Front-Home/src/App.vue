@@ -169,22 +169,9 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </div>
           <template v-else-if="profile">
             <h1>{{ profile.nickname }}</h1>
-            <p v-if="profile.tagline" class="tagline">{{ profile.tagline }}</p>
-            <p v-if="profile.description" class="description">{{ profile.description }}</p>
-            <p v-if="profile.location" class="location">
-              <HomeIcon name="location" />{{ profile.location }}
+            <p v-if="profile.tagline || profile.description" class="tagline">
+              {{ profile.tagline || profile.description }}
             </p>
-            <div v-if="profile.website || profile.githubUrl || profile.publicEmail" class="contacts" aria-label="公开联系方式">
-              <a v-if="profile.website" :href="profile.website" target="_blank" rel="noopener noreferrer">
-                <HomeIcon name="globe" />个人网站
-              </a>
-              <a v-if="profile.githubUrl" :href="profile.githubUrl" target="_blank" rel="noopener noreferrer">
-                <HomeIcon name="github" />GitHub
-              </a>
-              <a v-if="profile.publicEmail" :href="`mailto:${encodeURIComponent(profile.publicEmail)}`">
-                <HomeIcon name="mail" />{{ profile.publicEmail }}
-              </a>
-            </div>
           </template>
           <template v-else>
             <h1>{{ displayName }}</h1>
@@ -226,16 +213,16 @@ onBeforeUnmount(() => setRequestFailureHandler())
             <button type="button" @click="loadResource('config')">重新加载站点信息</button>
           </div>
           <div class="beian-info">
-            <span class="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 48 48" width="20" height="20">
-                <rect width="48" height="48" rx="12" fill="currentColor" />
-                <path d="M13 30C10 16 24 11 36 12c1 12-4 26-18 23m-4 1 16-18m-8 9v-8m0 8h8" fill="none" stroke="var(--brand-mark-stroke, #fafafa)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </span>
-            <span v-if="site?.publicSecurityRecord">{{ site.publicSecurityRecord }}</span>
-            <a v-if="site?.icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-              {{ site.icp }}
-            </a>
+            <template v-if="site?.publicSecurityRecord">
+              <span>{{ site.publicSecurityRecord }}</span>
+              <span class="beian-divider" aria-hidden="true">|</span>
+            </template>
+            <template v-if="site?.icp">
+              <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+                {{ site.icp }}
+              </a>
+              <span class="beian-divider" aria-hidden="true">|</span>
+            </template>
             <span>© {{ copyrightYears }} {{ displayName }}.</span>
           </div>
         </footer>

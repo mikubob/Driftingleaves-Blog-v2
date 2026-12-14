@@ -166,9 +166,9 @@ test('正好等于或低于上限的区块不显示展开按钮', async (t) => {
   assert.equal(await page.locator('.batch-controls, .collapse-all').count(), 0)
 })
 
-test('合并重复联系入口，首屏展示第一段经历与对齐的日期', async (t) => {
+test('头部展示联系方式与去重社交胶囊，不显示冗余简介，首屏展示第一段经历与对齐的日期', async (t) => {
   const profile = {
-    nickname: '测试站长', tagline: '前端开发', description: '个人简介', avatar: null,
+    nickname: '测试站长', tagline: '前端开发', description: '你好', avatar: null,
     location: '长沙', publicEmail: 'hello@example.test', githubUrl: 'https://github.com/example',
     website: 'https://example.test',
   }
@@ -176,12 +176,17 @@ test('合并重复联系入口，首屏展示第一段经历与对齐的日期',
     ['GitHub 镜像入口', 'https://github.com/example/'],
     ['重复网站', 'https://example.test/'],
     ['重复邮箱', 'mailto:hello@example.test'],
+    ['简历', 'https://cv.example.test/'],
     ['项目主页', 'https://example.test/project'],
   ].map(([name, url], index) => ({ name, url, icon: null, socialId: String(index + 1), sortOrder: index }))
   const page = await openResume(t, { width: 1440, height: 900, profile, socials })
-  const contacts = page.getByRole('list', { name: '公开联系方式与社交链接' })
-  await contacts.getByRole('link', { name: '项目主页' }).waitFor()
-  assert.deepEqual(await contacts.getByRole('link').allTextContents(), ['hello@example.test', 'GitHub', '个人网站', '项目主页'])
+  assert.equal(await page.getByText('你好', { exact: true }).count(), 0)
+  const contacts = page.getByRole('list', { name: '公开联系方式' })
+  await contacts.getByRole('link', { name: 'hello@example.test' }).waitFor()
+  assert.deepEqual(await contacts.locator('li').allTextContents(), ['QQ 2386782347', 'hello@example.test', 'example', 'example.test'])
+  const socialList = page.getByRole('list', { name: '社交链接' })
+  await socialList.getByRole('link', { name: '项目主页' }).waitFor()
+  assert.deepEqual(await socialList.getByRole('link').allTextContents(), ['项目主页'])
   assert.equal(await page.getByText('CURRICULUM VITAE').count(), 0)
 
   const firstItems = page.locator('#education .timeline-item').filter({ visible: true })

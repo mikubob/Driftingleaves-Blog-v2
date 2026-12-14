@@ -48,30 +48,77 @@ const hasExpandedSections = computed(() => Object.keys(batchSizes).some((id) => 
 const isImageIcon = (icon) => /^https?:/i.test(icon || '')
 const isMailto = (url) => /^mailto:/i.test(url || '')
 
+/** 归一化链接地址，用于过滤联系栏与社交链接中的重复入口。 */
+function normalizeLinkKey(url) {
+  if (!url) {
+    return ''
+  }
+  if (isMailto(url)) {
+    const raw = url.slice(7).trim()
+    try {
+      return `mailto:${decodeURIComponent(raw).toLowerCase()}`
+    } catch {
+      return `mailto:${raw.toLowerCase()}`
+    }
+  }
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`)
+    return `${parsed.origin}${parsed.pathname.replace(/\/$/, '')}${parsed.search}${parsed.hash}`
+  } catch {
+    return url
+  }
+}
+
+/** 头部联系栏：固定展示 QQ 与个人资料中的邮箱、GitHub、网站，与关于页联系我保持一致。 */
 const contactLinks = computed(() => {
   const profile = resources.profile.data
-  const links = []
-  if (profile?.publicEmail) {
-    links.push({ name: profile.publicEmail, icon: 'mail', url: `mailto:${encodeURIComponent(profile.publicEmail)}` })
+  if (!profile) {
+    return []
   }
-  if (profile?.githubUrl) {
-    links.push({ name: 'GitHub', icon: 'github', url: profile.githubUrl })
+  const links = [
+    {
+      key: 'qq',
+      name: 'QQ 2386782347',
+      icon: 'chat',
+      url: '',
+    },
+  ]
+  if (profile.publicEmail) {
+    links.push({
+      key: 'email',
+      name: profile.publicEmail,
+      icon: 'mail',
+      url: `mailto:${encodeURIComponent(profile.publicEmail)}`,
+    })
   }
-  if (profile?.website) {
-    links.push({ name: '个人网站', icon: 'globe', url: profile.website })
+  if (profile.githubUrl) {
+    links.push({
+      key: 'github',
+      name: profile.githubUrl.replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/$/, '') || 'GitHub',
+      icon: 'github',
+      url: profile.githubUrl,
+    })
   }
+  if (profile.website) {
+    links.push({
+      key: 'website',
+      name: profile.website.replace(/^https?:\/\//i, '').replace(/\/$/, ''),
+      icon: 'globe',
+      url: /^https?:\/\//i.test(profile.website) ? profile.website : `https://${profile.website}`,
+    })
+  }
+  return links
+})
 
-  // 同一地址优先显示个人资料中的标签。
-  const seen = new Set()
-  return [...links, ...resources.socials.data].filter((link) => {
-    let key = link.url
-    if (!isMailto(link.url)) {
-      const url = new URL(link.url)
-      key = `${url.origin}${url.pathname.replace(/\/$/, '')}${url.search}${url.hash}`
-    } else if (link.socialId) {
-      key = `mailto:${encodeURIComponent(link.url.slice(7))}`
+/** 社交链接胶囊：过滤掉已在上方联系栏展示的重复地址和当前简历页自身入口。 */
+const socialLinks = computed(() => {
+  const seen = new Set(contactLinks.value.map((item) => normalizeLinkKey(item.url)).filter(Boolean))
+  return resources.socials.data.filter((link) => {
+    if (link.name === '简历') {
+      return false
     }
-    if (seen.has(key)) {
+    const key = normalizeLinkKey(link.url)
+    if (!key || seen.has(key)) {
       return false
     }
     seen.add(key)
@@ -216,26 +263,34 @@ onBeforeUnmount(() => setRequestFailureHandler())
           />
           <h1>{{ resources.profile.data.nickname }}</h1>
           <p v-if="resources.profile.data.tagline" class="tagline">{{ resources.profile.data.tagline }}</p>
-          <p v-if="resources.profile.data.description" class="description">{{ resources.profile.data.description }}</p>
         </template>
         <!-- 个人资料加载中显示骨架屏，避免内容突然出现。 -->
         <div v-else-if="resources.profile.loading" class="hero-skeleton no-print" aria-hidden="true">
           <span class="skeleton skeleton-avatar"></span>
           <span class="skeleton skeleton-title"></span>
           <span class="skeleton skeleton-text"></span>
-          <span class="skeleton skeleton-text short"></span>
         </div>
         <template v-else>
           <h1>在线简历</h1>
           <p v-if="!resources.profile.error" class="muted">个人资料尚未公开</p>
         </template>
-        <ul v-if="resources.profile.data?.location || contactLinks.length || resources.socials.loading"
-          class="contact-list" aria-label="公开联系方式与社交链接">
-          <li v-if="resources.profile.data?.location">
-            <CvIcon name="location" />{{ resources.profile.data.location }}
+        <ul v-if="contactLinks.length" class="contact-list" aria-label="公开联系方式">
+          <li v-for="link in contactLinks" :key="link.key">
+            <a
+              v-if="link.url"
+              :href="link.url"
+              :target="isMailto(link.url) ? undefined : '_blank'"
+              :rel="isMailto(link.url) ? undefined : 'noopener noreferrer'"
+            >
+              <CvIcon :name="link.icon" />{{ link.name }}
+            </a>
+            <template v-else>
+              <CvIcon :name="link.icon" />{{ link.name }}
+            </template>
           </li>
-          <li v-for="(link, index) in contactLinks" :key="link.socialId ?? link.name"
-            :style="{ '--reveal-index': Math.min(index, 10) }">
+        </ul>
+        <ul v-if="socialLinks.length" class="contact-list social-pill-list" aria-label="社交链接">
+          <li v-for="link in socialLinks" :key="link.socialId ?? link.name">
             <a
               :href="link.url"
               :target="isMailto(link.url) ? undefined : '_blank'"
@@ -251,9 +306,6 @@ onBeforeUnmount(() => setRequestFailureHandler())
               <CvIcon v-else :name="isImageIcon(link.icon) ? 'link' : (link.icon || 'link')" />{{ link.name }}
             </a>
           </li>
-          <template v-if="resources.socials.loading">
-            <li v-for="index in 4" :key="index" class="skeleton skeleton-pill no-print" aria-hidden="true"></li>
-          </template>
         </ul>
       </header>
 

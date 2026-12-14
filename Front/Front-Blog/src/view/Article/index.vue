@@ -35,7 +35,7 @@ const resource = useResource(() => route.params.slug, async (signal) => {
 const article = computed(() => resource.data)
 const loading = computed(() => resource.loading)
 const articleUnavailable = computed(() => resource.errorStatus === 404)
-const like = useResource(() => [article.value?.id, session.user?.userId], async (signal) => {
+const like = useResource([() => article.value?.id, () => session.user?.userId], async (signal) => {
   if (!article.value || !session.user) {
     return null
   }
@@ -44,7 +44,15 @@ const like = useResource(() => [article.value?.id, session.user?.userId], async 
 const liked = computed(() => like.data?.liked || false)
 const likeReady = computed(() => !!like.data)
 const liking = ref(false)
-async function toggleLike() {
+const showLikeBurst = ref(false)
+const likeLabel = computed(() => {
+  if (!session.user) {
+    return '登录后点赞'
+  }
+  return liked.value ? '取消点赞' : '点赞'
+})
+
+async function toggleLike(event) {
   if (!session.user) {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
@@ -59,9 +67,20 @@ async function toggleLike() {
     }
     return
   }
+  event.currentTarget.animate?.(
+    [
+      { transform: 'scale(1)' },
+      { transform: 'scale(.88)' },
+      { transform: 'scale(1.06)' },
+      { transform: 'scale(1)' },
+    ],
+    { duration: 360, easing: 'ease-out' }
+  )
+  const method = liked.value ? 'DELETE' : 'PUT'
   liking.value = true
   try {
-    const { data } = await request('/blog/articles/' + article.value.id + '/like', { method: liked.value ? 'DELETE' : 'PUT' })
+    const { data } = await request('/blog/articles/' + article.value.id + '/like', { method })
+    showLikeBurst.value = method === 'PUT' && data.liked
     like.data = data
     resource.data = { ...resource.data, likeCount: data.likeCount }
   } catch (error) {
@@ -186,44 +205,33 @@ onUnmounted(() => {
             </div>
             <!-- 点赞 + 转发 -->
             <div class="article-actions-inline">
-              <div
+              <button
+                type="button"
                 class="like-wrapper"
-                :class="{ liked }"
-                role="button"
-                tabindex="0"
                 :aria-pressed="liked"
-                :aria-label="!session.user ? '登录后点赞' : liked ? '取消点赞' : '点赞'"
+                :aria-label="likeLabel"
                 :aria-disabled="liking"
-                @keydown.enter.prevent="toggleLike"
-                @keydown.space.prevent="toggleLike"
+                :disabled="liking"
+                :title="likeReady || !session.user ? likeLabel : '读取点赞状态，失败可点击重试'"
                 @click="toggleLike"
-                :title="likeReady ? '点赞' : '读取点赞状态，失败可点击重试'"
               >
-                <div class="svg-container">
-                  <svg viewBox="0 0 24 24" class="svg-outline" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                      d="M17.5,1.917a6.4,6.4,0,0,0-5.5,3.3,6.4,6.4,0,0,0-5.5-3.3A6.8,6.8,0,0,0,0,8.967c0,4.547,4.786,9.513,8.8,12.88a4.974,4.974,0,0,0,6.4,0C19.214,18.48,24,13.514,24,8.967A6.8,6.8,0,0,0,17.5,1.917Zm-3.585,18.4a2.973,2.973,0,0,1-3.83,0C4.947,16.006,2,11.87,2,8.967a4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,11,8.967a1,1,0,0,0,2,0,4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,22,8.967C22,11.87,19.053,16.006,13.915,20.313Z"
-                    >
-                    </path>
-                  </svg>
-                  <svg viewBox="0 0 24 24" class="svg-filled" xmlns="http://www.w3.org/2000/svg">
-                    <path
-                      d="M17.5,1.917a6.4,6.4,0,0,0-5.5,3.3,6.4,6.4,0,0,0-5.5-3.3A6.8,6.8,0,0,0,0,8.967c0,4.547,4.786,9.513,8.8,12.88a4.974,4.974,0,0,0,6.4,0C19.214,18.48,24,13.514,24,8.967A6.8,6.8,0,0,0,17.5,1.917Z"
-                    >
-                    </path>
-                  </svg>
-                  <svg class="svg-celebrate" width="100" height="100" xmlns="http://www.w3.org/2000/svg">
-                    <polygon points="10,10 20,20"></polygon>
-                    <polygon points="10,50 20,50"></polygon>
-                    <polygon points="20,80 30,70"></polygon>
-                    <polygon points="90,10 80,20"></polygon>
-                    <polygon points="90,50 80,50"></polygon>
-                    <polygon points="80,80 70,70"></polygon>
-                  </svg>
-                </div>
-                <span><RollingNumber :value="article.likeCount ?? 0" /></span>
-              </div>
-              <button class="action-icon" @click="copyLink" title="复制链接">
+                <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round" fill="none" aria-hidden="true">
+                  <path id="article-heart" d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z" />
+                  <use href="#article-heart" class="heart-fill" fill="currentColor" />
+                </svg>
+                <span v-if="showLikeBurst && liked" class="like-burst" aria-hidden="true">
+                  <span
+                    v-for="index in 8"
+                    :key="index"
+                    class="like-particle"
+                    :style="{ '--angle': index * 45 + 22.5 + 'deg' }"
+                    @animationend="showLikeBurst = false"
+                  />
+                </span>
+              </button>
+              <RollingNumber class="like-count" :value="article.likeCount ?? 0" />
+              <button type="button" class="action-icon" @click="copyLink" title="复制链接">
                 <i class="iconfont icon-zhuanfa" />
               </button>
             </div>
@@ -474,21 +482,26 @@ onUnmounted(() => {
   padding-top: 16px;
   border-top: 1px solid var(--blog-border);
 }
-.action-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
+.action-icon,
+.like-wrapper {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--blog-border);
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--blog-text2);
+  background: var(--blog-card);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 7%);
   cursor: pointer;
-  font-size: 13px;
-  color: var(--blog-text3);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-family: inherit;
-  transition:
-    color 0.15s,
-    background 0.15s;
+  transition: color 180ms, background 180ms, border-color 180ms, box-shadow 180ms;
+}
+.action-icon:focus-visible,
+.like-wrapper:focus-visible {
+  outline: 2px solid var(--blog-accent);
+  outline-offset: 3px;
 }
 .action-icon:hover {
   color: var(--blog-text);
@@ -497,99 +510,90 @@ onUnmounted(() => {
 .action-icon .iconfont {
   font-size: 16px;
 }
-
-/* 点赞动画容器 */
+.like-count {
+  margin-left: -4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--blog-text2);
+}
 .like-wrapper {
-  --heart-color: rgb(255, 91, 137);
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--blog-text3);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-family: inherit;
-  transition:
-    color 0.15s,
-    background 0.15s;
-  user-select: none;
+  --heart-color: #d63b61;
 }
-.like-wrapper:hover {
-  color: var(--blog-text);
-  background: var(--blog-hover);
+html.dark .like-wrapper {
+  --heart-color: #ff829e;
 }
-.like-wrapper.liked {
+.like-wrapper:disabled {
+  cursor: wait;
+}
+.like-wrapper:hover,
+.like-wrapper[aria-pressed='true'] {
   color: var(--heart-color);
+  background: color-mix(in srgb, currentColor 9%, var(--blog-card));
+  border-color: color-mix(in srgb, currentColor 32%, var(--blog-border));
+  box-shadow: 0 2px 8px color-mix(in srgb, currentColor 14%, transparent);
 }
-.like-wrapper.liked:hover {
-  color: var(--heart-color);
-  background: rgba(255, 91, 137, 0.08);
+.like-wrapper svg {
+  width: 26px;
+  height: 26px;
 }
-.like-wrapper .svg-container {
-  position: relative;
-  width: 20px;
-  height: 20px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+.heart-fill {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  transition: transform .45s cubic-bezier(.3, 1.8, .5, 1);
 }
-.like-wrapper .svg-outline,
-.like-wrapper .svg-filled {
-  width: 20px;
-  height: 20px;
-  fill: var(--heart-color);
+.like-wrapper[aria-pressed='true'] .heart-fill {
+  transform: scale(1);
+}
+.like-burst,
+.like-burst::before {
   position: absolute;
-}
-.like-wrapper .svg-filled {
-  animation: keyframes-svg-filled 1s;
-  display: none;
-}
-.like-wrapper .svg-celebrate {
-  position: absolute;
-  width: 60px;
-  height: 60px;
-  animation: keyframes-svg-celebrate 0.5s;
-  animation-fill-mode: forwards;
-  display: none;
-  stroke: var(--heart-color);
-  fill: var(--heart-color);
-  stroke-width: 2px;
+  inset: 0;
   pointer-events: none;
 }
-.like-wrapper.liked .svg-container .svg-filled {
-  display: block;
+.like-burst::before {
+  content: '';
+  border: 2px solid color-mix(in srgb, currentColor 60%, transparent);
+  border-radius: 50%;
+  corner-shape: round;
+  animation: like-ring 550ms ease-out forwards;
 }
-.like-wrapper.liked .svg-container .svg-celebrate {
-  display: block;
+.like-particle {
+  --radius: 34px;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: currentColor;
+  rotate: var(--angle);
+  animation: like-scatter 620ms cubic-bezier(.2, .7, .3, 1) forwards;
 }
-
-@keyframes keyframes-svg-filled {
-  0% {
-    transform: scale(0);
-  }
-  25% {
-    transform: scale(1.2);
-  }
-  50% {
-    transform: scale(1);
-    filter: brightness(1.5);
-  }
+.like-particle:nth-child(even) {
+  --radius: 44px;
+  background: color-mix(in srgb, currentColor 70%, var(--blog-card));
 }
-
-@keyframes keyframes-svg-celebrate {
-  0% {
-    transform: scale(0);
-  }
-  50% {
+@keyframes like-ring {
+  from {
+    transform: scale(.5);
     opacity: 1;
-    filter: brightness(1.5);
   }
-  100% {
-    transform: scale(1.4);
+  to {
+    transform: scale(1.6);
     opacity: 0;
-    display: none;
+  }
+}
+@keyframes like-scatter {
+  from {
+    transform: translateX(12px);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(var(--radius)) scale(0);
+    opacity: 0;
   }
 }
 

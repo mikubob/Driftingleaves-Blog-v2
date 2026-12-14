@@ -212,22 +212,20 @@ svg {
   font-size: 16px;
 }
 
-.description {
-  max-width: 560px;
-  margin: 8px auto 0;
-  color: var(--cv-muted);
-  font-size: 14px;
-  white-space: pre-line;
-}
-
 .contact-list {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin: 12px 0 0;
+  gap: 10px 18px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
+  font-size: 14px;
+}
+
+.social-pill-list {
+  gap: 8px 12px;
+  margin-top: 10px;
   font-size: 13px;
 }
 
@@ -236,20 +234,20 @@ svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
 .contact-list li {
   position: relative;
   overflow: hidden;
-  min-height: 32px;
   max-width: 100%;
-  padding: 4px 12px;
+  padding: 5px 14px;
   border: 1px solid var(--cv-border);
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--cv-hover);
-  transition: transform .16s cubic-bezier(.2, .8, .2, 1), border-color .2s, background-color .2s;
+  color: var(--cv-muted);
+  transition: background-color .2s, transform .16s cubic-bezier(.2, .8, .2, 1);
 }
 
 /* 含链接的标签由内部链接撑满内边距，避免点到边缘却未触发跳转。 */
@@ -259,9 +257,7 @@ svg {
 
 @media (hover: hover) {
   .contact-list li:has(a):hover {
-    border-color: var(--cv-dot);
-    background: var(--cv-card);
-    transform: translateY(-2px);
+    background: var(--cv-border);
   }
 }
 
@@ -271,13 +267,13 @@ svg {
 }
 
 .contact-list a {
-  min-height: 30px;
-  padding: 4px 12px;
+  padding: 5px 14px;
+  color: var(--cv-text);
   text-decoration: none;
 }
 
 .contact-list a:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 /* 联系方式由外层标签显示焦点，内部链接不再叠加一圈。 */
@@ -971,9 +967,10 @@ svg {
     corner-shape: squircle;
   }
 
-  /* 正圆头像、时间线节点、加载环与滚动条保持标准圆形，避免旋转或小圆点变形。 */
+  /* 正圆头像、时间线节点、加载环、胶囊标签与滚动条保持标准圆形，避免旋转或小圆点变形。 */
   .avatar,
   .skeleton-avatar,
+  .contact-list li,
   .timeline-item::before,
   .boot-loader-ring,
   .dl-ripple {

@@ -1,6 +1,6 @@
 <script setup>
 import { safeLink } from '@shared/links.mjs'
-import { inject, onMounted, computed } from 'vue'
+import { inject, onMounted, computed, reactive } from 'vue'
 import { useBlogStore } from '@/stores'
 import SidebarCard from '@/components/SidebarCard.vue'
 
@@ -8,6 +8,35 @@ const blogStore = useBlogStore()
 const { articleTitle, articleMeta } = inject('setHero')
 
 const info = computed(() => blogStore.personalInfo)
+const failedSocialIcons = reactive(new Set())
+const isMailto = (url) => /^mailto:/i.test(url || '')
+const isImageIcon = (icon) => /^https?:\/\//i.test(icon || '')
+
+/** 社交链接图标白名单路径，与主页端保持一致。 */
+const socialIconPaths = {
+  link: 'm10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0',
+  github: 'M9 19c-5 2-5-2-7-2m14 5v-4c0-1-.3-2-1-2 4-.5 6-2 6-6 0-1.5-.5-2.5-1-3 .2-1 .2-2-0.3-3-2-.1-3 1-3 1-3-.8-5-.8-8 0 0 0-1-1.1-3-1-.5 1-.5 2-.3 3-.5.5-1 1.5-1 3 0 4 2 5.5 6 6-.7 0-1 1-1 2v4',
+  mail: 'M3 5h18v14H3V5Zm0 1 9 7 9-7',
+  globe: 'M2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Zm10 10a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z',
+  document: 'M5 2h9l5 5v15H5V2Zm9 0v6h5M8 12h8m-8 4h8',
+  blog: 'M4 3h16v18H4V3Zm4 5h8m-8 4h8m-8 4h5',
+  code: 'm8 5-6 7 6 7m8-14 6 7-6 7m-3-16-2 18',
+  bilibili: 'm8 2 4 4 4-4M3 6h18v15H3V6Zm4 5v3m10-3v3m-8 3h6',
+}
+const socialIconAliases = {
+  youxiang: 'mail',
+  email: 'mail',
+  jianli: 'document',
+  cv: 'document',
+  boke: 'blog',
+  'bilibili-line': 'bilibili',
+  csdn1: 'code',
+}
+
+function resolveSocialIconPath(name) {
+  const key = Object.hasOwn(socialIconAliases, name) ? socialIconAliases[name] : name
+  return Object.hasOwn(socialIconPaths, key) ? socialIconPaths[key] : socialIconPaths.link
+}
 
 function loadSocialLinks() {
   void blogStore.ensureSocialLinks().catch(() => {})
@@ -77,6 +106,69 @@ onMounted(() => {
               <p>感谢你的到访。这里并无特别之处，不过是一个学生记录成长、思考与生活的小小角落。欢迎常来坐坐，愿这些文字能为你带来片刻的共鸣与温暖。</p>
             </div>
           </section>
+          <!-- 社交链接 -->
+          <section class="about-section">
+            <h3 class="section-title">
+              <svg
+                viewBox="0 0 24 24"
+                width="17"
+                height="17"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+              </svg>
+              社交链接
+            </h3>
+            <p v-if="blogStore.optionalState.social.loading" class="contact-status" role="status">
+              正在加载社交链接…
+            </p>
+            <p v-else-if="blogStore.optionalState.social.error" class="contact-status" role="alert">
+              社交链接加载失败：{{ blogStore.optionalState.social.error }}
+              <button type="button" class="contact-retry" @click="loadSocialLinks">重试</button>
+            </p>
+            <nav v-else-if="blogStore.socialLinks.length" class="social-links-grid" aria-label="社交链接">
+              <a
+                v-for="link in blogStore.socialLinks"
+                :key="link.socialId"
+                :href="link.url"
+                :target="isMailto(link.url) ? undefined : '_blank'"
+                :rel="isMailto(link.url) ? undefined : 'noopener noreferrer'"
+                class="social-link-card"
+              >
+                <img
+                  v-if="isImageIcon(link.icon) && !failedSocialIcons.has(link.icon)"
+                  :src="link.icon"
+                  alt=""
+                  class="social-link-icon"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  @error="failedSocialIcons.add(link.icon)"
+                />
+                <svg
+                  v-else
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="social-link-icon"
+                  aria-hidden="true"
+                >
+                  <path :d="resolveSocialIconPath(link.icon)" />
+                </svg>
+                <span>{{ link.name }}</span>
+              </a>
+            </nav>
+            <p v-else class="contact-status" role="status">暂无公开社交链接。</p>
+          </section>
           <!-- 联系我 -->
           <section class="about-section">
             <h3 class="section-title">
@@ -96,24 +188,10 @@ onMounted(() => {
               联系我
             </h3>
             <div class="contact-list">
-              <p v-if="blogStore.optionalState.social.loading" class="contact-status" role="status">
-                正在加载社交链接…
-              </p>
-              <p v-else-if="blogStore.optionalState.social.error" class="contact-status" role="alert">
-                社交链接加载失败：{{ blogStore.optionalState.social.error }}
-                <button type="button" class="contact-retry" @click="loadSocialLinks">重试</button>
-              </p>
-              <a
-                v-for="link in blogStore.socialLinks"
-                :key="link.socialId"
-                :href="link.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="contact-item contact-link"
-              >
-                {{ link.name }}
-                ↗
-              </a>
+              <div class="contact-item">
+                <span class="contact-label">QQ</span>
+                <span class="contact-value">2386782347</span>
+              </div>
               <div v-if="info.email" class="contact-item">
                 <span class="contact-label">邮箱</span>
                 <a :href="`mailto:${info.email}`" class="contact-link">
@@ -149,7 +227,7 @@ onMounted(() => {
             </h3>
             <div class="section-body">
               <p>
-                本网站含有
+                本网站由
                 <strong>主页 Home</strong>
                 、
                 <strong>博客 Blog</strong>
@@ -157,11 +235,14 @@ onMounted(() => {
                 <strong>简历 CV</strong>
                 、
                 <strong>管理 Admin</strong>
-                四个端，采用黑白简约风格。
+                四个 Web 端与独立的
+                <strong>Android 移动管理端</strong>
+                组成，延续黑白简约风格，支持在桌面与移动端随时记录内容与管理站点。
               </p>
               <div class="tech-stack">
-                <h4 class="tech-label">前端 Vue3</h4>
-                <h4 class="tech-label">后端 Springboot3</h4>
+                <h4 class="tech-label">前端 Vue 3.5.22</h4>
+                <h4 class="tech-label">后端 Spring Boot 4.1.2（Java 21）</h4>
+                <h4 class="tech-label">移动端 Expo 58.1.3 / React Native 0.88.2</h4>
               </div>
               <p v-if="info.github" class="github-hint">
                 如果你喜欢这样的风格或对部分功能感兴趣，欢迎去
@@ -256,6 +337,42 @@ onMounted(() => {
 .section-body strong {
   color: var(--blog-text);
   font-weight: 600;
+}
+
+/* 社交链接 */
+.social-links-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.social-link-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--blog-border);
+  border-radius: 12px;
+  color: var(--blog-text);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.social-link-card:hover {
+  background: var(--blog-hover);
+  border-color: currentColor;
+  transform: translateY(-2px);
+}
+.social-link-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 /* 联系 */

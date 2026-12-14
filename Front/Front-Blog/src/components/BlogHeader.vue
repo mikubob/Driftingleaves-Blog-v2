@@ -201,7 +201,7 @@ const readingLinks = [
   { label: '关于', to: '/about', icon: 'icon-guanyu' },
 ]
 const exploreLinks = computed(() => [
-  { label: '主页', href: blogStore.personalInfo.website, icon: 'icon-zhuye' },
+  { label: '主页', href: 'https://driftingleaves.xyz/', icon: 'icon-zhuye' },
   { label: '友链', to: '/links', icon: 'icon-lianjie' },
   { label: '留言', to: '/message', icon: 'icon-liuyan' },
   { label: '开往', href: 'https://www.travellings.cn/go.html', icon: 'icon-subway' },
@@ -211,13 +211,53 @@ const drawerGroups = computed(() => [
   { label: '探索', links: exploreLinks.value },
 ])
 
+let exploreCloseTimer
+
+function cancelExploreClose() {
+  clearTimeout(exploreCloseTimer)
+  exploreCloseTimer = undefined
+}
+
+function openExploreOnHover(event) {
+  if (event.pointerType !== 'mouse' || compactNav.value) {
+    return
+  }
+  cancelExploreClose()
+  musicListVisible.value = false
+  openPopover.value = 'explore'
+}
+
+function delayExploreClose(event) {
+  if (event.pointerType !== 'mouse' || openPopover.value !== 'explore') {
+    return
+  }
+  const container = event.currentTarget
+  cancelExploreClose()
+  exploreCloseTimer = setTimeout(() => {
+    // 键盘仍在菜单内操作时，等焦点移出再关闭。
+    if (!container.querySelector(':focus-visible')) {
+      openPopover.value = ''
+    }
+  }, 200)
+}
+
+// 点击、路由切换和紧凑布局都会改变当前面板。
+watch(openPopover, cancelExploreClose)
+
+function closeHoveredExplore(event) {
+  if (event.key === 'Escape' && openPopover.value === 'explore') {
+    openPopover.value = ''
+  }
+}
+
 function togglePopover(name) {
   musicListVisible.value = false
   openPopover.value = openPopover.value === name ? '' : name
 }
 
 function closePopoverOnFocusOut(event) {
-  if (!event.currentTarget.contains(event.relatedTarget)) {
+  if (openPopover.value === event.currentTarget.dataset.headerPopover
+    && !event.currentTarget.contains(event.relatedTarget)) {
     openPopover.value = ''
   }
 }
@@ -289,6 +329,7 @@ watch(compactNav, (compact) => {
 watch(currentTrack, () => nextTick(scheduleHeaderLayout))
 
 onMounted(() => {
+  document.addEventListener('keydown', closeHoveredExplore)
   document.addEventListener('pointerdown', closePopoverOnOutsideClick)
   scheduleHeaderLayout()
 
@@ -307,6 +348,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('scroll', handleScroll)
   window.removeEventListener('resize', scheduleHeaderLayout)
+  cancelExploreClose()
+  document.removeEventListener('keydown', closeHoveredExplore)
   document.removeEventListener('pointerdown', closePopoverOnOutsideClick)
   if (headerLayoutFrame) {
     cancelAnimationFrame(headerLayoutFrame)
@@ -326,6 +369,11 @@ onUnmounted(() => {
       <symbol id="blog-nav-fire" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
         stroke-linecap="round" stroke-linejoin="round">
         <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+      </symbol>
+      <symbol id="blog-nav-compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="m16.5 7.5-2.8 6.2-6.2 2.8 2.8-6.2z" />
       </symbol>
     </svg>
     <div ref="headerInnerRef" class="header-inner">
@@ -348,7 +396,10 @@ onUnmounted(() => {
         </router-link>
         <div
           class="header-popover"
-          data-header-popover
+          data-header-popover="explore"
+          @pointerenter="openExploreOnHover"
+          @pointerleave="delayExploreClose"
+          @focusin="cancelExploreClose"
           @focusout="closePopoverOnFocusOut"
           @keydown.esc="closePopoverOnEscape"
         >
@@ -359,9 +410,12 @@ onUnmounted(() => {
             :aria-expanded="openPopover === 'explore'"
             @click="togglePopover('explore')"
           >
+            <svg class="nav-item-icon" aria-hidden="true">
+              <use href="#blog-nav-compass" />
+            </svg>
             探索 <span class="nav-chevron" aria-hidden="true" />
           </button>
-          <Transition name="fade">
+          <Transition name="explore">
             <div
               v-show="openPopover === 'explore'"
               id="blog-explore-menu"
@@ -534,7 +588,7 @@ onUnmounted(() => {
         <div
           ref="accountControlRef"
           class="header-popover"
-          data-header-popover
+          data-header-popover="account"
           @focusout="closePopoverOnFocusOut"
           @keydown.esc="closePopoverOnEscape"
         >
@@ -787,6 +841,33 @@ html.dark .site-header:not(.solid)::before {
   border: solid currentColor;
   border-width: 0 1px 1px 0;
   transform: rotate(45deg);
+  transition: transform 220ms ease;
+}
+.nav-link[aria-expanded='true'] .nav-chevron {
+  transform: translateY(3px) rotate(225deg);
+}
+#blog-explore-menu {
+  transform-origin: top right;
+}
+/* 衔接按钮与菜单，左右各多留 8px 方便斜向移入。 */
+#blog-explore-menu::before {
+  content: '';
+  position: absolute;
+  inset: -10px -8px auto;
+  height: 12px;
+}
+.explore-enter-active,
+.explore-leave-active {
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(.2, .75, .25, 1);
+}
+.explore-leave-active {
+  pointer-events: none;
+  transition-duration: 140ms;
+}
+.explore-enter-from,
+.explore-leave-to {
+  opacity: 0;
+  transform: translateY(-5px) scale(.97);
 }
 .header-popover-panel {
   position: absolute;

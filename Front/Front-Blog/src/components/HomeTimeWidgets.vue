@@ -383,43 +383,79 @@ onUnmounted(() => {
       <div class="countdown-icon" aria-hidden="true">
         <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
           <g filter="url(#countdownHourglassShadow)">
-            <rect
-              x="12"
-              y="8"
-              width="40"
-              height="7"
-              rx="3.5"
-              fill="var(--hourglass-frame)"
-            />
-            <rect
-              x="12"
-              y="49"
-              width="40"
-              height="7"
-              rx="3.5"
-              fill="var(--hourglass-frame)"
-            />
-            <path
-              d="M20 15.5h24c0 7.5-4.9 11-9.1 14.3-1.2 1-1.8 1.5-1.8 2.2s.6 1.2 1.8 2.2C39.1 37.5 44 41 44 48.5H20c0-7.5 4.9-11 9.1-14.3 1.2-1 1.8-1.5 1.8-2.2s-.6-1.2-1.8-2.2C24.9 26.5 20 23 20 15.5z"
-              fill="var(--hourglass-shell)"
-            />
-            <path
-              d="M23.5 18.5h17c-.3 4.1-3.4 6.3-6.4 8.4-.8.6-1.6 1.1-2.1 1.7-.6-.6-1.3-1.1-2.1-1.7-3-2.1-6.1-4.3-6.4-8.4z"
-              fill="var(--hourglass-sand)"
-            />
-            <path
-              d="M23.5 45.5h17c-.3-4.1-3.4-6.3-6.4-8.4-.8-.6-1.6-1.1-2.1-1.7-.6.6-1.3 1.1-2.1 1.7-3 2.1-6.1 4.3-6.4 8.4z"
-              fill="var(--hourglass-sand)"
-            />
-            <circle cx="32" cy="32" r="1.8" fill="var(--hourglass-sand-glow)" />
+            <g class="hourglass-rotor">
+              <rect
+                x="12"
+                y="8"
+                width="40"
+                height="7"
+                rx="3.5"
+                fill="var(--hourglass-frame)"
+              />
+              <rect
+                x="12"
+                y="49"
+                width="40"
+                height="7"
+                rx="3.5"
+                fill="var(--hourglass-frame)"
+              />
+              <path
+                d="M20 15.5h24c0 7.5-4.9 11-9.1 14.3-1.2 1-1.8 1.5-1.8 2.2s.6 1.2 1.8 2.2C39.1 37.5 44 41 44 48.5H20c0-7.5 4.9-11 9.1-14.3 1.2-1 1.8-1.5 1.8-2.2s-.6-1.2-1.8-2.2C24.9 26.5 20 23 20 15.5z"
+                fill="var(--hourglass-shell)"
+              />
+              <!-- 上半腔沙子：随流速自上而下排空 -->
+              <g clip-path="url(#countdownHourglassTopClip)">
+                <rect
+                  class="hourglass-sand-top"
+                  x="22"
+                  y="18.5"
+                  width="20"
+                  height="10.5"
+                  fill="var(--hourglass-sand)"
+                />
+              </g>
+              <!-- 下落沙流 -->
+              <line
+                class="hourglass-sand-stream"
+                x1="32"
+                y1="28.5"
+                x2="32"
+                y2="45.5"
+                stroke="var(--hourglass-sand)"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+              <!-- 下半腔沙子：从底部中心堆起并填满 -->
+              <g clip-path="url(#countdownHourglassBottomClip)">
+                <path
+                  class="hourglass-sand-bottom"
+                  d="M22 37.5Q32 34.5 42 37.5V50H22Z"
+                  fill="var(--hourglass-sand)"
+                />
+              </g>
+              <circle
+                class="hourglass-sand-neck"
+                cx="32"
+                cy="32"
+                r="1.8"
+                fill="var(--hourglass-sand-glow)"
+              />
+            </g>
           </g>
           <defs>
+            <clipPath id="countdownHourglassTopClip">
+              <path d="M23.5 18.5h17c-.3 4.1-3.4 6.3-6.4 8.4-.8.6-1.6 1.1-2.1 1.7-.6-.6-1.3-1.1-2.1-1.7-3-2.1-6.1-4.3-6.4-8.4z" />
+            </clipPath>
+            <clipPath id="countdownHourglassBottomClip">
+              <path d="M23.5 45.5h17c-.3-4.1-3.4-6.3-6.4-8.4-.8-.6-1.6-1.1-2.1-1.7-.6.6-1.3 1.1-2.1 1.7-3 2.1-6.1 4.3-6.4 8.4z" />
+            </clipPath>
             <filter
               id="countdownHourglassShadow"
-              x="7"
-              y="5"
-              width="50"
-              height="54"
+              x="-6"
+              y="-6"
+              width="76"
+              height="76"
               filterUnits="userSpaceOnUse"
               color-interpolation-filters="sRGB"
             >
@@ -890,6 +926,108 @@ onUnmounted(() => {
   width: 54px;
   height: 54px;
   overflow: visible;
+}
+
+/* 沙漏持续流动与 180° 上下翻转动画（周期 4.6s） */
+.hourglass-rotor {
+  transform-origin: 32px 32px;
+  animation: hourglass-flip 4.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.hourglass-sand-top {
+  animation: hourglass-sand-drain 4.6s linear infinite;
+}
+
+.hourglass-sand-bottom {
+  animation: hourglass-sand-fill 4.6s linear infinite;
+}
+
+.hourglass-sand-stream {
+  stroke-dasharray: 17;
+  animation: hourglass-sand-stream 4.6s linear infinite;
+}
+
+.hourglass-sand-neck {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hourglass-sand-neck 4.6s ease-in-out infinite;
+}
+
+@keyframes hourglass-flip {
+  0%,
+  80% {
+    transform: rotate(0deg);
+  }
+  96%,
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes hourglass-sand-drain {
+  0% {
+    transform: translateY(0);
+  }
+  74%,
+  100% {
+    transform: translateY(10.5px);
+  }
+}
+
+@keyframes hourglass-sand-fill {
+  0%,
+  5% {
+    transform: translateY(9.6px);
+  }
+  78%,
+  100% {
+    transform: translateY(-2.2px);
+  }
+}
+
+@keyframes hourglass-sand-stream {
+  0% {
+    stroke-dashoffset: 17;
+    opacity: 1;
+  }
+  6% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  72% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  78% {
+    stroke-dashoffset: -17;
+    opacity: 1;
+  }
+  79%,
+  100% {
+    stroke-dashoffset: -17;
+    opacity: 0;
+  }
+}
+
+@keyframes hourglass-sand-neck {
+  0%,
+  74% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  37% {
+    opacity: 0.85;
+    transform: scale(0.86);
+  }
+  80%,
+  96% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .countdown-main {
