@@ -42,7 +42,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * PUBLIC变更即时反映在Feed与地图，不维护另一个缓存或计数。
+ * RSS 与站点地图服务实现类，按公开文章的可见范围生成并缓存 XML。
+ * 每次生成使用同一只读事务，站点地图同时按条目数和编码后的字节数分页。
  */
 @Service
 @RequiredArgsConstructor
@@ -51,6 +52,7 @@ public class FeedServiceImpl implements IFeedService {
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
     private static final String OPEN = XML + "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">";
     private static final String CLOSE = "</urlset>";
+
     private final FeedMapper feedMapper;
     private final ArticleMapper articleMapper;
     private final ArticleAttachmentPolicy articleAttachmentPolicy;
@@ -60,22 +62,29 @@ public class FeedServiceImpl implements IFeedService {
     private final Clock clock;
 
     /**
-     * 生成最近二十篇公开文章的RSS订阅。
+     * 生成最近二十篇公开文章的 RSS 订阅，站点信息未公开或正文缺失时返回 503。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = CacheNames.RSS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public String rss() {
+        // 1. 检查站点信息是否公开，再读取频道标题和简介。
         String base = publicSiteProperties.base("blog").toString();
         BlogSiteConfig config = siteConfigMapper.selectById(SiteConfigKeys.SITE);
         if (config == null || config.getIsPublic() != SiteConfigKeys.PUBLIC) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.PUBLIC_SITE_CONFIG_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
+                    SiteMessages.PUBLIC_SITE_CONFIG_UNAVAILABLE);
         }
         JsonNode value = jsonMapper.readTree(config.getConfigValue());
+
+        // 2. 写入频道信息，所有文本统一转义。
         StringBuilder xml = new StringBuilder(XML).append(
                 "<rss version=\"2.0\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\"><channel>");
-        xml.append(tag("title", value.path("title").asString())).append(tag("link", base))
+        xml.append(tag("title", value.path("title").asString()))
+                .append(tag("link", base))
                 .append(tag("description", value.path("description").asString()));
+
+        // 3. 批量读取正文，按文章 ID 匹配，避免逐篇查询。
         List<BlogArticle> recent = feedMapper.recent(now());
         Map<Long, BlogArticleContent> contents = new HashMap<>();
         if (CollUtil.isNotEmpty(recent)) {
@@ -84,14 +93,22 @@ public class FeedServiceImpl implements IFeedService {
                 contents.put(item.getArticleId(), item);
             }
         }
+
+        // 4. 按文章查询顺序写入订阅条目，补全正文中的相对链接。
         for (BlogArticle row : recent) {
             String link = publicSiteProperties.articleUrl(row.getSlug());
-            xml.append("<item>").append(tag("title", row.getTitle())).append(tag("link", link))
-                    .append("<guid isPermaLink=\"true\">").append(escape(link)).append("</guid>")
-                    .append(tag("pubDate",
-                            DateTimeFormatter.RFC_1123_DATE_TIME.format(row.getPublishTime().atOffset(ZoneOffset.UTC))))
-                    .append(tag("description", row.getSummary()))
-                    .append(tag("content:encoded", articleHtml(row, contents.get(row.getArticleId()), link)))
+            xml.append("<item>")
+                    .append(tag("title", row.getTitle()))
+                    .append(tag("link", link))
+                    .append("<guid isPermaLink=\"true\">").append(escape(link)).append("</guid>");
+
+            String published = DateTimeFormatter.RFC_1123_DATE_TIME.format(row.getPublishTime().atOffset(ZoneOffset.UTC));
+            xml.append(tag("pubDate", published))
+                    .append(tag("description", row.getSummary()));
+
+            BlogArticleContent content = contents.get(row.getArticleId());
+            String html = articleHtml(row, content, link);
+            xml.append(tag("content:encoded", html))
                     .append("</item>");
         }
         return xml.append("</channel></rss>").toString();
@@ -139,24 +156,27 @@ public class FeedServiceImpl implements IFeedService {
 
         // 3. 单页或明确指定页码时返回具体 urlset，多页且未指定页码时返回 sitemapindex。
         if (wanted > pages.page) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.SITEMAP_PAGE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                    SiteMessages.SITEMAP_PAGE_NOT_FOUND);
         }
         if (requested != null || pages.page == 1) {
             return OPEN + pages.body + CLOSE;
         }
+
+        // 4. 多页索引中的链接直接指向后端站点地图接口。
         StringBuilder index = new StringBuilder(XML).append(
                 "<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
-        // 子图链接明确指向已存在的后端接口，不依赖额外的前端路由。
         for (int page = 1; page <= pages.page; page++) {
+            String location = publicSiteProperties.base("api").toString() + "/blog/sitemap.xml?page=" + page;
             index.append("<sitemap>")
-                    .append(tag("loc", publicSiteProperties.base("api").toString() + "/blog/sitemap.xml?page=" + page))
+                    .append(tag("loc", location))
                     .append("</sitemap>");
         }
         return index.append("</sitemapindex>").toString();
     }
 
     /**
-     * XML1.0不合法控制字符替换为替代符，再转义文本与属性特殊字符。
+     * 替换 XML 1.0 不允许的字符，再转义文本与属性中的特殊字符。
      */
     private static String escape(String value) {
         if (value == null) {
@@ -173,7 +193,8 @@ public class FeedServiceImpl implements IFeedService {
      */
     private String articleHtml(BlogArticle row, BlogArticleContent content, String link) {
         if (content == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, ArticleMessages.BODY_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
+                    ArticleMessages.BODY_UNAVAILABLE);
         }
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? content.getHtmlContent()
@@ -193,14 +214,14 @@ public class FeedServiceImpl implements IFeedService {
     }
 
     /**
-     * 所有来自资料表的文本都经过同一个XML编码。
+     * 转义文本并生成完整的 XML 元素。
      */
     private static String tag(String name, String value) {
         return "<" + name + ">" + escape(value) + "</" + name + ">";
     }
 
     /**
-     * 不依赖执行机器本地时区。
+     * 获取判断文章是否已发布的 UTC 时间。
      */
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -217,16 +238,18 @@ public class FeedServiceImpl implements IFeedService {
         private int count;
         private int bytes = OPEN.getBytes(StandardCharsets.UTF_8).length + CLOSE.length();
 
+        /** 指定需要保留正文的页码。 */
         private SitemapPages(int wanted) {
             this.wanted = wanted;
         }
 
         /**
-         * XML编码后的实际字节计入50MiB限制，不能按Java字符数估算。
+         * 追加一条网址，每页最多 50000 条，编码后不超过 50 MiB。
          */
         private void add(String link, LocalDateTime updated) {
-            String entry = "<url>" + tag("loc", link) + (updated == null ? "" : tag("lastmod",
-                    updated.atOffset(ZoneOffset.UTC).toString())) + "</url>";
+            String location = tag("loc", link);
+            String lastModified = updated == null ? "" : tag("lastmod", updated.atOffset(ZoneOffset.UTC).toString());
+            String entry = "<url>" + location + lastModified + "</url>";
             int size = entry.getBytes(StandardCharsets.UTF_8).length;
             if (count == 50000 || bytes + size > 50 * 1024 * 1024) {
                 page++;

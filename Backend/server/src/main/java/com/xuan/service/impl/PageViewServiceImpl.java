@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -36,7 +37,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 明细与文章累计阅读独立，清理不会修改文章。
+ * 浏览记录服务实现类，负责查询和清理浏览明细。
+ * 批量删除后清除公开统计缓存，文章累计阅读量保持不变。
  */
 @Service
 @RequiredArgsConstructor
@@ -48,14 +50,14 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
 
-    /** 删除访客时保留浏览记录并清空访客id。 */
+    /** 在删除访客的事务内清空访客 ID，保留浏览记录。 */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearVisitor(long visitorId) {
         pageViewMapper.clearVisitor(visitorId);
     }
 
-    /** 永久删除文章时保留浏览记录并清空文章id。 */
+    /** 在永久删除文章的事务内清空文章 ID，保留浏览记录。 */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearArticle(long articleId) {
@@ -68,28 +70,24 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogPageView> listViews(PageViewQueryDTO query) {
+        // 1. 检查查询权限、时间范围和页面路径。
         requireAdmin("query");
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
         if (query.getPagePath() != null && !query.getPagePath().equals(SitePathUtils.path(query.getPagePath()))) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_PAGE_VIEW_PATH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    TrafficMessages.INVALID_PAGE_VIEW_PATH);
         }
-        return PageResult.from(
-                pageViewMapper.viewPage(new Page<>(query.getPage(), query.getPageSize()), query, IdUtils.parse(query.getVisitorId()),
-                        IdUtils.parse(query.getUserId()), IdUtils.parse(query.getArticleId()), begin, end));
-    }
 
-    /**
-     * 查询与清理分别使用自己的ALL，不能借另一项权限扩大范围。
-     */
-    private void requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
-        }
+        // 2. 解析筛选条件，分页查询浏览记录。
+        Page<BlogPageView> page = new Page<>(query.getPage(), query.getPageSize());
+        Long visitorId = IdUtils.parse(query.getVisitorId());
+        Long userId = IdUtils.parse(query.getUserId());
+        Long articleId = IdUtils.parse(query.getArticleId());
+        IPage<BlogPageView> result = pageViewMapper.viewPage(page, query,
+                visitorId, userId, articleId, begin, end);
+        return PageResult.from(result);
     }
 
     /**
@@ -100,6 +98,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:view", permission = "blog:view:delete")
     @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
     public void deleteBatch(List<String> ids) {
+        // 1. 按 ID 升序处理，每次锁住操作者和目标记录后都要复核删除权限。
         List<Long> sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
             userMapper.lockById(sessionManager.currentUserId());
@@ -107,12 +106,27 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
             BlogPageView row = pageViewMapper.lockById(id);
             requireAdmin("delete");
             if (row == null) {
-                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.PAGE_VIEW_NOT_FOUND);
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                        TrafficMessages.PAGE_VIEW_NOT_FOUND);
             }
         }
+
+        // 2. 确认所有目标都存在后再批量删除浏览记录。
         for (long id : sorted) {
             pageViewMapper.deleteById(id);
         }
     }
 
+    /**
+     * 检查本次操作的全站权限，查询权限不能代替删除权限。
+     */
+    private void requireAdmin(String operation) {
+        long actor = userService.requireCurrent();
+        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
+        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
+                    AuthMessages.MANAGE_ALL_FORBIDDEN);
+        }
+    }
 }

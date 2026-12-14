@@ -27,7 +27,7 @@ import java.time.Clock;
 import java.util.List;
 
 /**
- * 在线入口只核验和签票，不写访客表、PV 或文章阅读。
+ * 签发在线统计票据，不写入访客记录、页面访问量或文章阅读量。
  */
 @Service
 @RequiredArgsConstructor
@@ -53,23 +53,29 @@ public class OnlineServiceImpl implements IOnlineService {
     @Override
     public OnlineTicketVO issueForSite(String expectedSiteCode, OnlineTicketCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
+        // 1. 拒绝通过当前端的接口为其他站点申请票据。
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
+                    ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
         }
+
+        // 2. 根据可信代理配置解析客户端 IP，供签票时限流。
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         return issue(request, origin, clientIp);
     }
 
     /**
-     * 生成一次性在线统计票据。
+     * 校验来源和登录状态，按 IP 和浏览器限流后签发一次性票据。
      */
     @Override
     public OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip) {
         // 1. 校验页面路径与所属站点来源是否匹配。
         if (request.getPagePath().contains("?") || request.getPagePath().contains("#")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PATH_WITH_QUERY_OR_FRAGMENT);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
+                    ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PATH_WITH_QUERY_OR_FRAGMENT);
         }
-        publicSiteProperties.requireSite(request.getSiteCode(), origin, SitePathUtils.path(request.getPagePath()));
+        publicSiteProperties.requireSite(request.getSiteCode(), origin,
+                SitePathUtils.path(request.getPagePath()));
 
         // 2. 已登录时校验当前会话并记录 Token 摘要与剩余有效期。
         String token = sessionManager.currentToken();
@@ -81,13 +87,14 @@ public class OnlineServiceImpl implements IOnlineService {
             sessionManager.requireActive(token, userId);
             long remaining = sessionManager.remainingSeconds(token);
             if (remaining <= 0) {
-                throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+                throw new BusinessException(HttpStatus.UNAUTHORIZED.value(),
+                        ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
             }
             tokenHash = TokenUtils.digest(token);
             expiresAt = clock.millis() + remaining * 1000;
         }
 
-        // 3. 按 IP 与浏览器维度限流后签发 30 秒有效的一次性票据。
+        // 3. 将站点、浏览器和可选的登录信息保存在同一张票据中。
         OnlineBinding binding = OnlineBinding.builder()
                 .siteCode(request.getSiteCode())
                 .origin(origin)
@@ -97,11 +104,18 @@ public class OnlineServiceImpl implements IOnlineService {
                 .tokenHash(tokenHash)
                 .expiresAt(expiresAt)
                 .build();
+
+        // 4. 分别限制同一 IP 和同一浏览器的申请次数。
         String prefix = authProperties.getRedisPrefix() + "rate:online:ticket:";
-        redisRateLimiter.hit(List.of(prefix + "ip:" + TokenUtils.digest(ip),
-                prefix + "browser:" + TokenUtils.digest(binding.browserKey())), 60, List.of(120, 30));
+        redisRateLimiter.hit(List.of(
+                        prefix + "ip:" + TokenUtils.digest(ip),
+                        prefix + "browser:" + TokenUtils.digest(binding.browserKey())),
+                60, List.of(120, 30));
+
+        // 5. 限流通过后签发 30 秒有效的一次性票据。
         return OnlineTicketVO.builder()
-                .ticket(onlineTicketStore.issue(jsonMapper.writeValueAsString(binding)))
+                .ticket(onlineTicketStore.issue(
+                        jsonMapper.writeValueAsString(binding)))
                 .expiresIn(30)
                 .build();
     }

@@ -335,7 +335,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<CommentNode> commentNodesByArticles(@Param("ids") List<Long> ids);
 
     /**
-     * 批量查询文章标签时的关联投影
+     * 批量查询返回的文章与标签关联记录。
      */
     @Getter
     @Setter

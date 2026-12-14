@@ -218,7 +218,7 @@ public class SubscriptionNotifier {
     }
 
     /**
-     * 将留言记录投影为可见性校验所需的最小节点信息。
+     * 从留言记录中提取检查可见性所需的节点信息。
      */
     private static MessageNode toNode(MessageRow row) {
         return MessageNode.builder()

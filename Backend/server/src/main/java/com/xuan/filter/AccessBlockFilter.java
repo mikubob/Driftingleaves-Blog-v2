@@ -65,7 +65,8 @@ public class AccessBlockFilter extends OncePerRequestFilter {
                 }
             }
         } catch (DataAccessException exception) {
-            reject(response, new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE));
+            reject(response, new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE));
             return;
         } catch (BusinessException exception) {
             reject(response, exception);

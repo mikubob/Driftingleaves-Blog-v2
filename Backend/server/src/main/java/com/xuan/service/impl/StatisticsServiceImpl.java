@@ -40,7 +40,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * 查询统计报表，按 UTC 日期统计时包含起止两天，明细 SQL 的时间范围包含开始时刻、不包含结束时刻。
+ * 统计报表服务实现类，提供公开统计和后台访问报表。
+ * 后台查询先检查权限、日期范围和请求频率，再读取缓存或查询数据库。
  */
 @Service
 @RequiredArgsConstructor
@@ -62,7 +63,9 @@ public class StatisticsServiceImpl implements IStatisticsService {
     @Cacheable(cacheNames = CacheNames.STATISTICS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PublicStatisticsVO publicStatistics() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        return statisticsMapper.publicStatistics(today.atStartOfDay(), today.plusDays(1).atStartOfDay(), now());
+        LocalDateTime lower = today.atStartOfDay();
+        LocalDateTime upper = today.plusDays(1).atStartOfDay();
+        return statisticsMapper.publicStatistics(lower, upper, now());
     }
 
     /**
@@ -73,7 +76,9 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
-        return adminStatisticsCache.overview(range.begin(), range.end(), range.lower(), range.upper(), query.getSiteCode(), now());
+
+        return adminStatisticsCache.overview(range.begin(), range.end(), range.lower(), range.upper(),
+                query.getSiteCode(), now());
     }
 
     /**
@@ -84,6 +89,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
+
         return adminStatisticsCache.viewTrend(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
     }
@@ -96,6 +102,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
+
         return adminStatisticsCache.visitorTrend(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
     }
@@ -108,6 +115,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
+
         return adminStatisticsCache.provinces(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
     }
@@ -120,6 +128,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
+
         return adminStatisticsCache.articles(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getLimit(), isHistorical(range));
     }
@@ -132,6 +141,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
         requireAdmin();
         Range range = range(query);
         limitReport();
+
         return adminStatisticsCache.referers(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), query.getLimit(), isHistorical(range));
     }
@@ -140,7 +150,8 @@ public class StatisticsServiceImpl implements IStatisticsService {
      * 判断统计结束日期是否早于今日 UTC，用于区分历史长缓存与实时短缓存。
      */
     private boolean isHistorical(Range range) {
-        return range.end().isBefore(LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
+        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
+        return range.end().isBefore(today);
     }
 
     /**
@@ -161,27 +172,34 @@ public class StatisticsServiceImpl implements IStatisticsService {
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:statistics:query"))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
+                    AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
     /**
-     * 检查统计日期范围，起止日期必须一起传，最多 10 年；结束于 9999 年时不向数据库传入 10000 年。
+     * 检查统计日期范围，起止日期必须一起传，最多 10 年；结束于 9999 年最后一天时不向数据库传入 10000 年。
      */
     private Range range(StatisticsQueryDTO query) {
         try {
+            // 1. 起止日期必须成对提供，省略时只统计 UTC 当天。
             if ((query.getBegin() == null) != (query.getEnd() == null)) {
                 throw new IllegalArgumentException();
             }
-            LocalDate begin = query.getBegin() == null ? LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC) : date(query.getBegin());
+            LocalDate begin = query.getBegin() == null
+                    ? LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)
+                    : date(query.getBegin());
             LocalDate end = query.getEnd() == null ? begin : date(query.getEnd());
             if (end.isBefore(begin) || !end.isBefore(begin.plusYears(10))) {
                 throw new IllegalArgumentException();
             }
+
+            // 2. 明细查询不包含结束时刻，最后一天取次日零点，最大日期不设上界。
             LocalDateTime upper = end.equals(LocalDate.of(9999, 12, 31)) ? null : end.plusDays(1).atStartOfDay();
             return new Range(begin, end, begin.atStartOfDay(), upper);
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_STATISTICS_DATE_RANGE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    TrafficMessages.INVALID_STATISTICS_DATE_RANGE);
         }
     }
 
@@ -207,7 +225,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     }
 
     /**
-     * 只在本次报表调用内部传递时间条件。
+     * 保存报表起止日期和明细查询的时间范围，日期包含首尾两天。
      */
     private record Range(LocalDate begin, LocalDate end, LocalDateTime lower, LocalDateTime upper) { }
 }

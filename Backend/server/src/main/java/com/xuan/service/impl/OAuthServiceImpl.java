@@ -32,7 +32,7 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * 第三方授权实现，平台身份验证和本站登录分别处理，授权流程只能用一次，失败后不恢复票据。
+ * 处理第三方登录和账号绑定，已消费的授权流程和结果票据在失败后也不恢复。
  */
 @Service
 @RequiredArgsConstructor
@@ -52,6 +52,7 @@ public class OAuthServiceImpl implements IOAuthService {
      * 生成第三方授权地址，创建 300 秒有效的一次性流程，记录浏览器、平台和操作。
      * 绑定时还要保存当前用户、原 Token 摘要和认证时间，不能自行指定目标用户。
      *
+     * @param side 发起授权的端
      * @param source 服务端启用的平台标识
      * @param operation 登录或绑定操作
      * @param browser HTTP 入口提供的浏览器随机标识，仅用于关联流程
@@ -62,8 +63,10 @@ public class OAuthServiceImpl implements IOAuthService {
         // 1. 先确认平台配置齐全，才能发起授权。
         oauthProviderClient.requireEnabled(source);
         if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.OAUTH_HTTPS_REQUIRED);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(),
+                    ErrorCode.NOT_FOUND, AuthMessages.OAUTH_HTTPS_REQUIRED);
         }
+
         Long userId = null;
         String tokenHash = null;
         long authenticatedAt = 0;
@@ -91,7 +94,10 @@ public class OAuthServiceImpl implements IOAuthService {
         // 4. JustAuth 的 state 缓存照常保留，另存 300 秒有效的本站一次性流程。
         String url = oauthProviderClient.authorize(source, state);
         redisOAuthStore.save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
-        return OAuthAuthorizeVO.builder().authorizationUrl(url).expiresIn(300).build();
+        return OAuthAuthorizeVO.builder()
+                .authorizationUrl(url)
+                .expiresIn(300)
+                .build();
     }
 
     /**
@@ -99,6 +105,7 @@ public class OAuthServiceImpl implements IOAuthService {
      * 流程可信时，成功生成 60 秒 ticket，失败跳固定错误页；流程不可信时直接报错。
      * 最后清理 JustAuth state，不恢复已使用的流程。
      *
+     * @param side 接收平台回调的端
      * @param source 回调路径中的平台标识
      * @param state 平台返回的流程随机值
      * @param code 平台授权码，取消或失败时可缺失
@@ -108,7 +115,7 @@ public class OAuthServiceImpl implements IOAuthService {
      */
     @Override
     public String callback(WebSession side, String source, String state, String code, String error, String browser) {
-        // 1. 读取并校验本站授权流程；跨端登记回调时仅转发回发起端。
+        // 1. 校验授权平台、发起站点和回调来源。
         String registeredPath = oauthProviderClient.callbackPath(source);
         String raw = redisOAuthStore.read("state", state);
         OAuthFlow flow = json.readValue(raw, OAuthFlow.class);
@@ -120,21 +127,30 @@ public class OAuthServiceImpl implements IOAuthService {
         if (!origin.startsWith("https://")) {
             throw RedisOAuthStore.invalid();
         }
+
+        // 1.1 跨端回调只能从平台登记的端转回发起端。
         if (!side.site().equals(flow.getSite())) {
             if (!registeredPath.startsWith("/api/v1/" + side.site() + "/")) {
                 throw RedisOAuthStore.invalid();
             }
-            // 登记回调只把请求转回发起端，由发起端检查浏览器 Cookie 后再换码。
-            UriComponentsBuilder redirect = UriComponentsBuilder.fromUriString(origin + "/api/v1/" + flow.getSite()
-                    + "/auth/oauth/" + source + "/callback").queryParam("state", state);
+
+            UriComponentsBuilder redirect = UriComponentsBuilder
+                    .fromUriString(origin + "/api/v1/" + flow.getSite()
+                            + "/auth/oauth/" + source + "/callback")
+                    .queryParam("state", state);
             if (error != null) {
                 return redirect.queryParam("error", "denied").build().toUriString();
             }
             if (code != null) {
-                return redirect.queryParam("code", "{code}").encode().buildAndExpand(code).toUriString();
+                return redirect.queryParam("code", "{code}")
+                        .encode()
+                        .buildAndExpand(code)
+                        .toUriString();
             }
             return redirect.build().toUriString();
         }
+
+        // 1.2 回到发起端后核对浏览器，防止其他浏览器消费流程。
         requireBrowser(flow.getBrowserHash(), browser);
         String complete = origin + "/oauth/complete";
 
@@ -145,13 +161,15 @@ public class OAuthServiceImpl implements IOAuthService {
 
         // 3. 换码前先一次性消费本站流程，并发或重放不能再调一次平台。
         redisOAuthStore.consume("state", state, raw);
+
         try {
             // 4. 平台取消也要消耗这次流程，失败后重新发起。
             if (error != null) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "OAUTH_DENIED", AuthMessages.OAUTH_CANCELLED);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
+                        "OAUTH_DENIED", AuthMessages.OAUTH_CANCELLED);
             }
 
-            // 5. 由平台验证授权码并校验返回的第三方身份，异常只转成去掉敏感信息的业务错误。
+            // 5. 向平台换取身份，数据访问异常交给外层处理，其他异常统一返回平台错误。
             OAuthProviderClient.Identity identity;
             try {
                 identity = oauthProviderClient.verify(source, state, code);
@@ -161,13 +179,15 @@ public class OAuthServiceImpl implements IOAuthService {
                 Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
                 LOGGER.log(System.Logger.Level.WARNING, "第三方授权验证失败，平台={0}，异常类型={1}，原因类型={2}",
                         source, exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
-                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(), "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_FAILED);
+                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
+                        "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_FAILED);
             }
 
-            // 合法 uuid 原样保留，不能去空白或改大小写。
+            // 5.1 校验平台用户标识，保留原始大小写和空白。
             if (identity == null || StrUtil.nullToEmpty(identity.uuid()).isBlank()
                     || identity.uuid().codePointCount(0, identity.uuid().length()) > 255) {
-                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(), "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_IDENTITY_INVALID);
+                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
+                        "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_IDENTITY_INVALID);
             }
 
             // 6. 取得平台身份时记下认证时间，再执行本站身份识别或绑定事务。
@@ -216,9 +236,9 @@ public class OAuthServiceImpl implements IOAuthService {
      * 绑定必须携带发起时的同一枚有效 Token；登录时在用户锁内重新检查绑定再创建会话。
      * 失败或响应丢失时都不恢复票据。
      *
+     * @param side 发起授权的端，由兑换接口确定
      * @param ticket 固定完成页交回的一次性结果票据
      * @param browser 当前浏览器 Cookie 中的随机标识
-     * @param side 发起授权的端，由兑换接口确定
      * @param expectedUserId 页面预期账号，仅用于核对 BIND
      * @return LOGIN 的本站会话结果，或 BIND 的绑定结果
      */
@@ -254,13 +274,17 @@ public class OAuthServiceImpl implements IOAuthService {
 
         // 4. 登录在用户锁内重查绑定并发会话，绑定只核对身份、返回绑定结果。
         if (result.getOperation() == Operation.LOGIN) {
-            return userService.loginOAuth(result.getUserId(), result.getSource(), result.getUuid(), result.getAuthenticatedAt(),
-                    side.timeoutSeconds());
+            return userService.loginOAuth(result.getUserId(), result.getSource(),
+                    result.getUuid(), result.getAuthenticatedAt(), side.timeoutSeconds());
         }
         if (userService.requireCurrent() != result.getUserId()) {
             throw RedisOAuthStore.invalid();
         }
-        return OAuthBindResultVO.builder().operation("BIND").binding(result.getBinding()).build();
+
+        return OAuthBindResultVO.builder()
+                .operation("BIND")
+                .binding(result.getBinding())
+                .build();
     }
 
     /**

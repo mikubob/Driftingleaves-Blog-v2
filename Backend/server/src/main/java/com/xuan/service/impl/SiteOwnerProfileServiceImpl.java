@@ -36,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.Arrays;
 
 /**
- * 展示联系信息独立维护，不能从登录邮箱自动补全。
+ * 站长资料服务实现类，管理公开资料和头像引用，展示邮箱独立于登录邮箱。
+ * 首次保存时通过管理保护行锁避免并发插入。
  */
 @Service
 @RequiredArgsConstructor
@@ -58,7 +59,10 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     @Cacheable(cacheNames = CacheNames.HOME, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public SiteOwnerProfilePublicVO publicProfile() {
         SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
-        return row == null ? null : SiteOwnerProfilePublicVO.builder()
+        if (row == null) {
+            return null;
+        }
+        return SiteOwnerProfilePublicVO.builder()
                 .nickname(row.getNickname())
                 .tagline(row.getTagline())
                 .description(row.getDescription())
@@ -77,7 +81,8 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<SiteOwnerProfile> detail() {
         requireAdmin("query");
-        return profile(siteOwnerProfileMapper.selectById(1L));
+        SiteOwnerProfile saved = siteOwnerProfileMapper.selectById(1L);
+        return profile(saved);
     }
 
     /**
@@ -88,13 +93,16 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     @OperationLog(type = OperationLogType.UPDATE, target = "home:profile", permission = "site:ownerProfile:update")
     @CacheEvict(cacheNames = CacheNames.HOME, allEntries = true)
     public ResourceVersion<SiteOwnerProfile> replace(SiteOwnerProfileWriteDTO request, String revision) {
-        // 1. 校验展示链接格式，并锁定管理保护检查点以串行首次初始化。
-        if (!UrlPolicy.valid(request.getAvatar()) || !UrlPolicy.valid(request.getWebsite()) || !UrlPolicy.valid(
-                request.getGithubUrl())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_OWNER_DISPLAY_URL);
+        // 1. 校验展示链接，再锁住管理保护行，避免并发创建站长资料。
+        if (!UrlPolicy.valid(request.getAvatar())
+                || !UrlPolicy.valid(request.getWebsite())
+                || !UrlPolicy.valid(request.getGithubUrl())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.INVALID_OWNER_DISPLAY_URL);
         }
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.PROTECTION_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
+                    SiteMessages.PROTECTION_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("update");
 
@@ -103,9 +111,10 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         requireAdmin("update");
         SiteOwnerProfile row = siteOwnerProfileMapper.lockProfile();
         requireAdmin("update");
-        RevisionUtils.check(profile(row).getRevision(), revision);
+        String currentRevision = profile(row).getRevision();
+        RevisionUtils.check(currentRevision, revision);
 
-        // 3. 首次保存执行插入，已有记录执行完整替换，返回最新资料与版本。
+        // 3. 首次保存执行插入，已有记录执行完整替换。
         boolean create = row == null;
         if (create) {
             row = new SiteOwnerProfile();
@@ -124,19 +133,23 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         } else {
             siteOwnerProfileMapper.replace(row);
         }
+
+        // 4. 同步头像引用，回查最新资料和版本。
         fileReferences.images("OWNER", 1L, row.getAvatar());
-        return profile(siteOwnerProfileMapper.selectById(1L));
+        SiteOwnerProfile saved = siteOwnerProfileMapper.selectById(1L);
+        return profile(saved);
     }
 
     /**
-     * 锁等待后重新检查原会话、启用身份和本次操作的ALL。
+     * 检查会话、账号状态及本次操作的全站权限，等待锁后重新检查。
      */
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "site:ownerProfile:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
+                    AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -147,6 +160,8 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
         Object value = row == null ? null : Arrays.asList(row.getNickname(), row.getTagline(),
                 row.getDescription(), row.getAvatar(), row.getWebsite(), row.getPublicEmail(), row.getGithubUrl(),
                 row.getLocation());
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(value)) + "\"");
+        String json = jsonMapper.writeValueAsString(value);
+        String revision = "\"" + TokenUtils.digest(json) + "\"";
+        return new ResourceVersion<>(row, revision);
     }
 }

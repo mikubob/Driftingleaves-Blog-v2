@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import java.security.SecureRandom;
 
 /**
- * 验证码服务实现类
+ * 生成图形和算术验证码，将答案保存在 Redis 中。
  */
 @Slf4j
 @Service
@@ -27,13 +27,17 @@ public class CaptchaServiceImpl implements ICaptchaService {
     /**
      * 生成登录图形验证码，验证码答案只保存在 Redis 中。
      *
+     * @param mobile 是否为手机端生成验证码
      * @return 图形验证码结果
      */
     @Override
     public CaptchaVO createCaptcha(boolean mobile) {
+        // 1. 从同一个验证码中取得图片和答案。
         CircleCaptcha captcha = CaptchaUtils.create();
         String image = captcha.getImageBase64Data();
         String code = captcha.getCode();
+
+        // 2. 按手机端或网页端保存答案，响应只包含标识、图片和有效期。
         String captchaId = mobile ? captchaStore.issueMobile(code) : captchaStore.issue(code);
         return CaptchaVO.builder()
                 .captchaId(captchaId)
@@ -49,17 +53,19 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     @Override
     public ArithmeticCaptchaVO createArithmeticCaptcha() {
+        // 1. 随机选择两个操作数和运算符。
         int left = RANDOM.nextInt(9) + 1;
         int right = RANDOM.nextInt(9) + 1;
         int operation = RANDOM.nextInt(3);
 
-        // 减法保证结果为非负数。
+        // 1.1 减法先把较大的数放在左边，避免产生负数。
         if (operation == 1 && left < right) {
             int previous = left;
             left = right;
             right = previous;
         }
 
+        // 2. 按选定的运算符计算答案。
         String operator;
         int answer;
         if (operation == 0) {
@@ -73,6 +79,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
             answer = left * right;
         }
 
+        // 3. 答案存入 Redis，客户端只收到题目、标识和有效期。
         String question = left + " " + operator + " " + right + " = ?";
         String captchaId = captchaStore.issueArithmetic(answer);
         return ArithmeticCaptchaVO.builder()

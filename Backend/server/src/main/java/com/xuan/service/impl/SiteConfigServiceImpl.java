@@ -44,12 +44,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 配置行和评论创建共用锁，不加缓存，保存后下一个评论直接读取新策略。
+ * 站点配置服务实现类，管理站点信息、评论和留言开关。
+ * 公开站点信息使用缓存，修改评论策略时与新增评论共用配置行锁。
  */
 @Service
 @RequiredArgsConstructor
 public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSiteConfig> implements ISiteConfigService {
+
     private static final Set<String> KEYS = Set.of(SiteConfigKeys.SITE, SiteConfigKeys.COMMENT, SiteConfigKeys.MESSAGE);
+
     private final SiteConfigMapper siteConfigMapper;
     private final UserMapper userMapper;
     private final IUserService userService;
@@ -59,7 +62,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     private final FileReferences fileReferences;
 
     /**
-     * SQL 同时限制 site 与公开标记，不会因为错误公开 comment 而暴露审核策略。
+     * 只返回标记为公开的站点信息，防止泄露审核策略。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -69,7 +72,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     }
 
     /**
-     * 后台只能列出三个白名单键，SELF 对这个全站资源同样有效。
+     * 查询白名单内的三类配置，具有查询权限的账号均可查看。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -86,11 +89,13 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     public ConfigProfileVO detail(String key) {
         requireAdmin("query");
         requireKey(key);
-        return profile(requireConfig(siteConfigMapper.selectById(key)));
+        BlogSiteConfig row = siteConfigMapper.selectById(key);
+        row = requireConfig(row);
+        return profile(row);
     }
 
     /**
-     * 先锁操作者、再锁配置；评论新增也要此行锁，开关变更不会越过正在提交的评论。
+     * 更新指定配置，版本校验、配置写入和图片引用同步在同一事务内完成。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -101,21 +106,28 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
             @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'")
     })
     public ConfigProfileVO update(String key, ConfigWriteDTO request, String revision) {
+        // 1. 锁住操作者，检查更新权限和配置键。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
         requireKey(key);
+
+        // 2. 等待配置锁期间会话或权限可能失效，拿到锁后重新检查，再核对版本。
         BlogSiteConfig row = siteConfigMapper.lockByKey(key);
-        // 等待期间权限和原 Token 可能失效，拿到配置锁后重新检查。
         requireAdmin("update");
         row = requireConfig(row);
         checkRevision(row, revision);
+
+        // 3. 按配置类型校验字段和公开范围，再保存配置。
         Map<String, Object> value = policy(key, request.getConfigValue(), request.getIsPublic());
         row.setConfigValue(jsonMapper.writeValueAsString(value));
         row.setDescription(request.getDescription());
         row.setIsPublic(request.getIsPublic());
         siteConfigMapper.updateConfig(row);
+
+        // 4. 同步图片引用，再回查配置和版本。
         fileReferences.images("CONFIG", key, row.getConfigValue());
-        return profile(siteConfigMapper.selectById(key));
+        BlogSiteConfig saved = siteConfigMapper.selectById(key);
+        return profile(saved);
     }
 
     /**
@@ -129,20 +141,22 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     }
 
     /**
-     * 不查任意数据库配置键，未知键统一404。
+     * 检查配置键是否在白名单内，未知键返回 404。
      */
     private void requireKey(String key) {
         if (!KEYS.contains(key)) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.CONFIG_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                    SiteMessages.CONFIG_NOT_FOUND);
         }
     }
 
     /**
-     * 初始化配置缺失不能通过 PUT 偷偷新建。
+     * 要求配置已存在，更新时不补建缺失的配置。
      */
     private BlogSiteConfig requireConfig(BlogSiteConfig row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.CONFIG_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                    SiteMessages.CONFIG_NOT_FOUND);
         }
         return row;
     }
@@ -152,8 +166,10 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private Map<String, Object> policy(String key, Map<String, Object> value, int isPublic) {
         // 1. 限制单条配置 JSON 总大小不超过 16 KiB。
-        if (jsonMapper.writeValueAsString(value).getBytes(StandardCharsets.UTF_8).length > SiteConfigKeys.MAX_JSON_BYTES) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.CONFIG_TOO_LARGE);
+        String json = jsonMapper.writeValueAsString(value);
+        if (json.getBytes(StandardCharsets.UTF_8).length > SiteConfigKeys.MAX_JSON_BYTES) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.CONFIG_TOO_LARGE);
         }
 
         // 2. 按配置键校验白名单字段与类型，并按固定顺序组装有序 Map。
@@ -166,29 +182,36 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
             result.put("description", text(SiteMessages.SITE_DESCRIPTION, value.get("description"), 0, 500));
             result.put("icp", text(SiteMessages.ICP_RECORD, value.get("icp"), 0, 100));
             result.put("publicSecurityRecord", text(SiteMessages.PUBLIC_SECURITY_RECORD, value.get("publicSecurityRecord"), 0, 100));
+
+            // 2.1 建站日期允许留空，填写时同时校验格式和日期是否存在。
             Object date = value.get("startDate");
             if (date != null) {
                 String parsed = text(SiteMessages.SITE_START_DATE, date, 10, 10);
                 try {
                     if (!parsed.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(parsed).getYear() < 1) {
-                        throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_START_DATE_FORMAT);
+                        throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                                SiteMessages.INVALID_START_DATE_FORMAT);
                     }
                 } catch (DateTimeParseException exception) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_START_DATE);
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                            SiteMessages.INVALID_START_DATE);
                 }
                 date = parsed;
             }
             result.put("startDate", date);
         } else {
+            // 2.2 评论和留言配置只允许保存两个布尔开关，且必须为私有。
             if (isPublic != SiteConfigKeys.PRIVATE) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.PRIVATE_DISCUSSION_CONFIG);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                        SiteMessages.PRIVATE_DISCUSSION_CONFIG);
             }
             if (!value.keySet().equals(Set.of(SiteConfigKeys.ENABLED, SiteConfigKeys.REVIEW_REQUIRED))) {
                 throw invalid();
             }
             if (!(value.get(SiteConfigKeys.ENABLED) instanceof Boolean)
                     || !(value.get(SiteConfigKeys.REVIEW_REQUIRED) instanceof Boolean)) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_DISCUSSION_SWITCH);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                        SiteMessages.INVALID_DISCUSSION_SWITCH);
             }
             result.put(SiteConfigKeys.ENABLED, value.get(SiteConfigKeys.ENABLED));
             result.put(SiteConfigKeys.REVIEW_REQUIRED, value.get(SiteConfigKeys.REVIEW_REQUIRED));
@@ -201,18 +224,20 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private String text(String name, Object value, int min, int max) {
         if (!(value instanceof String text)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.REQUIRED_TEXT.formatted(name));
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.REQUIRED_TEXT.formatted(name));
         }
         String clean = text.strip();
         int length = clean.codePointCount(0, clean.length());
         if (length < min || length > max) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.TEXT_LENGTH_RANGE.formatted(name, min, max));
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.TEXT_LENGTH_RANGE.formatted(name, min, max));
         }
         return clean;
     }
 
     /**
-     * 数据库配置损坏时明确503，不能返回空对象或默认开启；错误里不带原始配置。
+     * 解析并校验已保存的配置，损坏时返回 503，避免泄露原始配置。
      */
     private ConfigVO view(BlogSiteConfig row) {
         try {
@@ -228,7 +253,8 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
                     .updateTime(row.getUpdateTime())
                     .build();
         } catch (JacksonException | BusinessException exception) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.SITE_CONFIG_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
+                    SiteMessages.SITE_CONFIG_UNAVAILABLE);
         }
     }
 
@@ -237,19 +263,20 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     private ConfigProfileVO profile(BlogSiteConfig row) {
         ConfigVO value = view(row);
-        String digest = jsonMapper.writeValueAsString(Arrays.asList(value.getConfigKey(), value.getConfigValue(),
-                value.getDescription(), value.getIsPublic()));
+        String json = jsonMapper.writeValueAsString(Arrays.asList(
+                value.getConfigKey(), value.getConfigValue(), value.getDescription(), value.getIsPublic()));
         return ConfigProfileVO.builder()
                 .config(value)
-                .revision("\"" + TokenUtils.digest(digest) + "\"")
+                .revision("\"" + TokenUtils.digest(json) + "\"")
                 .build();
     }
 
     /**
-     * 权限和目标检查后再查版本，同目标更新也不能绕过旧版本。
+     * 用锁内读取的配置校验版本，防止覆盖其他人的修改。
      */
     private void checkRevision(BlogSiteConfig row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, SiteMessages.CONFIG_REVISION_CONFLICT);
+        String currentRevision = profile(row).getRevision();
+        RevisionUtils.check(currentRevision, revision, SiteMessages.CONFIG_REVISION_CONFLICT);
     }
 
     /**

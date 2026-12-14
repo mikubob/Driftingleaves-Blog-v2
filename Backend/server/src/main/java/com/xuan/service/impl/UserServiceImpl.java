@@ -875,7 +875,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private Map<Long, SysUser> lockAdminTargets(List<BatchItemDTO> items, String permission) {
         // 1. 锁定管理员保护检查点，并将操作者与全部目标用户按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         Set<Long> ids = new TreeSet<>();
         for (BatchItemDTO item : items) {
@@ -924,7 +925,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private SysUser lockAdminTarget(long userId, String permission) {
         // 1. 先拿管理员保护锁，防止并发修改绕过最后管理员检查。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
 
         // 2. 操作者与目标可能是同一人，按 ID 去重并升序加锁。

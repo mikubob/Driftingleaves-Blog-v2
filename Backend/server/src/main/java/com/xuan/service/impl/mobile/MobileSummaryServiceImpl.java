@@ -35,21 +35,25 @@ public class MobileSummaryServiceImpl implements IMobileSummaryService {
     private final MobileReviewMapper mobileReviewMapper;
     private final Clock clock;
 
-    /** 使用同一数据库快照读取待审总数和提醒窗口。 */
+    /** 在同一只读事务中查询当天访问量、待审总数和待审队列首页记录。 */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MobileSummaryVO summary() {
+        // 1. 获取当前账号的权限，以同一个 UTC 时间确定统计日期。
         long userId = userService.requireCurrent();
         Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
         LocalDateTime asOf = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         LocalDate statisticsDate = asOf.toLocalDate();
 
+        // 2. 只有能查询全站统计的账号才返回当天访问量。
         String pageViewCount = null;
         if (DataScope.ALL.equals(scopes.get("blog:statistics:query"))) {
             pageViewCount = mobileStatisticsMapper.pageViewCount(
-                    statisticsDate.atStartOfDay(), statisticsDate.plusDays(1).atStartOfDay(), null);
+                    statisticsDate.atStartOfDay(),
+                    statisticsDate.plusDays(1).atStartOfDay(), null);
         }
 
+        // 3. 评论按可审核范围查询，仅限本人时按文章作者筛选。
         String commentScope = MobileReviewScope.comments(scopes);
         IPage<PendingItem> comments = null;
         if (commentScope != null) {
@@ -57,16 +61,20 @@ public class MobileSummaryServiceImpl implements IMobileSummaryService {
             comments = mobileReviewMapper.pendingCommentWindow(new Page<>(1, WINDOW_SIZE), author);
         }
 
+        // 4. 留言查询和审核权限都覆盖全部留言时才读取待审记录。
         boolean canReviewMessages = MobileReviewScope.canReviewMessages(scopes);
         IPage<PendingItem> messages = null;
         if (canReviewMessages) {
             messages = mobileReviewMapper.pendingMessageWindow(new Page<>(1, WINDOW_SIZE));
         }
 
+        // 5. 无权查看的统计项保留空值，与待审数量为零区分。
         return new MobileSummaryVO(userId, asOf, statisticsDate, pageViewCount,
-                commentScope, comments == null ? null : Long.toString(comments.getTotal()),
+                commentScope,
+                comments == null ? null : Long.toString(comments.getTotal()),
                 comments == null ? null : comments.getRecords(),
-                canReviewMessages ? DataScope.ALL : null, messages == null ? null : Long.toString(messages.getTotal()),
+                canReviewMessages ? DataScope.ALL : null,
+                messages == null ? null : Long.toString(messages.getTotal()),
                 messages == null ? null : messages.getRecords());
     }
 }

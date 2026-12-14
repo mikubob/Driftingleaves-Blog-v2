@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 
 /**
- * 前端 404 上报服务实现类
+ * 校验前端 404 上报请求，按客户端 IP 统计次数。
  */
 @Slf4j
 @Service
@@ -31,22 +31,28 @@ public class NotFoundServiceImpl implements INotFoundService {
     private final PublicSiteProperties publicSiteProperties;
 
     /**
-     * 上报前端 404 访问记录，先核验请求来源和空请求约束，再记录可信客户端 IP。
+     * 检查站点来源和空请求要求，通过后才累计 404 次数。
      *
      * @param request 当前 HTTP 请求
      * @throws IOException 读取请求流失败时抛出
      */
     @Override
     public void report(HttpServletRequest request) throws IOException {
+        // 1. 按接口路径确定站点，只接受该站点发起的上报。
         WebSession side = WebSession.forPath(request.getServletPath());
         String expectedOrigin = publicSiteProperties.origin(side.site());
         if (!expectedOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, TrafficMessages.NOT_FOUND_REPORT_ORIGIN_FORBIDDEN);
-        }
-        if (request.getQueryString() != null || request.getInputStream().read() != -1) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.NOT_FOUND_REPORT_INPUT_NOT_ALLOWED);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(),
+                    ErrorCode.FORBIDDEN, TrafficMessages.NOT_FOUND_REPORT_ORIGIN_FORBIDDEN);
         }
 
+        // 2. 上报请求不能包含查询参数或请求体。
+        if (request.getQueryString() != null || request.getInputStream().read() != -1) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
+                    ErrorCode.VALIDATION_ERROR, TrafficMessages.NOT_FOUND_REPORT_INPUT_NOT_ALLOWED);
+        }
+
+        // 3. 根据可信代理配置解析客户端 IP，再累计该 IP 的 404 次数。
         String clientIp = IpUtils.clientIp(request, authProperties.getTrustedProxies());
         notFoundRateLimiter.record(clientIp);
     }

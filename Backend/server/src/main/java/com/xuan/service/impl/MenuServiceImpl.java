@@ -208,7 +208,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         requireAdmin("sys:menu:delete");
         List<BatchItemDTO> sorted = BatchUtils.sorted(items);
@@ -249,7 +250,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         requireAdmin("sys:menu:update");
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
@@ -330,7 +332,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private Map<Long, SysMenu> lockStructure(Long menuId) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
         }
         Map<Long, SysMenu> nodes = new LinkedHashMap<>();
         menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));

@@ -32,7 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 认证与第三方授权协调服务实现类
+ * 处理注册、登录和第三方授权，按请求端校验验证码与会话。
  */
 @Slf4j
 @Service
@@ -77,14 +77,15 @@ public class AuthServiceImpl implements IAuthService {
         return login(body, request, side.timeoutSeconds(), false);
     }
 
-    /** 校验手机验证码，再按后台权限签发手机会话。 */
+    /** 校验手机端图形验证码，再按后台权限签发手机会话。 */
     @Override
     public LoginSession mobileLogin(LoginDTO body, HttpServletRequest request) {
         return login(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
     }
 
-    /** 按请求端消费验证码，账密校验和失败计数共用同一流程。 */
-    private LoginSession login(LoginDTO body, HttpServletRequest request, int timeoutSeconds, boolean mobile) {
+    /** 校验本端图形验证码和账号密码，仅凭据错误时累计登录失败次数。 */
+    private LoginSession login(LoginDTO body, HttpServletRequest request,
+            int timeoutSeconds, boolean mobile) {
         // 1. 先检查失败次数是否超限，再校验图形验证码。
         authRateLimiter.checkLogin(request, body.getUsername());
         verifyCaptcha(request, mobile);
@@ -117,12 +118,15 @@ public class AuthServiceImpl implements IAuthService {
         sendAdminEmailCode(body, request, true);
     }
 
-    /** 网页和手机共用后台邮箱发码规则，分别校验本端图形验证码。 */
-    private void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request, boolean mobile) {
+    /** 发送后台邮箱验证码，网页端和手机端分别校验各自的图形验证码。 */
+    private void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request,
+            boolean mobile) {
+        // 1. 先检查登录失败次数和本端图形验证码，再检查邮箱发送频率。
         authRateLimiter.checkLogin(request, body.getEmail());
         verifyCaptcha(request, mobile);
         authRateLimiter.email(request, body.getEmail());
 
+        // 2. 仅凭据错误计入登录失败次数，其他异常直接抛出。
         try {
             userService.sendAdminEmailCode(body);
         } catch (BusinessException exception) {
@@ -141,8 +145,11 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public void sendBlogEmailCode(EmailCodeDTO body, HttpServletRequest request) {
+        // 1. 校验图形验证码后再检查邮箱发送频率。
         verifyCaptcha(request);
         authRateLimiter.email(request, body.getEmail());
+
+        // 2. 按博客端请求的用途发送验证码。
         userService.sendEmailCode(body);
     }
 
@@ -165,15 +172,19 @@ public class AuthServiceImpl implements IAuthService {
         return emailLogin(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
     }
 
-    /** 按端校验图形验证码，邮箱登录共用失败计数流程。 */
-    private LoginSession emailLogin(EmailLoginDTO body, HttpServletRequest request, int timeoutSeconds, boolean mobile) {
+    /** 校验本端图形验证码，按邮箱累计登录失败次数。 */
+    private LoginSession emailLogin(EmailLoginDTO body, HttpServletRequest request,
+            int timeoutSeconds, boolean mobile) {
+        // 1. 检查邮箱登录失败次数，再校验本端图形验证码。
         authRateLimiter.checkLogin(request, body.getEmail());
         verifyCaptcha(request, mobile);
 
+        // 2. 凭据错误和邮箱验证码无效都计入登录失败次数。
         try {
             return userService.loginEmail(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if ("AUTH_FAILED".equals(exception.getCode()) || ErrorCode.EMAIL_CODE_INVALID.equals(exception.getCode())) {
+            if ("AUTH_FAILED".equals(exception.getCode())
+                    || ErrorCode.EMAIL_CODE_INVALID.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
             throw exception;
@@ -196,11 +207,18 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public List<ProviderVO> listProviders(WebSession side) {
+        // 1. 按当前站点筛选已启用的平台。
         List<OAuthProviderClient.Provider> enabledProviders = oauthProviderClient.providers(side.site());
+
+        // 2. 只返回平台标识和展示名称。
         List<ProviderVO> result = new ArrayList<>(enabledProviders.size());
         for (OAuthProviderClient.Provider provider : enabledProviders) {
-            result.add(ProviderVO.builder().source(provider.source()).displayName(provider.displayName()).build());
+            result.add(ProviderVO.builder()
+                    .source(provider.source())
+                    .displayName(provider.displayName())
+                    .build());
         }
+
         return result;
     }
 
@@ -217,12 +235,13 @@ public class AuthServiceImpl implements IAuthService {
     @Override
     public OAuthAuthorizeSession authorize(WebSession side, String source, OAuthAuthorizeDTO body,
             HttpServletRequest request, String browser) {
-        // 1. 绑定操作需要核对后台认证和页面预期账号。
+        // 1. 绑定时核对页面预期账号，后台还需检查认证状态。
         if (body.getOperation() == OAuthAuthorizeDTO.Operation.BIND) {
             if (side == WebSession.ADMIN) {
                 sessionManager.requireAdminAuthentication();
             }
-            WebSession.requireExpectedUser(request.getHeader(WebSession.EXPECTED_USER), sessionManager.currentUserId());
+            WebSession.requireExpectedUser(request.getHeader(WebSession.EXPECTED_USER),
+                    sessionManager.currentUserId());
         }
 
         // 2. 复用合法浏览器标识，缺失或格式无效时重新生成。
@@ -238,7 +257,10 @@ public class AuthServiceImpl implements IAuthService {
         }
 
         OAuthAuthorizeVO authorizeVO = oauthService.authorize(side, source, body.getOperation(), browserId);
-        return OAuthAuthorizeSession.builder().authorize(authorizeVO).browserId(browserId).build();
+        return OAuthAuthorizeSession.builder()
+                .authorize(authorizeVO)
+                .browserId(browserId)
+                .build();
     }
 
     /**
@@ -253,7 +275,8 @@ public class AuthServiceImpl implements IAuthService {
      * @return 固定完成页跳转地址
      */
     @Override
-    public String callback(WebSession side, String source, String state, String code, String error, String browser) {
+    public String callback(WebSession side, String source, String state,
+            String code, String error, String browser) {
         return oauthService.callback(side, source, state, code, error, browser);
     }
 
@@ -268,7 +291,10 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public Object exchange(WebSession side, OAuthExchangeDTO body, HttpServletRequest request, String browser) {
+        // 1. 兑换前按 IP 和可用的浏览器标识限流。
         authRateLimiter.oauth(request, browser);
+
+        // 2. 将页面预期账号交给授权服务，绑定时核对原会话。
         String expectedUserId = request.getHeader(WebSession.EXPECTED_USER);
         return oauthService.exchange(side, body.getTicket(), browser, expectedUserId);
     }
@@ -277,16 +303,20 @@ public class AuthServiceImpl implements IAuthService {
      * 从请求头读取并校验图形验证码。
      *
      * @param request 当前 HTTP 请求
+     * @param mobile 是否使用手机端图形验证码
      */
     private void verifyCaptcha(HttpServletRequest request, boolean mobile) {
         if (mobile) {
-            captchaStore.verifyMobile(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
+            captchaStore.verifyMobile(request.getHeader("X-Captcha-Id"),
+                    request.getHeader("X-Captcha-Code"));
             return;
         }
         verifyCaptcha(request);
     }
 
+    /** 读取请求头并校验网页端图形验证码。 */
     private void verifyCaptcha(HttpServletRequest request) {
-        captchaStore.verify(request.getHeader("X-Captcha-Id"), request.getHeader("X-Captcha-Code"));
+        captchaStore.verify(request.getHeader("X-Captcha-Id"),
+                request.getHeader("X-Captcha-Code"));
     }
 }

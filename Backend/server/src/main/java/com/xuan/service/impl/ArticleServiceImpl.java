@@ -188,8 +188,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Caching(cacheable = {
-            @Cacheable(cacheNames = CacheNames.ARTICLES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", condition = "#query.keyword == null && #query.page <= 10 && #query.pageSize <= 20"),
-            @Cacheable(cacheNames = CacheNames.SEARCH, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", condition = "#query.keyword != null && #query.page <= 3 && #query.pageSize <= 20")
+            @Cacheable(cacheNames = CacheNames.ARTICLES,
+                    key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
+                    condition = "#query.keyword == null && #query.page <= 10 && #query.pageSize <= 20"),
+            @Cacheable(cacheNames = CacheNames.SEARCH,
+                    key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
+                    condition = "#query.keyword != null && #query.page <= 3 && #query.pageSize <= 20")
     })
     public PageResult<ArticlePublicVO> cachedPublicArticles(ArticleQueryDTO query) {
         PageResult<ArticlePublicVO> page = loadPublicArticles(query);
@@ -323,7 +327,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * 缓存公开文章详情中不随互动变化的内容，每次请求仍重新检查文章公开状态和正文，并查询当前互动数。
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.ARTICLE_DETAIL, key = "T(com.xuan.utils.TokenUtils).digest(#row.slug + ':' + #row.articleId + ':' + #markdown + ':' + #row.coverUrl)")
+    @Cacheable(cacheNames = CacheNames.ARTICLE_DETAIL,
+            key = "T(com.xuan.utils.TokenUtils).digest(#row.slug + ':' + #row.articleId + ':' + #markdown + ':' + #row.coverUrl)")
     public ArticlePublicDetailVO cachedPublicDetail(ArticleRow row, String markdown) {
         LocalDateTime at = now();
         ArticleContent parsed = MarkdownUtils.article(markdown);

@@ -37,7 +37,8 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 /**
- * 访问采集实现，先检查来源、文章公开状态和可选登录信息，再保存访客及本次浏览记录。
+ * 访问采集服务实现类，校验站点来源和文章可见性。
+ * 在同一事务内更新访客资料并写入浏览明细，等待行锁后重新检查登录会话。
  */
 @Service
 @RequiredArgsConstructor
@@ -68,16 +69,21 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     @Override
     public TrackingResultVO trackSite(String expectedSiteCode, PageViewCreateDTO request, String origin,
             HttpServletRequest httpRequest) {
+        // 1. 确认上报的站点与当前接口一致。
         if (!expectedSiteCode.equals(request.getSiteCode())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    TrafficMessages.SITE_MISMATCH);
         }
+
+        // 2. 从请求中提取客户端信息，通过 Spring 代理进入采集事务。
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         String userAgent = httpRequest.getHeader("User-Agent");
-        return self.getObject().track(request, origin, clientIp, userAgent);
+        IAnalyticsService analyticsService = self.getObject();
+        return analyticsService.track(request, origin, clientIp, userAgent);
     }
 
     /**
-     * 记录站点访问。
+     * 记录一次站点访问，文章路径不匹配或访客封禁仍有效时拒绝采集。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -95,12 +101,15 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
 
         // 2. 锁住公开文章后再保存明细，防止校验通过后文章被删除。
         Long articleId = null;
-        String prefix = "blog".equals(request.getSiteCode()) ? publicSiteProperties.base("blog").getPath() + "/articles/" : "";
+        String prefix = "blog".equals(request.getSiteCode())
+                ? publicSiteProperties.base("blog").getPath() + "/articles/"
+                : "";
         if ("blog".equals(request.getSiteCode()) && path.startsWith(prefix)) {
             String slug = path.substring(prefix.length());
             ArticleRow article = articleMapper.lockPublicArticleForTracking(slug, now());
             if (article == null) {
-                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
+                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                        ArticleMessages.ARTICLE_NOT_FOUND);
             }
             if (!path.equals(publicSiteProperties.base("blog").getPath() + "/articles/" + article.getSlug())
                     || request.getArticleId() != null && !request.getArticleId().equals(article.getArticleId())) {
@@ -111,7 +120,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             throw invalid();
         }
 
-        // 3. 锁住统计标识后检查封禁；已到期的限时封禁顺带清理，旧记录只限制采集，新封禁已在请求入口按 IP 检查。
+        // 3. 锁住访客记录后复核会话，清理过期封禁。入口已按 IP 检查新封禁，这里还要检查旧记录。
         LocalDateTime at = now();
         visitorMapper.ensure(request.getFingerprint(), at);
         BlogVisitor visitor = visitorMapper.lockFingerprint(request.getFingerprint());
@@ -123,15 +132,24 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             visitor.setBlockedUntil(null);
             visitor.setBlockedIpAddress(null);
             visitorMapper.restriction(visitor);
-        } else if (visitor.getBlockedIpAddress() == null && Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
+        } else if (visitor.getBlockedIpAddress() == null
+                && Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
                 && (visitor.getBlockedUntil() == null || visitor.getBlockedUntil().isAfter(at))) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(), "VISITOR_BLOCKED", TrafficMessages.VISITOR_TRACKING_BLOCKED);
         }
+
+        // 4. 更新访客最近一次访问的地区和设备信息。
         IpLocationResolver.GeoInfo geo = ipLocationResolver.getGeoInfo(ip);
         String address = IpUtils.normalize(ip);
-        String agent = userAgent == null ? null : userAgent.codePoints().filter(c -> !Character.isISOControl(c))
-                .limit(1024)
-                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+        String agent = null;
+        if (userAgent != null) {
+            agent = userAgent.codePoints()
+                    .filter(c -> !Character.isISOControl(c))
+                    .limit(1024)
+                    .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                    .toString();
+        }
+
         visitor.setIpAddress(address);
         visitor.setUserAgent(agent);
         visitor.setCountry(geo.country());
@@ -140,7 +158,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
         visitor.setLastVisitTime(at);
         visitorMapper.visit(visitor);
 
-        // 4. 同一事务保存一次浏览明细，不增加文章累计阅读，避免两个入口重复计数。
+        // 5. 同一事务保存一次浏览明细，不增加文章累计阅读，避免两个入口重复计数。
         BlogPageView row = BlogPageView.builder()
                 .visitorId(visitor.getVisitorId())
                 .userId(actor)
@@ -170,7 +188,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     }
 
     /**
-     * 获取访问记录的 UTC 时间，不使用机器本地时间，也不增加文章累计阅读量。
+     * 获取精确到毫秒的 UTC 访问时间。
      */
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);

@@ -224,7 +224,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public void deleteBatch(List<BatchItemDTO> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，按 ID 升序锁定全部受影响用户。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:role:delete");
         List<BatchItemDTO> sorted = BatchUtils.sorted(items);
@@ -278,7 +279,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
         // 1. 先拿管理员保护锁，按 ID 升序锁操作者和所有关联用户。
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         requireAdmin("sys:role:update");
         List<BatchItemDTO> sorted = BatchUtils.sorted(items);
@@ -351,7 +353,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private List<Long> lockUsers(Long roleId, String permission) {
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
         }
         List<Long> affected = roleId == null ? List.of() : roleMapper.userIds(roleId);
         Set<Long> ids = new TreeSet<>(affected);

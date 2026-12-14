@@ -177,7 +177,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     int assignMember(@Param("userId") long userId);
 
     /**
-     * 批量查询用户角色时的关联投影
+     * 批量查询返回的用户与角色关联记录。
      */
     @Getter
     @Setter

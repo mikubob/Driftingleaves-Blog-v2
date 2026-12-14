@@ -57,7 +57,7 @@ public interface AuthorizationMapper {
     List<DiscussionBadge> discussionBadgesByUsers(@Param("userIds") Collection<Long> userIds);
 
     /**
-     * 讨论区用户作者与管理员徽标投影
+     * 讨论区用户的站点作者和管理员徽标信息。
      */
     @Data
     class DiscussionBadge {

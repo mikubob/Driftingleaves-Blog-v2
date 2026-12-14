@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 /**
- * 点赞业务实现，只保存 MySQL 明细；点赞和发布、下架、回收共用文章锁，不另存缓存计数。
+ * 查询和修改文章点赞明细，写入时与文章发布、下架和回收共用文章锁。
  */
 @Service
 @RequiredArgsConstructor
@@ -35,7 +35,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
 
-    /** 永久删除文章时清理点赞。 */
+    /** 在永久删除文章的事务中清理点赞记录。 */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteByArticle(long articleId) {
@@ -48,8 +48,11 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public LikeStateVO state(long article) {
+        // 1. 查询本人状态只要求会话有效和文章公开。
         long actor = requireCurrent(false);
         requirePublic(article);
+
+        // 2. 在同一只读事务中读取本人的点赞记录。
         return articleLikeMapper.state(article, actor);
     }
 
@@ -59,20 +62,27 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LikeStateVO like(long article) {
+        // 1. 锁住用户和文章后复核权限与公开状态。
         long actor = lockArticle(article);
+
+        // 2. 已点赞时跳过写入，避免重复插入。
         if (!articleLikeMapper.state(article, actor).isLiked()) {
             articleLikeMapper.add(article, actor);
         }
+
         return articleLikeMapper.state(article, actor);
     }
 
     /**
-     * 取消文章点赞，没有记录时也返回 false；非公开文章拒绝操作并保留原记录。
+     * 取消文章点赞，没有记录时也返回未点赞状态，非公开文章拒绝操作并保留原记录。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LikeStateVO unlike(long article) {
+        // 1. 先锁用户和文章，非公开文章保留原点赞记录。
         long actor = lockArticle(article);
+
+        // 2. 删除本人的记录后重新查询，未点赞时也返回当前状态。
         articleLikeMapper.remove(article, actor);
         return articleLikeMapper.state(article, actor);
     }
@@ -81,10 +91,12 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      * 先锁用户再锁文章，等待结束后重新确认点赞权限与文章公开状态。
      */
     private long lockArticle(long article) {
+        // 1. 校验写权限后先锁用户，再锁文章。
         long actor = requireCurrent(true);
         userMapper.lockById(actor);
         articleMapper.scoped(article, null, true);
-        // 锁等待期间 Token、权限和公开状态都可能变化，拿到锁后不能沿用旧结论。
+
+        // 2. 等锁期间会话、权限或文章状态可能变化，拿到锁后重新检查。
         requireCurrent(true);
         requirePublic(article);
         return actor;
@@ -107,7 +119,8 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     private void requirePublic(long article) {
         if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(),
+                    ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
         }
     }
 }

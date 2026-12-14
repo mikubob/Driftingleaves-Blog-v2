@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -51,11 +52,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 社交链接业务实现，公开展示和后台管理读同一张表，成功日志写入失败时资料一起回滚。
+ * 社交链接服务实现类，提供公开展示和后台管理。
+ * 写入社交链接时在同一事务内同步图标引用，成功后清除公开列表缓存。
  */
 @Service
 @RequiredArgsConstructor
 public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink> implements ISocialService {
+
     private final ManualOrderService manualOrderService;
     private final SocialMapper socialMapper;
     private final UserMapper userMapper;
@@ -72,7 +75,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = CacheNames.SOCIAL, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public List<SocialPublicVO> publicItems() {
-        return socialMapper.publicItems().stream().map(row -> SocialPublicVO.builder()
+        List<HomeSocialLink> links = socialMapper.publicItems();
+        return links.stream().map(row -> SocialPublicVO.builder()
                 .socialId(row.getSocialId())
                 .name(row.getName())
                 .icon(row.getIcon())
@@ -88,65 +92,170 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<HomeSocialLink> listItems(DisplayQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(socialMapper.resourcePage(new Page<>(query.getPage(), query.getPageSize()), query, false));
+        Page<HomeSocialLink> page = new Page<>(query.getPage(), query.getPageSize());
+        IPage<HomeSocialLink> rows = socialMapper.resourcePage(page, query, false);
+        return PageResult.from(rows);
     }
 
     /**
-     * 根据id查询社交链接详情及版本。
+     * 根据 ID 查询社交链接详情及版本。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<HomeSocialLink> detail(long id) {
         requireAdmin("query");
-        return profile(requireItem(socialMapper.selectById(id)));
+        HomeSocialLink row = socialMapper.selectById(id);
+        row = requireItem(row);
+        return profile(row);
     }
 
     /**
-     * 新增社交链接。
+     * 新增社交链接并返回保存后的资料和版本。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.CREATE, target = "home:social", permission = "home:social:create")
     @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public ResourceVersion<HomeSocialLink> create(SocialCreateDTO request) {
+        // 1. 校验图标和跳转地址。
         validate(request);
+
+        // 2. 锁住操作者后复核新增权限。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
+
+        // 3. 保存社交链接和初始状态。
         HomeSocialLink row = new HomeSocialLink();
         assign(row, request);
         row.setStatus(request.getStatus());
         socialMapper.insert(row);
+
+        // 4. 同步图标引用，再回查保存后的资料和版本。
         fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
-        return profile(socialMapper.selectById(row.getSocialId()));
+        HomeSocialLink saved = socialMapper.selectById(row.getSocialId());
+        return profile(saved);
     }
 
     /**
-     * 根据id更新社交链接。
+     * 更新社交链接，版本不一致时拒绝覆盖。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "home:social", permission = "home:social:update", targetIdArgument = 0)
     @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public ResourceVersion<HomeSocialLink> update(long id, SocialWriteDTO request, String revision) {
+        // 1. 校验图标和跳转地址。
         validate(request);
+
+        // 2. 依次锁住操作者和社交链接，复核权限后检查版本。
         HomeSocialLink row = lock(id, "update");
-        RevisionUtils.check(profile(row).getRevision(), revision);
+        String currentRevision = profile(row).getRevision();
+        RevisionUtils.check(currentRevision, revision);
+
+        // 3. 替换允许编辑的字段，保留当前状态。
         assign(row, request);
         socialMapper.replace(row);
+
+        // 4. 同步图标引用，再回查保存后的资料和版本。
         fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
-        return profile(socialMapper.selectById(id));
+        HomeSocialLink saved = socialMapper.selectById(id);
+        return profile(saved);
     }
 
     /**
-     * 地址只检查和保存，不下载媒体或删除外部对象。
+     * 批量删除社交链接，先加锁并检查全部目标，任一失败则整批回滚。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "home:social", permission = "home:social:delete")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
+    public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 按 ID 升序加锁，逐条复核删除权限和版本。
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        for (BatchItemDTO item : sorted) {
+            long id = IdUtils.parse(item.getId());
+            String revision = item.getRevision();
+            HomeSocialLink row = lock(id, "delete");
+            String currentRevision = profile(row).getRevision();
+            RevisionUtils.check(currentRevision, revision);
+        }
+
+        // 2. 全部校验通过后删除社交链接并清理文件引用。
+        for (BatchItemDTO item : sorted) {
+            long id = IdUtils.parse(item.getId());
+            this.socialMapper.deleteById(id);
+            fileReferences.clear("SOCIAL", id);
+        }
+    }
+
+    /**
+     * 批量修改状态，先检查全部目标和版本，再仅写状态，新版本按请求顺序返回。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "home:social", permission = "home:social:update")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
+    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+        // 1. 按 ID 升序加锁，逐条复核更新权限和版本。
+        List<HomeSocialLink> rows = new ArrayList<>();
+        for (BatchItemDTO item : BatchUtils.sorted(items)) {
+            long id = IdUtils.parse(item.getId());
+            HomeSocialLink row = lock(id, "update");
+            String currentRevision = profile(row).getRevision();
+            RevisionUtils.check(currentRevision, item.getRevision());
+            rows.add(row);
+        }
+
+        // 2. 只写入发生变化的状态，计算每条记录的当前版本。
+        Map<Long, String> versions = new HashMap<>();
+        for (HomeSocialLink row : rows) {
+            if (row.getStatus() != status) {
+                this.socialMapper.updateStatus(row.getSocialId(), status);
+                row.setStatus(status);
+            }
+            String currentRevision = profile(row).getRevision();
+            versions.put(row.getSocialId(), currentRevision);
+        }
+
+        // 3. 按请求顺序返回版本。
+        return BatchUtils.versions(items, versions);
+    }
+
+    /** 查询全部社交链接的排序和版本，需要查询与更新权限。 */
+    @Override
+    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
+        requireAdmin("query");
+        requireAdmin("update");
+        return manualOrderService.snapshot(ManualOrderScope.SOCIAL, null);
+    }
+
+    /** 保存社交链接排序，拒绝覆盖已变更的顺序。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "home:social", permission = "home:social:update")
+    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
+    public void saveManualOrder(List<String> orderedIds, String revision) {
+        // 1. 锁住操作者后复核更新权限。
+        userMapper.lockById(sessionManager.currentUserId());
+        requireAdmin("update");
+
+        // 2. 排序服务锁住全部记录后再次检查权限和版本，再保存顺序。
+        manualOrderService.save(ManualOrderScope.SOCIAL, null, orderedIds, revision,
+                () -> requireAdmin("update"));
+    }
+
+    /**
+     * 校验图标和跳转地址，不访问外部资源。
      */
     private void validate(SocialWriteDTO request) {
 
         if (!UrlPolicy.validIcon(request.getIcon())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_PROFILE_ICON);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.INVALID_PROFILE_ICON);
         }
         if (!UrlPolicy.validSocial(request.getUrl())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, SiteMessages.INVALID_SOCIAL_URL);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    SiteMessages.INVALID_SOCIAL_URL);
         }
     }
 
@@ -179,7 +288,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
         if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "home:social:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
+                    AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 
@@ -188,7 +298,8 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     private HomeSocialLink requireItem(HomeSocialLink row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                    SiteMessages.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -197,73 +308,10 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<HomeSocialLink> profile(HomeSocialLink row) {
-        return new ResourceVersion<>(row, "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(Arrays.asList(row.getSocialId(), row.getName(), row.getIcon(), row.getUrl(), row.getSortOrder(), row.getStatus()))) + "\"");
-    }
-
-    /**
-     * 批量删除社交链接，先加锁并检查全部目标，任一失败则整批回滚。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "home:social", permission = "home:social:delete")
-    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
-    public void deleteBatch(List<BatchItemDTO> items) {
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            String revision = item.getRevision();
-            HomeSocialLink row = lock(id, "delete");
-            RevisionUtils.check(profile(row).getRevision(), revision);
-        }
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            this.socialMapper.deleteById(id);
-            fileReferences.clear("SOCIAL", id);
-        }
-    }
-
-    /**
-     * 批量修改状态，先检查全部目标和版本，再仅写状态，新版本按请求顺序返回。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "home:social", permission = "home:social:update")
-    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
-        List<HomeSocialLink> rows = new ArrayList<>();
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            HomeSocialLink row = lock(IdUtils.parse(item.getId()), "update");
-            RevisionUtils.check(profile(row).getRevision(), item.getRevision());
-            rows.add(row);
-        }
-        Map<Long, String> versions = new HashMap<>();
-        for (HomeSocialLink row : rows) {
-            if (row.getStatus() != status) {
-                this.socialMapper.updateStatus(row.getSocialId(), status);
-                row.setStatus(status);
-            }
-            versions.put(row.getSocialId(), profile(row).getRevision());
-        }
-        return BatchUtils.versions(items, versions);
-    }
-
-    /** 查询完整排序。 */
-    @Override
-    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
-        requireAdmin("query");
-        requireAdmin("update");
-        return manualOrderService.snapshot(ManualOrderScope.SOCIAL, null);
-    }
-
-    /** 保存排序，沿用现有写入权限、审计和缓存。 */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.SORT_ORDER, target = "home:social", permission = "home:social:update")
-    @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
-    public void saveManualOrder(List<String> orderedIds, String revision) {
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin("update");
-        manualOrderService.save(ManualOrderScope.SOCIAL, null, orderedIds, revision,
-                () -> requireAdmin("update"));
+        String json = jsonMapper.writeValueAsString(Arrays.asList(
+                row.getSocialId(), row.getName(), row.getIcon(),
+                row.getUrl(), row.getSortOrder(), row.getStatus()));
+        String revision = "\"" + TokenUtils.digest(json) + "\"";
+        return new ResourceVersion<>(row, revision);
     }
 }
