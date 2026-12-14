@@ -13,6 +13,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 单条和多条共用的资源选择，不能自动去重或截断。
@@ -39,7 +40,7 @@ public class BatchRevisionDTO implements Serializable {
         if (items == null) {
             return true;
         }
-        var seen = new HashSet<String>();
+        Set<String> seen = new HashSet<String>();
         for (BatchItemDTO item : items) {
             if (item != null && !seen.add(item.getId())) {
                 return false;

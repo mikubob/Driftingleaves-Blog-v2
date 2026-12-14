@@ -28,7 +28,7 @@ class StatisticsTrendTest {
         when(mapper.viewTrend(any(), any(), isNull(), eq("year"))).thenReturn(List.of(
                 ViewTrendVO.builder().date(LocalDate.of(2024, 1, 1))
                         .pageViewCount("9007199254740993").visitorCount("1").build()));
-        var rows = cache.viewTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
+        List<ViewTrendVO> rows = cache.viewTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
         assertEquals(11, rows.size());
         assertEquals("year", rows.getFirst().getGranularity());
         assertEquals(LocalDate.of(2016, 1, 1), rows.getFirst().getDate());
@@ -44,7 +44,7 @@ class StatisticsTrendTest {
         when(mapper.visitorTrend(any(), any(), isNull(), eq("month"))).thenReturn(List.of(
                 VisitorTrendVO.builder().date(LocalDate.of(2024, 1, 1)).newVisitorCount("9007199254740993").build(),
                 VisitorTrendVO.builder().date(LocalDate.of(2024, 3, 1)).newVisitorCount("2").build()));
-        var rows = cache.visitorTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
+        List<VisitorTrendVO> rows = cache.visitorTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
         assertEquals(25, rows.size());
         assertEquals("month", rows.getFirst().getGranularity());
         assertEquals("0", rows.get(1).getNewVisitorCount());
@@ -56,7 +56,7 @@ class StatisticsTrendTest {
         LocalDate begin = LocalDate.of(9999, 12, 30);
         LocalDate end = LocalDate.of(9999, 12, 31);
         when(mapper.viewTrend(any(), isNull(), isNull(), eq("day"))).thenReturn(List.of());
-        var rows = cache.viewTrend(begin, end, begin.atStartOfDay(), null, null, false);
+        List<ViewTrendVO> rows = cache.viewTrend(begin, end, begin.atStartOfDay(), null, null, false);
         assertEquals(2, rows.size());
         assertEquals("day", rows.getLast().getGranularity());
         assertEquals(end, rows.getLast().getDate());
@@ -67,11 +67,11 @@ class StatisticsTrendTest {
         LocalDate begin = LocalDate.of(2020, 1, 1);
         LocalDate end = LocalDate.of(2022, 12, 31);
         when(mapper.viewTrend(any(), any(), isNull(), eq("year"))).thenReturn(List.of());
-        var rows = cache.viewTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
+        List<ViewTrendVO> rows = cache.viewTrend(begin, end, begin.atStartOfDay(), end.plusDays(1).atStartOfDay(), null, true);
         assertEquals(3, rows.size());
         assertEquals("year", rows.getFirst().getGranularity());
         when(mapper.viewTrend(any(), any(), isNull(), eq("month"))).thenReturn(List.of());
-        var shorter = cache.viewTrend(begin, end.minusDays(1), begin.atStartOfDay(), end.atStartOfDay(), null, true);
+        List<ViewTrendVO> shorter = cache.viewTrend(begin, end.minusDays(1), begin.atStartOfDay(), end.atStartOfDay(), null, true);
         assertEquals(36, shorter.size());
         assertEquals("month", shorter.getFirst().getGranularity());
     }

@@ -131,7 +131,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:log", permission = "sys:log:delete")
     public void deleteBatch(List<String> ids) {
-        var sorted = BatchUtils.ids(ids);
+        List<Long> sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
             userMapper.lockById(sessionManager.currentUserId());
             requireAdmin("delete");

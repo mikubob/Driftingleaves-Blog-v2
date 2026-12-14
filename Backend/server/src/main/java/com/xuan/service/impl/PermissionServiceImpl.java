@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -44,7 +45,9 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 权限字典写入依次锁保护点、升序用户和权限；授权改变时先退出相关会话，再提交数据库。
+ * 权限字典服务实现类，管理权限资料、启停和删除。
+ * 先拿管理员保护锁，再按 ID 升序锁用户，最后锁权限并复核操作权限。
+ * 删除或启停权限时检查有效管理员，Redis 撤销会话失败则回滚数据库事务。
  */
 @Service
 @RequiredArgsConstructor
@@ -68,12 +71,14 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<PermissionVO> listPermissions(PermissionQueryDTO query) {
         requireAdmin("sys:permission:query");
-        return PageResult.from(permissionMapper.permissionPage(new Page<>(query.getPage(), query.getPageSize()), query)
-                .convert(this::view));
+        Page<SysPermission> page = new Page<>(query.getPage(), query.getPageSize());
+        IPage<SysPermission> result = permissionMapper.permissionPage(page, query);
+        IPage<PermissionVO> views = result.convert(this::view);
+        return PageResult.from(views);
     }
 
     /**
-     * 根据id查询权限详情及版本，在同一个只读事务中先检查权限，禁用的权限也能查。
+     * 根据 ID 查询权限详情及版本，在同一个只读事务中先检查权限，禁用的权限也能查。
      *
      * @param permissionId 全局权限 ID
      * @return 详情及带引号版本，不存在返回 404
@@ -82,11 +87,13 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PermissionProfileVO detail(long permissionId) {
         requireAdmin("sys:permission:query");
-        return profile(requirePermission(permissionMapper.selectById(permissionId)));
+        SysPermission permission = permissionMapper.selectById(permissionId);
+        requirePermission(permission);
+        return profile(permission);
     }
 
     /**
-     * 保护锁和操作者锁内重查权限，只写允许的字典字段，不自动建立角色关联。
+     * 创建权限，不自动授予任何角色。
      *
      * @param request 已校验的创建资料及默认值
      * @return 回查数据库审计时间后的字典项；唯一冲突使事务回滚
@@ -95,7 +102,10 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.CREATE, target = "sys:permission", permission = "sys:permission:create")
     public PermissionVO create(PermissionCreateDTO request) {
+        // 1. 先拿保护锁和操作者锁，等锁后再查创建权限。
         lockUsers(null, "sys:permission:create");
+
+        // 2. 只填写允许创建的权限字段。
         SysPermission permission = SysPermission.builder()
                 .permissionCode(request.getPermissionCode())
                 .permissionName(request.getPermissionName())
@@ -103,12 +113,15 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .description(request.getDescription())
                 .status(request.getStatus())
                 .build();
+
+        // 3. 保存权限并回查数据库生成的时间。
         permissionMapper.insert(permission);
-        return view(permissionMapper.selectById(permission.getPermissionId()));
+        SysPermission created = permissionMapper.selectById(permission.getPermissionId());
+        return view(created);
     }
 
     /**
-     * 依次拿到保护锁、用户锁、权限锁后重查身份和版本，再完整替换资料，关联都保留。
+     * 更新权限资料，保留权限编码、状态和已有的角色及菜单关联。
      *
      * @param permissionId 目标权限
      * @param request 全部允许字段，不接受权限码
@@ -132,7 +145,133 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         permission.setModule(request.getModule());
         permission.setDescription(request.getDescription());
         permissionMapper.updatePermission(permission);
-        return profile(permissionMapper.selectById(permissionId));
+        SysPermission updated = permissionMapper.selectById(permissionId);
+        return profile(updated);
+    }
+
+    /**
+     * 批量删除权限，先检查整批目标，删除后撤销所有受影响用户的会话。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:permission", permission = "sys:permission:delete")
+    public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 锁定管理员保护检查点并检查删除权限，汇总全部受影响用户后按 ID 升序加锁。
+        if (userMapper.lockAdminGuard() == null) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+        }
+        requireAdmin("sys:permission:delete");
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        Set<Long> affected = new TreeSet<>();
+        for (BatchItemDTO item : sorted) {
+            long permissionId = IdUtils.parse(item.getId());
+            affected.addAll(permissionMapper.userIds(permissionId));
+        }
+        Set<Long> lockedUsers = new TreeSet<>(affected);
+        lockedUsers.add(sessionManager.currentUserId());
+        for (long id : lockedUsers) {
+            userMapper.lockById(id);
+        }
+
+        // 2. 逐条锁定权限，复核版本、内置权限保护与菜单引用。
+        for (BatchItemDTO item : sorted) {
+            long permissionId = IdUtils.parse(item.getId());
+            String revision = item.getRevision();
+            SysPermission permission = permissionMapper.lockById(permissionId);
+            requireAdmin("sys:permission:delete");
+            permission = requirePermission(permission);
+            checkRevision(permission, revision);
+
+            // 2.1 内置权限由系统使用，不能随角色授权一起删除。
+            if (AuthorizationProvider.ADMIN_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.ARTICLE_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.TAXONOMY_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.INTERACTION_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.SITE_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.FILE_PERMISSIONS.contains(permission.getPermissionCode())
+                    || AuthorizationProvider.EXTENDED_PERMISSIONS.contains(permission.getPermissionCode())) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_PERMISSION_CANNOT_DELETE);
+            }
+
+            // 2.2 菜单仍依赖该权限时，不能清掉访问限制后继续删除。
+            if (permissionMapper.menuReferences(permissionId) != 0) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.PERMISSION_IN_USE);
+            }
+        }
+
+        // 3. 先清理角色对该权限的授权，再删权限。
+        for (BatchItemDTO item : sorted) {
+            long permissionId = IdUtils.parse(item.getId());
+            permissionMapper.deleteRoleGrants(permissionId);
+            permissionMapper.deleteById(permissionId);
+        }
+
+        // 4. 确认还有有效管理员，再撤销受影响用户的会话。
+        if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
+        }
+        revoke(new ArrayList<>(affected));
+    }
+
+    /**
+     * 批量切换状态，先检查整批目标，再按最终状态保护管理员，最后撤销受影响用户会话。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:permission", permission = "sys:permission:update")
+    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+        // 1. 先拿管理员保护锁，按 ID 升序锁操作者和所有关联用户。
+        if (userMapper.lockAdminGuard() == null) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+        }
+        requireAdmin("sys:permission:update");
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        Map<Long, List<Long>> related = new HashMap<>();
+        Set<Long> lockedUsers = new TreeSet<>();
+        lockedUsers.add(sessionManager.currentUserId());
+        for (BatchItemDTO item : sorted) {
+            long id = IdUtils.parse(item.getId());
+            List<Long> userIds = permissionMapper.userIds(id);
+            related.put(id, userIds);
+            lockedUsers.addAll(userIds);
+        }
+        for (long userId : lockedUsers) {
+            userMapper.lockById(userId);
+        }
+
+        // 2. 按 ID 升序锁权限，每次等锁后复核操作权限和版本。
+        List<SysPermission> rows = new ArrayList<>();
+        for (BatchItemDTO item : sorted) {
+            SysPermission row = permissionMapper.lockById(IdUtils.parse(item.getId()));
+            requireAdmin("sys:permission:update");
+            row = requirePermission(row);
+            checkRevision(row, item.getRevision());
+            rows.add(row);
+        }
+
+        // 3. 只更新状态变化的权限，汇总需要撤销会话的用户。
+        Set<Long> revoked = new TreeSet<>();
+        Map<Long, String> versions = new HashMap<>();
+        boolean protect = false;
+        for (SysPermission row : rows) {
+            long id = row.getPermissionId();
+            if (row.getStatus() != status) {
+                permissionMapper.updateStatus(id, status);
+                row.setStatus(status);
+                revoked.addAll(related.get(id));
+                protect |= AuthorizationProvider.ADMIN_PERMISSIONS.contains(row.getPermissionCode());
+            }
+            versions.put(id, profile(row).getRevision());
+        }
+
+        // 4. 管理权限发生变化时，按整批修改后的结果检查有效管理员。
+        if (protect && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
+        }
+
+        // 5. 撤销受影响用户的会话，按请求顺序返回版本。
+        revoke(new ArrayList<>(revoked));
+        return BatchUtils.versions(items, versions);
     }
 
     /**
@@ -237,120 +376,4 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .updateTime(permission.getUpdateTime())
                 .build();
     }
-
-    /**
-     * 批量删除权限，先检查整批目标，删除后撤销所有受影响用户的会话。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:permission", permission = "sys:permission:delete")
-    public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 锁定管理员保护检查点并检查删除权限，汇总全部受影响用户后按 ID 升序加锁。
-        if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
-        }
-        requireAdmin("sys:permission:delete");
-        var sorted = BatchUtils.sorted(items);
-        Set<Long> affected = new TreeSet<>();
-        for (var item : sorted) {
-            affected.addAll(permissionMapper.userIds(IdUtils.parse(item.getId())));
-        }
-        Set<Long> lockedUsers = new TreeSet<>(affected);
-        lockedUsers.add(sessionManager.currentUserId());
-        for (long id : lockedUsers) {
-            userMapper.lockById(id);
-        }
-
-        // 2. 逐条锁定权限，复核版本、内置权限保护与菜单引用。
-        for (var item : sorted) {
-            long permissionId = IdUtils.parse(item.getId());
-            String revision = item.getRevision();
-            SysPermission permission = permissionMapper.lockById(permissionId);
-            requireAdmin("sys:permission:delete");
-            permission = requirePermission(permission);
-            checkRevision(permission, revision);
-            if (AuthorizationProvider.ADMIN_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.ARTICLE_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.TAXONOMY_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.INTERACTION_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.SITE_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.FILE_PERMISSIONS.contains(permission.getPermissionCode())
-                    || AuthorizationProvider.EXTENDED_PERMISSIONS.contains(permission.getPermissionCode())) {
-                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_PERMISSION_CANNOT_DELETE);
-            }
-            if (permissionMapper.menuReferences(permissionId) != 0) {
-                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.PERMISSION_IN_USE);
-            }
-        }
-
-        // 3. 先清理角色对该权限的授权，再删权限。
-        for (var item : sorted) {
-            long permissionId = IdUtils.parse(item.getId());
-            permissionMapper.deleteRoleGrants(permissionId);
-            permissionMapper.deleteById(permissionId);
-        }
-        // 4. 确认还有有效管理员，再撤销受影响用户的会话。
-        if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
-        }
-        revoke(new ArrayList<>(affected));
-    }
-
-    /**
-     * 批量切换状态，先检查整批目标，再按最终状态保护管理员，最后撤销受影响用户会话。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:permission", permission = "sys:permission:update")
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
-        // 1. 锁定管理员保护检查点与受影响用户，按 ID 升序锁定全部目标权限并检查版本。
-        if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
-        }
-        requireAdmin("sys:permission:update");
-        var sorted = BatchUtils.sorted(items);
-        Map<Long, List<Long>> related = new HashMap<>();
-        Set<Long> lockedUsers = new TreeSet<>();
-        lockedUsers.add(sessionManager.currentUserId());
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            List<Long> userIds = permissionMapper.userIds(id);
-            related.put(id, userIds);
-            lockedUsers.addAll(userIds);
-        }
-        for (long userId : lockedUsers) {
-            userMapper.lockById(userId);
-        }
-        List<SysPermission> rows = new ArrayList<>();
-        for (BatchItemDTO item : sorted) {
-            SysPermission row = permissionMapper.lockById(IdUtils.parse(item.getId()));
-            requireAdmin("sys:permission:update");
-            row = requirePermission(row);
-            checkRevision(row, item.getRevision());
-            rows.add(row);
-        }
-
-        // 2. 批量更新状态并记录受影响用户，若涉及管理权限则校验最后有效管理员。
-        Set<Long> revoked = new TreeSet<>();
-        Map<Long, String> versions = new HashMap<>();
-        boolean protect = false;
-        for (SysPermission row : rows) {
-            long id = row.getPermissionId();
-            if (row.getStatus() != status) {
-                permissionMapper.updateStatus(id, status);
-                row.setStatus(status);
-                revoked.addAll(related.get(id));
-                protect |= AuthorizationProvider.ADMIN_PERMISSIONS.contains(row.getPermissionCode());
-            }
-            versions.put(id, profile(row).getRevision());
-        }
-        if (protect && userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
-        }
-
-        // 3. 撤销受影响用户会话并按原请求顺序返回新版本。
-        revoke(new ArrayList<>(revoked));
-        return BatchUtils.versions(items, versions);
-    }
-
 }

@@ -15,7 +15,6 @@ import com.xuan.dto.CategoryUpdateDTO;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.dto.ExperienceCreateDTO;
 import com.xuan.dto.ExperienceWriteDTO;
-import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.dto.LinkCreateDTO;
 import com.xuan.dto.LinkWriteDTO;
 import com.xuan.dto.MenuCreateDTO;
@@ -28,6 +27,7 @@ import com.xuan.dto.PermissionUpdateDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
 import com.xuan.dto.RoleUpdateDTO;
+import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.dto.SocialCreateDTO;
@@ -40,8 +40,8 @@ import com.xuan.entity.BlogMusic;
 import com.xuan.entity.BlogTag;
 import com.xuan.entity.CvExperience;
 import com.xuan.entity.CvSkill;
-import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.entity.HomeSocialLink;
+import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
@@ -73,6 +73,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Clock;
@@ -219,7 +220,7 @@ public class OperationLogAspect {
 
             // 1.1 批量目标只记 ID 列表和选中条数。
             if (argument instanceof List<?> selected && ("items".equals(name) || "ids".equals(name))) {
-                var ids = jsonMapper.createArrayNode();
+                ArrayNode ids = jsonMapper.createArrayNode();
                 for (Object value : selected) {
                     if (value instanceof BatchItemDTO item) {
                         ids.add(item.getId());

@@ -10,6 +10,7 @@ import com.xuan.session.SessionManager;
 import com.xuan.store.FileReferences;
 import com.xuan.store.FileStore;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,11 +42,11 @@ class FileReferencesTest {
     /** 同一文件用于多个来源时，分别清理；展示图片不会获得文章或音乐附件读取权限。 */
     @Test
     void replacesReferencesAndPreservesAttachmentScope() throws Exception {
-        var database = RelationsMySqlTestDatabase.connect();
-        var jdbc = database.jdbc();
-        var files = database.sessions().getMapper(FileMapper.class);
-        var music = database.sessions().getMapper(MusicMapper.class);
-        var references = database.fileReferences();
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        FileMapper files = database.sessions().getMapper(FileMapper.class);
+        MusicMapper music = database.sessions().getMapper(MusicMapper.class);
+        FileReferences references = database.fileReferences();
         database.transaction().executeWithoutResult(status -> {
             jdbc.update("""
                     INSERT INTO blog_file (uploader_id, original_name, object_key, mime_type, size_bytes)
@@ -85,7 +86,7 @@ class FileReferencesTest {
     /** 文件行已删除时，不能把待清理记录当作展示图片。 */
     @Test
     void rejectsMissingImageBeforeReplacingReferences() {
-        var references = new FileReferences(mock(FileMapper.class), mock(FileStore.class));
+        FileReferences references = new FileReferences(mock(FileMapper.class), mock(FileStore.class));
         BusinessException failure = assertThrows(BusinessException.class,
                 () -> references.images("MESSAGE", 1L, "/blog/display-images/35"));
         assertEquals(404, failure.getStatus());
@@ -95,11 +96,11 @@ class FileReferencesTest {
     /** 在提交后、删除对象前另开事务保存图片，验证回滚和按原id重试。 */
     @Test
     void refusesNewReferenceDuringCleanupAndChecksExistingReferencesOnRetry() throws Exception {
-        var database = RelationsMySqlTestDatabase.connect();
-        var jdbc = database.jdbc();
-        var files = database.sessions().getMapper(FileMapper.class);
-        var references = database.fileReferences();
-        var transaction = database.transaction();
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        FileMapper files = database.sessions().getMapper(FileMapper.class);
+        FileReferences references = database.fileReferences();
+        TransactionTemplate transaction = database.transaction();
         long id = transaction.execute(status -> {
             jdbc.update("""
                     INSERT INTO blog_file (uploader_id, original_name, object_key, mime_type, size_bytes)
@@ -107,15 +108,15 @@ class FileReferencesTest {
                     """);
             return jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         });
-        var users = mock(IUserService.class);
-        var session = mock(SessionManager.class);
+        IUserService users = mock(IUserService.class);
+        SessionManager session = mock(SessionManager.class);
         when(users.requireCurrent()).thenReturn(1L);
         when(session.currentUserId()).thenReturn(1L);
-        var store = mock(FileStore.class);
-        var service = new FileServiceImpl(null, files, null, null, database.sessions().getMapper(UserMapper.class),
+        FileStore store = mock(FileStore.class);
+        FileServiceImpl service = new FileServiceImpl(null, files, null, null, database.sessions().getMapper(UserMapper.class),
                 users, session, mock(AuthorizationProvider.class), null, store, null, null,
                 transaction.getTransactionManager());
-        var writer = new TransactionTemplate(transaction.getTransactionManager());
+        TransactionTemplate writer = new TransactionTemplate(transaction.getTransactionManager());
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         writer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         String url = "/blog/display-images/" + id;

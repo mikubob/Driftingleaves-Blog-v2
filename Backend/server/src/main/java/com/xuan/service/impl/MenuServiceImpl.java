@@ -53,12 +53,13 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 菜单结构和授权写入共用固定检查点，实时读库；改菜单不撤销独立接口权限或会话。
+ * 菜单服务实现类，管理后台菜单树、显示状态和同级排序。
+ * 菜单与角色授权共用保护锁，先锁相关用户再锁目标菜单，删除时在同一事务清理角色菜单关联。
+ * 菜单变化不撤销接口权限或用户会话。
  */
 @Service
 @RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements IMenuService {
-    private final ManualOrderService manualOrderService;
 
     /**
      * 这些键与 SQL 种子的前端注册约定一致，键存在不代表对应页面或业务已经实现。
@@ -71,6 +72,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             "statistics/overview/index", "statistics/visitor/index", "statistics/view/index");
     private static final Set<String> ICONS = Set.of("document", "setting", "home", "chart", "folder", "tag", "chat",
             "link", "picture", "music", "mail", "user", "lock", "menu", "key");
+
+    private final ManualOrderService manualOrderService;
     private final MenuMapper menuMapper;
     private final PermissionMapper permissionMapper;
     private final UserMapper userMapper;
@@ -96,7 +99,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     }
 
     /**
-     * 根据id查询菜单详情及版本，在同一个只读事务中先检查权限，禁用菜单也能管理。
+     * 根据 ID 查询菜单详情及版本，在同一个只读事务中先检查权限，禁用菜单也能管理。
      *
      * @param menuId 目标菜单
      * @return 详情与带引号版本；不存在返回 404
@@ -105,11 +108,13 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MenuProfileVO detail(long menuId) {
         requireAdmin("sys:menu:query");
-        return profile(requireMenu(menuMapper.selectById(menuId)));
+        SysMenu menu = menuMapper.selectById(menuId);
+        requireMenu(menu);
+        return profile(menu);
     }
 
     /**
-     * 先拿保护锁和操作者锁，再查身份、字段、祖先和访问权限，创建后不自动关联角色。
+     * 创建菜单，检查上级菜单和访问权限，不自动关联角色。
      *
      * @param request 已经格式校验和默认值处理的创建字段
      * @return 回查数据库审计时间的菜单；校验或唯一冲突整笔回滚
@@ -118,8 +123,11 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.CREATE, target = "sys:menu", permission = "sys:menu:create")
     public MenuVO create(MenuCreateDTO request) {
+        // 1. 先拿保护锁和操作者锁，等锁后再查创建权限。
         Map<Long, SysMenu> nodes = lockStructure(null);
         requireAdmin("sys:menu:create");
+
+        // 2. 只填写允许创建的菜单字段。
         SysMenu menu = SysMenu.builder()
                 .parentId(request.getParentId())
                 .menuCode(request.getMenuCode())
@@ -135,14 +143,19 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 .keepAlive(request.getKeepAlive())
                 .status(request.getStatus())
                 .build();
+
+        // 3. 校验字段、访问权限和上级菜单类型，避免插入无效节点。
         validateFields(menu);
         validateChain(menu, nodes);
+
+        // 4. 保存菜单并回查数据库生成的时间。
         menuMapper.insert(menu);
-        return view(menuMapper.selectById(menu.getMenuId()));
+        SysMenu created = menuMapper.selectById(menu.getMenuId());
+        return view(created);
     }
 
     /**
-     * 同一个结构锁事务里重查原 Token、后台和业务权限、版本，再完整替换并检查所有受影响后代。
+     * 更新菜单，检查移动或改类型后整条分支是否仍符合层级规则。
      *
      * @param menuId 目标菜单
      * @param request 全部允许修改的字段，编码和审计字段不可输入
@@ -159,6 +172,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         requireAdmin("sys:menu:update");
         menu = requireMenu(menu);
         checkRevision(menu, revision);
+
+        // 2. 只替换可编辑字段，保留菜单编码和启用状态。
         menu.setParentId(request.getParentId());
         menu.setMenuName(request.getMenuName());
         menu.setMenuType(request.getMenuType());
@@ -171,16 +186,128 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         menu.setIsVisible(request.getIsVisible());
         menu.setKeepAlive(request.getKeepAlive());
 
-        // 2. 把候选菜单放回整棵树里检查，不能引用自己、移到后代或因改类型破坏整个分支。
+        // 3. 把修改后的菜单放回树中，检查本节点及所有后代是否成环或挂错父节点。
         validateFields(menu);
         nodes.put(menuId, menu);
         for (long id : descendants(menuId, nodes)) {
             validateChain(nodes.get(id), nodes);
         }
 
-        // 3. 角色关联都保留，下次查询本人菜单时按新结构和访问权限实时计算。
+        // 4. 保存菜单并保留角色关联，下次查询时按新结构计算可见菜单。
         menuMapper.updateMenu(menu);
-        return profile(menuMapper.selectById(menuId));
+        SysMenu updated = menuMapper.selectById(menuId);
+        return profile(updated);
+    }
+
+    /**
+     * 批量删除叶子菜单，在同一事务中清理角色菜单关联。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:menu", permission = "sys:menu:delete")
+    public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
+        if (userMapper.lockAdminGuard() == null) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
+        }
+        requireAdmin("sys:menu:delete");
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> ids = sorted.stream().map(item -> IdUtils.parse(item.getId())).toList();
+        Set<Long> affected = new TreeSet<>(menuMapper.userIds(ids));
+        affected.add(sessionManager.currentUserId());
+        for (long id : affected) {
+            userMapper.lockById(id);
+        }
+
+        // 2. 逐个锁菜单并复核权限和版本。只要还有子节点，即使同批选中也不能删。
+        Map<Long, SysMenu> nodes = new LinkedHashMap<>();
+        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        for (BatchItemDTO item : sorted) {
+            long menuId = IdUtils.parse(item.getId());
+            SysMenu menu = menuMapper.lockById(menuId);
+            requireAdmin("sys:menu:delete");
+            menu = requireMenu(menu);
+            checkRevision(menu, item.getRevision());
+            if (nodes.values().stream().anyMatch(node -> Long.valueOf(menuId).equals(node.getParentId()))) {
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.MENU_HAS_CHILDREN);
+            }
+        }
+
+        // 3. 全部校验通过后先清理角色的菜单关联，再删菜单。
+        for (long id : ids) {
+            menuMapper.deleteRoleMenus(id);
+            menuMapper.deleteById(id);
+        }
+    }
+
+    /**
+     * 批量切换菜单状态，持有结构保护锁，保留树结构、访问权限及角色关联。
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:menu", permission = "sys:menu:update")
+    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+        // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
+        if (userMapper.lockAdminGuard() == null) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
+        }
+        requireAdmin("sys:menu:update");
+        Map<Long, SysMenu> nodes = new LinkedHashMap<>();
+        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
+        Set<Long> branchIds = new TreeSet<>();
+        for (BatchItemDTO item : items) {
+            long menuId = IdUtils.parse(item.getId());
+            branchIds.addAll(descendants(menuId, nodes));
+        }
+        List<Long> userIds = menuMapper.userIds(List.copyOf(branchIds));
+        Set<Long> affected = new TreeSet<>(userIds);
+        affected.add(sessionManager.currentUserId());
+        for (long userId : affected) {
+            userMapper.lockById(userId);
+        }
+
+        // 2. 按 ID 升序锁定全部目标菜单并校验版本。
+        List<SysMenu> rows = new ArrayList<>();
+        for (BatchItemDTO item : BatchUtils.sorted(items)) {
+            SysMenu row = menuMapper.lockById(IdUtils.parse(item.getId()));
+            requireAdmin("sys:menu:update");
+            row = requireMenu(row);
+            checkRevision(row, item.getRevision());
+            rows.add(row);
+        }
+
+        // 3. 批量更新状态并按原请求顺序返回新版本。
+        Map<Long, String> versions = new HashMap<>();
+        for (SysMenu row : rows) {
+            if (row.getStatus() != status) {
+                menuMapper.updateStatus(row.getMenuId(), status);
+                row.setStatus(status);
+            }
+            versions.put(row.getMenuId(), profile(row).getRevision());
+        }
+        return BatchUtils.versions(items, versions);
+    }
+
+    /** 查询同一父菜单下的完整排序和版本。 */
+    @Override
+    public ResourceVersion<List<ManualOrderRow>> manualOrder(Long parentId) {
+        requireAdmin("sys:menu:query");
+        requireAdmin("sys:menu:update");
+        return manualOrderService.snapshot(ManualOrderScope.MENU, parentId);
+    }
+
+    /** 保存同级菜单排序，在排序服务等锁后再次检查修改权限。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(type = OperationLogType.SORT_ORDER, target = "sys:menu", permission = "sys:menu:update")
+    public void saveManualOrder(Long parentId, List<String> orderedIds, String revision) {
+        // 1. 锁住菜单结构和操作者，确认有权调整菜单顺序。
+        lockStructure(null);
+        requireAdmin("sys:menu:update");
+
+        // 2. 校验排序版本并保存，等锁后由排序服务再次调用权限检查。
+        manualOrderService.save(ManualOrderScope.MENU, parentId, orderedIds, revision,
+                () -> requireAdmin("sys:menu:update"));
     }
 
     /**
@@ -209,7 +336,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         Set<Long> ids = new TreeSet<>();
         if (menuId != null) {
-            ids.addAll(menuMapper.userIds(descendants(menuId, nodes)));
+            List<Long> branchIds = descendants(menuId, nodes);
+            ids.addAll(menuMapper.userIds(branchIds));
         }
         ids.add(sessionManager.currentUserId());
         for (long id : ids) {
@@ -323,8 +451,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 return;
             }
             SysMenu parent = nodes.get(node.getParentId());
-            if (parent == null || !(MenuType.BUTTON.equals(node.getMenuType())
-                    ? MenuType.MENU.equals(parent.getMenuType()) : MenuType.DIRECTORY.equals(parent.getMenuType()))) {
+            String parentType = MenuType.BUTTON.equals(node.getMenuType()) ? MenuType.MENU : MenuType.DIRECTORY;
+            if (parent == null || !parentType.equals(parent.getMenuType())) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_PARENT);
             }
             node = parent;
@@ -366,7 +494,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     }
 
     /**
-     * 先检查权限，再确认菜单是否存在，禁用项也能查到。
+     * 检查菜单是否存在，禁用菜单也允许查询。
      *
      * @param menu 数据库查询结果
      * @return 存在的菜单，不存在返回 404
@@ -430,111 +558,5 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 .createTime(menu.getCreateTime())
                 .updateTime(menu.getUpdateTime())
                 .build();
-    }
-
-    /**
-     * 在结构保护锁下验证整批叶子，关联清理与数据库审计共同提交。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:menu", permission = "sys:menu:delete")
-    public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 锁定菜单结构检查点及受影响用户，防止并发修改菜单树。
-        if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
-        }
-        requireAdmin("sys:menu:delete");
-        var sorted = BatchUtils.sorted(items);
-        List<Long> ids = sorted.stream().map(item -> IdUtils.parse(item.getId())).toList();
-        Set<Long> affected = new TreeSet<>(menuMapper.userIds(ids));
-        affected.add(sessionManager.currentUserId());
-        for (long id : affected) {
-            userMapper.lockById(id);
-        }
-
-        // 2. 逐条锁定菜单，复核权限、版本并确认不存在未删除的子节点。
-        Map<Long, SysMenu> nodes = new LinkedHashMap<>();
-        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
-        for (var item : sorted) {
-            long menuId = IdUtils.parse(item.getId());
-            SysMenu menu = menuMapper.lockById(menuId);
-            requireAdmin("sys:menu:delete");
-            menu = requireMenu(menu);
-            checkRevision(menu, item.getRevision());
-            if (nodes.values().stream().anyMatch(node -> Long.valueOf(menuId).equals(node.getParentId()))) {
-                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.MENU_HAS_CHILDREN);
-            }
-        }
-
-        // 3. 全部校验通过后先清理角色的菜单关联，再删菜单。
-        for (long id : ids) {
-            menuMapper.deleteRoleMenus(id);
-            menuMapper.deleteById(id);
-        }
-    }
-
-    /**
-     * 批量切换菜单状态，持有结构保护锁，保留树结构、访问权限及角色关联。
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:menu", permission = "sys:menu:update")
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
-        // 1. 锁定菜单结构检查点，收集受影响分支用户并按 ID 升序加锁。
-        if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.MENU_CHECKPOINT_MISSING);
-        }
-        requireAdmin("sys:menu:update");
-        Map<Long, SysMenu> nodes = new LinkedHashMap<>();
-        menuMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
-        Set<Long> branchIds = new TreeSet<>();
-        for (BatchItemDTO item : items) {
-            branchIds.addAll(descendants(IdUtils.parse(item.getId()), nodes));
-        }
-        Set<Long> affected = new TreeSet<>(menuMapper.userIds(List.copyOf(branchIds)));
-        affected.add(sessionManager.currentUserId());
-        for (long userId : affected) {
-            userMapper.lockById(userId);
-        }
-
-        // 2. 按 ID 升序锁定全部目标菜单并校验版本。
-        List<SysMenu> rows = new ArrayList<>();
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            SysMenu row = menuMapper.lockById(IdUtils.parse(item.getId()));
-            requireAdmin("sys:menu:update");
-            row = requireMenu(row);
-            checkRevision(row, item.getRevision());
-            rows.add(row);
-        }
-
-        // 3. 批量更新状态并按原请求顺序返回新版本。
-        Map<Long, String> versions = new HashMap<>();
-        for (SysMenu row : rows) {
-            if (row.getStatus() != status) {
-                menuMapper.updateStatus(row.getMenuId(), status);
-                row.setStatus(status);
-            }
-            versions.put(row.getMenuId(), profile(row).getRevision());
-        }
-        return BatchUtils.versions(items, versions);
-    }
-
-    /** 查询完整排序。 */
-    @Override
-    public ResourceVersion<List<ManualOrderRow>> manualOrder(Long parentId) {
-        requireAdmin("sys:menu:query");
-        requireAdmin("sys:menu:update");
-        return manualOrderService.snapshot(ManualOrderScope.MENU, parentId);
-    }
-
-    /** 保存排序，沿用现有写入权限、审计和缓存。 */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    @OperationLog(type = OperationLogType.SORT_ORDER, target = "sys:menu", permission = "sys:menu:update")
-    public void saveManualOrder(Long parentId, List<String> orderedIds, String revision) {
-        lockStructure(null);
-        requireAdmin("sys:menu:update");
-        manualOrderService.save(ManualOrderScope.MENU, parentId, orderedIds, revision,
-                () -> requireAdmin("sys:menu:update"));
     }
 }

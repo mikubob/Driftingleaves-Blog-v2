@@ -100,7 +100,7 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:view", permission = "blog:view:delete")
     @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
     public void deleteBatch(List<String> ids) {
-        var sorted = BatchUtils.ids(ids);
+        List<Long> sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
             userMapper.lockById(sessionManager.currentUserId());
             requireAdmin("delete");

@@ -12,6 +12,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 不要求编辑版本的清理动作，只接收显式选择的ID。
@@ -38,7 +39,7 @@ public class BatchIdsDTO implements Serializable {
         if (ids == null) {
             return true;
         }
-        var seen = new HashSet<String>();
+        Set<String> seen = new HashSet<String>();
         for (String id : ids) {
             if (!BatchItemDTO.builder().id(id).build().isIdValid() || !seen.add(id)) {
                 return false;

@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -47,7 +48,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 标签字典和成功日志一起提交，删除只清理关联，不删除文章。
+ * 标签服务实现类，管理标签和文章标签关联。
+ * 保存文章时按 ID 升序给标签加共享锁。删除标签时先锁操作者再锁标签，在同一事务内清理关联。
  */
 @Service
 @RequiredArgsConstructor
@@ -60,7 +62,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
 
-    /** 按id升序锁住仍存在的标签，调用方根据返回的id检查新旧引用。 */
+    /** 按 ID 升序给现有标签加共享锁，供文章事务核对新旧引用。 */
     @Override
     public Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds) {
         Set<Long> lockedIds = new HashSet<>();
@@ -79,8 +81,9 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = CacheNames.TAGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<TagPublicDetailVO> publicTags(PageQueryDTO query) {
-        return PageResult.from(tagMapper.publicPage(new Page<>(query.getPage(), query.getPageSize()),
-                LocalDateTime.now(ZoneOffset.UTC)));
+        Page<TagPublicDetailVO> pagination = new Page<>(query.getPage(), query.getPageSize());
+        IPage<TagPublicDetailVO> result = tagMapper.publicPage(pagination, LocalDateTime.now(ZoneOffset.UTC));
+        return PageResult.from(result);
     }
 
     /**
@@ -98,13 +101,15 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 先检查后台和标签查询权限，再按名称查找，不按当前作者缩小范围。
+     * 分页查询后台标签，先检查后台入口和标签查询权限。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogTag> listTags(TagQueryDTO query) {
         requireAdmin("query");
-        return PageResult.from(tagMapper.tagPage(new Page<>(query.getPage(), query.getPageSize()), query));
+        Page<BlogTag> pagination = new Page<>(query.getPage(), query.getPageSize());
+        IPage<BlogTag> result = tagMapper.tagPage(pagination, query);
+        return PageResult.from(result);
     }
 
     /**
@@ -114,11 +119,13 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TagProfileVO detail(long id) {
         requireAdmin("query");
-        return profile(requireTag(tagMapper.selectById(id)));
+        BlogTag row = tagMapper.selectById(id);
+        requireTag(row);
+        return profile(row);
     }
 
     /**
-     * 锁住操作者后重新检查权限，只写名称和 slug，时间由数据库填写。
+     * 创建标签，锁住操作者后复核权限，保存或写日志失败时一起回滚。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -136,8 +143,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
     })
     public BlogTag create(TagWriteDTO request) {
+        // 1. 锁住操作者，复核当前会话和创建权限。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("create");
+
+        // 2. 只写入允许创建的标签字段，保存后回查数据库生成的资料。
         BlogTag row = BlogTag.builder()
                 .tagName(request.getTagName())
                 .slug(request.getSlug())
@@ -147,7 +157,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 锁住标签并核对版本后替换资料，原来的文章关联保留。
+     * 更新标签资料，锁后复核权限和版本，保留文章关联。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -165,16 +175,22 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
     })
     public TagProfileVO update(long id, TagWriteDTO request, String revision) {
+        // 1. 先锁操作者再锁标签，等锁后复核权限和版本。
         BlogTag row = lockTag(id, "update");
         checkRevision(row, revision);
+
+        // 2. 只更新名称和 slug，保留文章关联。
         row.setTagName(request.getTagName());
         row.setSlug(request.getSlug());
         tagMapper.updateById(row);
-        return profile(tagMapper.selectById(id));
+
+        // 3. 回查保存结果并生成新版本。
+        BlogTag updated = tagMapper.selectById(id);
+        return profile(updated);
     }
 
     /**
-     * 先锁操作者、检查权限，再锁标签；等待结束后还要重新检查权限。
+     * 锁住操作者和标签，等待标签锁后重新检查权限。
      */
     private BlogTag lockTag(long id, String operation) {
         userMapper.lockById(sessionManager.currentUserId());
@@ -185,7 +201,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 字典没有“本人标签”，SELF 也允许操作，但后台入口和业务权限缺一不可。
+     * 检查会话、后台入口和标签操作权限。标签全站共用，SELF 也可操作。
      */
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
@@ -195,7 +211,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 权限检查通过后，再把没查到的标签报成 404。
+     * 确认标签存在，权限检查通过后才返回 404。
      */
     private BlogTag requireTag(BlogTag row) {
         if (row == null) {
@@ -208,15 +224,17 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * 在标签锁内检查单个带引号的版本，不能用通配符跳过检查。
      */
     private void checkRevision(BlogTag row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, ArticleMessages.TAG_REVISION_CONFLICT);
+        String currentRevision = profile(row).getRevision();
+        RevisionUtils.check(currentRevision, revision, ArticleMessages.TAG_REVISION_CONFLICT);
     }
 
     /**
-     * 版本只包含 ID、名称和 slug，排除数据库维护的时间。
+     * 根据标签业务字段生成详情版本，排除数据库维护的时间。
      */
     private TagProfileVO profile(BlogTag row) {
         String value = jsonMapper.writeValueAsString(List.of(row.getTagId(), row.getTagName(), row.getSlug()));
-        return TagProfileVO.builder().tag(row).revision("\"" + TokenUtils.digest(value) + "\"").build();
+        String revision = "\"" + TokenUtils.digest(value) + "\"";
+        return TagProfileVO.builder().tag(row).revision(revision).build();
     }
 
     /**
@@ -253,5 +271,4 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
             tagMapper.deleteById(tagId);
         }
     }
-
 }

@@ -1,6 +1,7 @@
 package com.xuan.store;
 
 import com.xuan.cache.PublicCacheContext;
+import com.xuan.cache.PublicCacheContext.Frame;
 import com.xuan.cache.PublicCacheSerializer;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.SiteMessages;
@@ -69,7 +70,7 @@ public class PublicCacheStore {
      * 在事务第一次执行 SELECT 前，记下本次查询可以使用的缓存版本。
      */
     public void beginRead(String domain) {
-        var frame = PublicCacheContext.current();
+        Frame frame = PublicCacheContext.current();
         String slot = "start:" + domain;
         if (frame.bypass() || frame.generations().containsKey(slot)) {
             return;
@@ -88,7 +89,7 @@ public class PublicCacheStore {
      * 读取缓存时同时检查版本和未过期写入标记；缓存未命中时，记下查数据库前的缓存版本。
      */
     public Object read(String domain, Object key) {
-        var frame = PublicCacheContext.current();
+        Frame frame = PublicCacheContext.current();
         if (frame == null || frame.bypass()) {
             return null;
         }
@@ -121,7 +122,7 @@ public class PublicCacheStore {
      * 保存查询结果时，只能写入查数据库前记下的缓存版本；事务提交前的数据由 CacheManager 等到提交后再处理。
      */
     public void put(String domain, Object key, Object value, Duration ttl) {
-        var frame = PublicCacheContext.current();
+        Frame frame = PublicCacheContext.current();
         if (frame == null || frame.bypass() || value == null) {
             return;
         }

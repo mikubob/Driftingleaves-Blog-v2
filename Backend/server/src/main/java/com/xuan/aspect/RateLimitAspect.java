@@ -53,7 +53,7 @@ public class RateLimitAspect {
             "execution(* com.xuan.service.impl.FileServiceImpl.attachment(..))")
     public Object publicReads(ProceedingJoinPoint point) throws Throwable {
         // 1. 仅对 HTTP GET 请求执行公开读限流，内部调用直接放行。
-        var attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         if (attributes == null) {
             return point.proceed();
         }

@@ -17,6 +17,7 @@ import com.xuan.result.Result;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -25,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.TransactionException;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -41,6 +43,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.JacksonException.Reference;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.sql.SQLException;
@@ -131,9 +134,9 @@ public class GlobalExceptionHandler {
         }
         if (exception instanceof HandlerMethodValidationException validation) {
             List<Result.FieldError> errors = new ArrayList<>();
-            for (var parameter : validation.getParameterValidationResults()) {
+            for (ParameterValidationResult parameter : validation.getParameterValidationResults()) {
                 String field = parameter.getMethodParameter().getParameterName();
-                for (var detail : parameter.getResolvableErrors()) {
+                for (MessageSourceResolvable detail : parameter.getResolvableErrors()) {
                     errors.add(new Result.FieldError(field, RequestMessages.fieldError(field, detail.getDefaultMessage())));
                 }
             }
@@ -149,7 +152,7 @@ public class GlobalExceptionHandler {
                 }
                 if (cause instanceof JacksonException json && !json.getPath().isEmpty()) {
                     String field = "request";
-                    for (var reference : json.getPath()) {
+                    for (Reference reference : json.getPath()) {
                         if (reference.getPropertyName() != null) {
                             field = reference.getPropertyName();
                         }

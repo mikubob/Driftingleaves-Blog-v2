@@ -66,7 +66,7 @@ public class ManualOrderService {
         }
 
         Map<Long, Integer> batch = new LinkedHashMap<>();
-        for (var change : changes.entrySet()) {
+        for (Map.Entry<Long, Integer> change : changes.entrySet()) {
             batch.put(change.getKey(), change.getValue());
             if (batch.size() == UPDATE_BATCH_SIZE) {
                 mapper.updateOrder(scope, batch);

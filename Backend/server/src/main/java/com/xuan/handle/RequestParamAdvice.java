@@ -9,6 +9,7 @@ import com.xuan.exception.BusinessException;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Part;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -16,6 +17,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
@@ -207,7 +209,7 @@ public class RequestParamAdvice {
             throw invalidFileRequest();
         }
 
-        var parts = request.getParts();
+        Collection<Part> parts = request.getParts();
         if (!parts.isEmpty()) {
             boolean unexpectedPart = parts.size() != 1 + parameters.size() || parts.stream().anyMatch(part ->
                     part.getSubmittedFileName() == null

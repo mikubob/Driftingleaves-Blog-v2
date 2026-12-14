@@ -218,14 +218,14 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "cv:experience", permission = "cv:experience:delete")
     @CacheEvict(cacheNames = CacheNames.EXPERIENCES, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        for (var item : sorted) {
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             String revision = item.getRevision();
             CvExperience row = lock(id, "delete");
             RevisionUtils.check(profile(row).getRevision(), revision);
         }
-        for (var item : sorted) {
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.experienceMapper.deleteById(id);
             fileReferences.clear("EXPERIENCE", id);

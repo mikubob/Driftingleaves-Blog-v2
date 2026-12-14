@@ -1,5 +1,6 @@
 package com.xuan.service.impl.mobile;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.constant.CommunityMessages;
 import com.xuan.constant.DataScope;
@@ -11,6 +12,7 @@ import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.service.mobile.IMobileReviewService;
+import com.xuan.vo.MobileReviewItemVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,7 +43,7 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
         String reviewScope = MobileReviewScope.comments(scopes);
         String scope = reviewScope == null ? queryScope : reviewScope;
         Long author = DataScope.SELF.equals(scope) ? userId : null;
-        var items = mobileReviewMapper.pendingCommentPage(new Page<>(page, pageSize), author);
+        IPage<MobileReviewItemVO> items = mobileReviewMapper.pendingCommentPage(new Page<>(page, pageSize), author);
         return new QueuePage(scope, reviewScope != null, PageResult.from(items));
     }
 
@@ -55,7 +57,7 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, CommunityMessages.REVIEW_MESSAGE_QUERY_FORBIDDEN);
         }
         boolean canReview = MobileReviewScope.canReviewMessages(scopes);
-        var items = mobileReviewMapper.pendingMessagePage(new Page<>(page, pageSize));
+        IPage<MobileReviewItemVO> items = mobileReviewMapper.pendingMessagePage(new Page<>(page, pageSize));
         return new QueuePage(DataScope.ALL, canReview, PageResult.from(items));
     }
 }

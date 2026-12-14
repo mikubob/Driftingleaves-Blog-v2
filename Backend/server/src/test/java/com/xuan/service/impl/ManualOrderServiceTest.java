@@ -4,6 +4,7 @@ import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ManualOrderMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.model.ManualOrderRow;
+import com.xuan.model.ResourceVersion;
 import com.xuan.service.ManualOrderService;
 import org.junit.jupiter.api.Test;
 
@@ -85,14 +86,14 @@ class ManualOrderServiceTest {
                 SELECT parent_id FROM sys_menu
                 WHERE parent_id IS NOT NULL GROUP BY parent_id HAVING COUNT(*) > 1 LIMIT 1
                 """, Long.class);
-        var roots = actual.snapshot(MENU, null).getValue();
-        var before = actual.snapshot(MENU, parentId);
+        List<ManualOrderRow> roots = actual.snapshot(MENU, null).getValue();
+        ResourceVersion<List<ManualOrderRow>> before = actual.snapshot(MENU, parentId);
         List<String> ids = new ArrayList<>(before.getValue().stream().map(row -> row.id().toString()).toList());
         ids.addFirst(ids.removeLast());
 
         database.transaction().executeWithoutResult(status -> {
             actual.save(MENU, parentId, ids, before.getRevision(), () -> { });
-            var after = actual.snapshot(MENU, parentId);
+            ResourceVersion<List<ManualOrderRow>> after = actual.snapshot(MENU, parentId);
             assertEquals(ids, after.getValue().stream().map(row -> row.id().toString()).toList());
             assertEquals(0, after.getValue().getFirst().sortOrder());
             assertEquals(roots, actual.snapshot(MENU, null).getValue());

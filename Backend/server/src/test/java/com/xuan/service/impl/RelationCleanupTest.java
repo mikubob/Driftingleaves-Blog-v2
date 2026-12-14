@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -155,7 +156,7 @@ class RelationCleanupTest {
         CompletableFuture<Long> savedArticle = new CompletableFuture<>();
         CompletableFuture<Long> deletingConnection = new CompletableFuture<>();
         CountDownLatch commitArticle = new CountDownLatch(1);
-        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             // 1. 保存文章后暂停提交，让写入事务继续持有标签的共享锁。
             Future<?> saving = workers.submit(() -> database.transaction().executeWithoutResult(status -> {
                 savedArticle.complete(articles.create(request).getArticle().getArticleId());

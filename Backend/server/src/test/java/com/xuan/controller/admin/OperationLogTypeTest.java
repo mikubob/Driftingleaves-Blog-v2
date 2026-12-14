@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,7 +127,7 @@ class OperationLogTypeTest {
         for (Resource resource : resolver.getResources("classpath*:com/xuan/**/*.class")) {
             for (MethodMetadata method : reader.getMetadataReader(resource).getAnnotationMetadata()
                     .getAnnotatedMethods(annotation)) {
-                var attributes = method.getAnnotationAttributes(annotation);
+                Map<String, Object> attributes = method.getAnnotationAttributes(annotation);
                 assertNotNull(attributes);
                 OperationLogType type = (OperationLogType) attributes.get("type");
                 String code = type.getCode();

@@ -1,5 +1,6 @@
 package com.xuan.cache;
 
+import com.xuan.cache.PublicCacheContext.Frame;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,7 @@ public class PublicCacheSerializer implements RedisSerializer<Object> {
      */
     @Override
     public Object deserialize(byte[] bytes) {
-        var frame = PublicCacheContext.current();
+        Frame frame = PublicCacheContext.current();
         if (frame == null) {
             throw new SerializationException("缓存读取缺少公开查询类型");
         }

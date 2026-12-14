@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.awt.image.BufferedImage;
@@ -100,7 +101,7 @@ public class FileContentPolicy {
         } else if (size >= 44 && "wav".equals(extension)) {
             // 交给 JDK 直接从文件识别音频格式，保留带 LIST/JUNK 等附加块的合法 WAV。
             try {
-                var format = AudioSystem.getAudioFileFormat(path.toFile());
+                AudioFileFormat format = AudioSystem.getAudioFileFormat(path.toFile());
                 valid = AudioFileFormat.Type.WAVE.equals(format.getType());
             } catch (IOException | UnsupportedAudioFileException exception) {
                 valid = false;
@@ -183,11 +184,11 @@ public class FileContentPolicy {
             return;
         }
         try {
-            var lines = jsonMapper.readTree(text);
+            JsonNode lines = jsonMapper.readTree(text);
             if (!lines.isArray() || lines.isEmpty()) {
                 throw invalid();
             }
-            for (var line : lines) {
+            for (JsonNode line : lines) {
                 if (!line.isObject() || !line.path("time").isNumber() || !line.path("text").isString()
                         || !Double.isFinite(line.path("time").asDouble()) || line.path("time").asDouble() < 0) {
                     throw invalid();

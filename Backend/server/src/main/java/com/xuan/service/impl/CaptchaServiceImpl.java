@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import cn.hutool.captcha.CircleCaptcha;
 import com.xuan.service.ICaptchaService;
 import com.xuan.store.CaptchaStore;
 import com.xuan.utils.CaptchaUtils;
@@ -30,7 +31,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     @Override
     public CaptchaVO createCaptcha(boolean mobile) {
-        var captcha = CaptchaUtils.create();
+        CircleCaptcha captcha = CaptchaUtils.create();
         String image = captcha.getImageBase64Data();
         String code = captcha.getCode();
         String captchaId = mobile ? captchaStore.issueMobile(code) : captchaStore.issue(code);

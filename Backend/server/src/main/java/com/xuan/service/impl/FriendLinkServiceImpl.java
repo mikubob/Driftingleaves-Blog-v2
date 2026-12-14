@@ -1,5 +1,6 @@
 package com.xuan.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -64,13 +65,14 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * 友链维护结果直接用于公开展示，写入和成功审计一起提交。
+ * 友链服务实现类，管理申请、审核和展示顺序。
+ * 修改时按 ID 升序锁操作者和所选申请人，再锁友链。友链资料和头像引用在同一事务内更新。
  */
 @Service
 @RequiredArgsConstructor
 public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFriendLink> implements IFriendLinkService {
-    private final ManualOrderService manualOrderService;
 
+    private final ManualOrderService manualOrderService;
     private static final ZoneId APPLICATION_ZONE = ZoneId.of("Asia/Shanghai");
     private static final int DAILY_APPLICATION_LIMIT = 3;
 
@@ -90,15 +92,17 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = CacheNames.LINKS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<LinkPublicVO> publicLinks(PageQueryDTO query) {
-        return PageResult.from(friendLinkMapper.publicLinkPage(new Page<>(query.getPage(), query.getPageSize()))
-                .convert(row -> LinkPublicVO.builder()
-                        .linkId(row.getLinkId())
-                        .linkName(row.getLinkName())
-                        .url(row.getUrl())
-                        .avatar(row.getAvatar())
-                        .description(row.getDescription())
-                        .sortOrder(row.getSortOrder())
-                        .build()));
+        Page<BlogFriendLink> pagination = new Page<>(query.getPage(), query.getPageSize());
+        IPage<BlogFriendLink> result = friendLinkMapper.publicLinkPage(pagination);
+        IPage<LinkPublicVO> records = result.convert(row -> LinkPublicVO.builder()
+                .linkId(row.getLinkId())
+                .linkName(row.getLinkName())
+                .url(row.getUrl())
+                .avatar(row.getAvatar())
+                .description(row.getDescription())
+                .sortOrder(row.getSortOrder())
+                .build());
+        return PageResult.from(records);
     }
 
     /**
@@ -110,7 +114,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     }
 
     /**
-     * 锁住账号后检查申请和当日次数，申请与次数一起提交。
+     * 提交友链申请，锁住账号后检查已有申请和当日次数，申请、头像引用和次数一起提交。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -133,7 +137,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS.value(), ErrorCode.RATE_LIMITED, CommunityMessages.LINK_APPLICATION_LIMIT, retryAfter);
         }
 
-        // 3. 保存待审核友链并递增当日申请计数。
+        // 3. 保存待审核友链，登记头像引用并递增当日申请次数。
         BlogFriendLink row = new BlogFriendLink();
         setSiteFields(row, request);
         row.setSortOrder(0);
@@ -151,24 +155,29 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void deleteOwnApplication(long id) {
+        // 1. 锁住当前账号，只删除本人申请，等锁后再次确认会话。
         long userId = lockApplicant();
         int deleted = friendLinkMapper.deleteApplication(id, userId);
         sessionManager.requireActive(sessionManager.currentToken(), userId);
         if (deleted == 0) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, CommunityMessages.LINK_NOT_FOUND);
         }
+
+        // 2. 删除成功后清理头像引用，保留当日申请次数。
         fileReferences.clear("LINK", id);
     }
 
     /**
-     * 先检查后台和友链查询权限，再用同样条件查列表和总数。
+     * 分页查询后台友链，按申请人和站点资料筛选。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<AdminLinkVO> listLinks(LinkQueryDTO query) {
         requireAdmin("query");
         Long applicantId = IdUtils.parse(query.getApplicantId());
-        return PageResult.from(friendLinkMapper.adminLinkPage(new Page<>(query.getPage(), query.getPageSize()), query, applicantId));
+        Page<AdminLinkVO> pagination = new Page<>(query.getPage(), query.getPageSize());
+        IPage<AdminLinkVO> result = friendLinkMapper.adminLinkPage(pagination, query, applicantId);
+        return PageResult.from(result);
     }
 
     /**
@@ -191,41 +200,53 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @OperationLog(type = OperationLogType.CREATE, target = "blog:link", permission = "blog:link:create")
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public BlogFriendLink create(LinkCreateDTO request) {
+        // 1. 校验地址，按 ID 升序锁账号并检查申请人能否绑定。
         validateUrls(request);
         Long applicantId = request.getApplicantId();
         SysUser applicant = lockWriteAccounts("create", applicantId);
         if (applicantId != null) {
             requireAvailableApplicant(applicantId, applicant);
         }
+
+        // 2. 以后台录入来源保存友链和申请人。
         BlogFriendLink row = new BlogFriendLink();
         setSiteFields(row, request);
         row.setSortOrder(request.getSortOrder());
         row.setStatus(request.getStatus());
         friendLinkMapper.insertLink(row, applicantId, "ADMIN");
+
+        // 3. 登记头像引用并回查友链。
         fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
         return friendLinkMapper.selectById(row.getLinkId());
     }
 
     /**
-     * 先锁账号再锁友链，检查版本后修改资料和绑定账号。
+     * 更新友链资料和绑定账号，等到友链锁后复核权限和版本。
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:link", permission = "blog:link:update", targetIdArgument = 0)
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public LinkProfileVO<BlogFriendLink> update(long id, LinkWriteDTO request, String revision) {
+        // 1. 校验地址，先锁账号再锁友链，复核权限和版本。
         validateUrls(request);
         SysUser applicant = lockWriteAccounts("update", request.getApplicantId());
         LinkApplicationRow row = lockLink(id, "update");
         checkRevision(row, revision);
+
+        // 2. 未传申请人时保留原绑定，改绑时检查新账号是否可用。
         Long applicantId = request.hasApplicantId() ? request.getApplicantId() : row.getApplicantId();
         if (applicantId != null && !Objects.equals(applicantId, row.getApplicantId())) {
             requireAvailableApplicant(applicantId, applicant);
         }
+
+        // 3. 更新站点资料和绑定关系，同步替换头像引用。
         setSiteFields(row, request);
         row.setSortOrder(request.getSortOrder());
         friendLinkMapper.updateLink(row, applicantId);
         fileReferences.images("LINK", row.getLinkId(), row.getAvatar());
+
+        // 4. 用保存后的资料和申请人生成新版本。
         BlogFriendLink updated = friendLinkMapper.selectById(id);
         return new LinkProfileVO<>(updated, revision(updated, applicantId));
     }
@@ -305,7 +326,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     }
 
     /**
-     * SELF 对全站字典也有效，但仍要确认原 Token、账号和两项权限。
+     * 检查当前会话、后台入口和友链操作权限，SELF 也可管理全站友链。
      */
     private void requireAdmin(String operation) {
         long actor = userService.requireCurrent();
@@ -348,15 +369,18 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:link", permission = "blog:link:delete")
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
+        // 1. 锁住操作者，再按 ID 升序锁友链并逐项核对版本。
         lockWriteAccounts("delete", null);
-        var sorted = BatchUtils.sorted(items);
-        for (var item : sorted) {
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             String revision = item.getRevision();
             LinkApplicationRow row = lockLink(id, "delete");
             checkRevision(row, revision);
         }
-        for (var item : sorted) {
+
+        // 2. 删除友链并清理头像引用。
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             friendLinkMapper.deleteById(id);
             fileReferences.clear("LINK", id);
@@ -371,25 +395,31 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:link", permission = "blog:link:update")
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+        // 1. 锁住操作者，再按 ID 升序锁友链，复核权限和版本。
         lockWriteAccounts("update", null);
         List<LinkApplicationRow> rows = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            LinkApplicationRow row = lockLink(IdUtils.parse(item.getId()), "update");
+            long id = IdUtils.parse(item.getId());
+            LinkApplicationRow row = lockLink(id, "update");
             checkRevision(row, item.getRevision());
             rows.add(row);
         }
+
+        // 2. 整批校验通过后只更新状态，按原请求顺序返回版本。
         Map<Long, String> versions = new HashMap<>();
         for (LinkApplicationRow row : rows) {
             if (row.getStatus() != status) {
                 friendLinkMapper.updateStatus(row.getLinkId(), status);
                 row.setStatus(status);
             }
-            versions.put(row.getLinkId(), revision(row, row.getApplicantId()));
+            Long linkId = row.getLinkId();
+            String revision = revision(row, row.getApplicantId());
+            versions.put(linkId, revision);
         }
         return BatchUtils.versions(items, versions);
     }
 
-    /** 查询完整排序。 */
+    /** 查询全部友链的顺序和排序版本，需同时具备查询和修改权限。 */
     @Override
     public ResourceVersion<List<ManualOrderRow>> manualOrder() {
         requireAdmin("query");
@@ -397,14 +427,17 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         return manualOrderService.snapshot(ManualOrderScope.LINK, null);
     }
 
-    /** 保存排序，沿用现有写入权限、审计和缓存。 */
+    /** 保存友链顺序，锁定排序记录后复核修改权限和排序版本。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.SORT_ORDER, target = "blog:link", permission = "blog:link:update")
     @CacheEvict(cacheNames = CacheNames.LINKS, allEntries = true)
     public void saveManualOrder(List<String> orderedIds, String revision) {
+        // 1. 锁住操作者，确认仍有修改权限。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("update");
+
+        // 2. 锁定排序记录后通过回调复核权限，版本一致才更新顺序。
         manualOrderService.save(ManualOrderScope.LINK, null, orderedIds, revision,
                 () -> requireAdmin("update"));
     }

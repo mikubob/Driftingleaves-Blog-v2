@@ -20,6 +20,7 @@ import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.stereotype.Component;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -44,11 +45,11 @@ public class PublicCacheAspect {
             "@annotation(com.xuan.annotation.ArticleCacheEvict) || @annotation(com.xuan.annotation.PublicCacheRead)")
     public Object around(ProceedingJoinPoint point) throws Throwable {
         // 1. 解析目标方法上的公开缓存失效注解（含组合注解）并计算 SpEL 条件，轻量缓存域不参与公开写保护。
-        var method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(), point.getTarget().getClass());
+        Method method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(), point.getTarget().getClass());
         Set<String> evictions = new LinkedHashSet<>();
         CacheEvict single = AnnotatedElementUtils.findMergedAnnotation(method, CacheEvict.class);
         Caching multiple = AnnotatedElementUtils.findMergedAnnotation(method, Caching.class);
-        var arguments = new MethodBasedEvaluationContext(null, method, point.getArgs(), PARAMETERS);
+        MethodBasedEvaluationContext arguments = new MethodBasedEvaluationContext(null, method, point.getArgs(), PARAMETERS);
         if (single != null && isPublicManager(single.cacheManager()) && applies(single, arguments)) {
             evictions.addAll(Arrays.asList(single.cacheNames()));
         }

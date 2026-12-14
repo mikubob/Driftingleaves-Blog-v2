@@ -3,6 +3,8 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.xuan.mapper.StatisticsMapper;
+import com.xuan.vo.ViewTrendVO;
+import com.xuan.vo.VisitorTrendVO;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -12,6 +14,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -46,15 +49,15 @@ class StatisticsMapperMySqlTest {
         LocalDateTime begin = LocalDateTime.of(2024, 1, 10, 0, 0);
         LocalDateTime end = LocalDateTime.of(2024, 3, 1, 0, 0);
 
-        var monthly = mapper.viewTrend(begin, end, "blog", "month");
+        List<ViewTrendVO> monthly = mapper.viewTrend(begin, end, "blog", "month");
         assertEquals(2, monthly.size());
         assertEquals("2", monthly.getFirst().getPageViewCount());
         assertEquals("1", monthly.getFirst().getVisitorCount());
-        var yearly = mapper.viewTrend(begin, end, "blog", "year");
+        List<ViewTrendVO> yearly = mapper.viewTrend(begin, end, "blog", "year");
         assertEquals(1, yearly.size());
         assertEquals("4", yearly.getFirst().getPageViewCount());
         assertEquals("2", yearly.getFirst().getVisitorCount());
-        var visitors = mapper.visitorTrend(begin, end, "blog", "year");
+        List<VisitorTrendVO> visitors = mapper.visitorTrend(begin, end, "blog", "year");
         assertEquals("2", visitors.getFirst().getNewVisitorCount());
         assertEquals(3, mapper.viewTrend(begin, end, "blog", "day").size());
     }

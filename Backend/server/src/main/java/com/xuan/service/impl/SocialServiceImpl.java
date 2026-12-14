@@ -208,14 +208,14 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "home:social", permission = "home:social:delete")
     @CacheEvict(cacheNames = CacheNames.SOCIAL, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        for (var item : sorted) {
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             String revision = item.getRevision();
             HomeSocialLink row = lock(id, "delete");
             RevisionUtils.check(profile(row).getRevision(), revision);
         }
-        for (var item : sorted) {
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.socialMapper.deleteById(id);
             fileReferences.clear("SOCIAL", id);

@@ -422,7 +422,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             if (!changed && joining == null) {
                 return;
             }
-            var data = new Snapshot(Integer.toString(current.users + current.guests),
+            Snapshot data = new Snapshot(Integer.toString(current.users + current.guests),
                     Integer.toString(current.users), Integer.toString(current.guests),
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             String message = envelope("online.count", ErrorCode.OK, RequestMessages.SUCCESS, data);

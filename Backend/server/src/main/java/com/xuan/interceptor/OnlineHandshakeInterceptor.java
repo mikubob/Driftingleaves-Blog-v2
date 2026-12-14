@@ -10,7 +10,9 @@ import com.xuan.ratelimit.RedisRateLimiter;
 import com.xuan.result.Result;
 import com.xuan.utils.IpUtils;
 import com.xuan.utils.TokenUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -44,13 +46,13 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
             WebSocketHandler handler, Map<String, Object> attributes) throws Exception {
         try {
-            var headers = request.getHeaders();
+            HttpHeaders headers = request.getHeaders();
             if (request.getURI().getRawQuery() != null || !"websocket".equalsIgnoreCase(headers.getUpgrade())
                     || !headers.getConnection().stream().anyMatch("upgrade"::equalsIgnoreCase)
                     || headers.containsHeader("Authorization") || headers.containsHeader("Sec-WebSocket-Protocol")) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_WEBSOCKET_HANDSHAKE);
             }
-            var servlet = ((ServletServerHttpRequest) request).getServletRequest();
+            HttpServletRequest servlet = ((ServletServerHttpRequest) request).getServletRequest();
             String site = servlet.getServletPath().split("/")[1];
             String origin = headers.getOrigin();
             if (!publicSiteProperties.origin(site).equals(origin)) {

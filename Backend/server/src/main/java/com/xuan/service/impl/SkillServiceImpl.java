@@ -206,14 +206,14 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "cv:skill", permission = "cv:skill:delete")
     @CacheEvict(cacheNames = CacheNames.SKILLS, allEntries = true)
     public void deleteBatch(List<BatchItemDTO> items) {
-        var sorted = BatchUtils.sorted(items);
-        for (var item : sorted) {
+        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             String revision = item.getRevision();
             CvSkill row = lock(id, "delete");
             RevisionUtils.check(profile(row).getRevision(), revision);
         }
-        for (var item : sorted) {
+        for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
             this.skillMapper.deleteById(id);
             fileReferences.clear("SKILL", id);

@@ -2,9 +2,11 @@ package com.xuan.controller.mobile;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.constant.HttpConstants;
+import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.dto.MessageEditDTO;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.Result;
 import com.xuan.service.ICommentService;
 import com.xuan.service.IMessageService;
@@ -13,6 +15,7 @@ import com.xuan.service.mobile.IMobileReviewService.QueuePage;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CommentAdminVO;
+import com.xuan.vo.CommentProfileVO;
 import com.xuan.vo.DiscussionConversationVO;
 import com.xuan.vo.MessagePrivateVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,7 +63,7 @@ public class MobileReviewController {
     /** 查询当前评论和该条版本。 */
     @GetMapping("/comments/{id}")
     public ResponseEntity<Result<CommentAdminVO>> comment(@PathVariable String id) {
-        var profile = commentService.detail(IdUtils.parse(id));
+        CommentProfileVO profile = commentService.detail(IdUtils.parse(id));
         return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, profile.getRevision())
                 .body(Result.ok(profile.getComment()));
     }
@@ -76,7 +79,7 @@ public class MobileReviewController {
     @PutMapping("/comments/batch-review")
     @SaCheckPermission({"blog:comment:query", "blog:comment:review"})
     public Result<BatchVersionsVO> reviewComments(@Valid @RequestBody BatchStatusDTO body) {
-        for (var item : body.getItems()) {
+        for (BatchItemDTO item : body.getItems()) {
             commentService.detail(IdUtils.parse(item.getId()));
         }
         return Result.ok(commentService.reviewBatch(body.getItems(), body.getStatus()));
@@ -85,7 +88,7 @@ public class MobileReviewController {
     /** 查询当前留言和该条版本。 */
     @GetMapping("/messages/{id}")
     public ResponseEntity<Result<MessagePrivateVO>> message(@PathVariable String id) {
-        var profile = messageService.adminDetail(IdUtils.parse(id));
+        ResourceVersion<MessagePrivateVO> profile = messageService.adminDetail(IdUtils.parse(id));
         return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, profile.getRevision())
                 .body(Result.ok(profile.getValue()));
     }

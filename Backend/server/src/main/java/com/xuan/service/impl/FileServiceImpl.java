@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import cn.dev33.satoken.exception.NotLoginException;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
@@ -67,7 +68,8 @@ import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
- * 文件存储独立处理，文章和音乐分别检查引用；所有写入先锁操作者，文件锁始终早于文章锁。
+ * 文件服务实现类，管理上传、下载和删除。
+ * 上传先存文件再提交资料，提交失败时清理新文件。删除先锁操作者再锁文件，事务提交后才删除存储对象。
  */
 @Service
 @RequiredArgsConstructor
@@ -95,8 +97,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<FileVO> listFiles(FileQueryDTO query) {
         Long filter = query.getUploaderId() == null ? null : IdUtils.parse(query.getUploaderId());
-        return PageResult.from(fileMapper.filePage(new Page<>(query.getPage(), query.getPageSize()), query,
-                requireAdmin("query"), filter).convert(this::view));
+        Page<BlogFile> pagination = new Page<>(query.getPage(), query.getPageSize());
+        Long scope = requireAdmin("query");
+        IPage<BlogFile> files = fileMapper.filePage(pagination, query, scope, filter);
+        IPage<FileVO> result = files.convert(this::view);
+        return PageResult.from(result);
     }
 
     /**
@@ -105,7 +110,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FileVO detail(long id) {
-        return view(requireFile(fileMapper.scopedFile(id, requireAdmin("query"))));
+        Long scope = requireAdmin("query");
+        BlogFile file = requireFile(fileMapper.scopedFile(id, scope));
+        return view(file);
     }
 
     /**
@@ -147,7 +154,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             throw tooLarge();
         }
 
-        // 2. 在数据库事务外流式落盘、按类型校验并上传存储，避免行锁与数据库连接被存储 I/O 占用。
+        // 2. 在事务外限量写入临时文件，按类型检查内容，避免长时间占用数据库连接。
         Path temporary = fileStore.temporary();
         BlogFile row = new BlogFile();
         boolean committed = false;
@@ -171,6 +178,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 fileContentPolicy.validateLyrics(Files.readAllBytes(temporary), extension);
             }
 
+            // 3. 用当前账号和处理后的文件信息写入存储。
             row.setUploaderId(sessionManager.currentUserId());
             row.setOriginalName(name);
             row.setMimeType(mime);
@@ -178,13 +186,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             row.setSizeBytes(BigInteger.valueOf(sizeBytes));
             fileStore.store(temporary, extension, row, publicImage);
 
-            // 3. 通过代理进入短写事务复核权限、写入元数据并记录成功审计日志。
+            // 4. 通过代理进入短事务，复核权限并保存文件资料和成功日志。
             FileVO result = fileService.getObject().commitUpload(upload, row);
             committed = true;
             return result;
         } catch (IOException exception) {
             throw unavailable();
         } finally {
+            // 5. 始终清理临时文件，事务未成功提交时还要清理新上传的对象。
             fileStore.cleanup(temporary, committed ? null : row);
         }
     }
@@ -196,11 +205,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPLOAD, target = "blog:file", permission = "blog:file:upload")
     public FileVO commitUpload(MultipartFile upload, BlogFile row) {
+        // 1. 存储操作可能耗时，锁住操作者后复核原会话和上传权限。
         userMapper.lockById(sessionManager.currentUserId());
-        // 内容处理和存储可能耗时，提交前还要确认原 Token 与上传权限未被撤销。
         requireAdmin("upload");
+
+        // 2. 保存文件资料并回查，成功日志写入失败时一并回滚。
         fileMapper.insert(row);
-        return view(fileMapper.selectById(row.getFileId()));
+        BlogFile created = fileMapper.selectById(row.getFileId());
+        return view(created);
     }
 
     /**
@@ -208,7 +220,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent original(long id) {
-        BlogFile file = readOnly(() -> requireFile(fileMapper.scopedFile(id, requireAdmin("query"))));
+        BlogFile file = readOnly(() -> {
+            Long scope = requireAdmin("query");
+            return requireFile(fileMapper.scopedFile(id, scope));
+        });
         return content(file);
     }
 
@@ -236,18 +251,20 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.DELETE, target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
     public void delete(long id) {
-        // 锁住操作者和目标文件，再检查删除权限和范围。
+        // 1. 先锁操作者再锁文件，等锁后重新检查删除权限和上传者范围。
         userMapper.lockById(sessionManager.currentUserId());
         requireAdmin("delete");
         fileMapper.lockFile(id);
         Long scope = requireAdmin("delete");
+
+        // 2. 文件记录已删除时，在同一权限范围内查找待清理记录。
         BlogFile row = fileMapper.scopedFile(id, scope);
         boolean retry = row == null;
         if (retry) {
             row = requireFile(fileMapper.pendingDeletion(id, scope));
         }
 
-        // 重试时也要检查引用，防止删除等待清理期间被再次使用的图片。
+        // 3. 首次删除和重试都要确认没有引用，重试只需安排提交后的清理。
         if (fileMapper.hasReference(id)) {
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, FileMessages.FILE_IN_USE);
         }
@@ -256,7 +273,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             return;
         }
 
-        // 文件记录和审计日志一起提交，提交后才删除对象。
+        // 4. 再次确认范围，登记待清理记录后删除文件资料，提交后才删除对象。
         scope = requireAdmin("delete");
         requireFile(fileMapper.scopedFile(id, scope));
         fileMapper.addPendingDeletion(row);
@@ -267,7 +284,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     /** 提交后删除对象，失败时保留待删除记录，允许按同一文件id重试。 */
     private void deleteAfterCommit(BlogFile file) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /** 对象已删除后，在独立事务内清理待删除记录。 */
+            /** 先删除存储对象，成功后用独立事务清理待删除记录。 */
             @Override
             public void afterCommit() {
                 fileStore.delete(file);
@@ -283,8 +300,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent attachment(long articleId, long fileId, boolean admin) {
+        // 1. 在只读事务内核对文件、文章和附件关联。
         BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, admin ? requireAdmin("query") : null));
+            Long scope = admin ? requireAdmin("query") : null;
+            BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, scope));
             ArticleRow article = admin ? articleMapper.scoped(articleId, articleScope(), false)
                     : articleMapper.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
             if (article == null) {
@@ -295,11 +314,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             }
             return candidate;
         });
+
+        // 2. 释放数据库连接后再打开存储对象。
         return content(file);
     }
 
     /**
-     * 隐藏曲目不能通过文件地址匿名读取；短只读事务确认公开曲目引用后再流式打开存储。
+     * 读取音乐附件，确认有公开曲目引用后在事务外打开文件。
      */
     @Override
     public FileContent musicAttachment(long fileId) {
@@ -343,7 +364,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        return DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:file:" + operation)) ? null : actor;
+        String scope = authorizationProvider.requireScope(actor, "blog:file:" + operation);
+        return DataScope.ALL.equals(scope) ? null : actor;
     }
 
     /**
@@ -353,7 +375,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
         authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        return DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:article:query")) ? null : actor;
+        String scope = authorizationProvider.requireScope(actor, "blog:article:query");
+        return DataScope.ALL.equals(scope) ? null : actor;
     }
 
     /**
@@ -407,21 +430,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 总请求上限之外，每种类型仍执行自己的字节上限。
+     * 返回文件超过对应类型大小限制的错误。
      */
     private BusinessException tooLarge() {
         return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE, FileMessages.FILE_TOO_LARGE);
     }
 
     /**
-     * 私密资源和不存在资源共用错误，避免透露其状态。
+     * 统一返回文件或引用不存在，避免透露私密资源状态。
      */
     private BusinessException missing() {
         return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
     }
 
     /**
-     * 存储故障让事务失败，不能返回空图片成功。
+     * 返回文件存储不可用的错误。
      */
     private BusinessException unavailable() {
         return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, FileMessages.FILE_STORAGE_UNAVAILABLE);
@@ -432,12 +455,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public BatchFileResultsVO deleteBatch(List<String> ids) {
+        // 1. 先确认批量删除权限，未通过时不处理任何文件。
         requireAdmin("delete");
-        var results = new ArrayList<BatchFileResultVO>();
+        List<BatchFileResultVO> results = new ArrayList<>();
         BusinessException stopped = null;
+
+        // 2. 按请求顺序独立提交，单个文件失败时保留其错误信息。
         for (String value : ids) {
             long id = IdUtils.parse(value);
             try {
+                // 2.1 登录失效或权限被收回后，剩余文件只记录错误，不再执行删除。
                 if (stopped != null) {
                     throw stopped;
                 }
@@ -484,5 +511,4 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         }
         return BatchFileResultsVO.builder().results(results).build();
     }
-
 }

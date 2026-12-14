@@ -37,8 +37,8 @@ public class IpLocationConfig {
             @Value("classpath:ip2region/ip2region_v4.xdb") Resource ipv4Database,
             @Value("classpath:ip2region/ip2region_v6.xdb") Resource ipv6Database)
             throws IOException, XdbException, InvalidConfigException {
-        try (var ipv4 = new BufferedInputStream(ipv4Database.getInputStream());
-             var ipv6 = new BufferedInputStream(ipv6Database.getInputStream())) {
+        try (BufferedInputStream ipv4 = new BufferedInputStream(ipv4Database.getInputStream());
+             BufferedInputStream ipv6 = new BufferedInputStream(ipv6Database.getInputStream())) {
             verifyVersion(ipv4, Version.IPv4);
             verifyVersion(ipv6, Version.IPv6);
             Config v4 = Config.custom().setCachePolicy(Config.BufferCache).setXdbInputStream(ipv4).asV4();

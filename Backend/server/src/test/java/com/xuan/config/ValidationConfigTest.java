@@ -4,6 +4,8 @@ import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.dto.PasswordSetDTO;
 import com.xuan.handle.GlobalExceptionHandler;
+import com.xuan.result.Result;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import jakarta.validation.constraints.AssertTrue;
@@ -20,7 +22,9 @@ import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.ResponseEntity;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
@@ -46,13 +50,13 @@ class ValidationConfigTest {
                 "decimalMaximum", "不能大于 9.50",
                 "pattern", "格式不正确，请按页面说明填写",
                 "confirmed", "请检查填写内容后重新提交");
-        var previousLocale = LocaleContextHolder.getLocaleContext();
-        try (var context = new AnnotationConfigApplicationContext(ValidationConfig.class, ValidationAutoConfiguration.class)) {
+        LocaleContext previousLocale = LocaleContextHolder.getLocaleContext();
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(ValidationConfig.class, ValidationAutoConfiguration.class)) {
             Validator validator = context.getBean(Validator.class);
             for (Locale locale : new Locale[] {Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH}) {
                 LocaleContextHolder.setLocale(locale);
                 Map<String, String> messages = new HashMap<>();
-                for (var violation : validator.validate(new InvalidInputs())) {
+                for (ConstraintViolation<InvalidInputs> violation : validator.validate(new InvalidInputs())) {
                     messages.put(violation.getPropertyPath().toString(), violation.getMessage());
                 }
                 assertEquals(expected, messages, locale.toLanguageTag());
@@ -66,15 +70,15 @@ class ValidationConfigTest {
     /** 校验真实请求模型的中文提示，并检查响应仍带原字段名。 */
     @Test
     void resolvesDtoMessagesWithoutChangingErrorFields() {
-        try (var context = new AnnotationConfigApplicationContext(ValidationConfig.class, ValidationAutoConfiguration.class)) {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(ValidationConfig.class, ValidationAutoConfiguration.class)) {
             Validator validator = context.getBean(Validator.class);
             PasswordSetDTO password = new PasswordSetDTO();
             password.setNewPassword("short");
 
-            var response = new GlobalExceptionHandler().invalid(
+            ResponseEntity<Result<Void>> response = new GlobalExceptionHandler().invalid(
                     new ConstraintViolationException(validator.validate(password)));
             assertEquals(400, response.getStatusCode().value());
-            var body = response.getBody();
+            Result<Void> body = response.getBody();
             assertEquals("VALIDATION_ERROR", body.code());
             assertEquals("newPassword", body.errors().getFirst().field());
             assertEquals("新密码：请填写 8 至 64 个字符，密码总长不能超过 72 字节。使用汉字或表情时请适当缩短。", body.msg());
