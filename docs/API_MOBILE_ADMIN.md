@@ -1,220 +1,1672 @@
 # Android 手机后台接口
 
-根路径为 `/api/v1/mobile-admin`。接口接受原生 HTTPS 请求，沿用 [Result 响应](API.md#pagination)及[错误码](API.md#errors)。响应使用 `Cache-Control: no-store`。
+[接口索引](API_INDEX.md#index-mobile-admin) · [公共约定](API.md) · [管理端接口](API_ADMIN.md) · [共享路由迁移表](#mobile-reuse)
+
+[认证与会话](#mobile-captcha) · [本人信息与权限](#mobile-me) · [工作台摘要](#mobile-summary) · [评论与留言](#mobile-review) · [文章管理与附件](#mobile-articles)
+
+- 原生客户端通过 HTTPS 访问 `/api/v1/mobile-admin`，只向预设管理站发送凭据。响应均使用 `Cache-Control: no-store`。
+- 除公开入口外，发送 `Authorization: Bearer <手机会话令牌>`。只接受手机后台签发的令牌，固定有效七天，读取不会续期。服务端每次检查账号启用状态及 `admin:access`。
+- 已登录写请求必须带 `X-Expected-User-Id`，读取时可选，提供即核对。Android 请求待审列表及文章列表、详情时均发送该头。账号和资源 ID 一律保留十进制字符串。
+- 默认成功为 `200/OK`，创建为 `201/OK`。JSON 响应样例只展示 `data`，部分样例只列出主要字段。详情返回的 `X-Revision` 含双引号，提交时原样保留。
+
+| HTTP | [错误码](API.md#errors) | 原因 |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | 参数或分页不合规 |
+| 401 | `UNAUTHENTICATED` | 凭据缺失、过期、已撤销或来自其他端 |
+| 403 | `ACCOUNT_DISABLED` | 账号停用 |
+| 403 | `FORBIDDEN` | 失去后台访问权或业务权限不足 |
+| 409 | `SESSION_ACCOUNT_CHANGED` | 写入缺少预期账号，或所传账号与会话不符 |
+| 412 | `REVISION_CONFLICT` | 提交的版本已过期 |
+
+## 1. 认证与会话
 
 <a id="mobile-captcha"></a>
 
-## 获取图形验证码
+### 1.1 获取图形验证码
 
-`GET /api/v1/mobile-admin/auth/captcha` 公开，无查询参数及请求体。HTTP 200 的 `data` 包含 `captchaId`、带 `data:image/png;base64,` 前缀的 `imageBase64` 和数值 `expiresIn`（120 秒）。图片为六位数字，输入保留前导零。响应为 `Cache-Control: no-store`。
+#### 基本信息
 
-手机验证码使用 Redis 中的 `captcha:mobile-admin:` 用途标记，与网页图形验证码分开。账密登录、邮箱发码和邮箱登录通过请求校验与限流后，先在 Redis 原子读取并删除手机验证码，再比较答案和验证账号。重复使用同一验证码会返回 HTTP 400、`CAPTCHA_INVALID`。登录提交后重新获取验证码。
+> 请求路径：`/api/v1/mobile-admin/auth/captcha`
+>
+> 请求方式：`GET`
+>
+> 接口描述：获取登录或邮箱发码所需的一次性验证码。
+>
+> 访问权限：公开
 
-<a id="mobile-login"></a>
+#### 请求参数
 
-## 用户名密码登录
+参数格式：无
 
-`POST /api/v1/mobile-admin/auth/login` 公开，无 URL 参数。提交 `username`（3～64 位字母、数字或下划线）和 `password`（8～64 个 Unicode 字符，UTF-8 最多 72 字节），并通过两个请求头提交本端图形验证码。服务器检查有效账密、账号启用状态和 `admin:access`。
+参数说明：无
 
-```http
-POST /api/v1/mobile-admin/auth/login HTTP/1.1
-Host: api.example.test
-Content-Type: application/json
-X-Captcha-Id: <本次手机验证码标识>
-X-Captcha-Code: <图片中的六位数字>
+请求参数样例： `GET /api/v1/mobile-admin/auth/captcha`
 
-{"username":"<测试用户名>","password":"<测试密码>"}
-```
+#### 响应数据
 
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-Cache-Control: no-store
+参数格式：`application/json`
 
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `captchaId` | string | 是 | 手机验证码标识 |
+| `imageBase64` | string | 是 | 带 `data:image/png;base64,` 前缀的六位数字图片 |
+| `expiresIn` | integer | 是 | 120 秒 |
+
+响应数据样例：
+
+```json
 {
-  "code": "OK",
-  "msg": "成功",
-  "data": {
-    "token": "<手机会话令牌>",
-    "expiresIn": 604800,
-    "user": {
-      "userId": "<十进制用户 ID>",
-      "username": "<测试用户名>",
-      "nickname": "<测试昵称>",
-      "email": null,
-      "avatar": null,
-      "intro": null,
-      "status": 1,
-      "hasPassword": true,
-      "lastLoginTime": "<UTC 登录时间>",
-      "createTime": "<UTC 创建时间>",
-      "updateTime": "<UTC 更新时间>"
-    }
-  },
-  "errors": []
+  "captchaId": "img-a",
+  "imageBase64": "data:image/png;base64,...",
+  "expiresIn": 120
 }
 ```
 
-收到 HTTP 200、`code=OK` 且读取到完整 `data.token` 后，Android 原生凭据层接管该值，并按设计用 Keystore 保护。令牌是不透明字符串，自登录起固定有效 604800 秒。响应省略 `Set-Cookie`。凭据和验证码答案应从客户端日志、业务状态快照和 URL 中排除。
+#### 补充说明
 
-验证码生成、登录分别与网页对应入口共享每个可信 IP 每 60 秒 30 次的窗口，登录还检查按可信 IP 和用户名统计的失败次数。限流返回 429 和 `Retry-After`，Redis 不可用返回 503。错误密码返回 `401/AUTH_FAILED`，没有后台访问权返回 `403/FORBIDDEN`，验证码过期返回 `400/CAPTCHA_INVALID`。其他登录错误见[后台账密登录](API_ADMIN.md#admin-api-2)。这些失败响应的 `data` 为 `null`。
+- Redis 用 `captcha:mobile-admin:` 将手机验证码与网页验证码隔离。
+- 账密登录、邮箱发码和邮箱登录通过参数校验及限流后，先原子读取并删除验证码，再比较答案、验证账号。提交后重新获取，重复使用或过期返回 `400/CAPTCHA_INVALID`。
+- 验证码生成、登录分别与网页对应入口共享每个可信 IP 每 60 秒 30 次的窗口。限流返回 429 和 `Retry-After`，Redis 不可用返回 503。
+
+<a id="mobile-login"></a>
+
+### 1.2 用户名密码登录
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/auth/login`
+>
+> 请求方式：`POST`
+>
+> 接口描述：校验账密，为已启用且有 `admin:access` 的账号签发手机令牌。
+>
+> 访问权限：公开
+
+#### 请求参数
+
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
+| `username` | string | 是 | 3～64 位字母、数字或下划线 |
+| `password` | string | 是 | 8～64 个 Unicode 字符，UTF-8 最多 72 字节 |
+
+请求参数样例：
+
+`X-Captcha-Id: img-a`、`X-Captcha-Code: 012345`
+
+```json
+{
+  "username": "owner",
+  "password": "<测试密码占位符>"
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `token` | string | 是 | 不透明的手机会话令牌 |
+| `expiresIn` | integer | 是 | 自登录起固定 604800 秒 |
+| `user` | object | 是 | [本人资料](API_ADMIN.md#admin-api-8) |
+
+响应数据样例：
+
+```json
+{
+  "token": "<手机会话令牌>",
+  "expiresIn": 604800,
+  "user": {
+    "userId": "12",
+    "username": "owner",
+    "nickname": "落叶",
+    "email": "owner@example.test",
+    "avatar": null,
+    "intro": null,
+    "status": 1,
+    "hasPassword": true,
+    "lastLoginTime": "2026-01-02T08:00:00.000Z",
+    "createTime": "2026-01-01T08:00:00.000Z",
+    "updateTime": "2026-01-02T08:00:00.000Z"
+  }
+}
+```
+
+#### 补充说明
+
+- 收到 HTTP 200、`code=OK` 和完整 `data.token` 后，由 Android 原生凭据层用 Keystore 保护令牌。响应无 `Set-Cookie`。凭据和验证码答案不得写入日志、业务状态快照或 URL。
+- 除 IP 限流外，还按可信 IP 和用户名检查失败次数。邮箱发码和邮箱登录共享登录限流。
+- 密码错误返回 `401/AUTH_FAILED`，无后台权限返回 `403/FORBIDDEN`，图形验证码无效返回 `400/CAPTCHA_INVALID`。失败时 `data` 为 `null`，其他错误见[后台账密登录](API_ADMIN.md#admin-api-2)。
 
 <a id="mobile-email-login"></a>
 
-## 邮箱验证码登录
+### 1.3 发送邮箱登录验证码
 
-1. `POST /api/v1/mobile-admin/auth/email-code` 提交 `{"email":"owner@example.test"}`，并通过 `X-Captcha-Id` 和 `X-Captcha-Code` 提交本端图形验证码。只有已启用且具有 `admin:access` 的账号可以收码。成功返回 `200/OK` 和 `data: null`，邮件验证码五分钟内有效。
-2. 刷新图形验证码后，向 `POST /api/v1/mobile-admin/auth/email-login` 提交 `{"email":"owner@example.test","emailCode":"012345"}` 和新图形验证码。邮件验证码使用六位数字字符串并保留前导零。成功响应与[账密登录](#mobile-login)相同，签发七天有效的手机 Bearer，原生层加密保存令牌。
+#### 基本信息
 
-两个入口都公开，和账密登录共享登录限流。邮件验证码沿用网页管理端的后台用途和发送频率，与博客邮箱验证码隔离。图形验证码无效返回 `400/CAPTCHA_INVALID`，邮件验证码无效、过期或已使用返回 `400/EMAIL_CODE_INVALID`。未注册邮箱返回 `401/AUTH_FAILED`，账号停用或无后台权限返回 403，限流返回 429 和 `Retry-After`。
+> 请求路径：`/api/v1/mobile-admin/auth/email-code`
+>
+> 请求方式：`POST`
+>
+> 接口描述：向已启用且有 `admin:access` 的账号发送登录验证码。
+>
+> 访问权限：公开
 
-<a id="mobile-me"></a>
+#### 请求参数
 
-## 查询本人资料
+参数格式：`application/json`
 
-`GET /api/v1/mobile-admin/me` 使用 `Authorization: Bearer <手机会话令牌>`。成功返回 `200/OK`，`data` 为 [Me](API.md#response-me)，响应头携带带引号的 `X-Revision`。如发送 `X-Expected-User-Id`，服务端同时核对该十进制账号 ID。
+参数说明：
 
-手机入口只接受经手机后台签发的 Bearer。过期、撤销、缺失或错误端凭据返回 `401/UNAUTHENTICATED`。会话有效时仍核对账号启用状态和 `admin:access`。读取本人资料不延长会话有效期。
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
+| `email` | string | 是 | 后台账号邮箱 |
 
-<a id="mobile-capabilities"></a>
+请求参数样例：
 
-## 查询本人有效角色与权限
-
-`GET /api/v1/mobile-admin/me/capabilities` 使用手机 Bearer，无请求体或查询参数。成功返回 `200/OK`，`data` 为 [Capabilities](API.md#response-capabilities)，使用与 [Web 后台](API_ADMIN.md#admin-api-12)相同的有效角色、权限及逐项 ALL/SELF 数据范围。
-
-<a id="mobile-menus"></a>
-
-## 查询本人可访问菜单树
-
-`GET /api/v1/mobile-admin/me/menus` 使用手机 Bearer，无请求体或查询参数。成功返回 `200/OK`，`data` 为 [MenuNode](API.md#response-menunode) 数组，使用与 [Web 后台](API_ADMIN.md#admin-api-13)相同的有效菜单树筛选。Android 只将已注册且有权访问的入口映射为本地页签。
-
-能力和菜单入口与本人资料使用相同的鉴权规则。有效会话失去后台访问权时返回 `403/FORBIDDEN`，账号停用时返回 `403/ACCOUNT_DISABLED`。如发送 `X-Expected-User-Id`，账号不符返回 `409/SESSION_ACCOUNT_CHANGED`。三个读接口都使用 `Cache-Control: no-store`，且均不延长会话有效期。
-
-<a id="mobile-summary"></a>
-
-## 查询工作台摘要
-
-`GET /api/v1/mobile-admin/summary` 使用手机 Bearer，需要 `admin:access`，无查询参数或请求体。可发送 `X-Expected-User-Id` 核对账号。成功返回 `200/OK` 和 `Cache-Control: no-store`，读取不延长会话。鉴权错误与[查询本人资料](#mobile-me)一致。
-
-| `data` 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `userId` | 字符串 | 当前账号的十进制 ID。 |
-| `asOf` | 字符串 | 本次读取的 UTC 时间，精确到毫秒。 |
-| `statisticsDate` | 字符串 | `asOf` 所在的 UTC 日期，格式为 `YYYY-MM-DD`。 |
-| `pageViewCount` | 字符串或 `null` | `blog:statistics:query` 为 ALL 时统计所有站点当天的浏览量。从当天零点起，到次日零点前。 |
-| `commentReviewScope` | `"ALL"`、`"SELF"` 或 `null` | 评论查询和审核的数据范围交集。两项均为 ALL 时为 ALL，任一为 SELF 时按文章作者限制，缺少任一权限时为 `null`。 |
-| `pendingCommentCount` | 字符串或 `null` | 当前可审核的待审评论总数。 |
-| `pendingComments` | 数组或 `null` | 当前可审核的待审评论提醒窗口。 |
-| `messageReviewScope` | `"ALL"` 或 `null` | 留言查询和审核均须为 ALL。 |
-| `pendingMessageCount` | 字符串或 `null` | 当前可审核的待审留言总数。 |
-| `pendingMessages` | 数组或 `null` | 当前可审核的待审留言提醒窗口。 |
-
-无权统计时，相应计数和窗口均为 `null`。有权且无记录时，计数为字符串 `"0"`，窗口为 `[]`。只读浏览仍按各自查询权限和菜单控制。待审按当前状态统计，适用于任意创建日期。
-
-每类窗口最多 20 条，按创建时间降序、数值 ID 降序排列。每条只包含字符串 `id` 和 UTC 毫秒时间 `createTime`。客户端保存 ID 时应保持十进制字符串。当前账号或对应队列的有效审核范围变化后，按 `userId` 和相应的 `*ReviewScope` 重新建立提醒基线。
-
-<a id="mobile-review"></a>
-
-## 待审评论和留言
-
-`GET /api/v1/mobile-admin/review/comments` 与 `GET /api/v1/mobile-admin/review/messages` 接受有效的手机 Bearer。Android 从已校验的菜单和查询权限开放入口，并在请求中发送 `X-Expected-User-Id`。两条路由无请求体，响应使用 `Cache-Control: no-store`。
-
-只接受 `page`（默认 1，范围 1～100000）和 `pageSize`（默认 20，范围 1～50）。不支持状态参数，列表固定读取待审记录。超出末页保留请求页码并返回空记录。每页按创建时间、数值 ID 依次降序，总数与记录在同一只读事务内读取。
-
-| 字段 | 含义 |
-| --- | --- |
-| `scope` | 本次实际范围 `"ALL"` 或 `"SELF"`。评论 SELF 限定本人文章，留言查询必须有 ALL。 |
-| `canReview` | 有审核权限时为 `true`，范围与工作台摘要一致。只读时为 `false`，范围按查询权确定。留言查询 ALL、审核 SELF 时仍可只读浏览。 |
-| `items` | 通用分页对象，含数字 `page`、`pageSize`、十进制字符串 `total`、`totalPages` 及 `records` 数组。 |
-| `items.records[]` | 含字符串 `id`、UTC 的 `createTime`、可空的 `nickname` 和 `avatar`、最多 180 字的 `preview` 及布尔值 `secret`。私密留言及继承私密范围的回复只返回 `secret: true`、`preview: null`，评论的 `secret` 为 `false`。 |
-
-无有效凭据返回 `401/UNAUTHENTICATED`，查询权限不足返回 `403/FORBIDDEN`，账号停用返回 `403/ACCOUNT_DISABLED`，预期账号不符返回 `409/SESSION_ACCOUNT_CHANGED`，参数不合规返回 `400/VALIDATION_ERROR`。
-
-<a id="mobile-review-detail"></a>
-
-## 读取审核详情和对话
-
-分别请求 `GET /api/v1/mobile-admin/review/comments/{id}` 和 `GET /api/v1/mobile-admin/review/messages/{id}`，读取选中节点及其带引号的 `X-Revision`。成功为 `200/OK`，使用与[后台评论详情](API_ADMIN.md#api-64)和[后台留言详情](API_ADMIN.md#api-116)相同的响应模型。评论查询为 SELF 时只可读本人文章，留言查询须为 ALL。私密正文仅随获准的详情或对话返回。
-
-在对应详情路径后追加 `/conversation` 读取整组对话。支持 `page`（1～100000，缺省定位选中节点所在页）和 `pageSize`（1～50，默认 20）。响应包含根节点 `root`、当前页回复 `records` 和分页字段，按创建时间与数值 ID 升序排列。响应模型沿用[后台评论对话](API_ADMIN.md#admin-comments-conversation)和[后台留言对话](API_ADMIN.md#admin-messages-conversation)。详情与对话都保持十进制字符串 ID，审核使用单条详情响应里的版本。目标不存在或超出评论查询范围时返回 `404/NOT_FOUND`。
-
-<a id="mobile-review-write"></a>
-
-## 审核评论和留言
-
-`PUT /api/v1/mobile-admin/review/comments/batch-review` 和 `PUT /api/v1/mobile-admin/review/messages/batch-review` 要求手机 Bearer 和 `X-Expected-User-Id`。分别要求对应的查询和审核权限，评论按每项权限的实际文章范围核验，留言两项均须为 ALL。正文示例中 `status` 为 `1` 时通过，为 `2` 时驳回。单条操作同样提交数组。
+`X-Captcha-Id: img-a`、`X-Captcha-Code: 012345`
 
 ```json
-{"items":[{"id":"9007199254740993","revision":"\"<详情返回的版本>\""}],"status":1}
+{
+  "email": "owner@example.test"
+}
 ```
 
-成功返回 `200/OK` 和更新后的版本列表。后台审核在同一事务完成状态写入与成功审计。父评论被驳回后，其后代原有审核状态保持，公开查询隐藏该分支。版本过期返回 `412/REVISION_CONFLICT`，Android 重新读取详情和对话，等待操作者确认后才可提交新版本。
+#### 响应数据
 
-<a id="mobile-review-reply"></a>
+参数格式：`application/json`
 
-## 回复留言
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。成功时为 `null`。
 
-`POST /api/v1/mobile-admin/review/messages/{id}/replies` 要求手机 Bearer、`X-Expected-User-Id`，以及 ALL 留言查询和审核权限。提交 `content`（去除首尾空白后 1～2000 字符）、`contentFormat` 和 `notifyReply`。Android 发送纯文本，两个设置均为 `0`。服务端核对目标及祖先是否允许回复，继承私密范围，记录回复者并返回 `201/OK` 和新留言。状态冲突返回 `409/STATE_CONFLICT`。
+响应数据样例：
 
-回复超时后，Android 保留提交内容，读取该对话并核对发送前后新增的同作者、同目标和同正文回复，避免重复提交。写请求的会话与账号不匹配错误沿用[本人资料](#mobile-me)的约定。
+```json
+null
+```
 
-<a id="mobile-articles"></a>
+#### 补充说明
 
-## 文章列表和详情
+- 邮件验证码五分钟内有效，沿用网页管理端的后台用途与发送频率，和博客邮箱验证码隔离。
+- 发码与邮箱登录均可能返回 `400/CAPTCHA_INVALID`（图形验证码无效）、`401/AUTH_FAILED`（邮箱未注册）、403（停用或无权限）或 429（限流，见 `Retry-After`）。
 
-使用手机 Bearer，按 `blog:article:query` 的 ALL/SELF 范围读取。Android 每次发送 `X-Expected-User-Id`。
+### 1.4 邮箱验证码登录
 
-- `GET /api/v1/mobile-admin/articles` 接受 `page`、`pageSize`、`keyword` 和 `status`（0 草稿、1 已发布、2 已下架）。按[后台列表](API_ADMIN.md#api-40)返回分页和文章摘要，列表限定正常文章。
-- `GET /api/v1/mobile-admin/articles/{articleId}` 返回[后台文章详情](API_ADMIN.md#api-41)及带引号的 `X-Revision`。不存在或超出查询范围时返回 `404/NOT_FOUND`。ID 使用十进制字符串。
+#### 基本信息
 
-<a id="mobile-article-save"></a>
+> 请求路径：`/api/v1/mobile-admin/auth/email-login`
+>
+> 请求方式：`POST`
+>
+> 接口描述：使用邮件验证码和新图形验证码登录后台。
+>
+> 访问权限：公开
 
-## 创建草稿和保存文章
+#### 请求参数
 
-写入要求手机 Bearer 和 `X-Expected-User-Id`。字段、校验、事务、并发和审计沿用网页后台文章服务。
+参数格式：`application/json`
 
-- `POST /api/v1/mobile-admin/articles` 需要 `blog:article:create`，请求体同[网页创建草稿](API_ADMIN.md#api-42)。成功返回 `201/OK`、文章完整详情、`Location: /api/v1/mobile-admin/articles/{articleId}` 及 `X-Revision`。
-- `PUT /api/v1/mobile-admin/articles/{articleId}` 需要 `blog:article:update` 及对应数据范围，更新线上文章仍须 `blog:article:publish` 及其范围。提交[完整请求体](API_ADMIN.md#api-43)，原样传回 `If-Revision`。成功返回 `200/OK`、最新详情及 `X-Revision`，旧版本返回 `412`。
+参数说明：
 
-Android 收到 `412/REVISION_CONFLICT` 后保留本机输入，读取最新详情，再由操作者核对标题、正文与设置并确认合并。合并保存使用最新详情的 `X-Revision`。更新线上文章缺少发布权限时返回 `403/FORBIDDEN`，超出该权限的资源范围返回 `404/NOT_FOUND`。
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Captcha-Id` | string | 是 | [Header] 手机图形验证码标识 |
+| `X-Captcha-Code` | string | 是 | [Header] 六位数字，保留前导零 |
+| `email` | string | 是 | 后台账号邮箱 |
+| `emailCode` | string | 是 | 邮件中的六位数字，保留前导零 |
 
-<a id="mobile-article-publish"></a>
+请求参数样例：
 
-## 发布或下架文章
+`X-Captcha-Id: img-b`、`X-Captcha-Code: 012345`
 
-`PUT /api/v1/mobile-admin/articles/batch-status` 需要手机 Bearer、`X-Expected-User-Id` 和 `blog:article:publish` 的对应数据范围。提交 `items`（1～100 个不同的 `{id, revision}`）和 `status`（1 发布，2 下架）。成功返回 `200/OK` 和 `data.items`，按提交顺序返回每项 ID 与新版本。沿用网页后台的状态条件、首次发布时间和审计规则，任一项失败则整批回滚。
+```json
+{
+  "email": "owner@example.test",
+  "emailCode": "012345"
+}
+```
 
-Android 发布时先确认文章及可见范围，再保存当前快照并使用保存返回的版本发布。发布失败后保留草稿 ID。重试前读取该草稿，若版本变化则先核对并由操作者确认。
+#### 响应数据
 
-<a id="mobile-article-images"></a>
+参数格式：`application/json`
 
-## 上传和预览文章图片
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。复用[账密登录](#mobile-login)的 `token`、`expiresIn` 和 `user`。
 
-- `POST /api/v1/mobile-admin/article-images` 需要手机 Bearer、`X-Expected-User-Id` 和 `blog:file:upload`。以 `multipart/form-data` 提交单个 `file` 和 `usage`，正文插图使用 `ARTICLE_IMAGE`，封面使用 `ARTICLE_COVER`。支持 PNG、JPEG、WebP，单图最多 10 MiB，沿用后台文件的图片校验、压缩以及每分钟 10 次的共享上传限流。成功返回 `201/OK` 和后台 File 模型，`uploaderId` 取当前账号。保存文章时以 `/api/v1/blog/articles/{articleId}/files/{fileId}/content` 引用，服务端随完整保存建立关联。公开展示图片仍走[专用上传入口](API_ADMIN.md#display-image-upload)。
-- `GET /api/v1/mobile-admin/articles/{articleId}/files/{fileId}/content` 需要手机 Bearer 和 `blog:article:query`、`blog:file:query` 各自的数据范围。文件必须已被该文章引用，否则返回 `404/NOT_FOUND`。成功沿用后台文章附件的内联流式响应及 `Cache-Control: no-store`。Android 预览仅向已配置的 API 源请求当前文章附件，原生层禁用重定向。预览文档仅收到临时图片内容，换号或关闭预览后丢弃旧请求结果。刚上传的图片在保存正文前从系统选择的本机文件预览。
+响应数据样例：
 
-<a id="mobile-article-options"></a>
+```json
+{
+  "token": "<手机会话令牌>",
+  "expiresIn": 604800,
+  "user": {
+    "userId": "12",
+    "username": "owner",
+    "nickname": "落叶",
+    "email": "owner@example.test",
+    "avatar": null,
+    "intro": null,
+    "status": 1,
+    "hasPassword": true,
+    "lastLoginTime": "2026-01-02T08:00:00.000Z",
+    "createTime": "2026-01-01T08:00:00.000Z",
+    "updateTime": "2026-01-02T08:00:00.000Z"
+  }
+}
+```
 
-## 文章编辑选项
+#### 补充说明
 
-- `GET /api/v1/mobile-admin/categories` 需要 `blog:category:query`。
-- `GET /api/v1/mobile-admin/tags` 需要 `blog:tag:query`。
-
-两条路由均接受 `page` 和 `pageSize`，沿用网页后台分类及标签列表的分页响应和权限，供编辑页回填选项。
+- 发码后刷新图形验证码。邮件验证码错误、过期或已使用返回 `400/EMAIL_CODE_INVALID`，其他错误见[发送邮箱登录验证码](#mobile-email-login)。
+- 原生层加密保存七天有效的手机 Bearer。
 
 <a id="mobile-logout"></a>
 
-## 退出当前设备
+### 1.5 退出当前设备
 
-`POST /api/v1/mobile-admin/auth/logout` 需要有效的手机 Bearer 和 `X-Expected-User-Id: <当前账号ID>`。无请求体或查询参数。成功返回 `200/OK` 和 `data: null`，仅撤销该 Bearer 对应的登录。预期账号缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`。凭据已失效时返回 `401/UNAUTHENTICATED`。
+#### 基本信息
 
-Web 管理员可[按手机会话或整账号撤销](API_ADMIN.md#admin-user-sessions)。
+> 请求路径：`/api/v1/mobile-admin/auth/logout`
+>
+> 请求方式：`POST`
+>
+> 接口描述：仅撤销当前 Bearer 对应的登录。
+>
+> 访问权限：手机 Bearer（`admin:access`）
+
+#### 请求参数
+
+参数格式：请求头，无查询参数或请求体
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+
+请求参数样例：
+
+`POST /api/v1/mobile-admin/auth/logout`，请求头为 `X-Expected-User-Id: 12`。
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。成功时为 `null`。
+
+响应数据样例：
+
+```json
+null
+```
+
+#### 补充说明
+
+- 预期账号缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`，凭据失效返回 `401/UNAUTHENTICATED`。
+- Web 管理员可[按手机会话或整账号撤销](API_ADMIN.md#admin-user-sessions)。
+
+## 2. 本人信息与权限
+
+<a id="mobile-me"></a>
+
+### 2.1 查询本人资料
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/me`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取当前会话所属账号的资料。
+>
+> 访问权限：手机 Bearer（`admin:access`）
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+参数格式：无
+
+参数说明：无
+
+请求参数样例： `GET /api/v1/mobile-admin/me`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。字段见[后台本人资料](API_ADMIN.md#admin-api-8)。
+
+响应数据样例：
+
+```json
+{
+  "userId": "12",
+  "username": "owner",
+  "nickname": "落叶",
+  "email": "owner@example.test",
+  "avatar": null,
+  "intro": null,
+  "status": 1,
+  "hasPassword": true,
+  "lastLoginTime": "2026-01-02T08:00:00.000Z",
+  "createTime": "2026-01-01T08:00:00.000Z",
+  "updateTime": "2026-01-02T08:00:00.000Z"
+}
+```
+
+<a id="mobile-capabilities"></a>
+
+### 2.2 查询本人有效角色与权限
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/me/capabilities`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询有效角色、权限及各权限的数据范围。
+>
+> 访问权限：手机 Bearer（`admin:access`）
+
+#### 请求参数
+
+参数格式：无
+
+参数说明：无
+
+请求参数样例： `GET /api/v1/mobile-admin/me/capabilities`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。字段见[后台本人有效角色与权限](API_ADMIN.md#admin-api-12)。
+
+响应数据样例：
+
+```json
+{
+  "roleCodes": [
+    "EDITOR"
+  ],
+  "permissionCodes": [
+    "admin:access",
+    "blog:article:query"
+  ],
+  "dataScopes": {
+    "admin:access": "ALL",
+    "blog:article:query": "SELF"
+  }
+}
+```
+
+#### 补充说明
+
+- 每项权限都有自己的数据范围。ALL 表示全部，SELF 表示仅限本人。请逐项读取，不能用一个范围代表整个账号。
+
+<a id="mobile-menus"></a>
+
+### 2.3 查询本人可访问菜单树
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/me/menus`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取当前账号可见的菜单树。
+>
+> 访问权限：手机 Bearer（`admin:access`）
+
+#### 请求参数
+
+参数格式：无
+
+参数说明：无
+
+请求参数样例： `GET /api/v1/mobile-admin/me/menus`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回菜单节点数组，节点字段见[后台菜单树](API_ADMIN.md#admin-api-13)。
+
+响应数据样例：
+
+```json
+[
+  {
+    "menuId": "5",
+    "parentId": null,
+    "menuName": "文章管理",
+    "children": []
+  }
+]
+```
+
+#### 补充说明
+
+- 沿用 [Web 后台](API_ADMIN.md#admin-api-13)的菜单筛选。Android 只将已注册且有权访问的入口映射为本地页签。
+
+## 3. 工作台摘要
+
+<a id="mobile-summary"></a>
+
+### 3.1 查询工作台摘要
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/summary`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取当日浏览量、待审总数和桌面提醒窗口。
+>
+> 访问权限：手机 Bearer（`admin:access`）
+
+#### 请求参数
+
+参数格式：无
+
+参数说明：无
+
+请求参数样例： `GET /api/v1/mobile-admin/summary`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `userId` | string | 是 | 当前账号的十进制 ID。 |
+| `asOf` | string | 是 | 本次读取的 UTC 时间，精确到毫秒。 |
+| `statisticsDate` | string | 是 | `asOf` 所在的 UTC 日期，格式为 `YYYY-MM-DD`。 |
+| `pageViewCount` | string／null | 是 | `blog:statistics:query` 为 ALL 时统计所有站点当天的浏览量。从当天零点起，到次日零点前。 |
+| `commentReviewScope` | string／null | 是 | `"ALL"`、`"SELF"` 或 `null`。评论查询和审核的数据范围交集。两项均为 ALL 时为 ALL，任一为 SELF 时按文章作者限制，缺少任一权限时为 `null`。 |
+| `pendingCommentCount` | string／null | 是 | 当前可审核的待审评论总数。 |
+| `pendingComments` | object[]／null | 是 | 当前可审核的待审评论提醒窗口。 |
+| `messageReviewScope` | string／null | 是 | `"ALL"` 或 `null`。留言查询和审核均须为 ALL。 |
+| `pendingMessageCount` | string／null | 是 | 当前可审核的待审留言总数。 |
+| `pendingMessages` | object[]／null | 是 | 当前可审核的待审留言提醒窗口。 |
+| \|- `id` | string | 是 | 两类窗口中每条记录的十进制 ID |
+| \|- `createTime` | string | 是 | 两类窗口中每条记录的 UTC 毫秒时间 |
+
+响应数据样例：
+
+```json
+{
+  "userId": "12",
+  "asOf": "2026-01-02T08:00:00.000Z",
+  "statisticsDate": "2026-01-02",
+  "pageViewCount": null,
+  "commentReviewScope": "SELF",
+  "pendingCommentCount": "1",
+  "pendingComments": [
+    {
+      "id": "201",
+      "createTime": "2026-01-02T08:00:00.000Z"
+    }
+  ],
+  "messageReviewScope": "ALL",
+  "pendingMessageCount": "0",
+  "pendingMessages": []
+}
+```
+
+#### 补充说明
+
+- 无权统计时，相应计数和窗口为 `null`。有权但无记录时返回 `"0"` 和 `[]`。只读浏览由查询权限和菜单控制。
+- 待审按当前状态统计，不限创建日期。每类窗口最多 20 条，按创建时间、数值 ID 依次降序，每条仅含 `id` 和 `createTime`。
+- 账号或有效审核范围变化后，按 `userId` 和对应的 `*ReviewScope` 重新建立提醒基线。
+
+## 4. 待审评论与留言审核
+
+<a id="mobile-review"></a>
+
+### 4.1 分页查询待审评论
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/comments`
+>
+> 请求方式：`GET`
+>
+> 接口描述：按创建时间和数值 ID 依次降序读取待审评论。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:comment:query`（ALL/SELF））
+
+#### 请求参数
+
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `page` | integer | 否 | 1～100000，默认 1 |
+| `pageSize` | integer | 否 | 1～50，默认 20 |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/comments?page=1&pageSize=20`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `scope` | string | 是 | ALL 或 SELF，SELF 仅本人文章 |
+| `canReview` | boolean | 是 | 是否可审核，范围同[工作台摘要](#mobile-summary) |
+| `items` | object | 是 | [分页对象](API.md#pagination) |
+| \|- `page` | integer | 是 | 请求页码 |
+| \|- `pageSize` | integer | 是 | 每页条数 |
+| \|- `total` | string | 是 | 总记录数 |
+| \|- `totalPages` | string | 是 | 总页数 |
+| \|- `records` | object[] | 是 | 当前页记录 |
+| \|- `id` | string | 是 | 评论 ID |
+| \|- `createTime` | string | 是 | UTC 创建时间 |
+| \|- `nickname` | string／null | 是 | 作者昵称 |
+| \|- `avatar` | string／null | 是 | 作者头像 |
+| \|- `preview` | string | 是 | 最多 180 字 |
+| \|- `secret` | boolean | 是 | 固定为 `false` |
+
+响应数据样例：
+
+```json
+{
+  "scope": "SELF",
+  "canReview": true,
+  "items": {
+    "page": 1,
+    "pageSize": 20,
+    "total": "1",
+    "totalPages": "1",
+    "records": [
+      {
+        "id": "201",
+        "createTime": "2026-01-02T08:00:00.000Z",
+        "nickname": "小林",
+        "avatar": null,
+        "preview": "谢谢分享",
+        "secret": false
+      }
+    ]
+  }
+}
+```
+
+#### 补充说明
+
+- Android 按菜单和查询权限开放入口。只接受分页参数，不支持状态筛选。总数和记录在同一只读事务读取，超末页保留请求页码并返回空记录。
+- 可审核时取查询和审核范围交集。只读时 `canReview` 为 `false`，按查询范围返回。
+
+### 4.2 分页查询待审留言
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/messages`
+>
+> 请求方式：`GET`
+>
+> 接口描述：按创建时间和数值 ID 依次降序读取待审留言。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:message:query`（ALL））
+
+#### 请求参数
+
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `page` | integer | 否 | 1～100000，默认 1 |
+| `pageSize` | integer | 否 | 1～50，默认 20 |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/messages?page=1&pageSize=20`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `scope` | string | 是 | 仅 ALL |
+| `canReview` | boolean | 是 | 是否可审核，范围同[工作台摘要](#mobile-summary) |
+| `items` | object | 是 | [分页对象](API.md#pagination) |
+| \|- `page` | integer | 是 | 请求页码 |
+| \|- `pageSize` | integer | 是 | 每页条数 |
+| \|- `total` | string | 是 | 总记录数 |
+| \|- `totalPages` | string | 是 | 总页数 |
+| \|- `records` | object[] | 是 | 当前页记录 |
+| \|- `id` | string | 是 | 留言 ID |
+| \|- `createTime` | string | 是 | UTC 创建时间 |
+| \|- `nickname` | string／null | 是 | 作者昵称 |
+| \|- `avatar` | string／null | 是 | 作者头像 |
+| \|- `preview` | string／null | 是 | 最多 180 字，私密时为 `null` |
+| \|- `secret` | boolean | 是 | 是否私密，回复继承私密范围 |
+
+响应数据样例：
+
+```json
+{
+  "scope": "ALL",
+  "canReview": false,
+  "items": {
+    "page": 1,
+    "pageSize": 20,
+    "total": "1",
+    "totalPages": "1",
+    "records": [
+      {
+        "id": "201",
+        "createTime": "2026-01-02T08:00:00.000Z",
+        "nickname": "小林",
+        "avatar": null,
+        "preview": null,
+        "secret": true
+      }
+    ]
+  }
+}
+```
+
+#### 补充说明
+
+- Android 按菜单和查询权限开放入口。只接受分页参数，不支持状态筛选。总数和记录在同一只读事务读取，超末页保留请求页码并返回空记录。
+- 查询 ALL、审核 SELF 时仍可只读浏览。私密留言及其私密回复显示 `secret: true` 和 `preview: null`，仅获准的详情或对话返回私密正文。
+
+<a id="mobile-review-detail"></a>
+
+### 4.3 查询评论详情
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/comments/{id}`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取选中评论的正文及审核所需版本。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:comment:query`（ALL/SELF））
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+参数格式：路径参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | [Path] 选中的评论 ID |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/comments/201`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。字段见[后台评论详情](API_ADMIN.md#api-64)。
+
+响应数据样例：
+
+```json
+{
+  "commentId": "201",
+  "parentId": null,
+  "content": "谢谢分享",
+  "status": 0
+}
+```
+
+#### 补充说明
+
+- SELF 仅限本人文章。目标不存在或超出范围返回 `404/NOT_FOUND`。
+
+### 4.4 查询评论对话
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/comments/{id}/conversation`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取根评论及整组对话中当前页的回复。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:comment:query`（ALL/SELF））
+
+#### 请求参数
+
+参数格式：路径参数 + queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | [Path] 选中的评论 ID |
+| `page` | integer | 否 | 1～100000，省略时定位选中节点所在页 |
+| `pageSize` | integer | 否 | 1～50，默认 20 |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/comments/201/conversation?pageSize=20`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。复用[后台评论对话](API_ADMIN.md#admin-comments-conversation)。`root` 为根节点，[分页字段](API.md#pagination)中的 `records` 只含回复。
+
+响应数据样例：
+
+```json
+{
+  "root": {
+    "commentId": "201",
+    "parentId": null,
+    "content": "谢谢分享",
+    "status": 0
+  },
+  "page": 1,
+  "pageSize": 20,
+  "total": "0",
+  "totalPages": "0",
+  "records": []
+}
+```
+
+#### 补充说明
+
+- SELF 仅限本人文章。目标不存在或超出范围返回 `404/NOT_FOUND`。
+- 回复按创建时间、数值 ID 依次升序。审核版本从单条详情读取。
+
+### 4.5 查询留言详情
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/messages/{id}`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取选中留言的正文及审核所需版本。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:message:query`（ALL））
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+参数格式：路径参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | [Path] 选中的留言 ID |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/messages/201`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。字段见[后台留言详情](API_ADMIN.md#api-116)。
+
+响应数据样例：
+
+```json
+{
+  "messageId": "201",
+  "parentId": null,
+  "content": "谢谢分享",
+  "status": 0
+}
+```
+
+#### 补充说明
+
+- 目标不存在返回 `404/NOT_FOUND`。私密正文仅向获准账号返回。
+
+### 4.6 查询留言对话
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/messages/{id}/conversation`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取根留言及整组对话中当前页的回复。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:message:query`（ALL））
+
+#### 请求参数
+
+参数格式：路径参数 + queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | [Path] 选中的留言 ID |
+| `page` | integer | 否 | 1～100000，省略时定位选中节点所在页 |
+| `pageSize` | integer | 否 | 1～50，默认 20 |
+
+请求参数样例： `GET /api/v1/mobile-admin/review/messages/201/conversation?pageSize=20`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。复用[后台留言对话](API_ADMIN.md#admin-messages-conversation)。`root` 为根节点，[分页字段](API.md#pagination)中的 `records` 只含回复。
+
+响应数据样例：
+
+```json
+{
+  "root": {
+    "messageId": "201",
+    "parentId": null,
+    "content": "谢谢分享",
+    "status": 0
+  },
+  "page": 1,
+  "pageSize": 20,
+  "total": "0",
+  "totalPages": "0",
+  "records": []
+}
+```
+
+#### 补充说明
+
+- 目标不存在返回 `404/NOT_FOUND`。私密正文仅向获准账号返回。
+- 回复按创建时间、数值 ID 依次升序。审核版本从单条详情读取。
+
+<a id="mobile-review-write"></a>
+
+### 4.7 审核评论
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/comments/batch-review`
+>
+> 请求方式：`PUT`
+>
+> 接口描述：通过或驳回指定评论，单条也提交数组。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:comment:query` + `blog:comment:review`（逐项检查 ALL/SELF 文章范围））
+>
+> 版本校验：逐项提交 单条详情返回的版本 `revision`
+
+#### 请求参数
+
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 带引号的当前版本 |
+| `status` | integer | 是 | 1 通过，2 驳回 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```json
+{
+  "items": [
+    {
+      "id": "201",
+      "revision": "\"v1\""
+    }
+  ],
+  "status": 1
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `items` | object[] | 是 | 按提交顺序返回更新结果 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 更新后的版本 |
+
+响应数据样例：
+
+```json
+{
+  "items": [
+    {
+      "id": "201",
+      "revision": "\"v2\""
+    }
+  ]
+}
+```
+
+#### 补充说明
+
+- 状态写入与成功审计在同一事务完成。驳回父评论后，后代审核状态保持不变，公开查询隐藏整个分支。
+- 遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
+
+### 4.8 审核留言
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/messages/batch-review`
+>
+> 请求方式：`PUT`
+>
+> 接口描述：通过或驳回指定留言，单条也提交数组。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:message:query` + `blog:message:review`（均为 ALL））
+>
+> 版本校验：逐项提交 单条详情返回的版本 `revision`
+
+#### 请求参数
+
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 带引号的当前版本 |
+| `status` | integer | 是 | 1 通过，2 驳回 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```json
+{
+  "items": [
+    {
+      "id": "201",
+      "revision": "\"v1\""
+    }
+  ],
+  "status": 1
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `items` | object[] | 是 | 按提交顺序返回更新结果 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 更新后的版本 |
+
+响应数据样例：
+
+```json
+{
+  "items": [
+    {
+      "id": "201",
+      "revision": "\"v2\""
+    }
+  ]
+}
+```
+
+#### 补充说明
+
+- 状态写入与成功审计在同一事务完成。
+- 遇到 `412/REVISION_CONFLICT`，重新读取详情和对话，等待操作者确认后再提交新版本。
+
+<a id="mobile-review-reply"></a>
+
+### 4.9 回复留言
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/review/messages/{id}/replies`
+>
+> 请求方式：`POST`
+>
+> 接口描述：以当前账号回复指定留言并继承私密范围。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:message:query` + `blog:message:review`（均为 ALL））
+>
+> 成功状态：`201 Created`
+
+#### 请求参数
+
+参数格式：路径参数 + `application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `id` | string | 是 | [Path] 被回复的留言 ID |
+| `content` | string | 是 | 去除首尾空白后 1～2000 字符 |
+| `contentFormat` | integer | 是 | 0 纯文本，1 Markdown |
+| `notifyReply` | integer | 是 | 0 不通知，1 通知 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```json
+{
+  "content": "已收到，谢谢。",
+  "contentFormat": 0,
+  "notifyReply": 0
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回新留言，字段见[后台留言详情](API_ADMIN.md#api-116)。
+
+响应数据样例：
+
+```json
+{
+  "messageId": "302",
+  "parentId": "301",
+  "content": "已收到，谢谢。",
+  "contentFormat": 0,
+  "status": 1
+}
+```
+
+#### 补充说明
+
+- Android 发送纯文本，两个设置均为 0。服务端检查目标和祖先是否允许回复，记录回复者。状态冲突返回 `409/STATE_CONFLICT`。
+- 超时后保留提交内容，重读对话，核对发送前后新增的同作者、同目标、同正文回复，避免重复提交。
+
+## 5. 文章管理与附件
+
+<a id="mobile-articles"></a>
+
+### 5.1 分页查询文章
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles`
+>
+> 请求方式：`GET`
+>
+> 接口描述：分页查询正常文章，不含回收站。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:query`（ALL/SELF））
+
+#### 请求参数
+
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `page` | integer | 否 | 1～100000，默认 1 |
+| `pageSize` | integer | 否 | 1～100，默认 10 |
+| `keyword` | string | 否 | 搜索关键词 |
+| `status` | integer | 否 | 0 草稿，1 已发布，2 已下架 |
+
+请求参数样例： `GET /api/v1/mobile-admin/articles?page=1&pageSize=10&status=0`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。分页结构与[后台文章列表](API_ADMIN.md#api-40)一致，`records` 为文章摘要数组。
+
+响应数据样例：
+
+```json
+{
+  "page": 1,
+  "pageSize": 10,
+  "total": "1",
+  "totalPages": "1",
+  "records": [
+    {
+      "articleId": "101",
+      "authorId": "12",
+      "title": "第一片落叶",
+      "slug": "first-leaf",
+      "status": 0
+    }
+  ]
+}
+```
+
+### 5.2 读取文章详情
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles/{articleId}`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取文章全文、设置和当前版本。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:query`（ALL/SELF））
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+参数格式：路径参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `articleId` | string | 是 | [Path] 文章 ID |
+
+请求参数样例： `GET /api/v1/mobile-admin/articles/101`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回完整的[文章详情](API_ADMIN.md#api-41)。
+
+响应数据样例：
+
+```json
+{
+  "articleId": "101",
+  "authorId": "12",
+  "title": "第一片落叶",
+  "slug": "first-leaf",
+  "status": 0,
+  "markdownContent": "你好。"
+}
+```
+
+#### 补充说明
+
+- 与[后台文章详情](API_ADMIN.md#api-41)一致，不存在或超出查询范围返回 `404/NOT_FOUND`。
+
+<a id="mobile-article-save"></a>
+
+### 5.3 创建草稿
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles`
+>
+> 请求方式：`POST`
+>
+> 接口描述：以当前账号创建草稿并取得文章 ID。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:create`）
+>
+> 成功状态：`201 Created`
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `title` | string | 是 | 1～200 字符 |
+| `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
+| `summary` | string | 否 | 0～500 字符，默认空串，不可 null |
+| `categoryId` | string／null | 否 | 默认 null，非 null 必须存在 |
+| `coverUrl` | string／null | 否 | URL ≤2048，默认 null；内部文件只能引用当前文章上下文，创建时不可指定未知文章 ID |
+| `articleType` | integer | 否 | 1 原创、2 转载、3 翻译，默认 1 |
+| `originalUrl` | string／null | 否 | 默认 null；转载/翻译必须提供合法 URL |
+| `visibility` | integer | 否 | 1 公开、2 私密，默认 1 |
+| `isTop` | integer | 否 | 0/1，默认 0 |
+| `allowComment` | integer | 否 | 0/1，默认 1 |
+| `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
+| `tagIds` | string[] | 否 | ≤20 个，不重复且全部存在，默认 [] |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```json
+{
+  "title": "第一片落叶",
+  "slug": "first-leaf",
+  "markdownContent": "你好。"
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回完整的[文章详情](API_ADMIN.md#api-41)。响应头含 `Location: /api/v1/mobile-admin/articles/{articleId}`。
+
+响应数据样例：
+
+```json
+{
+  "articleId": "101",
+  "authorId": "12",
+  "title": "第一片落叶",
+  "slug": "first-leaf",
+  "status": 0,
+  "markdownContent": "你好。"
+}
+```
+
+#### 补充说明
+
+- 创建和保存沿用[网页创建草稿](API_ADMIN.md#api-42)及[完整保存](API_ADMIN.md#api-43)的校验、事务、并发与审计规则。取得文章 ID 后再引用本站附件。
+
+### 5.4 保存文章
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles/{articleId}`
+>
+> 请求方式：`PUT`
+>
+> 接口描述：完整保存标题、正文、标签和文章设置。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:update`（ALL/SELF），线上文章还需 `blog:article:publish` 及对应范围）
+>
+> 版本校验：请求携带 `If-Revision`，响应返回最新 `X-Revision`
+
+#### 请求参数
+
+参数格式：路径参数 + `application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `articleId` | string | 是 | [Path] 文章 ID |
+| `If-Revision` | string | 是 | [Header] 原样传回详情版本 |
+| `title` | string | 是 | 1～200 字符 |
+| `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
+| `summary` | string | 是 | 0～500 字符，不可 null |
+| `categoryId` | string／null | 是 | 非 null 必须存在 |
+| `coverUrl` | string／null | 是 | URL ≤2048；内部文件只能引用当前文章上下文 |
+| `articleType` | integer | 是 | 1 原创、2 转载、3 翻译 |
+| `originalUrl` | string／null | 是 | 原创可传 null，转载或翻译必须提供合法 URL |
+| `visibility` | integer | 是 | 1 公开、2 私密 |
+| `isTop` | integer | 是 | 0/1 |
+| `allowComment` | integer | 是 | 0/1 |
+| `markdownContent` | string | 是 | UTF-8 ≤1MiB；草稿可空串，发布须非空白；拒绝 htmlContent |
+| `tagIds` | string[] | 是 | ≤20 个，不重复且全部存在，空数组清空关联 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`、`If-Revision: "v1"`
+
+```json
+{
+  "title": "第一片落叶",
+  "slug": "first-leaf",
+  "markdownContent": "你好。",
+  "summary": "",
+  "categoryId": null,
+  "coverUrl": null,
+  "articleType": 1,
+  "originalUrl": null,
+  "visibility": 1,
+  "isTop": 0,
+  "allowComment": 1,
+  "tagIds": []
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回完整的[文章详情](API_ADMIN.md#api-41)。
+
+响应数据样例：
+
+```json
+{
+  "articleId": "101",
+  "authorId": "12",
+  "title": "第一片落叶",
+  "slug": "first-leaf",
+  "status": 0,
+  "markdownContent": "你好。"
+}
+```
+
+#### 补充说明
+
+- 线上更新缺少发布权限返回 `403/FORBIDDEN`，超出发布范围返回 `404/NOT_FOUND`。
+- 收到 `412/REVISION_CONFLICT` 后保留本机输入，读取最新详情。操作者核对标题、正文和设置并确认合并后，用最新 `X-Revision` 保存。
+
+<a id="mobile-article-publish"></a>
+
+### 5.5 发布或下架文章
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles/batch-status`
+>
+> 请求方式：`PUT`
+>
+> 接口描述：按提交顺序批量发布或下架文章。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:publish`（ALL/SELF））
+>
+> 版本校验：逐项提交 保存或详情返回的版本 `revision`
+
+#### 请求参数
+
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `items` | object[] | 是 | 1～100 个目标，ID 不重复 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 带引号的当前版本 |
+| `status` | integer | 是 | 1 发布，2 下架 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```json
+{
+  "items": [
+    {
+      "id": "101",
+      "revision": "\"v1\""
+    }
+  ],
+  "status": 1
+}
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `items` | object[] | 是 | 按提交顺序返回更新结果 |
+| \|- `id` | string | 是 | 目标 ID |
+| \|- `revision` | string | 是 | 更新后的版本 |
+
+响应数据样例：
+
+```json
+{
+  "items": [
+    {
+      "id": "101",
+      "revision": "\"v2\""
+    }
+  ]
+}
+```
+
+#### 补充说明
+
+- 沿用[后台状态条件、首次发布时间及审计规则](API_ADMIN.md#batch-article-status)。任一项失败则整批回滚。
+- Android 先确认文章和可见范围，保存当前快照，再用保存返回的版本发布。发布失败保留草稿 ID，重试前重读草稿。版本变化时由操作者核对确认。
+
+<a id="mobile-article-images"></a>
+
+### 5.6 上传文章图片
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/article-images`
+>
+> 请求方式：`POST`
+>
+> 接口描述：上传一张正文插图或封面。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:file:upload`）
+>
+> 成功状态：`201 Created`
+
+#### 请求参数
+
+参数格式：`multipart/form-data`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `X-Expected-User-Id` | string | 是 | [Header] 当前账号 ID |
+| `file` | file | 是 | 单个 PNG、JPEG 或 WebP 文件，最多 10 MiB |
+| `usage` | string | 是 | `ARTICLE_IMAGE` 正文插图，`ARTICLE_COVER` 封面 |
+
+请求参数样例：
+
+`X-Expected-User-Id: 12`
+
+```text
+file=@leaf.png
+usage=ARTICLE_IMAGE
+```
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。返回上传后的[文件信息](API_ADMIN.md#api-82)，`uploaderId` 为当前账号的 ID。
+
+响应数据样例：
+
+```json
+{
+  "fileId": "501",
+  "uploaderId": "12",
+  "originalName": "leaf.png",
+  "mimeType": "image/png"
+}
+```
+
+#### 补充说明
+
+- 沿用后台图片校验和压缩规则，共享每分钟 10 次的上传限流。公开展示图片走[专用上传入口](API_ADMIN.md#display-image-upload)。
+- 以 `/api/v1/blog/articles/{articleId}/files/{fileId}/content` 引用图片，完整保存文章时建立关联。保存前用系统选取的本机文件预览。
+
+### 5.7 读取文章附件
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/articles/{articleId}/files/{fileId}/content`
+>
+> 请求方式：`GET`
+>
+> 接口描述：内联读取当前文章已引用的附件。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:article:query` + `blog:file:query`（分别检查数据范围））
+
+#### 请求参数
+
+参数格式：路径参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `articleId` | string | 是 | [Path] 文章 ID |
+| `fileId` | string | 是 | [Path] 附件 ID |
+
+请求参数样例： `GET /api/v1/mobile-admin/articles/101/files/501/content`
+
+#### 响应数据
+
+参数格式：文件流
+
+参数说明：直接返回附件字节，不包装为 `Result<T>`。
+
+响应数据样例：
+
+```http
+HTTP/1.1 200 OK
+Content-Type: image/png
+Content-Disposition: inline
+Cache-Control: no-store
+
+<图片字节流>
+```
+
+#### 补充说明
+
+- 文件未被该文章引用时返回 `404/NOT_FOUND`。
+- Android 只向已配置的 API 源请求当前文章附件，原生层禁用重定向。预览文档只接收临时图片内容，换号或关闭预览后丢弃旧请求结果。
+
+<a id="mobile-article-options"></a>
+
+### 5.8 查询分类选项
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/categories`
+>
+> 请求方式：`GET`
+>
+> 接口描述：分页读取编辑页可回填的分类。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:category:query`）
+
+#### 请求参数
+
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `page` | integer | 否 | 1～100000，默认 1 |
+| `pageSize` | integer | 否 | 1～100，默认 10 |
+
+请求参数样例： `GET /api/v1/mobile-admin/categories?page=1&pageSize=10`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。`records` 为分类数组，每项字段见[后台分类列表](API_ADMIN.md#api-48)。
+
+响应数据样例：
+
+```json
+{
+  "page": 1,
+  "pageSize": 10,
+  "total": "1",
+  "totalPages": "1",
+  "records": [
+    {
+      "categoryId": "5",
+      "categoryName": "随笔",
+      "slug": "notes"
+    }
+  ]
+}
+```
+
+### 5.9 查询标签选项
+
+#### 基本信息
+
+> 请求路径：`/api/v1/mobile-admin/tags`
+>
+> 请求方式：`GET`
+>
+> 接口描述：分页读取编辑页可回填的标签。
+>
+> 访问权限：手机 Bearer（`admin:access` + `blog:tag:query`）
+
+#### 请求参数
+
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `page` | integer | 否 | 1～100000，默认 1 |
+| `pageSize` | integer | 否 | 1～100，默认 10 |
+
+请求参数样例： `GET /api/v1/mobile-admin/tags?page=1&pageSize=10`
+
+#### 响应数据
+
+参数格式：`application/json`
+
+参数说明：统一外层 `Result<T>` 见 [API.md](API.md#pagination)，此处只说明 `data`。`records` 为标签数组，每项字段见[后台标签列表](API_ADMIN.md#api-54)。
+
+响应数据样例：
+
+```json
+{
+  "page": 1,
+  "pageSize": 10,
+  "total": "1",
+  "totalPages": "1",
+  "records": [
+    {
+      "tagId": "7",
+      "tagName": "秋天",
+      "slug": "autumn"
+    }
+  ]
+}
+```
 
 <a id="mobile-reuse"></a>
 
-## 全功能 Android 的接口迁移
+## 6. 共享 `/api/v1/admin/` 路由迁移表
 
-现有 APK 共 25 条接口。新版 Android 将其中 **19 条改为调用已有后台接口**，其余 6 条保留手机入口。服务端源码已为表内 19 条目标、`PATCH /api/v1/admin/me/profile`、第 6 步分类管理接口（`GET/PUT /api/v1/admin/categories/{categoryId}`、`POST /api/v1/admin/categories`、`PUT /api/v1/admin/categories/batch-status`、`POST /api/v1/admin/categories/batch-delete`、`GET/PUT /api/v1/admin/categories/sort-order`）、第 7 步内容管理接口（文章回收/恢复/永久删除、标签 CRUD 与批删、评论与留言全量列表及分支删除、友链 CRUD/状态/批删/排序、文件查询/公开展示图/原文件流式读取/批删、音乐 CRUD/状态/批删/排序及邮件订阅查询/状态/批删）以及第 8 步站点、简历与统计接口开放手机会话，包括：站点配置（`GET /api/v1/admin/configs`、`GET/PUT /api/v1/admin/configs/{configKey}`）、站长资料（`GET/PUT /api/v1/admin/home/profile`）、社交链接（`GET/POST /api/v1/admin/home/social-links`、`GET/PUT /api/v1/admin/home/social-links/{id}`、`PUT /api/v1/admin/home/social-links/batch-status`、`POST /api/v1/admin/home/social-links/batch-delete`、`GET/PUT /api/v1/admin/home/social-links/sort-order`）、简历经历（`GET/POST /api/v1/admin/cv/experiences`、`GET/PUT /api/v1/admin/cv/experiences/{id}`、`PUT /api/v1/admin/cv/experiences/batch-status`、`POST /api/v1/admin/cv/experiences/batch-delete`、`GET/PUT /api/v1/admin/cv/experiences/sort-order`）、简历技能（`GET/POST /api/v1/admin/cv/skills`、`GET/PUT /api/v1/admin/cv/skills/{id}`、`PUT /api/v1/admin/cv/skills/batch-status`、`POST /api/v1/admin/cv/skills/batch-delete`、`GET/PUT /api/v1/admin/cv/skills/sort-order`）、六项统计报表（`GET /api/v1/admin/statistics/overview|page-views|visitors|provinces|articles|referers`）、访客管理（`GET /api/v1/admin/visitors`、`GET /api/v1/admin/visitors/{id}`、`PUT /api/v1/admin/visitors/batch-block|batch-unblock`、`POST /api/v1/admin/visitors/batch-delete`）及浏览记录（`GET /api/v1/admin/page-views`、`POST /api/v1/admin/page-views/batch-delete`）。旧 APK 在兼容期继续使用原路径。
+### 6.1 手机入口与后台入口对照
+
+旧 APK 的 25 条接口中，19 条迁移到已有后台接口，6 条保留手机入口。兼容期内旧 APK 继续使用原路径。下表另含邮箱发码和邮箱登录，共 27 条，其中 8 条保留手机入口。
 
 | 功能 | 当前 Android 接口 | 新版应调用的现有后台接口 | 迁移要求或保留原因 |
 | --- | --- | --- | --- |
@@ -250,9 +1702,26 @@ Web 管理员可[按手机会话或整账号撤销](API_ADMIN.md#admin-user-sess
 
 后续批次按[管理端接口索引](API_INDEX.md#index-admin)逐项登记方法和路由。网页认证、OAuth 回调、授权码签发和安全上报使用各自原有入口规则。手机原生只向预设管理站发送凭据。
 
+### 6.2 其他已开放手机会话的入口
+
+- 本人资料　`PATCH /api/v1/admin/me/profile`
+- 第 6 步分类管理接口（`GET/PUT /api/v1/admin/categories/{categoryId}`、`POST /api/v1/admin/categories`、`PUT /api/v1/admin/categories/batch-status`、`POST /api/v1/admin/categories/batch-delete`、`GET/PUT /api/v1/admin/categories/sort-order`）
+- 第 7 步内容管理接口（文章回收/恢复/永久删除、标签增删改查与批量删除、评论与留言全量列表及分支删除、友链增删改查/状态/批删/排序、文件查询/公开展示图/原文件流式读取/批删、音乐增删改查/状态/批删/排序及邮件订阅查询/状态/批删）
+
+第 8 步开放以下站点、简历与统计接口。
+
+- 站点配置　`GET /api/v1/admin/configs`、`GET/PUT /api/v1/admin/configs/{configKey}`
+- 站长资料　`GET/PUT /api/v1/admin/home/profile`
+- 社交链接　`GET/POST /api/v1/admin/home/social-links`、`GET/PUT /api/v1/admin/home/social-links/{id}`、`PUT /api/v1/admin/home/social-links/batch-status`、`POST /api/v1/admin/home/social-links/batch-delete`、`GET/PUT /api/v1/admin/home/social-links/sort-order`
+- 简历经历　`GET/POST /api/v1/admin/cv/experiences`、`GET/PUT /api/v1/admin/cv/experiences/{id}`、`PUT /api/v1/admin/cv/experiences/batch-status`、`POST /api/v1/admin/cv/experiences/batch-delete`、`GET/PUT /api/v1/admin/cv/experiences/sort-order`
+- 简历技能　`GET/POST /api/v1/admin/cv/skills`、`GET/PUT /api/v1/admin/cv/skills/{id}`、`PUT /api/v1/admin/cv/skills/batch-status`、`POST /api/v1/admin/cv/skills/batch-delete`、`GET/PUT /api/v1/admin/cv/skills/sort-order`
+- 六项统计报表　`GET /api/v1/admin/statistics/overview|page-views|visitors|provinces|articles|referers`
+- 访客管理　`GET /api/v1/admin/visitors`、`GET /api/v1/admin/visitors/{id}`、`PUT /api/v1/admin/visitors/batch-block|batch-unblock`、`POST /api/v1/admin/visitors/batch-delete`
+- 浏览记录　`GET /api/v1/admin/page-views`、`POST /api/v1/admin/page-views/batch-delete`
+
 <a id="mobile-system"></a>
 
-### 系统管理与本人设置
+### 6.3 系统管理与本人设置
 
 以下路径均从 `/api/v1/admin` 起算。手机沿用共享 Bearer、预期账号、业务权限和响应版本规则。创建返回 201，资料及完整授权更新提交详情返回的 `If-Revision`，批量状态和删除按统一操作提交显式目标。
 
@@ -266,14 +1735,30 @@ Web 管理员可[按手机会话或整账号撤销](API_ADMIN.md#admin-user-sess
 | 操作日志 | `GET /operation-logs`、`GET /operation-logs/{id}`、`GET /operation-logs/types`、`POST /operation-logs/batch-delete` |
 | 本人设置 | `PATCH /me/profile`、`POST /me/email-change-code`、`PUT/DELETE /me/password`、`GET /me/oauth-bindings`、`DELETE /me/oauth-bindings/{source}` |
 
-[操作类型字典](API_ADMIN.md#operation-log-types)要求 `sys:log:query` 的 ALL 范围。手机用返回的 `code` 和 `label` 生成筛选项及列表、详情的操作名称，未知类型原样显示。
+[操作类型字典](API_ADMIN.md#operation-log-types)要求 `sys:log:query` 的 ALL 范围。手机用返回的 `code` 和 `label` 生成筛选项及列表、详情的操作名称，并按类型码显示与 Web 管理端一致的浅色、深色标签。未知类型以中性色显示原始类型码。
 
-[用户会话](API_ADMIN.md#admin-user-sessions)使用服务端返回的会话摘要，按设备或全账号撤销后重新查询。角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，按角色版本提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。清理操作日志只发送 `ids`，清理事务另记本次审计。其他字段、权限及失败语义见[管理端接口](API_ADMIN.md)与[后台统一操作](API_ADMIN.md#admin-batch)。
+[用户会话](API_ADMIN.md#admin-user-sessions)使用服务端返回的会话摘要，按设备或全账号撤销后重新查询。
 
-邮箱验证码按用户与新邮箱核对，过期、错误或重复使用返回 `EMAIL_CODE_INVALID`。密码设置、清除或解除第三方绑定依赖最近五分钟的认证，手机账密与邮箱会话可用于已有密码或已有绑定的操作。无密码账号首次设置密码需在网页端通过近期 OAuth 认证后完成。服务端拒绝清除最后一种可用登录方式，返回 `LAST_LOGIN_METHOD`。密码及解绑成功会撤销账号的全部会话，App 回到登录页；资料变更后 App 重新读取本人、权限与菜单。 退出或换号时清除旧账号的提醒和桌面摘要。桌面数字开关按站点与用户保存，换号读取当前账号的设置。
+角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，按角色版本提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。
 
-### 第三方账号绑定入口
+清理操作日志只发送 `ids`，清理事务另记本次审计。其他字段、权限及失败语义见[管理端接口](API_ADMIN.md)与[后台统一操作](API_ADMIN.md#admin-batch)。
+
+邮箱验证码按用户与新邮箱核对，过期、错误或重复使用返回 `EMAIL_CODE_INVALID`。密码设置、清除或解除第三方绑定依赖最近五分钟的认证，手机账密与邮箱会话可用于已有密码或已有绑定的操作。无密码账号首次设置密码需在网页端通过近期 OAuth 认证后完成。服务端拒绝清除最后一种可用登录方式，返回 `LAST_LOGIN_METHOD`。密码及解绑成功会撤销账号的全部会话，App 回到登录页；资料变更后 App 重新读取本人、权限与菜单。
+
+退出或换号时清除旧账号的提醒和桌面摘要。桌面数字开关按站点与用户保存，换号读取当前账号的设置。
+
+### 6.4 第三方账号绑定入口
 
 App 账号设置仅查询和解除已有绑定，不再提供跳转浏览器新增绑定的操作。新增绑定在网页管理端账号设置中完成，网页端原有认证、绑定和回调规则保持不变。
 
-统计报表复用后台接口，区间含首尾最多10年（end早于begin加10年）。趋势响应的granularity为day/month/year；最多367天按日，超过367天且不足3年按月，3年至10年按年。图表和数据表均按返回周期展示，首尾周期仅统计所选日期，周期UV由后端去重。重置查询恢复最近7天和全部站点。
+### 6.5 统计报表
+
+查询含首尾日期，`end` 必须早于 `begin` 加 10 年。重置时恢复最近 7 天和全部站点。
+
+| 查询区间 | 趋势响应 `granularity` |
+| --- | --- |
+| 最多 367 天 | `day` |
+| 超过 367 天且不足 3 年 | `month` |
+| 3 年至 10 年 | `year` |
+
+图表和数据表均按返回周期展示。首尾周期仅统计所选日期，后端按周期去重统计独立访客数（UV）。

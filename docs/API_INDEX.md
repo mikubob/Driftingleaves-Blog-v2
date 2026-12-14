@@ -1,24 +1,18 @@
 # 各端接口索引
 
-按端和业务查找完整路径。点击接口名称查看参数、响应和示例，通用鉴权与错误码见[通用协议](API.md)。
+[接口文档总入口](API.md) · [路径与鉴权](API.md#路径与鉴权) · [错误码](API.md#errors) · [开发约定](API_CONTRACT.md)
 
 [管理端](#index-admin) · [博客端](#index-blog) · [主页端](#index-home) · [简历端](#index-cv) · [手机后台](#index-mobile-admin)
 
-Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人设置路径，详见[路径与鉴权](API.md#路径与鉴权)。
-
-评论和留言创建时的管理员、作者免审条件及状态说明见[审核规则](API_BLOG.md#discussion-review)，根内容与回复使用同一规则。
-
-索引按 HTTP 方法和路径列出各端入口，另列 3 个 WebSocket 入口。同一路径的 authorId 扩展见对应接口。
-
-**38 个后台动作统一支持单条和批量操作**，每次提交 1..100 项；原有 26 项替换旧单条写路由，新增用户批量启用、禁用和删除 3 项及分类及其他资源批量状态切换 9 项。公共参数、版本、事务与逐项结果见[统一操作](API_ADMIN.md#admin-batch)，实现与验收规则见[开发约定](API_CONTRACT.md#batch-contract)。
+按端和业务查找 HTTP 接口与 WebSocket 入口。点击接口名称查看参数、响应和示例。
 
 <a id="index-mobile-admin"></a>
 
 ## [Android 手机后台](API_MOBILE_ADMIN.md)
 
-管理站 HTTPS 转发前缀为 `/api/v1/mobile-admin/`。已配套内部 APK 验证会话、摘要、审核、文章保存、上传及附件读取。[安卓内部包验证](../App-Android/README.md#内部签名包)
+管理站 HTTPS 转发前缀为 `/api/v1/mobile-admin/`。[安卓内部包验证](../App-Android/README.md#内部签名包)
 
-共享的 `/api/v1/admin/` 方法与路径及 Bearer 规则见[现有 Android 接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
+共享的 `/api/v1/admin/` 方法与路径及 Bearer 规则见[Android 接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
@@ -51,7 +45,6 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [退出当前设备](API_MOBILE_ADMIN.md#mobile-logout) | `POST /api/v1/mobile-admin/auth/logout` |
 
 工作台摘要与待审评论、留言两类队列保持同一统计口径。
-
 
 <a id="index-admin"></a>
 
@@ -103,6 +96,8 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 ### 1.4 用户管理
 
+用户、角色、权限、菜单、操作日志和本人设置的手机共享入口见[系统管理与本人设置](API_MOBILE_ADMIN.md#mobile-system)。
+
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询用户](API_ADMIN.md#api-16) | `GET /api/v1/admin/users` |
@@ -110,8 +105,6 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [查询用户的手机会话](API_ADMIN.md#admin-user-sessions) | `GET /api/v1/admin/users/{userId}/mobile-sessions` |
 | [撤销指定手机会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/mobile-sessions/{sessionId}` |
 | [撤销账号全部会话](API_ADMIN.md#admin-user-sessions) | `DELETE /api/v1/admin/users/{userId}/sessions` |
-
-用户、角色、权限、菜单、操作日志和本人设置的手机共享入口见[系统管理与本人设置](API_MOBILE_ADMIN.md#mobile-system)。
 | [创建用户](API_ADMIN.md#api-18) | `POST /api/v1/admin/users` |
 | [修改用户资料](API_ADMIN.md#api-19) | `PUT /api/v1/admin/users/{userId}` |
 | [发送目标用户换绑验证码](API_ADMIN.md#admin-user-email-change-code) | `POST /api/v1/admin/users/{userId}/email-change-code` |
@@ -189,7 +182,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | --- | --- |
 | [分页查询后台留言](API_ADMIN.md#api-115) | `GET /api/v1/admin/messages` |
 | [查询后台留言详情](API_ADMIN.md#api-116) | `GET /api/v1/admin/messages/{messageId}` |
-| [查询后台留言对话](API_ADMIN.md#admin-messages-conversation) | `GET /api/v1/admin/messages/{messageId}/conversation` |
+| [查询后台留言对话](API_ADMIN.md#admin-messages-conversation) | `GET /api/v1/admin/messages/{id}/conversation` |
 | [后台回复留言](API_ADMIN.md#api-119) | `POST /api/v1/admin/messages/{messageId}/replies` |
 | [批量审核留言](API_ADMIN.md#batch-message-review) | `PUT /api/v1/admin/messages/batch-review` |
 | [批量删除留言分支](API_ADMIN.md#batch-message-delete) | `POST /api/v1/admin/messages/batch-delete` |
@@ -317,7 +310,7 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 
 ### 1.22 [后台统一操作公共约定](API_ADMIN.md#admin-batch)
 
-以上批量入口按业务就近列出。请求模型、最多 100 项、逐条 revision、整批数据库事务、文件逐项结果与请求/响应示例统一见此节；单条与多条共用这些入口，不再保留重复的旧单条管理写接口。
+单条和批量操作共用同一接口，每次提交 1 至 100 项。逐项版本校验、事务和文件处理结果见[统一操作](API_ADMIN.md#admin-batch)，实现与验收见[开发约定](API_CONTRACT.md#batch-contract)。
 
 ### 1.23 安全上报
 
@@ -392,6 +385,8 @@ Admin 和 Blog 共用认证实现，调用按端使用各自的认证与本人�
 | [按 slug 查询公开标签详情](API_BLOG.md#api-157) | `GET /api/v1/blog/tags/{slug}` |
 
 ### 2.6 留言板与审核
+
+评论和留言的免审条件及状态见[审核规则](API_BLOG.md#discussion-review)。
 
 | 接口 | 方法与完整路径 |
 | --- | --- |

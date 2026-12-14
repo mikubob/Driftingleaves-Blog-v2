@@ -4,7 +4,7 @@
 
 本端接口使用 `/api/v1/cv` 前缀。
 
-[本端接口索引](API_INDEX.md#index-cv) · [通用协议](API.md#common) · [共享响应模型](API.md#models) · [错误码](API.md#errors) · [本端响应模型](#models)
+[本端接口索引](API_INDEX.md#index-cv) · [通用协议](API.md#common) · [错误码](API.md#errors)
 
 <a id="cv-group-1"></a>
 
@@ -16,49 +16,69 @@
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `GET /api/v1/cv/configs` |
-| 接口描述 | 查询公开站点配置 |
-| Content-Type | 无请求体 |
-| 访问要求 | 公开 |
+> 请求路径：`/api/v1/cv/configs`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询公开站点配置
+>
+> 访问权限：公开
 
 #### 请求参数
 
-无 Path、Query 或请求体参数；GET/无模型写操作不发送请求体。
+参数格式：无
 
-#### 请求示例
+参数说明：无
 
-```http
-GET /api/v1/cv/configs
-```
+#### 响应数据
 
-#### 响应参数
+参数格式：`application/json`
 
-`data`：[Config](API.md#response-config) 数组。
+外层结构见 [通用响应与分页](API.md#pagination)。
 
-#### 响应示例
+`data[]` 中每一项的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `configKey` | string | 是 | 固定为 `site` |
+| `configValue` | 对象 | 是 | 公开站点设置 |
+| \|- `configValue.title` | string | 是 | 站点标题，1~100 字 |
+| \|- `configValue.description` | string | 是 | 站点简介，最多 500 字，可为空串 |
+| \|- `configValue.icp` | string | 是 | ICP备案号，最多 100 字，可为空串 |
+| \|- `configValue.publicSecurityRecord` | string | 是 | 公安备案号，最多 100 字，可为空串 |
+| \|- `configValue.startDate` | 日期 | 是 | 建站日期，格式为 YYYY-MM-DD，可为 null |
+| `description` | string | 是 | 配置说明，可为 null |
+| `isPublic` | 整数 | 是 | 固定为 1，表示公开 |
+| `updateTime` | UTC 时间 | 是 | 修改时间 |
+
+响应数据样例：
 
 ```json
 {
-  "code": "OK", "msg": "成功",
+  "code": "OK",
+  "msg": "成功",
   "data": [
     {
       "configKey": "site",
       "configValue": {
-        "title": "DriftingLeaves", "description": "记录与分享", "icp": "", "publicSecurityRecord": "",
+        "title": "DriftingLeaves",
+        "description": "记录与分享",
+        "icp": "",
+        "publicSecurityRecord": "",
         "startDate": null
       },
-      "description": "站点信息", "isPublic": 1, "updateTime": "2026-10-29T02:00:00.000Z"
+      "description": "站点信息",
+      "isPublic": 1,
+      "updateTime": "2026-10-29T02:00:00.000Z"
     }
   ],
   "errors": []
 }
 ```
 
-仅允许公开的 site 且 isPublic=1；服务端过滤，configKey ASC。
+#### 补充说明
 
----
+- 仅返回 `configKey=site` 且 `isPublic=1` 的配置，按 `configKey ASC` 排序。
 
 <a id="cv-group-2"></a>
 
@@ -70,43 +90,61 @@ GET /api/v1/cv/configs
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `GET /api/v1/cv/profile` |
-| 接口描述 | 查询站长公开资料 |
-| Content-Type | 无请求体 |
-| 访问要求 | 公开 |
+> 请求路径：`/api/v1/cv/profile`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询站长公开资料
+>
+> 访问权限：公开
 
 #### 请求参数
 
-无业务参数。
+参数格式：无
 
-#### 请求示例
+参数说明：无
 
-```http
-GET /api/v1/cv/profile
-```
+#### 响应数据
 
-#### 响应参数
+参数格式：`application/json`
 
-`data`：[SiteOwnerProfilePublic](API.md#response-homeprofilepublic)，未配置/无记录时可为 null。
+外层结构见 [通用响应与分页](API.md#pagination)。未配置时 `data` 为 `null`。
 
-#### 响应示例
+`data` 中的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `nickname` | string | 是 | 公开昵称，1~64 字 |
+| `tagline` | string | 是 | 个人标签或一句话介绍，最多 100 字，可为空串 |
+| `description` | string | 是 | 公开简介，1~500 字，可为 null |
+| `avatar` | string | 是 | 公开头像，HTTP(S) 图片地址，可为 null |
+| `website` | string | 是 | 个人网站，HTTP(S) 链接，可为 null |
+| `publicEmail` | string | 是 | 自愿公开的联系邮箱，最多 254 字，不使用登录邮箱补全，可为 null |
+| `githubUrl` | string | 是 | GitHub 主页，HTTP(S) 链接，可为 null |
+| `location` | string | 是 | 自愿公开的所在地，1~100 字，可为 null |
+
+响应数据样例：
 
 ```json
 {
-  "code": "OK", "msg": "成功",
+  "code": "OK",
+  "msg": "成功",
   "data": {
-    "nickname": "落叶", "tagline": "记录与分享", "description": null, "avatar": null,
-    "website": "https://example.test", "publicEmail": null
+    "nickname": "落叶",
+    "tagline": "记录与分享",
+    "description": null,
+    "avatar": null,
+    "website": "https://example.test",
+    "publicEmail": null
   },
   "errors": []
 }
 ```
 
-固定profileId=1。展示资料与登录资料独立，只有publicEmail可公开；禁止从sys_user.email自动补全。头像和URL遵守公开资源约束。未配置时200、data=null；博客和CV复用本入口。
+#### 补充说明
 
----
+- 固定查询 `profileId=1`，未配置或无记录时返回 HTTP 200、`data=null`。
+- 展示资料与登录资料独立。只公开 `publicEmail`，不得从 登录邮箱 补全。头像和 URL 须符合公开资源约束。
 
 <a id="cv-api-91"></a>
 
@@ -114,35 +152,48 @@ GET /api/v1/cv/profile
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `GET /api/v1/cv/social-links` |
-| 接口描述 | 查询公开社交链接 |
-| Content-Type | 无请求体 |
-| 访问要求 | 公开 |
+> 请求路径：`/api/v1/cv/social-links`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询公开社交链接
+>
+> 访问权限：公开
 
 #### 请求参数
 
-无业务参数。
+参数格式：无
 
-#### 请求示例
+参数说明：无
 
-```http
-GET /api/v1/cv/social-links
-```
+#### 响应数据
 
-#### 响应参数
+参数格式：`application/json`
 
-`data`：[SocialPublic](API.md#response-socialpublic) 数组。
+外层结构见 [通用响应与分页](API.md#pagination)。
 
-#### 响应示例
+`data[]` 中每一项的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `socialId` | string | 是 | 社交链接ID，十进制字符串 |
+| `name` | string | 是 | 社交平台或链接名称，1~64 字 |
+| `icon` | string | 是 | ≤2048；公开 HTTP(S) 图片地址或前端注册图标键，禁止任意HTML，可为 null |
+| `url` | string | 是 | 外部HTTP(S)目标链接，邮箱链接可使用经过校验的mailto:邮箱 |
+| `sortOrder` | 整数 | 是 | 排序值，越小越靠前 |
+
+响应数据样例：
 
 ```json
 {
-  "code": "OK", "msg": "成功",
+  "code": "OK",
+  "msg": "成功",
   "data": [
     {
-      "socialId": "21", "name": "GitHub", "icon": "github", "url": "https://github.com/example",
+      "socialId": "21",
+      "name": "GitHub",
+      "icon": "github",
+      "url": "https://github.com/example",
       "sortOrder": 0
     }
   ],
@@ -150,9 +201,10 @@ GET /api/v1/cv/social-links
 }
 ```
 
-仅status=1，sortOrder ASC,socialId ASC；无数据[]。mailto仅接受单一合法邮箱，不接受额外查询参数或控制字符。
+#### 补充说明
 
----
+- 只返回 `status=1` 的链接，按 `sortOrder ASC, socialId ASC` 排序，无数据时返回 `[]`。
+- `mailto` 只接受单一合法邮箱，不能带查询参数或控制字符。
 
 <a id="cv-group-3"></a>
 
@@ -164,41 +216,66 @@ GET /api/v1/cv/social-links
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `GET /api/v1/cv/experiences` |
-| 接口描述 | 查询公开简历经历 |
-| Content-Type | 无请求体 |
-| 访问要求 | 公开 |
+> 请求路径：`/api/v1/cv/experiences`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询公开简历经历
+>
+> 访问权限：公开
 
 #### 请求参数
 
-| 参数名 | 类型 | 必填 | 说明 |
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `page` | integer | 否 | 默认1，1..100000 |
-| `pageSize` | integer | 否 | 默认10，1..100 |
-| `experienceType` | integer | 否 | 0教育 1工作/实习 2项目 |
+| `page` | 整数 | 否 | 默认 1，1~100000 |
+| `pageSize` | 整数 | 否 | 默认 10，1~100 |
+| `experienceType` | 整数 | 否 | 0 教育，1 工作/实习，2 项目 |
 
-#### 请求示例
+请求参数样例：`/api/v1/cv/experiences?page=1&pageSize=10`
 
-```http
-GET /api/v1/cv/experiences?page=1&pageSize=10
-```
+#### 响应数据
 
-#### 响应参数
+参数格式：`application/json`
 
-`data`：分页对象，`records[]` 为 [ExperiencePublic](#response-experiencepublic)；分页字段见 [0.2](API.md#pagination)。
+外层结构见 [通用响应与分页](API.md#pagination)。
 
-#### 响应示例
+`data.records[]` 中每条记录的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `experienceId` | string | 是 | 经历ID，十进制字符串 |
+| `experienceType` | 整数 | 是 | 0 教育，1 工作/实习，2 项目 |
+| `title` | string | 是 | 学校、公司或项目名称，1~200 字 |
+| `subtitle` | string | 是 | 专业、职位或项目角色，1~200 字，可为 null |
+| `logoUrl` | string | 是 | 公开 HTTP(S) 图片地址，可为 null |
+| `startDate` | 日期 | 是 | 开始日期，格式为 YYYY-MM-DD，年份为 1000~9999 |
+| `endDate` | 日期 | 是 | 结束日期，格式为 YYYY-MM-DD，不能早于开始日期。null 表示至今 |
+| `sortOrder` | 整数 | 是 | 排序值，越小越靠前 |
+| `htmlContent` | string | 是 | 经过安全处理的 HTML |
+
+响应数据样例：
 
 ```json
 {
-  "code": "OK", "msg": "成功",
+  "code": "OK",
+  "msg": "成功",
   "data": {
-    "page": 1, "pageSize": 10, "total": "1", "totalPages": "1",
+    "page": 1,
+    "pageSize": 10,
+    "total": "1",
+    "totalPages": "1",
     "records": [
       {
-        "experienceId": "31", "experienceType": 0, "title": "示例大学", "subtitle": "计算机科学", "logoUrl": null,
+        "experienceId": "31",
+        "experienceType": 0,
+        "title": "示例大学",
+        "subtitle": "计算机科学",
+        "logoUrl": null,
         "startDate": "2022-09-01"
       }
     ]
@@ -207,9 +284,10 @@ GET /api/v1/cv/experiences?page=1&pageSize=10
 }
 ```
 
-仅status=1；sortOrder ASC,startDate DESC,experienceId DESC。不返回原始Markdown。
+#### 补充说明
 
----
+- 只返回 `status=1` 的经历，按 `sortOrder ASC, startDate DESC, experienceId DESC` 排序。
+- 返回安全 HTML，不返回原始 Markdown。
 
 <a id="api-103"></a>
 
@@ -217,40 +295,61 @@ GET /api/v1/cv/experiences?page=1&pageSize=10
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `GET /api/v1/cv/skills` |
-| 接口描述 | 查询公开简历技能 |
-| Content-Type | 无请求体 |
-| 访问要求 | 公开 |
+> 请求路径：`/api/v1/cv/skills`
+>
+> 请求方式：`GET`
+>
+> 接口描述：查询公开简历技能
+>
+> 访问权限：公开
 
 #### 请求参数
 
-| 参数名 | 类型 | 必填 | 说明 |
+参数格式：queryString
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `page` | integer | 否 | 默认1，1..100000 |
-| `pageSize` | integer | 否 | 默认10，1..100 |
+| `page` | 整数 | 否 | 默认 1，1~100000 |
+| `pageSize` | 整数 | 否 | 默认 10，1~100 |
 
-#### 请求示例
+请求参数样例：`/api/v1/cv/skills?page=1&pageSize=10`
 
-```http
-GET /api/v1/cv/skills?page=1&pageSize=10
-```
+#### 响应数据
 
-#### 响应参数
+参数格式：`application/json`
 
-`data`：分页对象，`records[]` 为 [SkillPublic](#response-skillpublic)；分页字段见 [0.2](API.md#pagination)。
+外层结构见 [通用响应与分页](API.md#pagination)。
 
-#### 响应示例
+`data.records[]` 中每条记录的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `skillId` | string | 是 | 技能ID，十进制字符串 |
+| `name` | string | 是 | 技能名称，1~64 字 |
+| `description` | string | 是 | 技能描述，1~500 字，可为 null |
+| `icon` | string | 是 | ≤2048；公开 HTTP(S) 图片地址或注册图标键，可为 null |
+| `sortOrder` | 整数 | 是 | 排序值，越小越靠前 |
+
+响应数据样例：
 
 ```json
 {
-  "code": "OK", "msg": "成功",
+  "code": "OK",
+  "msg": "成功",
   "data": {
-    "page": 1, "pageSize": 10, "total": "1", "totalPages": "1",
+    "page": 1,
+    "pageSize": 10,
+    "total": "1",
+    "totalPages": "1",
     "records": [
       {
-        "skillId": "41", "name": "Java", "description": "后端开发", "icon": null, "sortOrder": 0
+        "skillId": "41",
+        "name": "Java",
+        "description": "后端开发",
+        "icon": null,
+        "sortOrder": 0
       }
     ]
   },
@@ -258,9 +357,10 @@ GET /api/v1/cv/skills?page=1&pageSize=10
 }
 ```
 
-仅status=1；sortOrder ASC,skillId ASC。description用于熟练度等文字说明，没有数据库未定义的评分列。
+#### 补充说明
 
----
+- 只返回 `status=1` 的技能，按 `sortOrder ASC, skillId ASC` 排序。
+- `description` 可描述熟练度，没有独立评分字段。
 
 <a id="cv-group-4"></a>
 
@@ -272,54 +372,75 @@ GET /api/v1/cv/skills?page=1&pageSize=10
 
 #### 基本信息
 
-| 项目 | 说明 |
-| --- | --- |
-| 接口路径 | `POST /api/v1/cv/analytics/page-views` |
-| 接口描述 | 记录站点页面浏览 |
-| Content-Type | application/json |
-| 访问要求 | 公开，仅匿名 |
+> 请求路径：`/api/v1/cv/analytics/page-views`
+>
+> 请求方式：`POST`
+>
+> 接口描述：记录站点页面浏览
+>
+> 访问权限：公开，仅匿名
 
 #### 请求参数
 
-| 参数名 | 类型 | 必填 | 说明 |
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `fingerprint` | string | 是 | ASCII字母数字或连字符16..150；浏览器随机统计标识，可伪造，不能作为身份 |
+| `Origin` | string | 是 | [Header] 本端配置的来源 |
+| `fingerprint` | string | 是 | 16~150 位 ASCII 字母、数字或连字符；浏览器随机统计标识，可伪造，不能作为身份 |
 | `siteCode` | string | 是 | 固定为 `cv` |
-| `pagePath` | S(2048) | 是 | 规范站内路径，必须以/起始，剔除fragment及全部query |
-| `pageTitle` | S(200)? | 是，可null | 展示标题，不作为鉴权或资源定位依据 |
-| `referer` | URL? | 是，可null | 来源URL；服务端再次脱敏并去掉query/fragment |
+| `pagePath` | string | 是 | 规范站内路径，必须以 `/` 起始，剔除 fragment 及全部 query，1~2048 字 |
+| `pageTitle` | string | 是，可为 null | 展示标题，不作为鉴权或资源定位依据，1~200 字 |
+| `referer` | string | 是，可为 null | 来源 URL，服务端再次脱敏并去掉 query/fragment，HTTP(S) 链接 |
 | `articleId` | null | 是 | 本端固定提交 null |
 
-#### 请求示例
+请求参数样例：`Origin: https://cv.example.com`
 
-```http
-POST /api/v1/cv/analytics/page-views
-Origin: https://cv.example.com
-Content-Type: application/json
-
+```json
 {
-  "fingerprint": "d681988a-cbd0-4ef6-bdec-f84bfa234e16", "siteCode": "cv", "pagePath": "/",
-  "pageTitle": "DriftingLeaves", "referer": null, "articleId": null
+  "fingerprint": "d681988a-cbd0-4ef6-bdec-f84bfa234e16",
+  "siteCode": "cv",
+  "pagePath": "/",
+  "pageTitle": "DriftingLeaves",
+  "referer": null,
+  "articleId": null
 }
 ```
 
-#### 响应参数
+#### 响应数据
 
-`data`：[TrackingResult](API.md#response-trackingresult)。
+参数格式：`application/json`
 
-#### 响应示例
+外层结构见 [通用响应与分页](API.md#pagination)。
+
+`data` 中的字段如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+|---|---|---|---|
+| `recorded` | 布尔值 | 是 | 本次浏览记录保存成功时为 `true`，不返回访客会话 |
+
+响应数据样例：
 
 ```json
-{"code":"OK","msg":"成功","data":{"recorded":true},"errors":[]}
+{
+  "code": "OK",
+  "msg": "成功",
+  "data": {
+    "recorded": true
+  },
+  "errors": []
+}
 ```
 
-IP/UA、viewTime和userId由服务端读取；不接受visitorId、用户ID、会话ID或Token字段。该端只记录匿名访问，不创建sys_user。事务写访客首次/最近时间及一条page_view后返回recorded=true；失败503不伪造已记录。此请求只记录站点浏览，不更新文章阅读数。受限统计标识返回403/VISITOR_BLOCKED，只影响此采集入口；可伪造标识不能用于阻止公开阅读。重复POST可能产生多条浏览，无通用幂等键。
+#### 补充说明
 
-已实现的[采集限流](API.md#request-protection)在访客创建、地域解析与明细写入前执行；429不得写入数据或返回recorded=true。fingerprint只增加统计维度限制，不能代替独立IP限流；本POST响应不缓存。
-
-`siteCode` 与端不一致返回 400/VALIDATION_ERROR。请求须携带本端的 `Origin`。来源或路径与站点配置不匹配返回 403/FORBIDDEN。
-
----
+- `siteCode` 不匹配返回 `400/VALIDATION_ERROR`。来源或路径不匹配返回 `403/FORBIDDEN`。
+- 服务端读取 IP、UA、`viewTime` 和 `userId`，不接受 `visitorId`、用户 ID、会话 ID 或 Token。匿名浏览不会创建账号。
+- 访客访问时间和浏览记录都保存成功后才返回 `recorded=true`，失败返回 503。重复提交可能多记，服务端不会自动去重，不更新文章阅读数。
+- `403/VISITOR_BLOCKED` 仅限制该统计标识采集，不影响公开阅读。
+- [采集限流](API.md#request-protection)分别检查 IP 和 `fingerprint`。429 时不创建访客、不解析地域、不写明细，也不返回 `recorded=true`。响应不缓存。
 
 <a id="cv-group-5"></a>
 
@@ -329,94 +450,146 @@ IP/UA、viewTime和userId由服务端读取；不接受visitorId、用户ID、�
 
 ### 4.5.1 申请一次性在线票据
 
-| 项目 | 约定 |
-| --- | --- |
-| 接口 | `POST /api/v1/cv/analytics/online/tickets` |
-| 身份 | 公开，仅匿名 |
-| 成功 | HTTP 201，`Cache-Control: no-store`，无版本头 |
-| 请求体 | `fingerprint`：ASCII `[A-Za-z0-9-]{16,150}`；`siteCode`：固定为 `cv`；`pagePath`：S(2048)站内路径，不能包含查询或片段；`browserId`：可选，32位小写十六进制，用于三站在线去重 |
-| 来源 | 必须提供 Origin，并匹配 `app.sites` 的所属站点与最长路径前缀 |
-| 参数 | `fingerprint`、`siteCode`、`pagePath` 必填；拒绝查询参数、未知或重复字段及类型错误 |
-| 限流 | 60秒每可信IP120次、每在线浏览器键30次；429带Retry-After |
+#### 基本信息
 
-```http
-POST /api/v1/cv/analytics/online/tickets
-Origin: https://cv.example.test
-Content-Type: application/json
+> 请求路径：`/api/v1/cv/analytics/online/tickets`
+>
+> 请求方式：`POST`
+>
+> 接口描述：申请加入在线统计的短期票据
+>
+> 访问权限：公开，仅匿名
+>
+> 成功状态：`201 Created`
 
-{"fingerprint":"d681988a-cbd0-4ef6-bdec-f84bfa234e16","siteCode":"cv","pagePath":"/","browserId":"542c96f9a18c40e9b06e33c422d7b044"}
-```
+#### 请求参数
 
-该端按匿名身份领取票据。示例 Origin 必须在部署中明确允许。
+参数格式：`application/json`
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `Origin` | string | 是 | [Header] 本端配置的来源 |
+| `fingerprint` | string | 是 | ASCII `[A-Za-z0-9-]{16,150}` |
+| `siteCode` | string | 是 | 固定为 `cv` |
+| `pagePath` | string | 是 | 站内路径，不能含查询或片段，1~2048 字 |
+| `browserId` | string | 否 | 32 位小写十六进制，三站在线去重 |
+
+请求参数样例：`Origin: https://cv.example.test`
 
 ```json
-{"code":"OK","msg":"成功","data":{"ticket":"<43-character-single-use-ticket>","expiresIn":30},"errors":[]}
+{
+  "fingerprint": "d681988a-cbd0-4ef6-bdec-f84bfa234e16",
+  "siteCode": "cv",
+  "pagePath": "/",
+  "browserId": "542c96f9a18c40e9b06e33c422d7b044"
+}
 ```
 
-票据随机且只用于一次 join，Redis TTL 30 秒，申请本身不增加人数。`siteCode` 与端不一致返回 400/VALIDATION_ERROR。来源或路径与站点配置不匹配返回 403/FORBIDDEN。Redis 不可用返回 503。
+#### 响应数据
 
----
+参数格式：`application/json`
+
+外层结构见 [通用响应与分页](API.md#pagination)。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `ticket` | string | 是 | 43 位随机票据 |
+| `expiresIn` | 整数 | 是 | 有效期固定 30 秒 |
+
+响应数据样例：
+
+```json
+{
+  "code": "OK",
+  "msg": "成功",
+  "data": {
+    "ticket": "<43-character-single-use-ticket>",
+    "expiresIn": 30
+  },
+  "errors": []
+}
+```
+
+#### 补充说明
+
+- `Origin` 须在 `app.sites` 中明确允许，按最长路径前缀匹配站点。来源或路径不符返回 `403/FORBIDDEN`。
+- 拒绝查询参数、未知字段、重复字段及类型错误。`siteCode` 不符返回 `400/VALIDATION_ERROR`。
+- 每 60 秒每可信 IP 120 次、每在线浏览器键 30 次。429 按 `Retry-After` 等待，Redis 不可用返回 503。
+- 响应为 `Cache-Control: no-store`，无版本头。申请不增加人数，票据仅限同端、同源的一次 `join`。
 
 <a id="cv-online-websocket"></a>
 
 ### 4.5.2 加入原生 WebSocket 并接收快照
 
-`ws(s)://<API主机>/api/v1/cv/ws/online`；从既有 API 地址推导，只映射协议并追加 `/cv/ws/online`。握手只允许精确 GET Upgrade 和明确 Origin，拒绝查询参数、Authorization 和子协议传身份；普通 GET 返回400。握手只使用一次性票据，代理转发 Upgrade 时移除 Cookie。建连后五秒内发送：
+#### 基本信息
+
+> 请求路径：`ws(s)://<API主机>/api/v1/cv/ws/online`
+>
+> 请求方式：`GET Upgrade`
+>
+> 接口描述：匿名加入全站在线统计，接收人数变化
+>
+> 访问权限：公开，仅匿名
+>
+> 成功状态：`101 Switching Protocols`
+
+#### 请求参数
+
+参数格式：WebSocket JSON 文本
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `Origin` | string | 是 | [Header] 本端配置的来源 |
+| `type` | string | 是 | 首次发 `join`，心跳发 `ping` |
+| `ticket` | string | 加入时是 | 本端签发的一次性票据，仅 `join` 携带 |
+
+请求参数样例：
 
 ```json
-{"type":"join","ticket":"<43-character-single-use-ticket>"}
+{
+  "type": "join",
+  "ticket": "<43-character-single-use-ticket>"
+}
 ```
 
-票据绑定 Origin，原会话与启用账号在 join 时重查，完整载荷比较后原子消费；同一连接只能加入一次。成功立即收到快照，后续人数变化广播：
+#### 响应数据
+
+参数格式：WebSocket JSON 文本
+
+参数说明：快照在 [通用响应与分页](API.md#pagination) 外层增加 `type=online.count`，`data` 如下。
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| `onlineCount` | string | 是 | 总人数，等于用户数加访客数 |
+| `userCount` | string | 是 | 登录用户数 |
+| `guestCount` | string | 是 | 访客数 |
+| `serverTime` | UTC 时间 | 是 | 服务端时间 |
+
+响应数据样例：
 
 ```json
-{"type":"online.count","code":"OK","msg":"成功","data":{"onlineCount":"8","userCount":"3","guestCount":"5","serverTime":"2026-11-01T02:00:00.000Z"},"errors":[]}
+{
+  "type": "online.count",
+  "code": "OK",
+  "msg": "成功",
+  "data": {
+    "onlineCount": "8",
+    "userCount": "3",
+    "guestCount": "5",
+    "serverTime": "2026-11-01T02:00:00.000Z"
+  },
+  "errors": []
+}
 ```
 
-三项人数均为非负、无前导零的十进制字符串。登录账号按 userId 去重，访客优先按三站共用的 `browserId` 去重，缺失时按站点、Origin 和 `fingerprint` 去重。浏览器键有有效登录连接时只计登录用户，该浏览器的匿名连接在其最后一个登录连接移除后恢复计为访客。`onlineCount=userCount+guestCount`。不返回用户、IP、连接清单或凭据。
+#### 补充说明
 
-客户端每25秒发送 `{"type":"ping"}`，服务端单发 `{"type":"pong","code":"OK","msg":"成功","data":null,"errors":[]}`。10秒等不到pong则关闭旧连接并重签票据；服务端75秒未收到合法心跳即过期，每5秒回收。每25秒重查原登录会话与账号，正常依赖条件下撤销最晚约30秒移除；不会因认证超过300秒误踢，也不续期Token。
-
-单消息最多1KiB，只接受声明的JSON文本字段；二进制/未知/重复字段、重复join、加入前ping等拒绝。错误消息 `type=error`、`data=null`；其余包络保持 `code/msg/errors`。票据无效用 `ONLINE_TICKET_INVALID`，身份失效用 `UNAUTHENTICATED/ACCOUNT_DISABLED`，协议错误用 `VALIDATION_ERROR`，频率超限用 `RATE_LIMITED`，依赖失败用 `SERVICE_UNAVAILABLE`。关闭码分别为1008（策略）、1009（超大帧）、4000（心跳）、1011（服务失败）、1000（主动离开）。协议错停止自动重试，频率超限至少等待60秒；其他断线使用1/2/5/10/30秒退避及少量随机延迟，HTTP429尊重Retry-After。
-
-Blog连接由实际 `view/Layout/index.vue` 管理，站点统计卡片只读取快照；密码/OAuth的 `acceptSession` 和 `clearSession` 统一重连。初始显示连接中，失败显示中断，不把错误或旧快照当作实时0人数。Home/Cv仅匿名登记、没有人数展示；三个页脚和后台均不展示。
-
-仅接受当前端签发且 Origin 匹配的票据；跨端使用返回 ONLINE_TICKET_INVALID。
-
-join 的票据和身份查询异步执行，五秒期限包含查询等待；查询完成后仍须确认连接未关闭、未超时。每个连接最多进行一次在途身份复查。消息按该连接的入队顺序发送，慢查询或慢发送不占用全站成员锁；待发消息超过16KiB时移除该连接并安排1011关闭，不影响其他连接，客户端按既有故障退避规则重新签票。
-
----
-
-<a id="models"></a>
-
-## 本端响应模型
-
-字段说明见下表，分页规则见[通用协议](API.md#pagination)。
-
-<a id="response-experiencepublic"></a>
-
-### 12.37 ExperiencePublic
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `experienceId` | ID | 经历ID |
-| `experienceType` | integer | 0教育 1工作/实习 2项目 |
-| `title` | S(200) | 学校、公司或项目名称 |
-| `subtitle` | S(200)? | 专业、职位或项目角色 |
-| `logoUrl` | URL? | 公开 HTTP(S) 图片地址 |
-| `startDate` | date | 合法YYYY-MM-DD，1000..9999年 |
-| `endDate` | date&#124;null | 结束日期不得早于开始；null表示至今 |
-| `sortOrder` | int32 | 越小越靠前 |
-| `htmlContent` | string | 安全渲染HTML |
-
-<a id="response-skillpublic"></a>
-
-### 12.39 SkillPublic
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `skillId` | ID | 技能ID |
-| `name` | S(64) | 技能名称 |
-| `description` | S(500)? | 技能描述 |
-| `icon` | string&#124;null | ≤2048；公开 HTTP(S) 图片地址或注册图标键 |
-| `sortOrder` | int32 | 越小越靠前 |
+- 从 API 地址切换至 `ws` 或 `wss`，追加 `/cv/ws/online`。只接受精确 GET Upgrade，普通 GET 返回 400。禁止查询参数、Authorization 和子协议传身份，代理须移除 Cookie。
+- 建连后 5 秒内完成 `join`，每连接仅一次。跨端或来源不符返回 `ONLINE_TICKET_INVALID`。成功立即收到快照，随后人数变化时广播。
+- 每 25 秒发 `{"type":"ping"}`，10 秒未收到 `pong` 则关闭并重新签票。消息上限 1 KiB。
+- 错误帧 `type=error`、`data=null`。身份失效为 `UNAUTHENTICATED` 或 `ACCOUNT_DISABLED`，协议错误为 `VALIDATION_ERROR`，限流为 `RATE_LIMITED`，依赖异常为 `SERVICE_UNAVAILABLE`。
+- 三站合计在线人数。登录用户按 `userId` 去重，访客优先按 `browserId` 去重，缺失时按站点、来源和 `fingerprint` 去重。同一浏览器有登录连接时只计登录用户。本端只登记，不展示人数。断线后须重新申请票据，限流时至少等待 60 秒。
