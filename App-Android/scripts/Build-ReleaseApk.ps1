@@ -150,7 +150,7 @@ if (Test-Path -LiteralPath $mappingFile -PathType Leaf) {
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $appJson = Get-Content -LiteralPath (Join-Path $appDir 'app.json') -Raw | ConvertFrom-Json
 $version = $appJson.expo.version
-$vcTag = if ($VersionCode -gt 0) { $VersionCode } elseif ($Variant -eq 'internal') { 4 } else { 1 }
+$vcTag = if ($VersionCode -gt 0) { $VersionCode } elseif ($Variant -eq 'internal') { 4 } else { $appJson.expo.android.versionCode }
 $alignedApk = Join-Path $OutputDir "DriftingLeaves-Admin-$Variant-v$version-vc$vcTag-aligned.apk"
 $signedApk = Join-Path $OutputDir "DriftingLeaves-Admin-$Variant-v$version-vc$vcTag.apk"
 

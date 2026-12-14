@@ -61,7 +61,7 @@ export default function configureApp({ config }: ConfigContext) {
   if (release) {
     if (fixtureCertificate) throw new Error('正式包禁止注入本地测试证书');
     const envCode = Number.parseInt(process.env.DL_ANDROID_VERSION_CODE ?? '', 10);
-    const versionCode = Number.isInteger(envCode) && envCode > 0 ? envCode : 1;
+    const versionCode = Number.isInteger(envCode) && envCode > 0 ? envCode : appJson.expo.android.versionCode;
     return {
       ...appConfig,
       name: '漂流叶后台',

@@ -98,24 +98,17 @@ Gradle 从 `preview/` 和 `package-lock.json` 生成 APK 内的预览 HTML、CSS
 
 正式包名为 `xyz.driftingleaves.admin`（应用名「漂流叶后台」，scheme 为 `driftingleaves-admin`），默认读取 `App-Android/.env` 中的 `EXPO_PUBLIC_API_BASE_URL`（示例见 `.env.example`），强制使用 HTTPS。
 
-签名密钥库与口令保存在仓库之外的 `D:\CodeEnvironment\DriftingLeavesV2-Android-Signing\`（`release.jks` 与 `signing.psd1`），**请妥善备份，切勿提交到 Git**。后续每次发版使用同一脚本打包即可保持签名指纹完全一致；覆盖升级时只需递增 `-VersionCode`：
+签名密钥库与口令保存在仓库之外的 `D:\CodeEnvironment\DriftingLeavesV2-Android-Signing\`（`release.jks` 与 `signing.psd1`），**请妥善备份，切勿提交到 Git**。覆盖升级需沿用同一签名，并确保版本码高于已发布版本。
 
-```powershell
-# 首次打包（arm64-v8a，适配绝大多数真机）
-& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 1
-
-# 后续更新包（递增 VersionCode，与旧包同包名同签名，可直接覆盖安装）
-& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 2
-```
+正式包默认读取 [app.json](app.json) 中的 `expo.android.versionCode`。构建时可用 `-VersionCode` 指定更高的版本码，同一次发布的各架构包使用相同版本码。
 
 构建产物默认输出在 `App-Android/build/`（已加入 `.gitignore`），脚本会自动完成 `expo prebuild --clean`、Gradle `:app:assembleRelease`、`zipalign` 对齐、`apksigner sign` 签名与 `apksigner verify` 证书验签，并校验本地原生模块已打入 APK。
 
 默认只打包 `arm64-v8a`，供 ARM64 真机安装。MuMu 等 `x86_64` 模拟器使用单独的兼容包，避免给真机包加入额外架构而增大体积；两个包使用相同包名、版本号和签名：
 
 ```powershell
-# VersionCode 替换为大于已发布版本的整数；两个架构包使用同一个版本号。
-& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 9 -Architectures arm64-v8a
-& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -VersionCode 9 -Architectures 'arm64-v8a,x86_64' -OutputDir .\App-Android\build\universal
+& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -Architectures arm64-v8a
+& .\App-Android\scripts\Build-ReleaseApk.ps1 -Variant release -Architectures 'arm64-v8a,x86_64' -OutputDir .\App-Android\build\universal
 ```
 
 ## 内部签名包
