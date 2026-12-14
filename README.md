@@ -77,7 +77,7 @@ Android 正式包使用 [Build-ReleaseApk.ps1](App-Android/scripts/Build-Release
 
 - [接口索引](docs/API_INDEX.md)和[通用协议](docs/API.md)提供分端路由、鉴权、请求和响应说明，手机共享接口见 [Android 管理接口](docs/API_MOBILE_ADMIN.md#mobile-reuse)。
 - [接口开发约定](docs/API_CONTRACT.md)和[后端编写与接口文档同步规范](docs/后端编写与接口文档同步规范.md)记录服务编写、并发控制、资源访问与接口变更的文档要求。
-- [数据库说明](sql/README.md)和[演示数据](sql/DEMO_DATA.md)记录建库、初始化授权、迁移和隔离验证流程。
+- [数据库说明](sql/README.md)和[演示数据](sql/README.md#演示数据)记录建库、初始化授权、迁移和隔离验证流程。
 - [Android 界面与交互规范](docs/Android-UI.md)记录移动端页面及小组件验收要求。
 - 修改接口时，同步检查调用方、对应端文档与索引。按改动运行 Maven 验证、对应前端构建或 Android 的 `npm.cmd run lint` 和 `npx.cmd tsc --noEmit`。数据库验证使用隔离环境。
 - 版本库保留源码、锁文件、配置模板与迁移脚本。实际环境配置、凭据、证书、APK 签名材料和构建产物按 [Git 忽略规则](.gitignore)留在本地或部署环境。

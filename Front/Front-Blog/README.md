@@ -6,37 +6,18 @@
 
 文章通过 MdPreview 展示公开 Markdown，保留代码高亮、复制、折叠与目录。网页与 RSS 的解析职责及清理约定见 [接口开发约定](../../docs/API_CONTRACT.md#models)。
 
-直接迁移并复用 `D:/CodingFiles/Blog/DriftingLeavesOfFront/Frontend-Blog/` 的 UI 源码，适配本仓库 [博客端接口文档](../../docs/API_BLOG.md) 和后端实现。原项目保持只读；没有迁移旧访客凭据、业务数据、真实部署配置或构建产物。
+接口见[博客端接口文档](../../docs/API_BLOG.md)。
 
 ## 音乐与歌词播放
 
 音乐播放器支持外部地址及 `/api/v1/blog/music/files/{fileId}/content` 受管地址，API 层统一补上已配置的 API origin。原生 audio 使用后端 Range 响应；打开播放列表面板后加载歌词，LRC/JSON同步展示当前行，TXT保留全文。切歌、关闭面板或组件卸载时取消歌词请求；失败可重试。歌词必须为UTF-8且≤1 MiB，JSON为 `[{"time":0,"text":"歌词"}]`（秒），外站歌词需允许浏览器CORS。隐藏音乐不能通过公开文件路径读取。
-
-## 原组件复用
-
-| 原文件 | 本项目位置与适配 |
-| --- | --- |
-| `view/Layout/index.vue` | 同路径；保留布局、页面过渡、返回顶部；改为 V2 加载与浏览采集 |
-| `components/BlogHeader.vue` | 桌面显示阅读栏目、探索菜单和独立账户入口，窄屏使用右侧抽屉，提供主题和音乐播放控制 |
-| `components/HeroBanner.vue` | 保留原横幅和背景资源 |
-| `components/ArticleCard.vue` | 保留原卡片模板和完整样式；通过 `shared/presentation.js` 映射 V2 属性 |
-| `components/HomeTimeWidgets.vue` | 直接复用时钟、日历、黄历、时间进度组件及原样式 |
-| `components/SidebarCard.vue` | 保留资料、统计、分类/标签弹窗和 RSS 弹窗；改为账号订阅 |
-| `components/BlogFooter.vue` | 保留页脚布局；公开配置、版权展示名、RSS 和 Sitemap 地址来自 V2 |
-| `components/TableOfContents.vue` | 保留桌面/移动目录、阅读进度与锚点交互 |
-| `view/Home, Category, Tag, Archive, Hot, Links, About` | 分类与标签文章页合并至本项目 `view/Taxonomy/index.vue`，路由和样式保留；其余页面替换数据读取，归档按 V2 月份分页 |
-| `view/Article, Message` | 保留正文、点赞动画、表单和布局；`DiscussionList.vue` 将整组回复平铺为一层，保留真实回复对象 |
-| `Frontend-Shared/EmojiPicker.vue`、`emoji.json` | 由 [本端目录](src/shared) 提供，用于评论和留言表单 |
-| `assets/styles`、`assets/font`、`assets/images/bgc.webp` | 直接复用原站样式、字体和背景 |
-
-V2 新增的登录、个人中心、邮件确认和退订流程继续保留，样式限定在 `.v2-page` 内，使用原站主题变量。没有用这些页面替换原站已有的博客 UI。
 
 ## 本地运行
 
 需要 Node.js `^22.18.0 || >=24.12.0` 和 pnpm `11.9.0`。
 
 ```powershell
-cd D:\CodingFiles\Blog\DriftingLeavesV2\Front\Front-Blog
+Set-Location .\Front\Front-Blog
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -52,7 +33,7 @@ pnpm preview
 
 生产产物为 `dist/`，使用独立 HTTPS 主机名和根路径部署。将 `/api/v1/blog/` 原样代理到后端，保留请求 Cookie、Origin、Referer 和响应 Set-Cookie。`/api/v1/blog/ws/online` 支持 WebSocket Upgrade，转发握手时移除 Cookie。前端页面路径回退到 `index.html`，`BLOG_BASE_URL` 指向实际博客 HTTPS 地址。
 
-## V2 适配边界
+## 接口与展示
 
 - 文章正式地址为 `/articles/:slug`，与后端 RSS、站点地图和统计一致。搜索入口为 `/?search=`。
 - 文章、分类、标签、作者、归档、友链和回复均使用 V2 分页。字典和播放列表继续读取全部页。ID、外键、BIGINT 计数及分页总数保持字符串，不用浮点数转换；原 Element Plus 数字总数分页改为保留字符串的 `ListPager`。
@@ -81,14 +62,11 @@ pnpm preview
 
 网络连接失败、HTTP 5xx、无法解析的成功响应及 HTTP 429 进入全屏请求错误页，显示实际错误。认证接口遇到 429 时保留当前界面，显示 Retry-After 等待时间。请求失败后可手动重试。统计采集失败保持静默。
 
-
-旧 Blog 的页面过渡、卡片悬停、主题切换、音乐旋转、点赞、时钟、目录和回顶样式继续复用；布局过渡启用 `appear`，使首次进入也播放旧版入场效果。按本站要求，动画、过渡与平滑滚动始终启用，不随系统“减少动态效果”设置关闭。
-
 图形验证码复用 `src/shared/CaptchaField.vue`：通过本端 `/auth/captcha` 获取六位数字圆圈验证码，120 秒有效。账密登录、邮箱登录、注册和发送邮件验证码提交 `X-Captcha-Id`、`X-Captcha-Code`；博客评论、留言创建和回复使用独立的算术验证码；后台留言回复不要求图形验证码，仍执行后台登录、权限和限流。提交需验证码的请求后刷新题目或图片，失败保留正文。第三方登录发起按 IP 和浏览器分别限制为 60 秒内最多三次。写请求按所属端校验 Origin，缺失时才解析 Referer；OAuth BIND、回调和兑换使用独立的流程 Cookie，详见[接口文档](../../docs/API.md#captcha)。
 
-文章排版支持 default、github、vuepress、mk-cute、smart-blue、cyanosis。作者编辑/已保存预览与读者阅读偏好使用不同浏览器键；博客明暗仅跟随网站已有黑白天开关及系统主题，不另设正文按钮，管理端编辑和预览固定亮色，不提供明暗按钮。偏好不写入文章，保存仍只提交原文和版本。受管附件继续走 API；后台私密图片通过同源 API 读取并在切换/卸载时释放临时 URL。详见 [接口开发约定](../../docs/API_CONTRACT.md#models)。
+## 阅读主题
 
-阅读主题选择复用 Element Plus 并跟随网站明暗配色；正文背景透明，夜间不再嵌套纯黑内容块。Markdown 与旧 HTML 文章都使用相同的代码工具栏和本地高亮配色，保留行号、复制和折叠。
+阅读排版偏好保存在浏览器中，不写入文章。阅读主题选择复用 Element Plus 并跟随网站明暗配色；正文背景透明，夜间不再嵌套纯黑内容块。Markdown 与旧 HTML 文章都使用相同的代码工具栏和本地高亮配色，保留行号、复制和折叠。
 
 ## 生产包体积
 
