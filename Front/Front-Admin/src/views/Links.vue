@@ -1,55 +1,25 @@
 <script setup>
-import * as linkApi from '../api/link.js'
-import * as userApi from '../api/user.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
-import ResourceDetail from '../components/ResourceDetail.vue'
-import UserDetail from '../components/UserDetail.vue'
-import ImagePreview from '../components/ImagePreview.vue'
-import DisplayImageField from '../components/DisplayImageField.vue'
+import * as linkApi from '@/api/link.js'
+import * as userApi from '@/api/user.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
+import ResourceDetail from '@/components/common/ResourceDetail.vue'
+import UserDetail from '@/components/table/UserDetail.vue'
+import ImagePreview from '@/components/media/ImagePreview.vue'
+import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadio,
-  ElRadioGroup,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { nullable } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import ManualOrder from '../components/ManualOrder.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminBadge from '../components/AdminBadge.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { nullable } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import ManualOrder from '@/components/table/ManualOrder.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -78,6 +48,10 @@ const form = reactive({
   applicantId: '',
 })
 
+/**
+ * 加载用户选项。
+ * @returns {Promise<void>}
+ */
 async function loadUsers() {
   if (!can('sys:user:query') || loadingUsers.value) {
     return
@@ -95,7 +69,10 @@ async function loadUsers() {
 
 let editController
 
-/** 取消未完成的友链详情拉取请求，防止快速切换记录时旧响应覆盖表单。 */
+/**
+ * 取消未完成的友链详情拉取请求，防止快速切换记录时旧响应覆盖表单。
+ * @returns {void}
+ */
 function cancelEditLoad() {
   editController?.abort()
   editController = undefined
@@ -104,7 +81,13 @@ function cancelEditLoad() {
 onBeforeUnmount(cancelEditLoad)
 onDeactivated(cancelEditLoad)
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
+  // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
     id.value = ''
@@ -124,6 +107,7 @@ async function edit(row) {
     loadUsers()
     return
   }
+  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -155,6 +139,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存友链。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (saving.value || uploading.value) {
     return
@@ -173,11 +161,13 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await linkApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(linkApi.resource, 'linkId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -193,8 +183,14 @@ async function save() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.linkName}」？`, '删除友链', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -204,6 +200,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(linkApi.resource, 'linkId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await linkApi.deleteBatch(payload)
     ElMessage.success('友链已删除')
     load()
@@ -214,7 +211,11 @@ async function remove(row) {
 
 onMounted(load)
 
-/** 切换顶部状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)
@@ -232,7 +233,11 @@ const sourceTones = {
   UNKNOWN: 'bronze',
 }
 
-/** 格式化友链来源名称。 */
+/**
+ * 格式化友链来源名称。
+ * @param {string} source 第三方平台标识
+ * @returns {string} 来源名称
+ */
 function sourceLabel(source) {
   return sourceLabels[source] || '未知来源'
 }

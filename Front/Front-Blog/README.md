@@ -62,7 +62,7 @@ pnpm preview
 
 网络连接失败、HTTP 5xx、无法解析的成功响应及 HTTP 429 进入全屏请求错误页，显示实际错误。认证接口遇到 429 时保留当前界面，显示 Retry-After 等待时间。请求失败后可手动重试。统计采集失败保持静默。
 
-图形验证码复用 `src/shared/CaptchaField.vue`：通过本端 `/auth/captcha` 获取六位数字圆圈验证码，120 秒有效。账密登录、邮箱登录、注册和发送邮件验证码提交 `X-Captcha-Id`、`X-Captcha-Code`；博客评论、留言创建和回复使用独立的算术验证码；后台留言回复不要求图形验证码，仍执行后台登录、权限和限流。提交需验证码的请求后刷新题目或图片，失败保留正文。第三方登录发起按 IP 和浏览器分别限制为 60 秒内最多三次。写请求按所属端校验 Origin，缺失时才解析 Referer；OAuth BIND、回调和兑换使用独立的流程 Cookie，详见[接口文档](../../docs/API.md#captcha)。
+图形验证码复用 `src/components/auth/CaptchaField.vue`：通过本端 `/auth/captcha` 获取六位数字圆圈验证码，120 秒有效。账密登录、邮箱登录、注册和发送邮件验证码提交 `X-Captcha-Id`、`X-Captcha-Code`；博客评论、留言创建和回复使用独立的算术验证码；后台留言回复不要求图形验证码，仍执行后台登录、权限和限流。提交需验证码的请求后刷新题目或图片，失败保留正文。第三方登录发起按 IP 和浏览器分别限制为 60 秒内最多三次。写请求按所属端校验 Origin，缺失时才解析 Referer；OAuth BIND、回调和兑换使用独立的流程 Cookie，详见[接口文档](../../docs/API.md#captcha)。
 
 ## 阅读主题
 

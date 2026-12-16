@@ -9,10 +9,12 @@ const PRESS_SELECTOR = '.el-button:not(.is-disabled), button:not(:disabled):not(
 
 /**
  * 在指针按下位置生成跟手扩散波纹（使用独立裁切层，不破坏焦点环与徽标）。
- * @param {HTMLElement} target
- * @param {PointerEvent} event
+ * @param {HTMLElement} target 按压目标
+ * @param {PointerEvent} event 指针按下事件
+ * @returns {void}
  */
 function spawnRipple(target, event) {
+  // 1. 排除开关并测量按钮可见区域。
   if (target.classList.contains('el-switch')) return
 
   const style = window.getComputedStyle(target)
@@ -23,6 +25,7 @@ function spawnRipple(target, event) {
   const rect = target.getBoundingClientRect()
   if (!rect.width || !rect.height) return
 
+  // 2. 独立裁切波纹，避免裁掉按钮外部的焦点环。
   let layer = target.querySelector(':scope > .dl-ripple-layer')
   if (!layer) {
     layer = document.createElement('span')
@@ -42,6 +45,7 @@ function spawnRipple(target, event) {
   ripple.style.left = `${x - size / 2}px`
   ripple.style.top = `${y - size / 2}px`
 
+  // 3. 限制连续点击时的波纹数量，动画结束后回收空层。
   const existing = layer.querySelectorAll('.dl-ripple')
   if (existing.length > 2) {
     existing[0].remove()
@@ -62,7 +66,8 @@ function spawnRipple(target, event) {
 
 /**
  * 触发松手回弹关键帧（96% -> 103% -> 100%）。
- * @param {HTMLElement} target
+ * @param {HTMLElement} target 按压目标
+ * @returns {void}
  */
 function triggerRebound(target) {
   if (!target.classList.contains('is-pressing')) return
@@ -79,7 +84,8 @@ function triggerRebound(target) {
 
 /**
  * 为 Element Plus 开关触发胶囊形弹性形变。
- * @param {HTMLElement} switchEl
+ * @param {HTMLElement} switchEl 开关元素
+ * @returns {void}
  */
 function triggerSwitchStretch(switchEl) {
   const action = switchEl.querySelector('.el-switch__action')
@@ -94,16 +100,24 @@ function triggerSwitchStretch(switchEl) {
   )
 }
 
-/** 安装管理端全局交互动效监听器。 */
+/**
+ * 安装管理端全局交互动效监听器。
+ * @returns {void}
+ */
 export function installAdminMotion() {
   let activeTarget = null
 
+  /**
+   * 清除按压状态，取消操作时跳过回弹。
+   * @returns {void}
+   */
   const cancelPress = () => {
     if (!activeTarget) return
     activeTarget.classList.remove('is-pressing')
     activeTarget = null
   }
 
+  // 1. 按下时只保留一个活动按钮。
   document.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return
     const target = event.target?.closest?.(PRESS_SELECTOR)
@@ -117,6 +131,7 @@ export function installAdminMotion() {
     spawnRipple(target, event)
   })
 
+  // 2. 正常松手才回弹，取消和失焦只清理按压样式。
   document.addEventListener('pointerup', () => {
     if (!activeTarget) return
     const target = activeTarget
@@ -127,6 +142,7 @@ export function installAdminMotion() {
   document.addEventListener('pointercancel', cancelPress)
   window.addEventListener('blur', cancelPress)
 
+  // 3. 开关通过点击触发独立动画，兼容键盘操作。
   document.addEventListener('click', (event) => {
     const switchEl = event.target?.closest?.('.el-switch:not(.is-disabled)')
     if (switchEl) {

@@ -1,42 +1,14 @@
 <script setup>
-import * as logApi from '../api/log.js'
+import * as logApi from '@/api/log.js'
 import { onMounted, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDatePicker,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import AdminIcon from '../components/AdminIcon.vue'
-import AdminBadge from '../components/AdminBadge.vue'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -86,7 +58,10 @@ const operationTones = new Map([
   ['batch-unblock', 'strong-lime'],
 ])
 
-/** 查询操作类型字典，失败时仍可查看日志。 */
+/**
+ * 查询操作类型字典，失败时仍可查看日志。
+ * @returns {Promise<void>}
+ */
 async function loadOperationTypes() {
   typesLoading.value = true
   typesError.value = ''
@@ -103,11 +78,20 @@ async function loadOperationTypes() {
   }
 }
 
-/** 按日志保存的类型码显示中文名称。 */
+/**
+ * 按日志保存的类型码显示中文名称。
+ * @param {Object} row 当前记录
+ * @returns {string} 操作名称
+ */
 function operationLabel(row) {
   return operationTypeByCode.value.get(row.operationType)?.label ?? row.operationType
 }
 
+/**
+ * 打开记录详情。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function view(row) {
   try {
     detail.value = (await logApi.getDetail(row.logId)).data
@@ -117,8 +101,14 @@ async function view(row) {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       '清理这条操作日志？本次清理操作会新增一条审计记录。',
       '删除操作日志',
@@ -129,6 +119,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
+    // 2. 确认后通过批量接口提交当前记录。
     await logApi.deleteBatch({ ids: [row.logId] })
     ElMessage.success('记录已删除')
     load()

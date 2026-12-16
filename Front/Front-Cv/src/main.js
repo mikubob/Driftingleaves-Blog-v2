@@ -1,8 +1,14 @@
+import { createPinia } from 'pinia'
+import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { createApp } from 'vue'
 import App from './App.vue'
 import 'github-markdown-css/github-markdown.css'
-import './style.css'
-import { installCvMotion } from './motion.js'
+import './assets/styles/main.scss'
+import { installCvMotion } from './utils/motion.js'
 
 installCvMotion()
-createApp(App).mount('#app')
+const app = createApp(App)
+const pinia = createPinia()
+pinia.use(piniaPluginPersistedstate)
+app.use(pinia)
+app.mount('#app')

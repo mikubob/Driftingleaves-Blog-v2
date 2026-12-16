@@ -1,4 +1,11 @@
-import { getAllPages, isDate, isId, isNullableText, isNullableWebUrl, isText } from '../utils/request.js'
+import {
+  getAllPages,
+  isDate,
+  isId,
+  isNullableText,
+  isNullableWebUrl,
+  isText
+} from '../utils/request.js'
 
 const experienceFields = {
   experienceId: isId,
@@ -9,10 +16,14 @@ const experienceFields = {
   startDate: isDate,
   endDate: (value) => value === null || isDate(value),
   htmlContent: isText,
-  sortOrder: Number.isInteger,
+  sortOrder: Number.isInteger
 }
 
-/** 按后端顺序读取全部可见经历，0 教育、1 工作、2 项目。 */
+/**
+ * 按接口顺序读取全部可见经历。
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<object[]>} 教育、工作和项目经历
+ */
 export function getExperiences(signal) {
   return getAllPages('/cv/experiences', experienceFields, signal)
 }

@@ -1,16 +1,13 @@
 <script setup>
 /** 为手机管理端发起第三方账号绑定。 */
-import * as authApi from '../api/auth.js'
-import { ElButton, ElCard } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
+import * as authApi from '@/api/auth.js'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { logout, session } from '../session.js'
+import { logout, session } from '@/stores/session.js'
 import {
   clearMobileAuthorization, mobileAuthorizationPath, mobileCallback, readMobileAuthorization,
-} from '../mobile-authorization.js'
-import { useOAuthBinding } from '../shared/useOAuthBinding.js'
+} from '@/utils/mobile-authorization.js'
+import { useOAuthBinding } from '@/composables/useOAuthBinding.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -55,7 +52,10 @@ onMounted(async () => {
   }
 })
 
-/** 退出当前网页后台会话并跳转登录页，便于切换账号或重新认证。 */
+/**
+ * 退出当前网页后台会话并跳转登录页，便于切换账号或重新认证。
+ * @returns {Promise<void>}
+ */
 async function switchAccount() {
   error.value = ''
   try {

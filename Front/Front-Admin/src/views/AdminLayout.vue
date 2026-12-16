@@ -1,16 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElBreadcrumb, ElBreadcrumbItem, ElMessage, ElMessageBox } from 'element-plus'
 import { Moon, Sunny } from '@element-plus/icons-vue'
-import 'element-plus/es/components/breadcrumb/style/css'
-import 'element-plus/es/components/breadcrumb-item/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import { session, logout } from '../session.js'
-import { allowedPages } from '../navigation.js'
-import { isDark, toggleTheme } from '../theme.js'
-import NavMenu from '../components/NavMenu.vue'
+import { session, logout } from '@/stores/session.js'
+import { allowedPages } from '@/router/navigation.js'
+import { isDark, toggleTheme } from '@/utils/theme.js'
+import NavMenu from '@/components/common/NavMenu.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -19,10 +14,17 @@ const mobileOpen = ref(false)
 const loggingOut = ref(false)
 const themeButtonLabel = computed(() => isDark.value ? '切换浅色主题' : '切换深色主题')
 const groups = computed(() => {
+  // 1. 从可访问页面中筛选侧栏可见项。
   const pages = allowedPages(session.menus, session.capabilities).filter(
     (node) => node.isVisible === 1,
   )
+  /**
+   * 递归保留可见页面及其上级分组。
+   * @param {Object[]} nodes 菜单节点
+   * @returns {Object[]} 包含可见页面的菜单树
+   */
   function visibleGroups(nodes) {
+    // 2. 递归过滤分组，移除没有可见子项的目录。
     const result = []
     for (const node of nodes) {
       if (node.status !== 1 || node.isVisible !== 1) {
@@ -42,8 +44,13 @@ const groups = computed(() => {
   return visibleGroups(session.menus)
 })
 
+/**
+ * 退出登录并返回登录页。
+ * @returns {Promise<void>}
+ */
 async function signOut() {
   try {
+    // 1. 确认退出，取消时保留当前页面。
     await ElMessageBox.confirm('确认退出当前管理会话？', '退出登录', {
       confirmButtonText: '退出',
       cancelButtonText: '取消',
@@ -53,6 +60,7 @@ async function signOut() {
   }
   loggingOut.value = true
   try {
+    // 2. 服务端撤销成功后再跳转登录页。
     await logout()
     router.replace('/login')
   } catch (error) {
@@ -64,6 +72,10 @@ async function signOut() {
 
 const isMobile = ref(false)
 
+/**
+ * 根据窗口宽度更新导航布局。
+ * @returns {void}
+ */
 function syncViewport() {
   isMobile.value = window.matchMedia('(max-width: 768px)').matches
   if (!isMobile.value) {

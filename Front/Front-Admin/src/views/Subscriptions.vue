@@ -1,37 +1,15 @@
 <script setup>
-import * as subscriptionApi from '../api/subscription.js'
+import * as subscriptionApi from '@/api/subscription.js'
 import { onMounted, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -43,6 +21,11 @@ const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
+/**
+ * 打开记录详情。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function view(row) {
   try {
     detail.value = (await subscriptionApi.getDetail(row.subscriptionId)).data
@@ -52,8 +35,15 @@ async function view(row) {
   }
 }
 
+/**
+ * 更新订阅状态。
+ * @param {Object} row 当前记录
+ * @param {number} status 目标状态
+ * @returns {Promise<void>}
+ */
 async function change(row, status) {
   try {
+    // 1. 确认要切换的目标状态。
     await ElMessageBox.confirm(
       status === 1 ? '重新激活这条已验证的订阅？' : '将这条订阅设为退订？',
       '管理订阅状态',
@@ -64,6 +54,7 @@ async function change(row, status) {
   }
   busy.value = true
   try {
+    // 2. 重新取得版本后提交状态变更。
     const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
     await subscriptionApi.updateStatus({ ...payload, status })
     ElMessage.success('订阅状态已更新')
@@ -75,8 +66,14 @@ async function change(row, status) {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`删除「${row.email}」的订阅？旧邮件链接也将失效。`, '删除订阅', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -87,6 +84,7 @@ async function remove(row) {
   busy.value = true
   try {
     const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await subscriptionApi.deleteBatch(payload)
     ElMessage.success('订阅已删除')
     load()
@@ -98,7 +96,11 @@ async function remove(row) {
 }
 onMounted(load)
 
-/** 切换顶部订阅状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部订阅状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

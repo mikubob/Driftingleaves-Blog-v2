@@ -1,10 +1,8 @@
 <script setup>
-import { ElEmpty } from 'element-plus'
-import 'element-plus/es/components/empty/style/css'
 import { computed } from 'vue'
-import { session } from '../session.js'
-import { allowedPages } from '../navigation.js'
-import AdminIcon from '../components/AdminIcon.vue'
+import { session } from '@/stores/session.js'
+import { allowedPages } from '@/router/navigation.js'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 const pages = computed(() =>
   allowedPages(session.menus, session.capabilities).filter((page) => page.isVisible === 1),
 )

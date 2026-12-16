@@ -7,9 +7,9 @@ import { getArticlePage, setArticleLike } from '../src/api/article.js'
 import { authorizeOAuth, getCaptcha } from '../src/api/auth.js'
 import { getLinkApplication } from '../src/api/link.js'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
-import { setRequestFailureHandler } from '../src/shared/requestFailure.mjs'
-import { loadLyrics, lyricsHttp } from '../src/shared/lyrics.js'
-import { notFoundHttp, reportNotFound } from '../src/shared/notFound.mjs'
+import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
+import { loadLyrics, lyricsHttp } from '../src/utils/lyrics.js'
+import { notFoundHttp, reportNotFound } from '../src/utils/notFound.mjs'
 
 const apiAdapter = http.defaults.adapter
 const lyricsAdapter = lyricsHttp.defaults.adapter

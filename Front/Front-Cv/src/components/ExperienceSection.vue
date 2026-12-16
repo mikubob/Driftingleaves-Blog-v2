@@ -2,7 +2,7 @@
 import { reactive } from 'vue'
 import BatchControls from './BatchControls.vue'
 import CvIcon from './CvIcon.vue'
-import { vReveal } from '../reveal.js'
+import { vReveal } from '../directives/reveal.js'
 
 /** 同一时间线用于教育、工作和项目；正文仅接收后端清理后的 htmlContent。 */
 defineProps({
@@ -15,6 +15,11 @@ defineProps({
 const failedLogos = reactive(new Set())
 const visibleCount = defineModel('visibleCount', { type: Number, required: true })
 
+/**
+ * 将经历日期显示为年月，结束日期为空时显示至今。
+ * @param {string|null} date 接口日期
+ * @returns {string} 时间线日期文案
+ */
 function formatDate(date) {
   if (date === null) {
     return '至今'

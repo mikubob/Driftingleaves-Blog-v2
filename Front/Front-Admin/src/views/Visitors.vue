@@ -1,40 +1,16 @@
 <script setup>
-import * as visitorApi from '../api/visitor.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
+import * as visitorApi from '@/api/visitor.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDatePicker,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { batchBlock, batchUnblock } from '../batch.js'
-import { can } from '../session.js'
-import { formatCount, formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import AdminIcon from '../components/AdminIcon.vue'
-import AdminBadge from '../components/AdminBadge.vue'
+import { batchBlock, batchUnblock } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatCount, formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -49,29 +25,52 @@ const blockVisible = ref(false)
 const blockedUntil = ref(null)
 const revision = ref('')
 
+/**
+ * 检查访客是否仍在封禁期内。
+ * @param {Object} row 当前记录
+ * @returns {boolean} 封禁是否有效
+ */
 function isBlocked(row) {
   return (
     row.isBlocked === 1 && (!row.blockedUntil || new Date(row.blockedUntil).getTime() > Date.now())
   )
 }
 
-/** 区分已封禁的 IP、限制采集的访客和正常记录。 */
+/**
+ * 区分已封禁的 IP、限制采集的访客和正常记录。
+ * @param {Object} row 当前记录
+ * @returns {Object} 状态名称和颜色
+ */
 function blockStatus(row) {
   if (!isBlocked(row)) return { label: '正常', tone: 'green' }
   if (row.blockedIpAddress) return { label: 'IP 已封禁', tone: 'red' }
   return { label: '限制采集', tone: 'amber' }
 }
 
-/** 有效的 IP 封禁记录要先解封，才能删除。 */
+/**
+ * 有效的 IP 封禁记录要先解封，才能删除。
+ * @param {Object} row 当前记录
+ * @returns {boolean} 是否允许删除
+ */
 function canDelete(row) {
   return !row.blockedIpAddress || !isBlocked(row)
 }
 
-/** 存在生效中的封禁时沿用原封禁地址，否则使用最近访问的 IP。 */
+/**
+ * 存在生效中的封禁时沿用原封禁地址，否则使用最近访问的 IP。
+ * @param {Object} row 当前记录
+ * @returns {string} 目标IP地址
+ */
 function blockTarget(row) {
   return (isBlocked(row) && row.blockedIpAddress) || row.ipAddress
 }
 
+/**
+ * 打开记录详情。
+ * @param {Object} row 当前记录
+ * @param {boolean} [block] 是否打开封禁表单
+ * @returns {Promise<void>}
+ */
 async function view(row, block = false) {
   try {
     const result = await visitorApi.getDetail(row.visitorId)
@@ -88,13 +87,19 @@ async function view(row, block = false) {
   }
 }
 
+/**
+ * 提交访客封禁信息。
+ * @returns {Promise<void>}
+ */
 async function block() {
+  // 1. 填写截止时间时必须晚于当前时间。
   if (blockedUntil.value && new Date(blockedUntil.value).getTime() <= Date.now()) {
     ElMessage.warning('封禁结束时间必须晚于当前时间。')
     return
   }
   busy.value = true
   try {
+    // 2. 提交详情版本和统一转换后的截止时间。
     await visitorApi.block({
       items: [{ id: detail.value.visitorId, revision: revision.value }],
       blockedUntil: blockedUntil.value ? new Date(blockedUntil.value).toISOString() : null,
@@ -109,6 +114,12 @@ async function block() {
   }
 }
 
+/**
+ * 执行选中的记录操作。
+ * @param {Object} row 当前记录
+ * @param {string} operation 操作类型
+ * @returns {Promise<void>}
+ */
 async function action(row, operation) {
   let confirmation = '解除该访客统计标识的采集限制？'
   if (operation === 'delete') {
@@ -121,12 +132,14 @@ async function action(row, operation) {
     confirmation = `解除本条记录对 ${row.blockedIpAddress} 的封禁？同 IP 的其他封禁仍然有效。`
   }
   try {
+    // 1. 确认目标访客和本次操作。
     await ElMessageBox.confirm(confirmation, '管理访客', { confirmButtonText: '确认', cancelButtonText: '取消' })
   } catch {
     return
   }
   busy.value = true
   try {
+    // 2. 重新核对详情后再提交，避免操作已变化的记录。
     const result = await visitorApi.getDetail(row.visitorId)
     if (operation === 'unblock' && row.blockedIpAddress !== result.data.blockedIpAddress) {
       throw new Error('封禁地址已变化，请刷新列表后重试。')
@@ -145,7 +158,11 @@ async function action(row, operation) {
 }
 onMounted(load)
 
-/** 切换顶部封禁状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部封禁状态分栏并立即查询第一页。
+ * @param {0|1|''} isBlocked 封禁筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchBlocked(isBlocked) {
   filters.isBlocked = isBlocked
   load(true)

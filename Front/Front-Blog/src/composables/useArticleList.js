@@ -1,11 +1,16 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { pageNumber } from '../utils/request.js'
-import { getArticlePage } from '../api/article.js'
-import { articleView } from '../shared/presentation.js'
-import { useResource } from './useResource.js'
+import { pageNumber } from '@/utils/request.js'
+import { getArticlePage } from '@/api/article.js'
+import { articleView } from '@/utils/presentation.js'
+import { useResource } from '@/composables/useResource.js'
 
-/** 查询文章列表，页面补充各自的筛选条件，翻页保留搜索参数。 */
+/**
+ * 查询文章列表，页面补充各自的筛选条件，翻页保留搜索参数。
+ * @param {number} pageSize 每页条数
+ * @param {Function} loadFilters 读取页面筛选条件
+ * @returns {object} 搜索词、列表状态、文章和翻页方法
+ */
 export function useArticleList(pageSize, loadFilters) {
   const route = useRoute()
   const router = useRouter()

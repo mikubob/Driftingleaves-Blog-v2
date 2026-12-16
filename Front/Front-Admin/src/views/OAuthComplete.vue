@@ -1,19 +1,17 @@
 <script setup>
-import * as authApi from '../api/auth.js'
-import { ElButton, ElResult } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/result/style/css'
+import * as authApi from '@/api/auth.js'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { firstPage, registerMenuRoutes } from '../router.js'
-import { acceptSession } from '../session.js'
-import { mobileAuthorizationPath, readMobileAuthorization } from '../mobile-authorization.js'
+import { firstPage, registerMenuRoutes } from '@/router/index.js'
+import { acceptSession } from '@/stores/session.js'
+import { mobileAuthorizationPath, readMobileAuthorization } from '@/utils/mobile-authorization.js'
 
 const router = useRouter()
 const message = ref('正在完成授权…')
 const failed = ref(false)
 
 onMounted(async () => {
+  // 1. 读取票据后立即清除地址栏中的临时参数。
   const result = new URLSearchParams(location.hash.slice(1))
   const ticket = result.get('ticket')
   const operation = result.get('operation')
@@ -25,7 +23,7 @@ onMounted(async () => {
       : '第三方授权未完成，请重新发起。'
     return
   }
-  // 绑定弹窗只把票据发回同源原页面，由原页面使用当前会话兑换。
+  // 2. 绑定票据只交还发起绑定的同源窗口。
   if (operation === 'BIND' && window.opener) {
     window.opener.postMessage({ type: 'drifting-leaves-oauth', ticket }, location.origin)
     message.value = '授权结果已交回原页面，可以关闭此窗口。'
@@ -38,6 +36,7 @@ onMounted(async () => {
     return
   }
   try {
+    // 3. 登录票据兑换成功后核验账号并恢复菜单。
     const { data } = await authApi.exchange(ticket)
     if (data?.operation !== 'LOGIN') {
       throw new Error('授权结果与登录流程不匹配。')

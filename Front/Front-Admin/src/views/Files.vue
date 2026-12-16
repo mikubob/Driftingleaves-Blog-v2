@@ -1,45 +1,17 @@
 <script setup>
-import * as fileApi from '../api/file.js'
+import * as fileApi from '@/api/file.js'
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-  ElTooltip,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import 'element-plus/es/components/tooltip/style/css'
-import { getFile } from '../utils/request.js'
-import { can } from '../session.js'
-import { formatCount, formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import AdminIcon from '../components/AdminIcon.vue'
-import FileUploadProgress from '../components/FileUploadProgress.vue'
-import ImagePreview from '../components/ImagePreview.vue'
-import AdminBadge from '../components/AdminBadge.vue'
+import { getFile } from '@/utils/request.js'
+import { can } from '@/stores/session.js'
+import { formatCount, formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
+import ImagePreview from '@/components/media/ImagePreview.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
 
 const storageTones = { local: 'cyan', oss: 'indigo' }
 
@@ -77,7 +49,11 @@ const usageLabels = {
   ATTACHMENT: '附件',
 }
 
-/** 显示上传时选择的用途。 */
+/**
+ * 显示上传时选择的用途。
+ * @param {Object} file 文件详情
+ * @returns {string} 用途名称
+ */
 function fileUsage(file) {
   const usage = file.usage ?? file.usages?.[0]
   if (!usage) {
@@ -86,7 +62,10 @@ function fileUsage(file) {
   return usageLabels[usage] ?? usage
 }
 
-/** 取消详情和预览请求，释放预览使用的临时地址。 */
+/**
+ * 取消详情和预览请求，释放预览使用的临时地址。
+ * @returns {void}
+ */
 function releasePreview() {
   controller?.abort()
   previewText.value = ''
@@ -96,11 +75,16 @@ function releasePreview() {
   }
 }
 
-/** 查询文件详情，资料加载成功后再读取预览。 */
+/**
+ * 查询文件详情，资料加载成功后再读取预览。
+ * @param {string} fileId 文件ID
+ * @returns {Promise<void>}
+ */
 async function openDetail(fileId) {
   releasePreview()
   controller = new AbortController()
   const { signal } = controller
+  // 1. 清空上次查看的文件资料。
   detailId.value = fileId
   detail.value = null
   detailError.value = ''
@@ -108,6 +92,7 @@ async function openDetail(fileId) {
 
   try {
     const { data } = await fileApi.getDetail(fileId, signal)
+    // 2. 切换文件后禁止旧详情触发新的预览请求。
     if (signal.aborted) {
       return
     }
@@ -120,7 +105,10 @@ async function openDetail(fileId) {
   }
 }
 
-/** 读取预览内容，失败时保留已加载的文件资料。 */
+/**
+ * 读取预览内容，失败时保留已加载的文件资料。
+ * @returns {Promise<void>}
+ */
 async function loadPreview() {
   const { signal } = controller
   const { mimeType, previewUrl: contentPath } = detail.value
@@ -131,12 +119,14 @@ async function loadPreview() {
   }
   previewLoading.value = true
   try {
+    // 1. 通过后台授权接口获取文件。
     const file = await getFile(contentPath, signal)
     if (mimeType.startsWith('image/')) {
       if (!signal.aborted) {
         previewUrl.value = URL.createObjectURL(file)
       }
     } else {
+      // 2. 文本解码也会异步完成，切换文件后忽略旧结果。
       const content = await file.text()
       if (!signal.aborted) {
         previewText.value = content
@@ -153,7 +143,13 @@ async function loadPreview() {
   }
 }
 
+/**
+ * 上传所选文件。
+ * @param {Event} event 触发事件
+ * @returns {Promise<void>}
+ */
 async function upload(event) {
+  // 1. 取出文件后重置输入框，允许再次选择同一文件。
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file || busy.value) {
@@ -162,6 +158,7 @@ async function upload(event) {
   busy.value = true
   uploadName.value = file.name
   try {
+    // 2. 上传时更新进度，结束后统一清空传输状态。
     await fileApi.uploadFile(file, undefined, undefined, (percentage) => {
       uploadPercentage.value = percentage
     })
@@ -176,8 +173,14 @@ async function upload(event) {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 确认删除对象及影响范围。
     await ElMessageBox.confirm(
       `删除文件「${row.originalName}」？仍被站内内容引用的文件无法删除。`,
       '删除文件',
@@ -188,6 +191,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
+    // 2. 使用批量删除接口处理单条记录。
     const { data } = await fileApi.deleteBatch({ ids: [row.fileId] })
     if (data.results[0].code !== 'OK') {
       throw new Error(data.results[0].msg)

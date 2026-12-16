@@ -1,6 +1,11 @@
 import { onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 
-/** 页面筛选改变时取消旧读取，保留加载、失败和空结果的区别。 */
+/**
+ * 页面筛选改变时取消旧读取，保留加载、失败和空结果的区别。
+ * @param {import('vue').WatchSource} source 触发读取的条件
+ * @param {Function} load 接收取消信号的数据加载函数
+ * @returns {object} 响应式数据、错误、加载状态和重载方法
+ */
 export function useResource(source, load) {
   const data = shallowRef(null)
   const error = ref('')
@@ -8,7 +13,12 @@ export function useResource(source, load) {
   const loading = ref(false)
   let controller
 
+  /**
+   * 取消上一次读取，仅允许最新请求更新页面。
+   * @returns {Promise<void>}
+   */
   async function reload() {
+    // 1. 筛选变化时取消旧请求并清空上次结果。
     controller?.abort()
     const current = new AbortController()
     controller = current
@@ -17,6 +27,7 @@ export function useResource(source, load) {
     errorStatus.value = null
     data.value = null
     try {
+      // 2. 请求取消后不再写入结果、错误或加载状态。
       const result = await load(current.signal)
       if (!current.signal.aborted) {
         data.value = result

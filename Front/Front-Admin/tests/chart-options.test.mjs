@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption, makeTrendOption } from '../src/chartOptions.js'
+import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption, makeTrendOption } from '../src/utils/chartOptions.js'
 
 test('趋势按 UTC 日期合并，保留缺失周期和 BIGINT 字符串', () => {
   const rows = combineTrendRows(

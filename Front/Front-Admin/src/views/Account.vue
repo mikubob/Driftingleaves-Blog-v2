@@ -1,19 +1,12 @@
 <script setup>
-import * as authApi from '../api/auth.js'
-import AccountEmailField from '../components/AccountEmailField.vue'
-import DisplayImageField from '../components/DisplayImageField.vue'
+import * as authApi from '@/api/auth.js'
+import AccountEmailField from '@/components/form/AccountEmailField.vue'
+import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElButton, ElCard, ElEmpty, ElInput, ElMessage, ElMessageBox } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/empty/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import { session, sessionRevoked } from '../session.js'
-import { nullable, validatePassword } from '../form.js'
-import { useOAuthBinding } from '../shared/useOAuthBinding.js'
-import RequestError from '../components/RequestError.vue'
+import { session, sessionRevoked } from '@/stores/session.js'
+import { nullable, validatePassword } from '@/utils/form.js'
+import { useOAuthBinding } from '@/composables/useOAuthBinding.js'
+import RequestError from '@/components/common/RequestError.vue'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -29,16 +22,22 @@ const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async 
 const form = reactive({ nickname: '', email: '', emailCode: '', avatar: '', intro: '' })
 const password = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
 
+/**
+ * 加载账号资料、绑定信息和可用平台。
+ * @returns {Promise<void>}
+ */
 async function load() {
   loading.value = true
   error.value = ''
   try {
+    // 1. 并行获取资料、已有绑定和可选平台。
     const [me, bindingResult, providerResult] = await Promise.all([
       authApi.getCurrentUser(),
       authApi.getBindings(),
       authApi.getProviders(),
     ])
     session.user = me.data
+    // 2. 保留资料版本供编辑时校验并回填账号信息。
     revision.value = me.revision
     Object.assign(form, {
       nickname: me.data.nickname,
@@ -56,12 +55,17 @@ async function load() {
   }
 }
 
+/**
+ * 保存当前账号资料。
+ * @returns {Promise<void>}
+ */
 async function saveProfile() {
   if (saving.value || uploading.value) {
     return
   }
   saving.value = true
   try {
+    // 1. 随编辑字段提交加载时取得的版本。
     const result = await authApi.updateProfile({
       nickname: form.nickname,
       email: nullable(form.email),
@@ -70,6 +74,7 @@ async function saveProfile() {
       intro: nullable(form.intro),
     }, revision.value)
     session.user = result.data
+    // 2. 用保存响应中的版本继续编辑。
     revision.value = result.revision
     form.email = result.data.email || ''
     form.emailCode = ''
@@ -81,6 +86,11 @@ async function saveProfile() {
   }
 }
 
+/**
+ * 修改或清除登录密码。
+ * @param {boolean} [clear] 是否清除密码
+ * @returns {Promise<void>}
+ */
 async function changePassword(clear = false) {
   if (
     !clear &&
@@ -90,6 +100,7 @@ async function changePassword(clear = false) {
     return
   }
   try {
+    // 1. 确认密码变更带来的登录影响。
     await ElMessageBox.confirm(
       clear ? '清除密码后无法登录后台；需先通过前台第三方登录重新设置密码，确认继续？' : '修改密码后需要重新登录，确认继续？',
       '账号安全',
@@ -100,6 +111,7 @@ async function changePassword(clear = false) {
   }
   saving.value = true
   try {
+    // 2. 根据是否清除密码及原密码状态组装请求。
     const body = clear
       ? { currentPassword: password.currentPassword }
       : { newPassword: password.newPassword }
@@ -117,8 +129,14 @@ async function changePassword(clear = false) {
   }
 }
 
+/**
+ * 解除指定平台的账号绑定。
+ * @param {string} source 第三方平台标识
+ * @returns {Promise<void>}
+ */
 async function unbind(source) {
   try {
+    // 1. 先确认解绑对后续登录的影响。
     await ElMessageBox.confirm(
       '解绑成功后需要重新登录，且账号必须保留一种可用登录方式。',
       '解除绑定',
@@ -129,6 +147,7 @@ async function unbind(source) {
   }
   saving.value = true
   try {
+    // 2. 服务端解绑成功后再刷新页面资料。
     await authApi.unbind(source)
     sessionRevoked()
     ElMessage.success('已解除绑定，请重新登录')

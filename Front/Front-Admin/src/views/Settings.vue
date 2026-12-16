@@ -1,16 +1,9 @@
 <script setup>
-import * as settingApi from '../api/setting.js'
+import * as settingApi from '@/api/setting.js'
 import { onMounted, reactive, ref } from 'vue'
-import { ElButton, ElCard, ElDatePicker, ElInput, ElMessage, ElSwitch } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/switch/style/css'
-import { can } from '../session.js'
-import { nullable } from '../form.js'
-import RequestError from '../components/RequestError.vue'
+import { can } from '@/stores/session.js'
+import { nullable } from '@/utils/form.js'
+import RequestError from '@/components/common/RequestError.vue'
 
 const key = ref('site')
 const loading = ref(false)
@@ -29,11 +22,20 @@ const form = reactive({
   isPublic: 1,
 })
 
+/**
+ * 切换设置分组。
+ * @param {string} value 设置分组
+ * @returns {void}
+ */
 function selectTab(value) {
   key.value = value
   load()
 }
 
+/**
+ * 加载当前分组的站点设置。
+ * @returns {Promise<void>}
+ */
 async function load() {
   loading.value = true
   error.value = ''
@@ -51,6 +53,10 @@ async function load() {
   }
 }
 
+/**
+ * 保存当前分组设置。
+ * @returns {Promise<void>}
+ */
 async function save() {
   saving.value = true
   try {
@@ -64,11 +70,13 @@ async function save() {
             startDate: form.startDate || null,
           }
         : { enabled: form.enabled, reviewRequired: form.reviewRequired }
+    // 1. 随编辑字段提交加载时取得的版本。
     const result = await settingApi.saveSetting(key.value, {
       configValue,
       description: nullable(form.remark),
       isPublic: key.value === 'site' ? form.isPublic : 0,
     }, revision.value)
+    // 2. 用保存响应中的版本继续编辑。
     revision.value = result.revision
     ElMessage.success('配置已保存')
   } catch (failure) {

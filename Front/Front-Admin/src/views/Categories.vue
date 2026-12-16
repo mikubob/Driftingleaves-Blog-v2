@@ -1,43 +1,19 @@
 <script setup>
-import * as categoryApi from '../api/category.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
-import ResourceDetail from '../components/ResourceDetail.vue'
+import * as categoryApi from '@/api/category.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
+import ResourceDetail from '@/components/common/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { nullable } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import ManualOrder from '../components/ManualOrder.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { nullable } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import ManualOrder from '@/components/table/ManualOrder.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -54,9 +30,15 @@ const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({ categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
   try {
     if (row) {
+      // 1. 编辑时从详情取得最新字段和版本。
       const result = await categoryApi.getDetail(row.categoryId)
       id.value = row.categoryId
       revision.value = result.revision
@@ -69,6 +51,7 @@ async function edit(row) {
         status: result.data.status,
       })
     } else {
+      // 2. 新增时按默认值初始化表单。
       id.value = ''
       initialStatus.value = 1
       Object.assign(form, { categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
@@ -79,6 +62,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存文章分类。
+ * @returns {Promise<void>}
+ */
 async function save() {
   saving.value = true
   try {
@@ -91,11 +78,13 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await categoryApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(categoryApi.resource, 'categoryId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -111,11 +100,16 @@ async function save() {
   }
 }
 
-/** 单个分类也使用批量状态接口，不随资料编辑提交。 */
+/**
+ * 单个分类也使用批量状态接口，不随资料编辑提交。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function changeStatus(row) {
   const status = row.status === 1 ? 0 : 1
   const title = status === 1 ? '展示分类' : '隐藏分类'
   try {
+    // 1. 确认要切换的目标状态。
     await ElMessageBox.confirm(`确认${title}「${row.categoryName}」？`, title, {
       confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning',
     })
@@ -124,6 +118,7 @@ async function changeStatus(row) {
   }
   changingStatus.value = true
   try {
+    // 2. 重新取得版本后提交状态变更。
     const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
     await categoryApi.updateStatus({ ...payload, status })
     ElMessage.success(`${title}成功`)
@@ -135,8 +130,14 @@ async function changeStatus(row) {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       `删除分类「${row.categoryName}」？已有文章会保留并移除分类关联。`,
       '删除分类',
@@ -147,6 +148,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await categoryApi.deleteBatch(payload)
     ElMessage.success('分类已删除')
     load()
@@ -157,7 +159,11 @@ async function remove(row) {
 
 onMounted(load)
 
-/** 切换顶部展示状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部展示状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

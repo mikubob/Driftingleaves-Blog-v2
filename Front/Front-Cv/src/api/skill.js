@@ -5,10 +5,14 @@ const skillFields = {
   name: isText,
   description: isNullableText,
   icon: isIcon,
-  sortOrder: Number.isInteger,
+  sortOrder: Number.isInteger
 }
 
-/** 按后端顺序读取全部可见技能。 */
+/**
+ * 按接口顺序读取全部可见技能。
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<object[]>} 技能列表
+ */
 export function getSkills(signal) {
   return getAllPages('/cv/skills', skillFields, signal)
 }

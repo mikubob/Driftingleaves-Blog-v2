@@ -1,35 +1,15 @@
 <script setup>
-import * as tagApi from '../api/tag.js'
-import ResourceDetail from '../components/ResourceDetail.vue'
+import * as tagApi from '@/api/tag.js'
+import ResourceDetail from '@/components/common/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -44,14 +24,21 @@ const id = ref('')
 const revision = ref('')
 const form = reactive({ tagName: '', slug: '' })
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
   try {
     id.value = row?.tagId || ''
     if (row) {
+      // 1. 编辑时从详情取得最新字段和版本。
       const result = await tagApi.getDetail(row.tagId)
       revision.value = result.revision
       Object.assign(form, { tagName: result.data.tagName, slug: result.data.slug })
     } else {
+      // 2. 新增时按默认值初始化表单。
       Object.assign(form, { tagName: '', slug: '' })
     }
     dialog.value = true
@@ -60,6 +47,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存文章标签。
+ * @returns {Promise<void>}
+ */
 async function save() {
   saving.value = true
   try {
@@ -74,8 +65,14 @@ async function save() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       `删除标签「${row.tagName}」及文章关联？文章内容会保留。`,
       '删除标签',
@@ -86,6 +83,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(tagApi.resource, 'tagId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await tagApi.deleteBatch(payload)
     ElMessage.success('标签已删除')
     load()

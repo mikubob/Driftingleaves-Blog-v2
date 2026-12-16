@@ -1,46 +1,22 @@
 <script setup>
-import * as userApi from '../api/user.js'
-import * as roleApi from '../api/role.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
-import AccountEmailField from '../components/AccountEmailField.vue'
-import DisplayImageField from '../components/DisplayImageField.vue'
-import UserDetail from '../components/UserDetail.vue'
+import * as userApi from '@/api/user.js'
+import * as roleApi from '@/api/role.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
+import AccountEmailField from '@/components/form/AccountEmailField.vue'
+import DisplayImageField from '@/components/form/DisplayImageField.vue'
+import UserDetail from '@/components/table/UserDetail.vue'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElSelect,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { can } from '../session.js'
-import { prepareBatch, syncRowStatus, batchEnable, batchDisable } from '../batch.js'
-import { formatTime } from '../format.js'
-import { nullable, validatePassword } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import BatchActions from '../components/BatchActions.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import RequestError from '../components/RequestError.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { can } from '@/stores/session.js'
+import { prepareBatch, syncRowStatus, batchEnable, batchDisable } from '@/utils/batch.js'
+import { formatTime } from '@/utils/format.js'
+import { nullable, validatePassword } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -96,7 +72,10 @@ const form = reactive({
 
 let editController
 
-/** 取消未完成的用户详情或角色拉取请求，防止快速切换记录时旧响应覆盖表单。 */
+/**
+ * 取消未完成的用户详情或角色拉取请求，防止快速切换记录时旧响应覆盖表单。
+ * @returns {void}
+ */
 function cancelEditLoad() {
   editController?.abort()
   editController = undefined
@@ -105,7 +84,13 @@ function cancelEditLoad() {
 onBeforeUnmount(cancelEditLoad)
 onDeactivated(cancelEditLoad)
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
+  // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   form.password = ''
   form.emailCode = ''
@@ -126,6 +111,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -155,6 +141,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存用户。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (saving.value || uploading.value) {
     return
@@ -178,6 +168,7 @@ async function save() {
     } else if (form.emailCode) {
       body.emailCode = form.emailCode
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await userApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
@@ -186,6 +177,7 @@ async function save() {
     form.email = initialEmail.value
     form.emailCode = ''
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(
         userApi.resource,
         'userId',
@@ -206,15 +198,22 @@ async function save() {
   }
 }
 
+/**
+ * 打开用户角色分配表单。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function assignRoles(row) {
   cancelEditLoad()
   const controller = new AbortController()
   editController = controller
   try {
+    // 1. 同时读取当前授权和候选项，保留已分配的标识。
     const [current, options] = await Promise.all([
       userApi.getDetail(row.userId, controller.signal),
       roleApi.getOptionsList(controller.signal),
     ])
+    // 2. 切换记录后丢弃旧请求，防止授权信息串到其他记录。
     if (controller.signal.aborted) {
       return
     }
@@ -231,6 +230,10 @@ async function assignRoles(row) {
   }
 }
 
+/**
+ * 保存用户角色。
+ * @returns {Promise<void>}
+ */
 async function saveRoles() {
   saving.value = true
   try {
@@ -245,7 +248,11 @@ async function saveRoles() {
   }
 }
 
-/** 单个删除也使用批量接口，先取得版本再确认，失败时保留当前列表。 */
+/**
+ * 单个删除也使用批量接口，先取得版本再确认，失败时保留当前列表。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
     return
@@ -254,6 +261,7 @@ async function remove(row) {
   try {
     const body = await prepareBatch(userApi.resource, 'userId', [row])
     try {
+      // 1. 确认删除对象及影响范围。
       await ElMessageBox.confirm(
         `永久删除用户「${row.nickname}」（${row.username}）？角色、绑定、点赞和订阅将一并删除；存在内容引用时无法删除。`,
         '删除用户',
@@ -262,6 +270,7 @@ async function remove(row) {
     } catch {
       return
     }
+    // 2. 使用批量删除接口处理单条记录。
     await userApi.deleteBatch(body)
     ElMessage.success('用户已删除')
     await load()
@@ -283,7 +292,11 @@ onMounted(async () => {
   }
 })
 
-/** 切换顶部账号状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部账号状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

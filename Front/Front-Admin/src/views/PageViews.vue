@@ -1,38 +1,14 @@
 <script setup>
-import * as pageViewApi from '../api/pageView.js'
+import * as pageViewApi from '@/api/pageView.js'
 import { onMounted, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDatePicker,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import AdminIcon from '../components/AdminIcon.vue'
-import AdminBadge from '../components/AdminBadge.vue'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
 
 const siteLabels = { home: '主页', blog: '博客', cv: '简历' }
 const siteTones = { home: 'teal', blog: 'blue', cv: 'violet' }
@@ -56,6 +32,11 @@ const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
+/**
+ * 打开记录详情。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function view(row) {
   try {
     detail.value = { ...row }
@@ -65,8 +46,14 @@ async function view(row) {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       '删除这条浏览明细？日期范围内的报表将同步变化，文章累计阅读数不回退。',
       '删除浏览记录',
@@ -77,6 +64,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
+    // 2. 确认后通过批量接口提交当前记录。
     await pageViewApi.deleteBatch({ ids: [row.viewId] })
     ElMessage.success('记录已删除')
     load()
@@ -88,7 +76,11 @@ async function remove(row) {
 }
 onMounted(load)
 
-/** 切换顶部站点分栏并立即查询第一页。 */
+/**
+ * 切换顶部站点分栏并立即查询第一页。
+ * @param {string} siteCode 站点编码
+ * @returns {void}
+ */
 function switchSite(siteCode) {
   filters.siteCode = siteCode
   load(true)

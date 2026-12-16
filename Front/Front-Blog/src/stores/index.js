@@ -1,2 +1,2 @@
-export { useBlogStore } from './modules/blog.js'
-export { useThemeStore } from './modules/theme.js'
+export { useBlogStore } from '@/stores/modules/blog.js'
+export { useThemeStore } from '@/stores/modules/theme.js'

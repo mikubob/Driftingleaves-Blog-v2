@@ -1,20 +1,22 @@
 import { createApp } from 'vue'
-import App from './App.vue'
-import { router } from './router.js'
-import { restoreSession } from './session.js'
+import App from '@/App.vue'
+import { router } from '@/router/index.js'
+import { restoreSession } from '@/stores/session.js'
 import { createPinia } from 'pinia'
+import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import 'element-plus/es/components/base/style/css'
-import './shared/element-focus.css'
-import './assets/styles/ali-iconfont.css'
-import './assets/styles/main.scss'
-import './assets/styles/account.scss'
-import { installBlogMotion } from './utils/motion.js'
-import { useBlogStore } from './stores'
+import '@/assets/styles/element-focus.scss'
+import '@/assets/styles/ali-iconfont.css'
+import '@/assets/styles/main.scss'
+import '@/assets/styles/account.scss'
+import { installBlogMotion } from '@/utils/motion.js'
+import { useBlogStore } from '@/stores'
 
 installBlogMotion()
 
 const app = createApp(App)
 const pinia = createPinia()
+pinia.use(piniaPluginPersistedstate)
 app.use(pinia)
 function bootstrap() {
   // 公开站点数据与会话恢复并行发起，公开页不阻塞挂载。

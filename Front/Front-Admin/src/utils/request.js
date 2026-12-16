@@ -1,6 +1,6 @@
 import axios, { AxiosHeaders } from 'axios'
-import { reportRequestFailure } from '../shared/requestFailure.mjs'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha } from '../shared/captcha.mjs'
+import { reportRequestFailure } from './requestFailure.mjs'
+import { isCaptchaId, setCaptchaHeaders, validateCaptcha } from './captcha.mjs'
 
 export const apiRoot = '/api/v1'
 export const http = axios.create({
@@ -15,20 +15,36 @@ let sessionUserId = () => null
 let onExpired = () => {}
 let onAccountChanged = () => {}
 
-/** 从当前页面状态读取预期账号，并处理服务端会话变化。 */
+/**
+ * 从当前页面状态读取预期账号，并处理服务端会话变化。
+ * @param {Function} readUserId 读取当前账号ID
+ * @param {Function} expired 登录失效回调
+ * @param {Function} accountChanged 账号变化回调
+ * @returns {void}
+ */
 export function bindSessionState(readUserId, expired, accountChanged) {
   sessionUserId = readUserId
   onExpired = expired
   onAccountChanged = accountChanged
 }
 
-/** 标记登录状态已变化，之前发出的请求不能清理新登录状态。 */
+/**
+ * 标记登录状态已变化，之前发出的请求不能清理新登录状态。
+ * @returns {void}
+ */
 export function invalidateSessionRequests() {
   sessionVersion += 1
 }
 
 /** 保存后台请求失败的状态码、业务错误码和字段错误。 */
 export class ApiError extends Error {
+  /**
+   * 记录请求失败的状态和字段错误。
+   * @param {string} message 错误提示
+   * @param {number} status HTTP状态码
+   * @param {string} code 业务错误码
+   * @param {Object[]} [errors] 字段错误
+   */
   constructor(message, status, code, errors = []) {
     super(message)
     this.status = status
@@ -37,7 +53,11 @@ export class ApiError extends Error {
   }
 }
 
-/** 校验业务 ID，接受 Long 范围内的正十进制字符串。 */
+/**
+ * 校验业务 ID，接受 Long 范围内的正十进制字符串。
+ * @param {unknown} value 待检查的值
+ * @returns {boolean} 是否为有效业务ID
+ */
 export function isId(value) {
   return (
     typeof value === 'string' &&
@@ -46,14 +66,21 @@ export function isId(value) {
   )
 }
 
-/** 检查接口返回的id和计数，避免把 BIGINT 转成浮点数后丢失精度。 */
+/**
+ * 检查接口返回的id和计数，避免把 BIGINT 转成浮点数后丢失精度。
+ * @param {unknown} value 待检查的值
+ * @param {string} [key] 响应字段名
+ * @returns {void}
+ */
 function validateNumbers(value, key = '') {
+  // 1. 跳过独立格式的验证码标识和可空字段。
   if (key === 'captchaId' && isCaptchaId(value)) {
     return
   }
   if (value === null) {
     return
   }
+  // 2. 逐项校验主键和十进制计数，避免精度丢失。
   if (key === 'id' || /(?:Id|Ids)$/.test(key)) {
     const values = Array.isArray(value) ? value : [value]
     if (!values.every(isId)) {
@@ -66,6 +93,7 @@ function validateNumbers(value, key = '') {
   ) {
     throw new Error('服务器返回的统计数据异常，请刷新页面后重试。')
   }
+  // 3. 继续检查嵌套对象和数组中的字段。
   if (value && typeof value === 'object') {
     for (const [field, item] of Object.entries(value)) {
       validateNumbers(item, field)
@@ -73,7 +101,12 @@ function validateNumbers(value, key = '') {
   }
 }
 
-/** 发送后台请求，统一处理登录状态、Result 响应、版本和限流提示；失败后不自动重试。 */
+/**
+ * 发送后台请求，统一处理登录状态、Result 响应、版本和限流提示；失败后不自动重试。
+ * @param {string} path 请求路径
+ * @param {Object} [options] 请求体、版本、验证码及传输选项
+ * @returns {Promise<Object>} 响应数据及可用的编辑版本
+ */
 export async function request(path, {
   body, revision, captcha, expectedUserId = sessionUserId(), blob = false, rateLimitInForm = false,
   fatalFailure = false, onUploadProgress, ...options
@@ -164,6 +197,7 @@ export async function request(path, {
       ? reportRequestFailure(error, path, { fatal: fatalFailure })
       : error
   }
+  // 4. 仅让同一会话的失败响应清理登录状态，版本冲突交给用户处理。
   if (!ok || result.code !== 'OK') {
     let message =
       typeof result.msg === 'string' ? result.msg : `请求失败（HTTP ${response.status}）。`
@@ -191,6 +225,7 @@ export async function request(path, {
       ? reportRequestFailure(error, path, { fatal: fatalFailure })
       : error
   }
+  // 5. 校验成功响应的字段和计数，再把原始版本交给编辑页。
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
   }
@@ -201,7 +236,11 @@ export async function request(path, {
   return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
 }
 
-/** 只发送非空筛选条件，保留数字 0 和字符串 ID。 */
+/**
+ * 只发送非空筛选条件，保留数字 0 和字符串 ID。
+ * @param {Object} params 查询参数
+ * @returns {string} 带问号的查询串或空字符串
+ */
 export function queryString(params) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -217,7 +256,13 @@ export function queryString(params) {
   return search ? `?${search}` : ''
 }
 
-/** 查询后台分页并校验响应，记录总数和总页数保留字符串。 */
+/**
+ * 查询后台分页并校验响应，记录总数和总页数保留字符串。
+ * @param {string} path 请求路径
+ * @param {Object} params 查询参数
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<Object>} 校验后的分页数据
+ */
 export async function getPage(path, params, signal) {
   const { data } = await request(`${path}${queryString(params)}`, { signal })
   if (
@@ -235,7 +280,13 @@ export async function getPage(path, params, signal) {
   return data
 }
 
-/** 查询选择器的全部选项，读取所有分页，避免漏掉后续页。 */
+/**
+ * 查询选择器的全部选项，读取所有分页，避免漏掉后续页。
+ * @param {string} path 请求路径
+ * @param {Object} [params] 查询参数
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<Object[]>} 全部分页记录
+ */
 export async function getOptions(path, params = {}, signal) {
   const records = []
   let page = 1
@@ -249,7 +300,12 @@ export async function getOptions(path, params = {}, signal) {
   }
 }
 
-/** 私密文件只从本站已知的后台 API 路径读取。 */
+/**
+ * 私密文件只从本站已知的后台 API 路径读取。
+ * @param {string} path 请求路径
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<Blob>} 文件内容
+ */
 export async function getFile(path, signal) {
   const prefix = '/api/v1'
   if (
@@ -263,7 +319,12 @@ export async function getFile(path, signal) {
   return data
 }
 
-/** 正文图片仍只允许图片 Blob，调用方负责释放临时地址。 */
+/**
+ * 正文图片仍只允许图片 Blob，调用方负责释放临时地址。
+ * @param {string} path 请求路径
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<string>} 使用后需释放的图片地址
+ */
 export async function getImage(path, signal) {
   const data = await getFile(path, signal)
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(data.type)) {

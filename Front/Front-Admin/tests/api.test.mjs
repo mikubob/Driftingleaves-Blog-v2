@@ -4,7 +4,7 @@ import { bindSessionState, http, invalidateSessionRequests, request } from '../s
 import * as articleApi from '../src/api/article.js'
 import * as authApi from '../src/api/auth.js'
 import { uploadFile } from '../src/api/file.js'
-import { setRequestFailureHandler } from '../src/shared/requestFailure.mjs'
+import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
 
 const adapter = http.defaults.adapter
 const success = { code: 'OK', data: { id: '9223372036854775807' }, errors: [] }

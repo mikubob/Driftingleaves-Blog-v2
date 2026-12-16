@@ -13,7 +13,8 @@ const RIPPLE_EXCLUDE_SELECTOR = '.action-icon, .el-switch, .hot-item, a.article-
 /**
  * 在指针按下位置生成跟手扩散波纹（使用独立裁切层，不破坏焦点环与徽标）。
  * @param {HTMLElement} target
- * @param {PointerEvent} event
+ * @param {PointerEvent} event 指针按下事件
+ * @returns {void}
  */
 function spawnRipple(target, event) {
   if (target.matches(RIPPLE_EXCLUDE_SELECTOR)) return
@@ -65,7 +66,8 @@ function spawnRipple(target, event) {
 
 /**
  * 触发松手回弹关键帧（96% -> 103% -> 100%）。
- * @param {HTMLElement} target
+ * @param {HTMLElement} target 按压元素
+ * @returns {void}
  */
 function triggerRebound(target) {
   if (!target.classList.contains('is-pressing')) return
@@ -82,7 +84,8 @@ function triggerRebound(target) {
 
 /**
  * 为 Element Plus 开关触发胶囊形弹性形变。
- * @param {HTMLElement} switchEl
+ * @param {HTMLElement} switchEl 开关元素
+ * @returns {void}
  */
 function triggerSwitchStretch(switchEl) {
   const action = switchEl.querySelector('.el-switch__action')
@@ -97,7 +100,10 @@ function triggerSwitchStretch(switchEl) {
   )
 }
 
-/** 安装博客端全局交互动效监听器。 */
+/**
+ * 安装博客端全局交互动效监听器。
+ * @returns {void}
+ */
 export function installBlogMotion() {
   let activeTarget = null
 

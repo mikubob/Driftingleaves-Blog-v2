@@ -1,52 +1,32 @@
 <script setup>
-import * as articleApi from '../api/article.js'
-import * as categoryApi from '../api/category.js'
-import * as tagApi from '../api/tag.js'
-import * as fileApi from '../api/file.js'
-import { isDark } from '../theme.js'
+import * as articleApi from '@/api/article.js'
+import * as categoryApi from '@/api/category.js'
+import * as tagApi from '@/api/tag.js'
+import * as fileApi from '@/api/file.js'
+import { isDark } from '@/utils/theme.js'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { Picture } from '@element-plus/icons-vue'
-import {
-  ElAlert,
-  ElButton,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadio,
-  ElRadioGroup,
-  ElSelect,
-  ElSwitch,
-} from 'element-plus'
-import 'element-plus/es/components/alert/style/css'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/switch/style/css'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import { getImage, isId } from '../utils/request.js'
-import { can } from '../session.js'
-import { nullable } from '../form.js'
-import { adminArticleUrl, editorImageUrl } from '../editorPreview.mjs'
-import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '../shared/useMarkdownPreview.js'
-import RequestError from '../components/RequestError.vue'
-import EmojiPicker from '../shared/EmojiPicker.vue'
-import ImageUploadField from '../components/ImageUploadField.vue'
-import FileUploadProgress from '../components/FileUploadProgress.vue'
+import { getImage, isId } from '@/utils/request.js'
+import { can } from '@/stores/session.js'
+import { nullable } from '@/utils/form.js'
+import { adminArticleUrl, editorImageUrl } from '@/utils/editorPreview.mjs'
+import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
+import RequestError from '@/components/common/RequestError.vue'
+import EmojiPicker from '@/components/form/EmojiPicker.vue'
+import ImageUploadField from '@/components/form/ImageUploadField.vue'
+import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
 
-const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
+const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
 
-/** 生成文章表单字段快照，用于脏检查与提交，避免每次输入都序列化整篇正文。 */
+/**
+ * 生成文章表单字段快照，用于脏检查与提交，避免每次输入都序列化整篇正文。
+ * @param {Object} source 文章表单
+ * @returns {Object} 可编辑字段副本
+ */
 function createFormSnapshot(source) {
   return {
     title: source.title,
@@ -64,7 +44,12 @@ function createFormSnapshot(source) {
   }
 }
 
-/** 逐字段比对当前表单与已保存快照是否一致。 */
+/**
+ * 逐字段比对当前表单与已保存快照是否一致。
+ * @param {Object} current 当前表单
+ * @param {Object} snapshot 已保存的表单快照
+ * @returns {boolean} 内容是否一致
+ */
 function isSameForm(current, snapshot) {
   return (
     current.title === snapshot.title &&
@@ -139,6 +124,11 @@ const editable = computed(() => {
   return can('blog:article:update') && (status.value !== 1 || can('blog:article:publish'))
 })
 
+/**
+ * 同步文章标识和编辑版本。
+ * @param {Object} result 文章接口响应
+ * @returns {void}
+ */
 function updateVersion(result) {
   id.value = result.data.articleId
   revision.value = result.revision
@@ -146,6 +136,11 @@ function updateVersion(result) {
   preview.value = result.data.markdownContent
 }
 
+/**
+ * 将文章详情写入编辑表单。
+ * @param {Object} result 文章接口响应
+ * @returns {void}
+ */
 function applyDetail(result) {
   const data = result.data
   updateVersion(result)
@@ -166,11 +161,15 @@ function applyDetail(result) {
   saved.value = createFormSnapshot(form)
 }
 
+/**
+ * 加载编辑选项和已有文章详情。
+ * @returns {Promise<void>}
+ */
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    // 已有文章先取完整详情与版本，失败时禁止保存，避免空白覆盖。
+    // 1. 已有文章先取完整详情与版本，失败时禁止保存，避免空白覆盖。
     if (id.value) {
       if (!isId(id.value)) {
         throw new Error('文章 ID 格式不正确，请从文章列表重新进入。')
@@ -178,6 +177,7 @@ async function load() {
       applyDetail(await articleApi.getDetail(id.value))
     }
     if (can('blog:category:query')) {
+      // 2. 按查询权限加载分类和标签，避免请求未授权的字典。
       categories.value = await categoryApi.getOptionsList()
     }
     if (can('blog:tag:query')) {
@@ -190,7 +190,12 @@ async function load() {
   }
 }
 
-/** 保存文章提交时的内容；发布成功且没有新输入时返回列表，草稿继续使用创建时的id。 */
+/**
+ * 保存文章提交时的内容；发布成功且没有新输入时返回列表，草稿继续使用创建时的id。
+ * @param {boolean} [publish] 保存后是否发布
+ * @param {Object} [options] 保存后是否跳转
+ * @returns {Promise<boolean>} 操作成功且没有未保存输入时为真
+ */
 async function save(publish = false, { navigate = true } = {}) {
   if (saving.value || uploading.value || !editable.value) {
     return false
@@ -255,7 +260,10 @@ async function save(publish = false, { navigate = true } = {}) {
   return !dirty.value
 }
 
-/** 从列表进入时回退，直接打开编辑页时将当前页替换为列表。 */
+/**
+ * 从列表进入时回退，直接打开编辑页时将当前页替换为列表。
+ * @returns {Promise|void} 替换路由时返回跳转结果，回退时无返回值
+ */
 function returnToArticleList() {
   const listRoute = { name: route.meta.articleListRoute }
   const previousPath = router.options.history.state.back
@@ -266,7 +274,13 @@ function returnToArticleList() {
   return router.replace(listRoute)
 }
 
-/** 附件需先保存文章；正文和封面使用当前后端支持的文章附件路径。 */
+/**
+ * 附件需先保存文章；正文和封面使用当前后端支持的文章附件路径。
+ * @param {File[]} files 所选图片
+ * @param {Function} callback 插入图片的编辑器回调
+ * @param {boolean} [cover] 是否用作封面
+ * @returns {Promise<void>}
+ */
 async function uploadImages(files, callback, cover = false) {
   if (!editable.value || saving.value || uploading.value) {
     return
@@ -283,6 +297,7 @@ async function uploadImages(files, callback, cover = false) {
   }
   uploading.value = cover ? 'cover' : 'body'
   try {
+    // 1. 按选择顺序上传附件并记录返回地址。
     const urls = []
     for (const [index, file] of files.entries()) {
       uploadLabel.value = files.length > 1 ? `正文图片 ${index + 1}/${files.length}` : '正文图片'
@@ -295,6 +310,7 @@ async function uploadImages(files, callback, cover = false) {
       })
       urls.push(`/api/v1/blog/articles/${id.value}/files/${data.fileId}/content`)
     }
+    // 2. 封面写回表单，正文图片交给编辑器插入。
     if (cover) {
       form.coverUrl = urls[0]
     } else {
@@ -309,6 +325,10 @@ async function uploadImages(files, callback, cover = false) {
   }
 }
 
+/**
+ * 根据标题生成文章别名。
+ * @returns {void}
+ */
 function autoSlug() {
   if (!form.slug && form.title.trim()) {
     form.slug = form.title.toLowerCase()
@@ -319,10 +339,20 @@ function autoSlug() {
   }
 }
 
+/**
+ * 在光标处插入表情。
+ * @param {string} char 表情字符
+ * @returns {void}
+ */
 function insertEmoji(char) {
   mdEditor.value?.insert(() => ({ targetValue: char }))
 }
 
+/**
+ * 处理编辑器快捷键。
+ * @param {Event} event 触发事件
+ * @returns {void}
+ */
 function onKeydown(event) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
@@ -330,6 +360,10 @@ function onKeydown(event) {
   }
 }
 
+/**
+ * 离开前确认如何处理未保存的修改。
+ * @returns {Promise<boolean>} 是否允许离开编辑器
+ */
 async function discard() {
   if (saving.value || uploading.value) {
     ElMessage.warning('请等待保存或上传完成。')
@@ -339,17 +373,24 @@ async function discard() {
     return true
   }
   try {
+    // 1. 区分保存后离开、放弃修改和关闭确认框。
     await ElMessageBox.confirm('你有未保存的内容，是否保存后离开？', '未保存的修改', {
       confirmButtonText: '保存并离开',
       cancelButtonText: '不保存',
       distinguishCancelAndClose: true,
     })
+    // 2. 由离开守卫决定跳转，保存期间不主动替换路由。
     return await save(false, { navigate: false })
   } catch (action) {
     return action === 'cancel'
   }
 }
 
+/**
+ * 关闭页面前提示未保存的修改。
+ * @param {Event} event 触发事件
+ * @returns {void}
+ */
 function beforeUnload(event) {
   if (dirty.value || saving.value || uploading.value) {
     event.preventDefault()

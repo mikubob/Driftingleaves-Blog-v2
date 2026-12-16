@@ -1,6 +1,11 @@
 import { queryString, request } from '../utils/request.js'
 
-/** 同时读取仪表盘各项统计。 */
+/**
+ * 同时读取仪表盘各项统计。
+ * @param {Object} filters 报表筛选条件
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<Object[]>} 按请求顺序排列的报表响应
+ */
 export function getDashboard(filters, signal) {
   const query = queryString(filters)
   // 文章排行没有 siteCode 参数，不能透传总览的全部筛选。

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import 'vue'
+// 在替换浏览器存储前加载 Pinia，隔离开发工具自己的存储访问。
+import { disposePinia, getActivePinia, setActivePinia } from 'pinia'
 
 const html = await readFile(new URL('../index.html', import.meta.url), 'utf8')
 const bootScript = html.match(/<script>([\s\S]*?)<\/script>/)[1]
@@ -26,6 +27,7 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
         return media
       }
       const window = Object.assign(new EventTarget(), { matchMedia })
+      let writes = 0
       let stored = saved
       const localStorage = {
         getItem(key) {
@@ -36,6 +38,7 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
         setItem(key, value) {
           assert.equal(key, 'dl-admin-theme')
           if (storageBlocked) throw new Error('存储不可用')
+          writes++
           stored = value
         },
       }
@@ -50,6 +53,13 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
           },
         },
       }
+      caseTest.after(() => {
+        const pinia = getActivePinia()
+        if (pinia) {
+          disposePinia(pinia)
+          setActivePinia(undefined)
+        }
+      })
       for (const [name, value] of Object.entries({ window, localStorage, document })) {
         const original = Object.getOwnPropertyDescriptor(globalThis, name)
         Object.defineProperty(globalThis, name, { configurable: true, value })
@@ -64,7 +74,7 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
 
       runInNewContext(bootScript, { localStorage, matchMedia, document })
       assert.equal(rootIsDark, expected)
-      const { isDark, toggleTheme } = await import(`../src/theme.js?case=${index}`)
+      const { isDark, toggleTheme } = await import(`../src/utils/theme.js?case=${index}`)
       assert.equal(isDark.value, expected)
       assert.equal(rootIsDark, expected)
 
@@ -73,6 +83,7 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
       const beforeToggle = saved === 'light' || saved === 'dark' ? expected : !expected
       assert.equal(rootIsDark, beforeToggle)
 
+      assert.equal(writes, 0)
       toggleTheme()
       assert.equal(isDark.value, !beforeToggle)
       assert.equal(rootIsDark, !beforeToggle)
@@ -80,6 +91,12 @@ test('管理端首屏和运行时使用相同的主题，手动切换后保存�
         assert.equal(stored, beforeToggle ? 'light' : 'dark')
         runInNewContext(bootScript, { localStorage, matchMedia, document })
         assert.equal(rootIsDark, !beforeToggle)
+
+        stored = beforeToggle ? 'dark' : 'light'
+        window.dispatchEvent(Object.assign(new Event('storage'), { key: 'dl-admin-theme' }))
+        assert.equal(rootIsDark, beforeToggle)
+        await Promise.resolve()
+        assert.equal(writes, 1)
 
         stored = 'system'
         window.dispatchEvent(Object.assign(new Event('storage'), { key: 'dl-admin-theme' }))

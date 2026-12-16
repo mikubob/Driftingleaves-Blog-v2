@@ -1,6 +1,10 @@
-import { uniqueHeadingId } from '../shared/markdownAnchors.mjs'
+import { uniqueHeadingId } from '@/utils/markdownAnchors.mjs'
 
-/** 为 HTML 回退内容补齐缺失标题 ID，保留服务端已有 ID 并避开重复。 */
+/**
+ * 为 HTML 回退内容补齐缺失标题 ID，保留服务端已有 ID 并避开重复。
+ * @param {HTMLElement|null} container 正文容器
+ * @returns {void}
+ */
 export const ensureHeadingIds = (container) => {
   if (!container) {
     return

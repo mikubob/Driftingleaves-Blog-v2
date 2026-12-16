@@ -1,16 +1,10 @@
 <script setup>
-import * as profileApi from '../api/profile.js'
-import DisplayImageField from '../components/DisplayImageField.vue'
+import * as profileApi from '@/api/profile.js'
+import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onMounted, reactive, ref } from 'vue'
-import { ElButton, ElCard, ElInput, ElMessage, ElTooltip } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/tooltip/style/css'
-import { can } from '../session.js'
-import { nullable } from '../form.js'
-import RequestError from '../components/RequestError.vue'
+import { can } from '@/stores/session.js'
+import { nullable } from '@/utils/form.js'
+import RequestError from '@/components/common/RequestError.vue'
 
 const form = reactive({
   nickname: '',
@@ -28,12 +22,18 @@ const uploading = ref(false)
 const error = ref('')
 const revision = ref('')
 
+/**
+ * 加载站长资料与编辑版本。
+ * @returns {Promise<void>}
+ */
 async function load() {
   loading.value = true
   error.value = ''
   try {
+    // 1. 读取站长资料并保留编辑版本。
     const result = await profileApi.getProfile()
     revision.value = result.revision
+    // 2. 已有资料时回填字段，否则保留初始值。
     if (result.data) {
       const data = result.data
       Object.assign(form, {
@@ -54,12 +54,17 @@ async function load() {
   }
 }
 
+/**
+ * 保存站长资料。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (saving.value || uploading.value) {
     return
   }
   saving.value = true
   try {
+    // 1. 随编辑字段提交加载时取得的版本。
     const result = await profileApi.saveProfile({
       nickname: form.nickname,
       tagline: form.tagline,
@@ -70,6 +75,7 @@ async function save() {
       githubUrl: nullable(form.githubUrl),
       location: nullable(form.location),
     }, revision.value)
+    // 2. 用保存响应中的版本继续编辑。
     revision.value = result.revision
     ElMessage.success('站长资料已保存')
   } catch (failure) {

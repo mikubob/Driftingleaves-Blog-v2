@@ -1,51 +1,21 @@
 <script setup>
-import * as permissionApi from '../api/permission.js'
-import * as roleApi from '../api/role.js'
-import * as menuApi from '../api/menu.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
+import * as permissionApi from '@/api/permission.js'
+import * as roleApi from '@/api/role.js'
+import * as menuApi from '@/api/menu.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed } from 'vue'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadio,
-  ElRadioGroup,
-  ElSelect,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/alert/style/css'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { flattenMenus } from '../navigation.js'
-import { nullable } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminBadge from '../components/AdminBadge.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { flattenMenus } from '@/router/navigation.js'
+import { nullable } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -67,7 +37,10 @@ const form = reactive({ roleCode: '', roleName: '', description: '', dataScope: 
 
 let editController
 
-/** 取消未完成的角色详情或授权拉取请求，防止快速切换记录时旧响应覆盖表单。 */
+/**
+ * 取消未完成的角色详情或授权拉取请求，防止快速切换记录时旧响应覆盖表单。
+ * @returns {void}
+ */
 function cancelEditLoad() {
   editController?.abort()
   editController = undefined
@@ -76,7 +49,13 @@ function cancelEditLoad() {
 onBeforeUnmount(cancelEditLoad)
 onDeactivated(cancelEditLoad)
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
+  // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
     id.value = ''
@@ -92,6 +71,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -119,6 +99,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存角色。
+ * @returns {Promise<void>}
+ */
 async function save() {
   saving.value = true
   try {
@@ -131,11 +115,13 @@ async function save() {
       body.status = form.status
       body.roleCode = form.roleCode
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await roleApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(roleApi.resource, 'roleId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -151,16 +137,23 @@ async function save() {
   }
 }
 
+/**
+ * 打开角色授权表单。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function grant(row) {
   cancelEditLoad()
   const controller = new AbortController()
   editController = controller
   try {
+    // 1. 同时读取当前授权和候选项，保留已分配的标识。
     const [current, dictionary, menuResult] = await Promise.all([
       roleApi.getDetail(row.roleId, controller.signal),
       permissionApi.getOptionsList(controller.signal),
       menuApi.getMenus(controller.signal),
     ])
+    // 2. 切换记录后丢弃旧请求，防止授权信息串到其他记录。
     if (controller.signal.aborted) {
       return
     }
@@ -179,6 +172,10 @@ async function grant(row) {
   }
 }
 
+/**
+ * 保存角色授权。
+ * @returns {Promise<void>}
+ */
 async function saveGrants() {
   saving.value = true
   try {
@@ -196,8 +193,14 @@ async function saveGrants() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       `删除角色「${row.roleName}」？已分配用户将失去此角色的授权。`,
       '删除角色',
@@ -208,6 +211,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(roleApi.resource, 'roleId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await roleApi.deleteBatch(payload)
     ElMessage.success('角色已删除')
     load()
@@ -217,7 +221,11 @@ async function remove(row) {
 }
 onMounted(load)
 
-/** 切换顶部角色状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部角色状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

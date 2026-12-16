@@ -1,6 +1,10 @@
 import { computed, nextTick, ref } from 'vue'
 
-/** 管理评论和留言表单的字数统计与表情插入。 */
+/**
+ * 管理评论和留言表单的字数统计与表情插入。
+ * @param {import('vue').Ref} textarea 输入框引用
+ * @returns {object} 表单、错误、字数及编辑方法
+ */
 export function useDiscussionForm(textarea) {
   const form = ref({ content: '', isMarkdown: false, isSecret: false, isNotice: false })
   const errors = ref({ content: '' })
@@ -12,6 +16,11 @@ export function useDiscussionForm(textarea) {
     return !errors.value.content
   }
 
+  /**
+   * 在选区插入表情并恢复光标位置。
+   * @param {string} char 表情字符
+   * @returns {Promise<void>}
+   */
   async function insertEmoji(char) {
     const element = textarea.value
     const start = element?.selectionStart ?? form.value.content.length

@@ -12,14 +12,23 @@ const props = defineProps({
 const visibleCount = defineModel({ type: Number, required: true })
 const moreButton = ref(null)
 
+/**
+ * 展开下一批条目并将焦点移至新增内容。
+ * @returns {Promise<void>} 新条目已获得焦点
+ */
 async function showMore() {
+  // 1. 记录首个新增条目的位置，最后一批不超过列表总数。
   const firstNewIndex = visibleCount.value
   visibleCount.value = Math.min(firstNewIndex + props.batchSize, props.total)
+  // 2. 等待列表更新后再移动键盘焦点，保持滚动位置。
   await nextTick()
-  // 从本次新增的第一条继续阅读，键盘焦点也不会留在列表末尾。
   document.getElementById(props.listId).children[firstNewIndex].focus({ preventScroll: true })
 }
 
+/**
+ * 收起列表并恢复展开按钮的键盘焦点。
+ * @returns {Promise<void>} 展开按钮已获得焦点
+ */
 async function collapse() {
   visibleCount.value = props.batchSize
   await nextTick()

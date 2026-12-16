@@ -3,3 +3,7 @@ dist/
 coverage/
 output/
 .playwright-cli/
+.eslintcache
+auto-imports.d.ts
+components.d.ts
+.eslintrc-auto-import.json

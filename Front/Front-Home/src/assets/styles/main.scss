@@ -1,0 +1,492 @@
+// 主题与基础样式
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --background: #fafafa;
+  --card: #ffffff;
+  --hover: #f0f0f0;
+  --border: #e0e0e0;
+  --text: #121212;
+  --muted: #666666;
+  --text-weak: #666666;
+  --primary: #121212;
+  --primary-text: #ffffff;
+  --accent: #121212;
+  --shadow: 0 4px 25px rgb(0 0 0 / 6%);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #1a1a1a;
+  --card: #242424;
+  --hover: #333333;
+  --border: #333333;
+  --control-border: #333333;
+  --skeleton-base: #353535;
+  --skeleton-highlight: #505050;
+  --text: #f0f0f0;
+  --muted: #9e9e9e;
+  --text-weak: #9e9e9e;
+  --primary: #f0f0f0;
+  --primary-text: var(--background);
+  --accent: #f0f0f0;
+  --shadow: 0 4px 25px rgb(0 0 0 / 16%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.6;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  transform: translateY(-160%);
+
+  &:focus {
+    transform: translateY(0);
+  }
+}
+
+// 主页卡片与个人资料
+.home-container {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.card {
+  position: relative;
+  width: 100%;
+  max-width: 1200px;
+  padding: clamp(2.5rem, 7vw, 4.5rem);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  text-align: center;
+  animation: fade-in 0.6s ease-out both;
+}
+
+.theme-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--control-border, var(--border));
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted);
+  transition: background-color .2s, color .2s, transform .16s cubic-bezier(.2, .8, .2, 1);
+
+  &:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.avatar-container {
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  margin: 0 auto 2rem;
+  overflow: hidden;
+  border: 3px solid var(--border);
+  border-radius: 50%;
+  background: var(--hover);
+  box-shadow: 0 4px 15px rgb(0 0 0 / 12%);
+  transition: transform 0.3s ease, border-color 0.3s ease;
+
+  &:hover {
+    transform: scale(1.05);
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    filter: contrast(1.1) brightness(1.05);
+    transition: filter 0.3s ease;
+  }
+}
+
+.avatar-placeholder {
+  font-size: 3.5rem;
+  font-weight: 300;
+}
+
+h1 {
+  margin: 0 0 0.8rem;
+  font-size: clamp(2.2rem, 6vw, 3.2rem);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.tagline {
+  margin: 0 0 2.5rem;
+  color: var(--muted);
+  font-size: clamp(1.2rem, 3vw, 1.4rem);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+// 社交链接
+.social-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 1.5rem;
+}
+
+.links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.link {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 12px;
+  border: 1px solid var(--control-border, var(--border));
+  border-radius: 12px;
+  background: transparent;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  animation: fade-in 0.6s ease-out both;
+  animation-delay: calc(var(--link-index) * 0.05s + 0.2s);
+
+  &:hover {
+    background: var(--hover);
+    border-color: currentColor;
+    transform: translateY(-2px);
+  }
+}
+
+.link:active,
+.link.is-pressing,
+.theme-button:active,
+.theme-button.is-pressing {
+  transform: scale(0.96);
+}
+
+.link.is-rebounding,
+.theme-button.is-rebounding,
+.feedback button.is-rebounding {
+  animation: dl-press-rebound 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.social-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+// 页脚与加载反馈
+footer {
+  margin-top: 3.2rem;
+  color: var(--text-weak);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.beian-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+  overflow-wrap: anywhere;
+
+  a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px dotted currentColor;
+    transition: border-color 0.2s ease;
+
+    &:hover {
+      border-bottom-style: solid;
+    }
+  }
+}
+
+.beian-divider {
+  opacity: 0.5;
+}
+
+.empty-state,
+.feedback p {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.profile .empty-state {
+  margin-top: 1rem;
+}
+
+.feedback button {
+  position: relative;
+  overflow: hidden;
+  margin-top: 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--control-border, var(--border));
+  border-radius: 8px;
+  background: var(--card);
+  transition: background-color 0.2s, border-color 0.2s, transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  &:hover {
+    background: var(--hover);
+    border-color: currentColor;
+  }
+}
+
+.feedback button:active,
+.feedback button.is-pressing {
+  transform: scale(0.96);
+}
+
+.config-status {
+  margin: 0 0 1rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// 骨架屏：数据到达前占住版面并用流光提示加载中。
+.skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--skeleton-base, var(--hover)) 25%, var(--skeleton-highlight, var(--border)) 37%, var(--skeleton-base, var(--hover)) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.avatar-container.skeleton {
+  border-radius: 50%;
+}
+
+.profile-skeleton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.skeleton-title {
+  width: min(220px, 60%);
+  height: calc(clamp(2rem, 6vw, 3rem) * 1.3);
+}
+
+.skeleton-text {
+  width: min(380px, 85%);
+  height: calc(clamp(1.05rem, 3vw, 1.4rem) * 1.4);
+
+  &.short {
+    width: min(240px, 55%);
+    height: 1.6em;
+  }
+}
+
+.skeleton-link {
+  height: 54px;
+  border-radius: 12px;
+}
+
+// 资料到达后直接原地淡入，避免上下位移造成布局跳动。
+.profile h1,
+.profile .tagline,
+.beian-info {
+  animation: fade-in 0.35s ease-out both;
+}
+
+.profile .tagline { animation-delay: 40ms; }
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// 按压回弹：松手时先弹过头到 103%，再落回 100%。
+@keyframes dl-press-rebound {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+// 跟手波纹：从指针按下的坐标向外扩散淡出。
+.dl-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.16;
+  pointer-events: none;
+  transform: scale(0);
+  animation: dl-ripple-expand 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes dl-ripple-expand {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+  to {
+    background-position: 0 50%;
+  }
+}
+
+// 响应式布局
+@media (max-width: 900px) {
+  .links {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .card {
+    padding: 3rem 2rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-container {
+    padding: 1rem;
+  }
+
+  .card {
+    padding: 2.5rem 1.5rem;
+  }
+
+  .avatar-container {
+    width: 120px;
+    height: 120px;
+  }
+
+  .tagline {
+    font-size: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .link {
+    padding-inline: 10px;
+  }
+}
+
+// 苹果式连续曲率圆角（Squircle），不支持的浏览器自动回退普通圆角。
+@supports (corner-shape: squircle) {
+  *,
+  *::before,
+  *::after {
+    corner-shape: squircle;
+  }
+
+  .card {
+    border-radius: 26px;
+  }
+
+  .link,
+  .skeleton-link {
+    border-radius: 14px;
+  }
+
+  // 正圆头像与旋转、扩散图形保持圆形。
+  .avatar-container,
+  .avatar-container.skeleton,
+  .boot-loader-ring,
+  .dl-ripple {
+    corner-shape: round;
+  }
+}

@@ -1,25 +1,36 @@
 import { createApp } from 'vue'
 import { ElLoading } from 'element-plus'
 import 'element-plus/es/components/loading/style/css'
-import './shared/element-focus.css'
-import App from './App.vue'
-import router, { registerMenuRoutes } from './router.js'
-import { restoreSession, session } from './session.js'
-import './assets/styles/ali-iconfont.css'
-import './assets/styles/main.css'
-import './style.css'
-import './theme.js'
-import { installAdminMotion } from './utils/motion.js'
+import '@/assets/styles/element-focus.scss'
+import App from '@/App.vue'
+import router, { registerMenuRoutes } from '@/router/index.js'
+import { restoreSession, session } from '@/stores/session.js'
+import '@/assets/styles/ali-iconfont.css'
+import '@/assets/styles/main.scss'
+import '@/assets/styles/style.scss'
+import { createPinia } from 'pinia'
+import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
+import { useThemeStore } from '@/stores/index.js'
+import { installAdminMotion } from '@/utils/motion.js'
 
 installAdminMotion()
 
 const app = createApp(App)
+const pinia = createPinia()
+pinia.use(piniaPluginPersistedstate)
+app.use(pinia)
+useThemeStore(pinia)
 app.directive('loading', ElLoading.directive)
+/**
+ * 恢复登录信息后挂载管理端。
+ * @returns {Promise<void>}
+ */
 async function bootstrap() {
-  // OAuth 完成页先处理一次性票据。
+  // 1. OAuth 完成页先处理一次性票据。
   if (location.pathname !== '/oauth/complete') {
     await restoreSession()
   }
+  // 2. 会话核验通过后先注册菜单，确保首次导航能匹配动态页面。
   if (session.ready) {
     registerMenuRoutes()
   }

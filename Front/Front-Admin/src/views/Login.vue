@@ -1,21 +1,14 @@
 <script setup>
-import * as authApi from '../api/auth.js'
-import { ElButton, ElIcon, ElInput, ElMessage, ElRadioButton, ElRadioGroup } from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/icon/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/radio-button/style/css'
-import 'element-plus/es/components/radio-group/style/css'
+import * as authApi from '@/api/auth.js'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { request } from '../utils/request.js'
-import CaptchaField from '../shared/CaptchaField.vue'
-import { useEmailCodeCooldown } from '../shared/useEmailCodeCooldown.js'
-import { acceptSession } from '../session.js'
-import { firstPage, registerMenuRoutes } from '../router.js'
-import { validatePassword } from '../form.js'
-import { mobileAuthorizationPath, readMobileAuthorization } from '../mobile-authorization.js'
+import { request } from '@/utils/request.js'
+import CaptchaField from '@/components/form/CaptchaField.vue'
+import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
+import { acceptSession } from '@/stores/session.js'
+import { firstPage, registerMenuRoutes } from '@/router/index.js'
+import { validatePassword } from '@/utils/form.js'
+import { mobileAuthorizationPath, readMobileAuthorization } from '@/utils/mobile-authorization.js'
 import { User, Lock, ArrowRight } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -35,7 +28,11 @@ onMounted(async () => {
   }
 })
 
-/** 发起第三方登录并跳转到平台授权页。 */
+/**
+ * 发起第三方登录并跳转到平台授权页。
+ * @param {Object} provider 授权平台
+ * @returns {Promise<void>}
+ */
 async function loginWithProvider(provider) {
   if (busy.value) {
     return
@@ -55,10 +52,15 @@ async function loginWithProvider(provider) {
   }
 }
 
+/**
+ * 提交登录信息并加载账号菜单。
+ * @returns {Promise<void>}
+ */
 async function login() {
   if (busy.value) {
     return
   }
+  // 1. 按登录方式检查凭据，保留原始密码。
   if (!emailLogin.value
     && (!/^[A-Za-z0-9_]{3,64}$/.test(form.username.trim()) || !validatePassword(form.password))) {
     ElMessage.error('用户名须为 3–64 位字母、数字或下划线；密码为 8–64 个字符且 UTF-8 不超过 72 字节。')
@@ -72,12 +74,14 @@ async function login() {
   }
   busy.value = true
   try {
+    // 2. 仅提交当前方式需要的字段及图形验证码。
     const credentials = emailLogin.value
       ? { email: form.email.trim(), emailCode: form.emailCode }
       : { username: form.username.trim(), password: form.password }
     const { data } = await authApi.login(emailLogin.value, credentials, captcha.value.getValue())
     form.password = ''
     form.emailCode = ''
+    // 3. 重新核验会话并注册菜单，再决定是否返回手机授权页。
     await acceptSession(data)
     registerMenuRoutes()
     await router.replace(readMobileAuthorization() ? mobileAuthorizationPath : firstPage())
@@ -89,7 +93,10 @@ async function login() {
   }
 }
 
-/** 发送邮箱登录验证码，发送成功后仍需填写新图形验证码完成登录。 */
+/**
+ * 发送邮箱登录验证码，发送成功后仍需填写新图形验证码完成登录。
+ * @returns {Promise<void>}
+ */
 async function sendEmailCode() {
   if (busy.value || secondsLeft.value || !captcha.value?.ready) {
     return
@@ -100,11 +107,13 @@ async function sendEmailCode() {
   }
   busy.value = true
   try {
+    // 1. 使用本次图形验证码发送邮件。
     await authApi.sendEmailCode(form.email.trim(), captcha.value.getValue())
     startCooldown()
     form.emailCode = ''
     ElMessage.success('验证码已发送，五分钟内有效。请填写邮件验证码和新图片中的数字；再次发送需等待一分钟。')
   } catch (failure) {
+    // 2. 限流时按服务端给出的等待时间恢复倒计时。
     if (failure.status === 429) {
       startCooldown(failure.retryAfter)
     }

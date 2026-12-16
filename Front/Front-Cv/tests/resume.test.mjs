@@ -370,3 +370,14 @@ test('禁用存储时按系统绘制首屏，仍可在当前页面切换主题',
   await page.getByRole('button', { name: '切换浅色主题' }).click()
   await assertTheme(page, 'light')
 })
+
+test('无效主题值跟随系统，手动切换后只保存纯字符串', async (t) => {
+  const page = await openResume(t, { colorScheme: 'dark' })
+  await page.evaluate(() => localStorage.setItem('dl-cv-theme', '{"preferredTheme":"light"}'))
+  await page.reload()
+  await assertTheme(page, 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await assertTheme(page, 'light')
+  await page.getByRole('button', { name: '切换深色主题' }).click()
+  assert.equal(await page.evaluate(() => localStorage.getItem('dl-cv-theme')), 'dark')
+})

@@ -1,2 +1,6 @@
 allowBuilds:
+  '@parcel/watcher': false
   esbuild: true
+# DevTools API 7 初始化时直接读取 localStorage，浏览器禁用存储会阻止 Pinia 加载。
+overrides:
+  'pinia>@vue/devtools-api': 6.6.4

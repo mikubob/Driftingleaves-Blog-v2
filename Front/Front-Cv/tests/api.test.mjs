@@ -4,7 +4,7 @@ import { apiRoot, http } from '../src/utils/request.js'
 import { getProfile } from '../src/api/personalInfo.js'
 import { getSkills } from '../src/api/skill.js'
 import { getOnlineTicket, recordPageView } from '../src/api/analytics.js'
-import { setRequestFailureHandler } from '../src/shared/requestFailure.mjs'
+import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
 
 const originalAdapter = http.defaults.adapter
 let reports

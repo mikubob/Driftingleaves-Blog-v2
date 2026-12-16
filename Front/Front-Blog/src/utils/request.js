@@ -1,6 +1,6 @@
 import axios, { AxiosHeaders } from 'axios'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha, validateArithmeticCaptcha } from '../shared/captcha.mjs'
-import { reportRequestFailure } from '../shared/requestFailure.mjs'
+import { isCaptchaId, setCaptchaHeaders, validateCaptcha, validateArithmeticCaptcha } from './captcha.mjs'
+import { reportRequestFailure } from './requestFailure.mjs'
 
 export const apiRoot = '/api/v1'
 export const http = axios.create({
@@ -17,25 +17,42 @@ let sessionUserId = () => null
 let onExpired = () => {}
 let onAccountChanged = () => {}
 
-/** 从当前页面状态读取预期账号，并处理服务端会话变化。 */
+/**
+ * 从当前页面状态读取预期账号，并处理服务端会话变化。
+ * @param {Function} readUserId 读取当前用户ID
+ * @param {Function} expired 会话失效回调
+ * @param {Function} accountChanged 账号切换回调
+ * @returns {void}
+ */
 export function bindSessionState(readUserId, expired, accountChanged) {
   sessionUserId = readUserId
   onExpired = expired
   onAccountChanged = accountChanged
 }
 
-/** 标记登录状态已变化，之前发出的请求不能清理新登录状态。 */
+/**
+ * 标记登录状态已变化，之前发出的请求不能清理新登录状态。
+ * @returns {void}
+ */
 export function invalidateSessionRequests() {
   sessionVersion += 1
 }
 
-/** 校验业务 ID，接受 Long 范围内的正十进制字符串。 */
+/**
+ * 校验业务 ID，接受 Long 范围内的正十进制字符串。
+ * @param {unknown} value 待检查的值
+ * @returns {boolean} 是否为有效ID
+ */
 export function isId(value) {
   return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value)
     && BigInt(value) <= 9223372036854775807n
 }
 
-/** 校验公开网页地址，只允许不含用户名和密码的绝对 HTTP(S) 地址。 */
+/**
+ * 校验公开网页地址，只允许不含用户名和密码的绝对 HTTP(S) 地址。
+ * @param {unknown} value 待检查的地址
+ * @returns {boolean} 是否允许访问
+ */
 export function isWebUrl(value) {
   if (typeof value !== 'string') {
     return false
@@ -51,7 +68,12 @@ export function isWebUrl(value) {
 const publicAttachment = /^\/api\/v1\/blog\/articles\/[1-9]\d*\/files\/[1-9]\d*\/content$/
 const musicAttachment = /^\/api\/v1\/blog\/music\/files\/[1-9]\d*\/content$/
 
-/** 检查接口返回的链接和媒体地址，拒绝脚本协议、带凭据的地址和以 // 开头的地址。 */
+/**
+ * 检查接口返回的链接和媒体地址，拒绝脚本协议、带凭据的地址和以 // 开头的地址。
+ * @param {unknown} value 当前字段值
+ * @param {string} [key] 字段名
+ * @returns {void}
+ */
 function validateFields(value, key = '') {
   if (key === 'captchaId' && isCaptchaId(value)) {
     return
@@ -91,6 +113,12 @@ const time = (value) => text(value) && /Z$/.test(value) && !Number.isNaN(Date.pa
 const flag = (value) => value === 0 || value === 1
 const slug = (value) => text(value) && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(value)
 
+/**
+ * 逐项检查响应对象中的必需字段。
+ * @param {unknown} value 响应对象
+ * @param {object} fields 按字段名组织的校验函数
+ * @returns {boolean} 字段是否全部通过校验
+ */
 function model(value, fields) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
     && Object.entries(fields).every(([key, check]) => check(value[key]))
@@ -145,7 +173,13 @@ const session = (value) => model(value, {
   expiresIn: (item) => Number.isSafeInteger(item) && item > 0, user: me,
 })
 
-/** 校验博客接口返回的数据，格式不正确时不更新页面。 */
+/**
+ * 校验博客接口返回的数据，格式不正确时不更新页面。
+ * @param {string} path 接口路径
+ * @param {unknown} data 业务数据
+ * @param {string} method 请求方法
+ * @returns {void}
+ */
 function validateData(path, data, method) {
   const route = path.split('?')[0]
   const read = method === 'GET'
@@ -251,7 +285,12 @@ class ApiError extends Error {
   }
 }
 
-/** 发送博客请求，统一读取 Result 响应、处理登录失效和 Retry-After 等待提示，不自动重试写请求。 */
+/**
+ * 发送博客请求，统一读取 Result 响应、处理登录失效和 Retry-After 等待提示，不自动重试写请求。
+ * @param {string} path 相对于API根目录的路径
+ * @param {object} [options] 请求配置、正文、版本和验证码
+ * @returns {Promise<object>} 业务数据和可空的版本号
+ */
 export async function request(path, {
   body, revision, captcha, expectedUserId = sessionUserId(), rateLimitInForm = false, ...options
 } = {}) {
@@ -339,7 +378,11 @@ export async function request(path, {
   return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
 }
 
-/** 拼接非空查询条件，保留数字 0 和字符串 ID。 */
+/**
+ * 拼接非空查询条件，保留数字 0 和字符串 ID。
+ * @param {object} [params] 查询条件
+ * @returns {string} 带问号的查询串或空串
+ */
 export function queryString(params = {}) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -350,7 +393,13 @@ export function queryString(params = {}) {
   return query.size ? `?${query}` : ''
 }
 
-/** 分页计数保留字符串，只将普通页码作为数字使用。 */
+/**
+ * 分页计数保留字符串，只将普通页码作为数字使用。
+ * @param {string} path 列表路径
+ * @param {object} [params] 分页和筛选条件
+ * @param {AbortSignal} [signal] 请求取消信号
+ * @returns {Promise<object>} 校验后的分页数据
+ */
 export async function getPage(path, params = {}, signal) {
   const { data } = await request(`${path}${queryString(params)}`, { signal })
   if (!data || !Array.isArray(data.records) || !Number.isInteger(data.page)
@@ -362,7 +411,11 @@ export async function getPage(path, params = {}, signal) {
   return data
 }
 
-/** 读取 URL 中的页码，无效值回到第一页，最大取 100000。 */
+/**
+ * 读取 URL 中的页码，无效值回到第一页，最大取 100000。
+ * @param {unknown} value 路由页码
+ * @returns {number} 有效页码
+ */
 export function pageNumber(value) {
   if (typeof value !== 'string' || !/^[1-9]\d{0,5}$/.test(value)) {
     return 1

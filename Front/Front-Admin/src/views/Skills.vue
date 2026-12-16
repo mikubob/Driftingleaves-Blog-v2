@@ -1,44 +1,22 @@
 <script setup>
-import * as skillApi from '../api/skill.js'
+import * as skillApi from '@/api/skill.js'
 import { Cpu } from '@element-plus/icons-vue'
-import DisplayImageField from '../components/DisplayImageField.vue'
-import ImagePreview from '../components/ImagePreview.vue'
-import { imagePreviewSource } from '../shared/imagePreviewSource.mjs'
+import DisplayImageField from '@/components/form/DisplayImageField.vue'
+import ImagePreview from '@/components/media/ImagePreview.vue'
+import { imagePreviewSource } from '@/utils/imagePreviewSource.mjs'
 import { onMounted, reactive, ref, computed } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { nullable } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import ManualOrder from '../components/ManualOrder.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { nullable } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import ManualOrder from '@/components/table/ManualOrder.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -54,10 +32,16 @@ const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({ name: '', description: '', icon: '', sortOrder: 0, status: 1 })
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
   try {
     id.value = row?.skillId || ''
     if (row) {
+      // 1. 编辑时从详情取得最新字段和版本。
       const result = await skillApi.getDetail(row.skillId)
       revision.value = result.revision
       const data = result.data
@@ -70,6 +54,7 @@ async function edit(row) {
         status: data.status,
       })
     } else {
+      // 2. 新增时按默认值初始化表单。
       initialStatus.value = 1
       Object.assign(form, { name: '', description: '', icon: '', sortOrder: 0, status: 1 })
     }
@@ -79,6 +64,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存技能。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (saving.value || uploading.value) {
     return
@@ -95,11 +84,13 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await skillApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(skillApi.resource, 'skillId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -115,8 +106,14 @@ async function save() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.name}」？`, '删除简历技能', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -126,6 +123,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(skillApi.resource, 'skillId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await skillApi.deleteBatch(payload)
     ElMessage.success('简历技能已删除')
     load()
@@ -136,7 +134,11 @@ async function remove(row) {
 
 onMounted(load)
 
-/** 切换顶部展示状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部展示状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

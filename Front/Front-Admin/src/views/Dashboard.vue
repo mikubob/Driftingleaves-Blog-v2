@@ -1,31 +1,17 @@
 <script setup>
-import * as analyticsApi from '../api/analytics.js'
-import {
-  ElButton,
-  ElCard,
-  ElDatePicker,
-  ElEmpty,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/empty/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
+import * as analyticsApi from '@/api/analytics.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { can, session } from '../session.js'
-import { allowedPages } from '../navigation.js'
-import { formatCount, ratio } from '../format.js'
-import RequestError from '../components/RequestError.vue'
-import TrendChart from '../components/TrendChart.vue'
-import ReportChart from '../components/ReportChart.vue'
-import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption } from '../chartOptions.js'
-import { isDark } from '../theme.js'
-import AdminIcon from '../components/AdminIcon.vue'
-import RollingNumber from '../components/RollingNumber.vue'
-import { validStatisticsRange } from '../shared/statisticsRange.mjs'
+import { can, session } from '@/stores/session.js'
+import { allowedPages } from '@/router/navigation.js'
+import { formatCount, ratio } from '@/utils/format.js'
+import RequestError from '@/components/common/RequestError.vue'
+import TrendChart from '@/components/chart/TrendChart.vue'
+import ReportChart from '@/components/chart/ReportChart.vue'
+import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption } from '@/utils/chartOptions.js'
+import { isDark } from '@/utils/theme.js'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import RollingNumber from '@/components/common/RollingNumber.vue'
+import { validStatisticsRange } from '@/utils/statisticsRange.mjs'
 
 const filters = reactive({ ...recentRange(7), siteCode: '' })
 const overview = ref(null)
@@ -70,7 +56,11 @@ const sourceComposition = computed(() => {
   return items.map((row, index) => ({ ...row, percent: ratio(row.pageViewCount, denominator), color: colors[index] }))
 })
 
-/** 获取包含今天的 UTC 自然日区间。 */
+/**
+ * 获取包含今天的 UTC 自然日区间。
+ * @param {number} days 最近天数
+ * @returns {Object} 起止日期
+ */
 function recentRange(days) {
   const now = Date.now()
   return {
@@ -79,22 +69,36 @@ function recentRange(days) {
   }
 }
 
-/** 保留站点筛选并切换到指定的最近天数。 */
+/**
+ * 保留站点筛选并切换到指定的最近天数。
+ * @param {number} days 最近天数
+ * @returns {void}
+ */
 function selectRecentRange(days) {
   Object.assign(filters, recentRange(days))
   load()
 }
 
+/**
+ * 判断是否选中了快捷日期范围。
+ * @param {number} days 最近天数
+ * @returns {boolean} 当前范围是否匹配
+ */
 function isRecentRange(days) {
   const { begin, end } = recentRange(days)
   return filters.begin === begin && filters.end === end
 }
 
+/**
+ * 按站点和日期加载总览及各项统计。
+ * @returns {Promise<void>}
+ */
 async function load() {
   controller?.abort()
   controller = null
   loading.value = false
   error.value = ''
+  // 1. 先检查统计区间，避免无效查询打断正在加载的报表。
   if (!validStatisticsRange(filters.begin, filters.end)) {
     error.value = '请选择有效的开始和结束日期，单次最多查询 10 年。'
     return
@@ -103,8 +107,10 @@ async function load() {
   controller = current
   loading.value = true
   try {
+    // 2. 并行读取同一组筛选条件下的统计数据，丢弃旧请求结果。
     const results = await analyticsApi.getDashboard(filters, current.signal)
     if (controller !== current) return
+    // 3. 全部报表通过检查后再更新页面，避免混合不同查询的数据。
     if (!results[0].data || !results.slice(1).every((result) => Array.isArray(result.data))) {
       throw new Error('统计数据加载异常，请刷新页面后重试。')
     }
@@ -124,20 +130,31 @@ async function load() {
     }
   }
 }
-/** 恢复最近七天和全部站点，并重新查询。 */
+/**
+ * 恢复最近七天和全部站点，并重新查询。
+ * @returns {void}
+ */
 function resetQuery() {
   Object.assign(filters, recentRange(7))
   filters.siteCode = ''
   load()
 }
 
-/** 切换顶部站点分栏并刷新统计报表。 */
+/**
+ * 切换顶部站点分栏并刷新统计报表。
+ * @param {string} siteCode 站点编码
+ * @returns {void}
+ */
 function switchSite(siteCode) {
   filters.siteCode = siteCode
   load()
 }
 
-/** 切换指定图表卡片的图表与数据表视图。 */
+/**
+ * 切换指定图表卡片的图表与数据表视图。
+ * @param {string} key 报表标识
+ * @returns {void}
+ */
 function toggleTableView(key) {
   tableView[key] = !tableView[key]
 }

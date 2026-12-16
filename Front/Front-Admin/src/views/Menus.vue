@@ -1,49 +1,19 @@
 <script setup>
-import * as permissionApi from '../api/permission.js'
-import * as menuApi from '../api/menu.js'
-import * as authApi from '../api/auth.js'
+import * as permissionApi from '@/api/permission.js'
+import * as menuApi from '@/api/menu.js'
+import * as authApi from '@/api/auth.js'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadio,
-  ElRadioGroup,
-  ElSelect,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can, session } from '../session.js'
-import { flattenMenus, pageRegistry } from '../navigation.js'
-import { nullable } from '../form.js'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import ManualOrder from '../components/ManualOrder.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminBadge from '../components/AdminBadge.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can, session } from '@/stores/session.js'
+import { flattenMenus, pageRegistry } from '@/router/navigation.js'
+import { nullable } from '@/utils/form.js'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import ManualOrder from '@/components/table/ManualOrder.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
 const rows = ref([])
 const permissions = ref([])
@@ -94,6 +64,10 @@ const parentOptions = computed(() =>
   ),
 )
 
+/**
+ * 刷新菜单树。
+ * @returns {Promise<void>}
+ */
 async function load() {
   loading.value = true
   error.value = ''
@@ -115,7 +89,10 @@ async function load() {
 
 let editController
 
-/** 取消未完成的菜单详情拉取请求，防止快速切换记录时旧响应覆盖表单。 */
+/**
+ * 取消未完成的菜单详情拉取请求，防止快速切换记录时旧响应覆盖表单。
+ * @returns {void}
+ */
 function cancelEditLoad() {
   editController?.abort()
   editController = undefined
@@ -124,7 +101,13 @@ function cancelEditLoad() {
 onBeforeUnmount(cancelEditLoad)
 onDeactivated(cancelEditLoad)
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
+  // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
     id.value = ''
@@ -148,6 +131,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -183,6 +167,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 切换菜单类型并调整关联字段。
+ * @returns {void}
+ */
 function changeType() {
   form.parentId = null
   form.keepAlive = 0
@@ -200,6 +188,10 @@ function changeType() {
   }
 }
 
+/**
+ * 保存菜单。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (form.menuType !== 'D' && !form.permissionId) {
     ElMessage.error('页面或按钮必须选择对应权限。')
@@ -228,11 +220,13 @@ async function save() {
       body.status = form.status
       body.menuCode = form.menuCode
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await menuApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(menuApi.resource, 'menuId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -248,8 +242,14 @@ async function save() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
       `删除菜单「${row.menuName}」？请先移除子节点与相关角色授权。`,
       '删除菜单',
@@ -260,6 +260,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(menuApi.resource, 'menuId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await menuApi.deleteBatch(payload)
     ElMessage.success('菜单已删除')
     load()
@@ -273,12 +274,20 @@ const batch = ref(null)
 const batchTable = ref(null)
 const manualOrder = ref(null)
 
+/**
+ * 打开同级菜单排序。
+ * @param {Object} row 当前记录
+ * @returns {void}
+ */
 function sortSiblings(row) {
   const parent = flattenMenus(rows.value).find((node) => node.menuId === row.parentId)
   manualOrder.value?.open(row.parentId, parent?.menuName)
 }
 
-/** 保存后同步后台菜单树和当前账号的侧栏顺序。 */
+/**
+ * 保存后同步后台菜单树和当前账号的侧栏顺序。
+ * @returns {Promise<void>}
+ */
 async function reloadSortedMenus() {
   await Promise.all([
     load(),

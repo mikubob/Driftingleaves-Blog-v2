@@ -1,52 +1,26 @@
 <script setup>
-import * as musicApi from '../api/music.js'
-import * as fileApi from '../api/file.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
+import * as musicApi from '@/api/music.js'
+import * as fileApi from '@/api/file.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { Headset } from '@element-plus/icons-vue'
-import ImagePreview from '../components/ImagePreview.vue'
-import ImageUploadField from '../components/ImageUploadField.vue'
-import FileUploadButton from '../components/FileUploadButton.vue'
-import FileUploadProgress from '../components/FileUploadProgress.vue'
+import ImagePreview from '@/components/media/ImagePreview.vue'
+import ImageUploadField from '@/components/form/ImageUploadField.vue'
+import FileUploadButton from '@/components/form/FileUploadButton.vue'
+import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed, watch } from 'vue'
-import {
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElRadio,
-  ElRadioGroup,
-  ElSwitch,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/input-number/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/switch/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
-import { can } from '../session.js'
-import { formatTime } from '../format.js'
-import { nullable } from '../form.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import ManualOrder from '../components/ManualOrder.vue'
-import RowStatusActions from '../components/RowStatusActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminIcon from '../components/AdminIcon.vue'
-import AdminBadge from '../components/AdminBadge.vue'
+import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import { formatTime } from '@/utils/format.js'
+import { nullable } from '@/utils/form.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import ManualOrder from '@/components/table/ManualOrder.vue'
+import RowStatusActions from '@/components/table/RowStatusActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
 
 const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' }
 
@@ -76,7 +50,12 @@ const form = reactive({
   status: 1,
 })
 
-/** 上传音乐附件，由文件接口检查权限并处理失败清理；成功后填写表单，保存曲目后才建立公开引用。 */
+/**
+ * 上传音乐附件，由文件接口检查权限并处理失败清理；成功后填写表单，保存曲目后才建立公开引用。
+ * @param {File} file 待上传文件
+ * @param {string} kind 文件类型
+ * @returns {Promise<void>}
+ */
 async function upload(file, kind) {
   if (saving.value || uploading.value) {
     return
@@ -84,11 +63,13 @@ async function upload(file, kind) {
   uploading.value = kind
   try {
     const usage = { image: 'MUSIC_COVER', audio: 'SONG', lyric: 'LYRIC' }[kind]
+    // 1. 按附件类型上传并同步进度。
     const result = await fileApi.uploadFile(file, kind, usage, (percentage) => {
       uploadPercentage.value = percentage
     })
     const field = { image: 'coverUrl', audio: 'audioUrl', lyric: 'lyricUrl' }[kind]
     form[field] = `/api/v1/blog/music/files/${result.file.fileId}/content`
+    // 2. 根据附件类型更新表单，歌词还需区分格式。
     if (kind === 'lyric') {
       form.lyricType = result.extension
     }
@@ -103,13 +84,22 @@ async function upload(file, kind) {
 
 let editController
 
-/** 取消未完成的音乐详情拉取请求，防止快速切换记录时旧响应覆盖表单。 */
+/**
+ * 取消未完成的音乐详情拉取请求，防止快速切换记录时旧响应覆盖表单。
+ * @returns {void}
+ */
 function cancelEditLoad() {
   editController?.abort()
   editController = undefined
 }
 
+/**
+ * 打开新增或编辑表单。
+ * @param {Object} row 当前记录，新增时省略
+ * @returns {Promise<void>}
+ */
 async function edit(row) {
+  // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
     id.value = ''
@@ -129,6 +119,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -160,6 +151,10 @@ async function edit(row) {
   }
 }
 
+/**
+ * 保存曲目。
+ * @returns {Promise<void>}
+ */
 async function save() {
   if (uploading.value || saving.value) {
     return
@@ -183,11 +178,13 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
+    // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await musicApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
+      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(musicApi.resource, 'musicId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
@@ -203,8 +200,14 @@ async function save() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除音乐', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -214,6 +217,7 @@ async function remove(row) {
   }
   try {
     const payload = await prepareBatch(musicApi.resource, 'musicId', [row])
+    // 2. 确认后通过批量接口提交当前记录。
     await musicApi.deleteBatch(payload)
     ElMessage.success('音乐已删除')
     load()
@@ -227,7 +231,10 @@ onMounted(load)
 const playingId = ref('')
 let audioInstance = null
 
-/** 停止当前试听并释放音频实例。 */
+/**
+ * 停止当前试听并释放音频实例。
+ * @returns {void}
+ */
 function stopAudio() {
   if (audioInstance) {
     audioInstance.onended = null
@@ -240,7 +247,11 @@ function stopAudio() {
   playingId.value = ''
 }
 
-/** 切换列表曲目的试听与暂停状态。 */
+/**
+ * 切换列表曲目的试听与暂停状态。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function togglePlay(row) {
   if (playingId.value === row.musicId) {
     stopAudio()
@@ -251,6 +262,7 @@ async function togglePlay(row) {
   // 站内音频用后台会话 Cookie 读取，浏览器负责缓冲和分段请求。
   const fileId = row.audioUrl.match(/^\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/)?.[1]
   const source = fileId ? fileApi.contentUrl(fileId) : row.audioUrl
+  // 1. 为当前曲目创建播放器。
   const audio = new Audio(source)
   audioInstance = audio
   playingId.value = row.musicId
@@ -264,13 +276,18 @@ async function togglePlay(row) {
   audio.onended = stopAudio
   audio.onerror = fail
   try {
+    // 2. 等待浏览器确认播放，失败时提示用户。
     await audio.play()
   } catch {
     fail()
   }
 }
 
-/** 将秒数格式化为 mm:ss，空值或无效值显示占位符。 */
+/**
+ * 将秒数格式化为 mm:ss，空值或无效值显示占位符。
+ * @param {number} seconds 秒数
+ * @returns {string} 分钟和秒数或占位符
+ */
 function formatDuration(seconds) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
     return '—'
@@ -291,7 +308,11 @@ onDeactivated(() => {
   stopAudio()
 })
 
-/** 切换顶部展示状态分栏并立即查询第一页。 */
+/**
+ * 切换顶部展示状态分栏并立即查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {void}
+ */
 function switchStatus(status) {
   filters.status = status
   load(true)

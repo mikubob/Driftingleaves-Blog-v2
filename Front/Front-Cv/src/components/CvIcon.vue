@@ -1,4 +1,5 @@
 <script setup>
+/** 根据简历图标键选择本地路径。 */
 defineProps({ name: { type: String, default: 'link' } })
 
 // 数据库图标键只在此白名单解析，未知键使用链接图标。

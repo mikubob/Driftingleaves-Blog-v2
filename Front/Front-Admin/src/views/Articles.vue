@@ -1,50 +1,22 @@
 <script setup>
-import { batchStatus } from '../batch.js'
-import * as articleApi from '../api/article.js'
-import * as categoryApi from '../api/category.js'
-import * as tagApi from '../api/tag.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
+import { batchStatus } from '@/utils/batch.js'
+import * as articleApi from '@/api/article.js'
+import * as categoryApi from '@/api/category.js'
+import * as tagApi from '@/api/tag.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ElButton,
-  ElCard,
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElDialog,
-  ElEmpty,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/descriptions/style/css'
-import 'element-plus/es/components/descriptions-item/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/empty/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/table/style/css'
-import 'element-plus/es/components/table-column/style/css'
-import { can } from '../session.js'
-import { formatCount, formatTime } from '../format.js'
-import { useList } from '../composables/useList.js'
-import ListPager from '../components/ListPager.vue'
-import RequestError from '../components/RequestError.vue'
-import BatchActions from '../components/BatchActions.vue'
-import StatusTag from '../components/StatusTag.vue'
-import AdminBadge from '../components/AdminBadge.vue'
-import AdminIcon from '../components/AdminIcon.vue'
+import { can } from '@/stores/session.js'
+import { formatCount, formatTime } from '@/utils/format.js'
+import { useList } from '@/composables/useList.js'
+import ListPager from '@/components/common/ListPager.vue'
+import RequestError from '@/components/common/RequestError.vue'
+import BatchActions from '@/components/table/BatchActions.vue'
+import StatusTag from '@/components/common/StatusTag.vue'
+import AdminBadge from '@/components/common/AdminBadge.vue'
+import AdminIcon from '@/components/common/AdminIcon.vue'
 
-const MarkdownPreview = defineAsyncComponent(() => import('../components/MarkdownPreview.vue'))
+const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -73,13 +45,23 @@ let detailController
 const busy = ref(false)
 const trash = computed(() => filters.trash === 1)
 
+/**
+ * 切换文章列表与回收站。
+ * @param {0|1} value 0 查看全部文章，1 查看回收站
+ * @returns {void}
+ */
 function switchTrash(value) {
   filters.trash = value
   load(true)
 }
 
-/** 查询文章完整详情，切换文章时取消上次请求，避免显示旧正文。 */
+/**
+ * 查询文章完整详情，切换文章时取消上次请求，避免显示旧正文。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function view(row) {
+  // 1. 切换文章时取消旧请求并清空正文。
   detailController?.abort()
   const controller = new AbortController()
   detailController = controller
@@ -90,6 +72,7 @@ async function view(row) {
   detailVisible.value = true
   try {
     const result = await articleApi.getDetail(row.articleId, controller.signal)
+    // 2. 只展示仍在查看的文章。
     if (!controller.signal.aborted) {
       detail.value = result.data
     }
@@ -104,7 +87,10 @@ async function view(row) {
   }
 }
 
-/** 关闭详情并取消未完成的查询。 */
+/**
+ * 关闭详情并取消未完成的查询。
+ * @returns {void}
+ */
 function closeDetail() {
   detailController?.abort()
   detailVisible.value = false
@@ -113,7 +99,14 @@ function closeDetail() {
 onBeforeUnmount(closeDetail)
 onDeactivated(closeDetail)
 
+/**
+ * 执行选中的记录操作。
+ * @param {Object} row 当前记录
+ * @param {string} operation 操作类型
+ * @returns {Promise<void>}
+ */
 async function action(row, operation) {
+  // 1. 确认操作范围，永久删除时明确提示关联内容也会删除。
   const titles = {
     publish: '发布文章',
     unpublish: '下架文章',
@@ -136,6 +129,7 @@ async function action(row, operation) {
   }
   busy.value = true
   try {
+    // 2. 确认后读取最新版本，按操作分别提交状态或回收站请求。
     const current = await articleApi.getDetail(row.articleId)
     const items = [{ id: row.articleId, revision: current.revision }]
     if (operation === 'publish' || operation === 'unpublish') {

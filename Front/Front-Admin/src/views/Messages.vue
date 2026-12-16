@@ -1,40 +1,14 @@
 <script setup>
-import * as messageApi from '../api/message.js'
-import RowMoreActions from '../components/RowMoreActions.vue'
+import * as messageApi from '@/api/message.js'
+import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import {
-  ElButton,
-  ElCard,
-  ElDatePicker,
-  ElDialog,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadio,
-  ElRadioGroup,
-  ElSelect,
-  ElSwitch,
-} from 'element-plus'
-import 'element-plus/es/components/button/style/css'
-import 'element-plus/es/components/card/style/css'
-import 'element-plus/es/components/date-picker/style/css'
-import 'element-plus/es/components/dialog/style/css'
-import 'element-plus/es/components/input/style/css'
-import 'element-plus/es/components/message/style/css'
-import 'element-plus/es/components/message-box/style/css'
-import 'element-plus/es/components/option/style/css'
-import 'element-plus/es/components/radio/style/css'
-import 'element-plus/es/components/radio-group/style/css'
-import 'element-plus/es/components/select/style/css'
-import 'element-plus/es/components/switch/style/css'
-import { prepareBatch, batchReview } from '../batch.js'
-import { can } from '../session.js'
-import RequestError from '../components/RequestError.vue'
-import { useList } from '../composables/useList.js'
-import DiscussionTable from '../components/DiscussionTable.vue'
-import DiscussionDetail from '../components/DiscussionDetail.vue'
+import { prepareBatch, batchReview } from '@/utils/batch.js'
+import { can } from '@/stores/session.js'
+import RequestError from '@/components/common/RequestError.vue'
+import { useList } from '@/composables/useList.js'
+import DiscussionTable from '@/components/table/DiscussionTable.vue'
+import DiscussionDetail from '@/components/table/DiscussionDetail.vue'
 
 const route = useRoute()
 const listRoute = route.name
@@ -44,17 +18,29 @@ const { error, load } = list
 const filters = reactive({ ...initialFilters })
 const table = ref(null)
 
+/**
+ * 应用筛选条件并从第一页查询。
+ * @returns {Promise<void>}
+ */
 function search() {
   Object.assign(list.filters, filters)
   return load(true)
 }
 
+/**
+ * 恢复初始筛选并查询。
+ * @returns {Promise<void>}
+ */
 function reset() {
   Object.assign(filters, initialFilters)
   return list.reset()
 }
 
-/** 切换顶部审核状态分栏并同步筛选条件后查询第一页。 */
+/**
+ * 切换顶部审核状态分栏并同步筛选条件后查询第一页。
+ * @param {number|''} status 状态筛选值，空串表示全部
+ * @returns {Promise<void>}
+ */
 function switchStatus(status) {
   filters.status = status
   Object.assign(list.filters, filters)
@@ -67,6 +53,12 @@ const replyVisible = ref(false)
 const busy = ref(false)
 const reply = reactive({ content: '', contentFormat: 0, notifyReply: 0 })
 
+/**
+ * 打开记录详情。
+ * @param {Object} row 当前记录
+ * @param {boolean} [replying] 是否进入回复模式
+ * @returns {Promise<void>}
+ */
 async function view(row, replying = false) {
   try {
     detail.value = (await messageApi.getDetail(row.messageId)).data
@@ -81,6 +73,12 @@ async function view(row, replying = false) {
   }
 }
 
+/**
+ * 提交审核状态。
+ * @param {Object} row 当前记录
+ * @param {number} status 目标状态
+ * @returns {Promise<void>}
+ */
 async function review(row, status) {
   busy.value = true
   try {
@@ -95,6 +93,10 @@ async function review(row, status) {
   }
 }
 
+/**
+ * 提交留言回复。
+ * @returns {Promise<void>}
+ */
 async function sendReply() {
   busy.value = true
   try {
@@ -113,8 +115,14 @@ async function sendReply() {
   }
 }
 
+/**
+ * 确认后删除记录。
+ * @param {Object} row 当前记录
+ * @returns {Promise<void>}
+ */
 async function remove(row) {
   try {
+    // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm('删除这条留言及其全部子回复？删除后无法恢复。', '删除留言', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -124,6 +132,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
+    // 2. 确认后通过批量接口提交当前记录。
     await messageApi.deleteBatch({ ids: [row.messageId] })
     ElMessage.success('留言已删除')
     await load()
