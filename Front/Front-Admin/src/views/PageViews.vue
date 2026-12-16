@@ -1,4 +1,5 @@
 <script setup>
+import * as pageViewApi from '../api/pageView.js'
 import { onMounted, ref, computed } from 'vue'
 import {
   ElButton,
@@ -24,7 +25,6 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -40,7 +40,7 @@ const siteTones = { home: 'teal', blog: 'blue', cv: 'violet' }
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/page-views',
+  pageViewApi.resource,
   {
     visitorId: '',
     userId: '',
@@ -77,7 +77,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    await request('/admin/page-views/batch-delete', { method: 'POST', body: { ids: [row.viewId] } })
+    await pageViewApi.deleteBatch({ ids: [row.viewId] })
     ElMessage.success('记录已删除')
     load()
   } catch (failure) {
@@ -200,7 +200,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/page-views" id-key="viewId"
+        ref="batch" :resource="pageViewApi.resource" id-key="viewId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />

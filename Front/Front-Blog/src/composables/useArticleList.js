@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getPage, pageNumber } from '../api.js'
+import { pageNumber } from '../utils/request.js'
+import { getArticlePage } from '../api/article.js'
 import { articleView } from '../shared/presentation.js'
 import { useResource } from './useResource.js'
 
@@ -18,7 +19,7 @@ export function useArticleList(pageSize, loadFilters) {
       params.keyword = searchKeyword.value
     }
     const filters = await loadFilters(signal)
-    return getPage('/blog/articles', { ...params, ...filters }, signal)
+    return getArticlePage({ ...params, ...filters }, signal)
   })
   const articles = computed(() => listing.data?.records.map(articleView) || [])
 

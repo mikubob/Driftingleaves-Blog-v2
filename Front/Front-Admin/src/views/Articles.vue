@@ -1,4 +1,8 @@
 <script setup>
+import { batchStatus } from '../batch.js'
+import * as articleApi from '../api/article.js'
+import * as categoryApi from '../api/category.js'
+import * as tagApi from '../api/tag.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -30,7 +34,6 @@ import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { getOptions, request } from '../api.js'
 import { can } from '../session.js'
 import { formatCount, formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -48,7 +51,7 @@ const router = useRouter()
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/articles',
+  articleApi.resource,
   {
     keyword: '',
     status: '',
@@ -86,7 +89,7 @@ async function view(row) {
   detailLoading.value = true
   detailVisible.value = true
   try {
-    const result = await request(`/admin/articles/${row.articleId}`, { signal: controller.signal })
+    const result = await articleApi.getDetail(row.articleId, controller.signal)
     if (!controller.signal.aborted) {
       detail.value = result.data
     }
@@ -133,17 +136,12 @@ async function action(row, operation) {
   }
   busy.value = true
   try {
-    const path = `/admin/articles/${row.articleId}`
-    const current = await request(path)
+    const current = await articleApi.getDetail(row.articleId)
     const items = [{ id: row.articleId, revision: current.revision }]
     if (operation === 'publish' || operation === 'unpublish') {
-      await request('/admin/articles/batch-status', {
-        method: 'PUT',
-        body: { items, status: operation === 'publish' ? 1 : 2 },
-      })
+      await articleApi.updateStatus({ items, status: operation === 'publish' ? 1 : 2 })
     } else {
-      const actions = { recycle: 'batch-recycle', restore: 'batch-restore', purge: 'batch-permanent-delete' }
-      await request(`/admin/articles/${actions[operation]}`, { method: 'POST', body: { items } })
+      await articleApi.manageTrash(operation, items)
     }
     ElMessage.success(`${titles[operation]}成功`)
     load()
@@ -161,10 +159,10 @@ onMounted(async () => {
   }
   try {
     if (can('blog:category:query')) {
-      categories.value = await getOptions('/admin/categories')
+      categories.value = await categoryApi.getOptionsList()
     }
     if (can('blog:tag:query')) {
-      tags.value = await getOptions('/admin/tags')
+      tags.value = await tagApi.getOptionsList()
     }
   } catch (failure) {
     ElMessage.error(`筛选选项加载失败：${failure.message}`)
@@ -179,8 +177,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量发布',
       type: 'success',
-      path: 'batch-status',
-      method: 'PUT',
+      ...batchStatus,
       body: { status: 1 },
     })
   }
@@ -188,8 +185,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量下架',
       type: 'warning',
-      path: 'batch-status',
-      method: 'PUT',
+      ...batchStatus,
       body: { status: 2 },
       accept: (row) => row.status !== 0,
       invalidMessage: '草稿不能直接下架，请只选择已发布或已下架的文章。',
@@ -321,7 +317,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/articles" id-key="articleId"
+        ref="batch" :resource="articleApi.resource" id-key="articleId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />

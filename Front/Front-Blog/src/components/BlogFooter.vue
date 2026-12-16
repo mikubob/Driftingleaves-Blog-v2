@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useBlogStore } from '@/stores'
-import { apiRoot } from '@/api.js'
+import { sitemapUrl, rssFeedUrl } from '../api/site.js'
 const blogStore = useBlogStore()
 const icpBeian = computed(() => blogStore.site.icp || '')
 const gonganBeian = computed(() => blogStore.site.publicSecurityRecord || '')
@@ -10,8 +10,6 @@ const startYear = computed(() => {
   const year = blogStore.site.startDate?.slice(0, 4)
   return year && Number(year) < currentYear ? year : ''
 })
-const sitemapUrl = apiRoot + '/blog/sitemap.xml'
-const rssFeedUrl = apiRoot + '/blog/rss.xml'
 </script>
 
 <template>

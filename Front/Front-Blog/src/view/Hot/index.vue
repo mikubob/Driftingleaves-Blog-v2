@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
-import { request, queryString } from '@/api.js'
+import { getArticleRankings } from '../../api/article.js'
 import { articleView } from '@/shared/presentation.js'
 import { useResource } from '@/composables/useResource.js'
 import { articlePath, formatDate } from '@/format.js'
@@ -12,12 +12,11 @@ const rankingLimit = 5
 const activeScope = ref('site')
 const activeMetric = ref('view')
 const listing = useResource(() => [activeScope.value, activeMetric.value], async (signal) => {
-  const query = queryString({
+  const { data } = await getArticleRankings({
     period: activeScope.value,
     metric: activeMetric.value,
     limit: rankingLimit,
-  })
-  const { data } = await request('/blog/article-rankings' + query, { signal })
+  }, signal)
   return data.map(articleView)
 })
 const loading = computed(() => listing.loading)

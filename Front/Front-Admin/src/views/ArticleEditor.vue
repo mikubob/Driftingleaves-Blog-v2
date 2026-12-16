@@ -1,4 +1,8 @@
 <script setup>
+import * as articleApi from '../api/article.js'
+import * as categoryApi from '../api/category.js'
+import * as tagApi from '../api/tag.js'
+import * as fileApi from '../api/file.js'
 import { isDark } from '../theme.js'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -29,7 +33,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
-import { getImage, getOptions, isId, request } from '../api.js'
+import { getImage, isId } from '../utils/request.js'
 import { can } from '../session.js'
 import { nullable } from '../form.js'
 import { adminArticleUrl, editorImageUrl } from '../editorPreview.mjs'
@@ -171,13 +175,13 @@ async function load() {
       if (!isId(id.value)) {
         throw new Error('文章 ID 格式不正确，请从文章列表重新进入。')
       }
-      applyDetail(await request(`/admin/articles/${id.value}`))
+      applyDetail(await articleApi.getDetail(id.value))
     }
     if (can('blog:category:query')) {
-      categories.value = await getOptions('/admin/categories')
+      categories.value = await categoryApi.getOptionsList()
     }
     if (can('blog:tag:query')) {
-      tags.value = await getOptions('/admin/tags')
+      tags.value = await tagApi.getOptionsList()
     }
   } catch (failure) {
     error.value = failure.message
@@ -222,20 +226,13 @@ async function save(publish = false, { navigate = true } = {}) {
   }
   saving.value = true
   try {
-    const result = await request(id.value ? `/admin/articles/${id.value}` : '/admin/articles', {
-      method: id.value ? 'PUT' : 'POST',
-      body,
-      revision: id.value ? revision.value : undefined,
-    })
+    const result = await articleApi.save(id.value, body, revision.value)
     updateVersion(result)
     saved.value = snapshot
 
     // 2. 使用保存返回的版本发布，失败保留草稿及 ID，重试不会重复创建。
     if (publish) {
-      const published = await request('/admin/articles/batch-status', {
-        method: 'PUT',
-        body: { items: [{ id: id.value, revision: revision.value }], status: 1 },
-      })
+      const published = await articleApi.updateStatus({ items: [{ id: id.value, revision: revision.value }], status: 1 })
       revision.value = published.data.items[0].revision
       status.value = 1
     }
@@ -293,12 +290,8 @@ async function uploadImages(files, callback, cover = false) {
       const body = new FormData()
       body.append('file', file)
       body.append('usage', cover ? 'ARTICLE_COVER' : 'ARTICLE_IMAGE')
-      const { data } = await request('/admin/files', {
-        method: 'POST',
-        body,
-        onUploadProgress(percentage) {
-          uploadPercentage.value = percentage
-        },
+      const { data } = await fileApi.uploadAttachment(body, (percentage) => {
+        uploadPercentage.value = percentage
       })
       urls.push(`/api/v1/blog/articles/${id.value}/files/${data.fileId}/content`)
     }

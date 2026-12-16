@@ -1,5 +1,6 @@
+import * as authApi from './api/auth.js'
 import { reactive } from 'vue'
-import { bindSessionState, invalidateSessionRequests, isId, request } from './api.js'
+import { bindSessionState, invalidateSessionRequests, isId } from './utils/request.js'
 import { removeStoredSession } from './shared/sessionStorage.mjs'
 import { reloadSessionPage, syncSession } from './shared/sessionSync.mjs'
 
@@ -61,14 +62,14 @@ export async function restoreSession() {
 /** 登录和刷新共用同一套服务端核验。 */
 async function loadSession({ fatalFailure = false } = {}) {
   try {
-    const me = await request('/admin/me', { expectedUserId: null, fatalFailure })
+    const me = await authApi.getCurrentUser({ expectedUserId: null, fatalFailure })
     const expectedUserId = me.data?.userId
     if (!isId(expectedUserId)) {
       throw new Error('服务器返回的账号资料无效。')
     }
     const [capabilities, menus] = await Promise.all([
-      request('/admin/me/capabilities', { expectedUserId, fatalFailure }),
-      request('/admin/me/menus', { expectedUserId, fatalFailure }),
+      authApi.getCapabilities({ expectedUserId, fatalFailure }),
+      authApi.getMenus({ expectedUserId, fatalFailure }),
     ])
     if (
       !Array.isArray(capabilities.data?.permissionCodes) ||
@@ -93,7 +94,7 @@ async function loadSession({ fatalFailure = false } = {}) {
 
 /** 服务端撤销成功后再清除页面上的登录状态。 */
 export async function logout() {
-  await request('/admin/auth/logout', { method: 'POST' })
+  await authApi.logout()
   sessionRevoked()
 }
 

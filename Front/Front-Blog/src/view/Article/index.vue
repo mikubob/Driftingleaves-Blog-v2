@@ -3,7 +3,8 @@ import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from '
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '@/api.js'
+import { getArticle, getArticleLike, setArticleLike } from '../../api/article.js'
+import { postComment } from '../../api/discussion.js'
 import { articleView } from '@/shared/presentation.js'
 import { session, can } from '@/session.js'
 import { useResource } from '@/composables/useResource.js'
@@ -22,7 +23,7 @@ const route = useRoute()
 const router = useRouter()
 const { articleCover, articleTitle, articleMeta, articleDescription } = inject('setHero')
 const resource = useResource(() => route.params.slug, async (signal) => {
-  const { data } = await request('/blog/articles/' + encodeURIComponent(route.params.slug), { signal })
+  const { data } = await getArticle(route.params.slug, signal)
   if (!signal.aborted) {
     articleTitle.value = data.title
     articleCover.value = data.coverUrl || ''
@@ -39,7 +40,7 @@ const like = useResource([() => article.value?.id, () => session.user?.userId], 
   if (!article.value || !session.user) {
     return null
   }
-  return (await request('/blog/articles/' + article.value.id + '/like', { signal })).data
+  return (await getArticleLike(article.value.id, signal)).data
 })
 const liked = computed(() => like.data?.liked || false)
 const likeReady = computed(() => !!like.data)
@@ -76,11 +77,11 @@ async function toggleLike(event) {
     ],
     { duration: 360, easing: 'ease-out' }
   )
-  const method = liked.value ? 'DELETE' : 'PUT'
+  const shouldLike = !liked.value
   liking.value = true
   try {
-    const { data } = await request('/blog/articles/' + article.value.id + '/like', { method })
-    showLikeBurst.value = method === 'PUT' && data.liked
+    const { data } = await setArticleLike(article.value.id, shouldLike)
+    showLikeBurst.value = shouldLike && data.liked
     like.data = data
     resource.data = { ...resource.data, likeCount: data.likeCount }
   } catch (error) {
@@ -110,9 +111,7 @@ async function handleSubmitComment() {
   submitting.value = true
   try {
     const body = { content: commentForm.value.content.trim(), parentId: replyTarget.value?.id || null }
-    const result = await request('/blog/articles/' + article.value.id + '/comments', {
-      method: 'POST', body, captcha: captcha.value.getValue(),
-    })
+    const result = await postComment(article.value.id, body, captcha.value.getValue())
     resetForm()
     replyTarget.value = null
     refresh.value += 1
@@ -305,7 +304,7 @@ onUnmounted(() => {
                   /2000
                 </div>
               </div>
-              <CaptchaField ref="captcha" :request="request" endpoint="/blog/auth/math-captcha" arithmetic :disabled="submitting" />
+              <CaptchaField ref="captcha" arithmetic :disabled="submitting" />
               <div class="form-options">
                 <div class="form-actions">
                   <EmojiPicker @select="insertCommentEmoji">

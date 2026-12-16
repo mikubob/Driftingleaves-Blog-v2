@@ -1,4 +1,5 @@
 <script setup>
+import * as authApi from '../api/auth.js'
 import { ElButton, ElIcon, ElInput, ElMessage, ElRadioButton, ElRadioGroup } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/icon/style/css'
@@ -8,7 +9,7 @@ import 'element-plus/es/components/radio-button/style/css'
 import 'element-plus/es/components/radio-group/style/css'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { request } from '../api.js'
+import { request } from '../utils/request.js'
 import CaptchaField from '../shared/CaptchaField.vue'
 import { useEmailCodeCooldown } from '../shared/useEmailCodeCooldown.js'
 import { acceptSession } from '../session.js'
@@ -27,7 +28,7 @@ const { secondsLeft, startCooldown } = useEmailCodeCooldown()
 
 onMounted(async () => {
   try {
-    const { data } = await request('/admin/auth/oauth/providers')
+    const { data } = await authApi.getProviders()
     providers.value = data
   } catch {
     // 平台列表加载失败时仍可用账号密码或邮箱登录。
@@ -41,10 +42,7 @@ async function loginWithProvider(provider) {
   }
   busy.value = true
   try {
-    const { data } = await request(`/admin/auth/oauth/${encodeURIComponent(provider.source)}/authorize`, {
-      method: 'POST',
-      body: { operation: 'LOGIN' },
-    })
+    const { data } = await authApi.authorize(provider.source, 'LOGIN')
     const url = new URL(data.authorizationUrl)
     if (url.protocol !== 'https:') {
       throw new Error('授权地址无效。')
@@ -74,15 +72,10 @@ async function login() {
   }
   busy.value = true
   try {
-    const path = emailLogin.value ? '/admin/auth/email-login' : '/admin/auth/login'
     const credentials = emailLogin.value
       ? { email: form.email.trim(), emailCode: form.emailCode }
       : { username: form.username.trim(), password: form.password }
-    const { data } = await request(path, {
-      method: 'POST',
-      body: credentials,
-      captcha: captcha.value.getValue(),
-    })
+    const { data } = await authApi.login(emailLogin.value, credentials, captcha.value.getValue())
     form.password = ''
     form.emailCode = ''
     await acceptSession(data)
@@ -107,12 +100,7 @@ async function sendEmailCode() {
   }
   busy.value = true
   try {
-    await request('/admin/auth/email-code', {
-      method: 'POST',
-      body: { email: form.email.trim() },
-      captcha: captcha.value.getValue(),
-      rateLimitInForm: true,
-    })
+    await authApi.sendEmailCode(form.email.trim(), captcha.value.getValue())
     startCooldown()
     form.emailCode = ''
     ElMessage.success('验证码已发送，五分钟内有效。请填写邮件验证码和新图片中的数字；再次发送需等待一分钟。')
@@ -182,7 +170,7 @@ async function sendEmailCode() {
             <el-input id="email-code" v-model="form.emailCode" size="large" inputmode="numeric"
               autocomplete="one-time-code" maxlength="6" placeholder="邮件中的六位数字" :disabled="busy" />
           </template>
-          <CaptchaField ref="captcha" :request="request" endpoint="/admin/auth/captcha" :disabled="busy" />
+          <CaptchaField ref="captcha" :request="request" :endpoint="authApi.captchaPath" :disabled="busy" />
           <el-button
             v-if="emailLogin"
             :disabled="busy || !captcha?.ready || secondsLeft > 0"

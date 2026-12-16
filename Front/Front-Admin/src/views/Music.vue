@@ -1,4 +1,6 @@
 <script setup>
+import * as musicApi from '../api/music.js'
+import * as fileApi from '../api/file.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { Headset } from '@element-plus/icons-vue'
 import ImagePreview from '../components/ImagePreview.vue'
@@ -32,9 +34,7 @@ import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
-import { uploadFile } from '../fileUpload.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -53,7 +53,7 @@ const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' }
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/music',
+  musicApi.resource,
   { keyword: '', status: '' },
 )
 const dialog = ref(false)
@@ -84,7 +84,7 @@ async function upload(file, kind) {
   uploading.value = kind
   try {
     const usage = { image: 'MUSIC_COVER', audio: 'SONG', lyric: 'LYRIC' }[kind]
-    const result = await uploadFile(file, kind, usage, (percentage) => {
+    const result = await fileApi.uploadFile(file, kind, usage, (percentage) => {
       uploadPercentage.value = percentage
     })
     const field = { image: 'coverUrl', audio: 'audioUrl', lyric: 'lyricUrl' }[kind]
@@ -132,7 +132,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/music/${row.musicId}`, { signal: controller.signal })
+    const result = await musicApi.getDetail(row.musicId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -183,16 +183,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/music/${id.value}` : '/admin/music', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await musicApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/music', 'musicId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(musicApi.resource, 'musicId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -217,8 +213,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/music', 'musicId', [row])
-    await request('/admin/music/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(musicApi.resource, 'musicId', [row])
+    await musicApi.deleteBatch(payload)
     ElMessage.success('音乐已删除')
     load()
   } catch (failure) {
@@ -254,7 +250,7 @@ async function togglePlay(row) {
 
   // 站内音频用后台会话 Cookie 读取，浏览器负责缓冲和分段请求。
   const fileId = row.audioUrl.match(/^\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/)?.[1]
-  const source = fileId ? `/api/v1/admin/files/${fileId}/content` : row.audioUrl
+  const source = fileId ? fileApi.contentUrl(fileId) : row.audioUrl
   const audio = new Audio(source)
   audioInstance = audio
   playingId.value = row.musicId
@@ -308,10 +304,10 @@ const batchActions = computed(() => {
   if (can('blog:music:update', true)) {
     actions.push(
       {
-        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+        label: '批量展示', type: 'success', ...batchStatus, body: { status: 1 },
       },
       {
-        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+        label: '批量隐藏', type: 'warning', ...batchStatus, body: { status: 0 },
       },
     )
   }
@@ -372,7 +368,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('blog:music:update', true)"
-            resource="/admin/music"
+            :resource="musicApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -382,7 +378,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/music" id-key="musicId"
+        ref="batch" :resource="musicApi.resource" id-key="musicId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />

@@ -1,4 +1,5 @@
 <script setup>
+import * as visitorApi from '../api/visitor.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { onMounted, ref, computed } from 'vue'
 import {
@@ -25,7 +26,7 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
+import { batchBlock, batchUnblock } from '../batch.js'
 import { can } from '../session.js'
 import { formatCount, formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -38,7 +39,7 @@ import AdminBadge from '../components/AdminBadge.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/visitors',
+  visitorApi.resource,
   { country: '', province: '', city: '', isBlocked: '' },
 )
 const busy = ref(false)
@@ -73,7 +74,7 @@ function blockTarget(row) {
 
 async function view(row, block = false) {
   try {
-    const result = await request(`/admin/visitors/${row.visitorId}`)
+    const result = await visitorApi.getDetail(row.visitorId)
     detail.value = result.data
     revision.value = result.revision
     if (block) {
@@ -94,12 +95,9 @@ async function block() {
   }
   busy.value = true
   try {
-    await request('/admin/visitors/batch-block', {
-      method: 'PUT',
-      body: {
-        items: [{ id: detail.value.visitorId, revision: revision.value }],
-        blockedUntil: blockedUntil.value ? new Date(blockedUntil.value).toISOString() : null,
-      },
+    await visitorApi.block({
+      items: [{ id: detail.value.visitorId, revision: revision.value }],
+      blockedUntil: blockedUntil.value ? new Date(blockedUntil.value).toISOString() : null,
     })
     blockVisible.value = false
     ElMessage.success('已封禁该 IP')
@@ -129,14 +127,13 @@ async function action(row, operation) {
   }
   busy.value = true
   try {
-    const path = `/admin/visitors/${row.visitorId}`
-    const result = await request(path)
+    const result = await visitorApi.getDetail(row.visitorId)
     if (operation === 'unblock' && row.blockedIpAddress !== result.data.blockedIpAddress) {
       throw new Error('封禁地址已变化，请刷新列表后重试。')
     }
-    await request(`/admin/visitors/${operation === 'delete' ? 'batch-delete' : 'batch-unblock'}`, {
-      method: operation === 'delete' ? 'POST' : 'PUT',
-      body: { items: [{ id: row.visitorId, revision: result.revision }] },
+    const submit = operation === 'delete' ? visitorApi.deleteBatch : visitorApi.unblock
+    await submit({
+      items: [{ id: row.visitorId, revision: result.revision }],
     })
     ElMessage.success('操作已完成')
     load()
@@ -162,8 +159,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量封禁 IP',
       type: 'warning',
-      path: 'batch-block',
-      method: 'PUT',
+      ...batchBlock,
       block: true,
       accept: (row) => !!blockTarget(row),
       invalidMessage: '所选记录中有访客没有可封禁的 IP。',
@@ -175,8 +171,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量解封',
       type: 'success',
-      path: 'batch-unblock',
-      method: 'PUT',
+      ...batchUnblock,
       accept: isBlocked,
       invalidMessage: '所选记录中包含未封禁或已过期的访客。',
       matchDetail: (row, latest) => row.blockedIpAddress === latest.blockedIpAddress,
@@ -257,7 +252,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/visitors" id-key="visitorId"
+        ref="batch" :resource="visitorApi.resource" id-key="visitorId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />

@@ -1,4 +1,4 @@
-import { isId } from './api.js'
+import { isId } from './utils/request.js'
 
 export const mobileAuthorizationPath = '/mobile/authorize'
 const storageKey = 'dl-admin-mobile-authorization'

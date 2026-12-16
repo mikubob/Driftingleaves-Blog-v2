@@ -1,4 +1,5 @@
 <script setup>
+import * as skillApi from '../api/skill.js'
 import { Cpu } from '@element-plus/icons-vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
@@ -26,8 +27,7 @@ import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -43,7 +43,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/cv/skills',
+  skillApi.resource,
   { keyword: '', status: '' },
 )
 const dialog = ref(false)
@@ -58,7 +58,7 @@ async function edit(row) {
   try {
     id.value = row?.skillId || ''
     if (row) {
-      const result = await request(`/admin/cv/skills/${row.skillId}`)
+      const result = await skillApi.getDetail(row.skillId)
       revision.value = result.revision
       const data = result.data
       initialStatus.value = data.status
@@ -95,16 +95,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/cv/skills/${id.value}` : '/admin/cv/skills', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await skillApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/cv/skills', 'skillId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(skillApi.resource, 'skillId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -129,8 +125,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/cv/skills', 'skillId', [row])
-    await request('/admin/cv/skills/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(skillApi.resource, 'skillId', [row])
+    await skillApi.deleteBatch(payload)
     ElMessage.success('简历技能已删除')
     load()
   } catch (failure) {
@@ -152,8 +148,8 @@ const batchActions = computed(() => {
   const actions = []
   if (can('cv:skill:update', true)) {
     actions.push(
-      { label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      { label: '批量展示', type: 'success', ...batchStatus, body: { status: 1 } },
+      { label: '批量隐藏', type: 'warning', ...batchStatus, body: { status: 0 } },
     )
   }
   if (can('cv:skill:delete', true)) {
@@ -212,7 +208,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('cv:skill:update', true)"
-            resource="/admin/cv/skills"
+            :resource="skillApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -222,7 +218,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/cv/skills" id-key="skillId"
+        ref="batch" :resource="skillApi.resource" id-key="skillId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />

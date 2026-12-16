@@ -5,7 +5,7 @@ import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
 import { computed } from 'vue'
 import { MdPreview, MdCatalog } from 'md-editor-v3'
-import { getImage } from '../api.js'
+import { getImage } from '../utils/request.js'
 import { adminArticleUrl } from '../editorPreview.mjs'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '../shared/useMarkdownPreview.js'
 /** 接收编辑器中的 Markdown，私密图片通过后台接口读取。 */

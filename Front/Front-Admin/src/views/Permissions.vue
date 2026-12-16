@@ -1,4 +1,5 @@
 <script setup>
+import * as permissionApi from '../api/permission.js'
 import { onMounted, reactive, ref, computed } from 'vue'
 import {
   ElButton,
@@ -20,8 +21,7 @@ import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -36,7 +36,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/permissions',
+  permissionApi.resource,
   { keyword: '', status: '', module: '' },
 )
 const dialog = ref(false)
@@ -56,7 +56,7 @@ async function edit(row) {
   try {
     id.value = row?.permissionId || ''
     if (row) {
-      const result = await request(`/admin/permissions/${row.permissionId}`)
+      const result = await permissionApi.getDetail(row.permissionId)
       revision.value = result.revision
       const data = result.data
       initialStatus.value = data.status
@@ -95,16 +95,12 @@ async function save() {
       body.status = form.status
       body.permissionCode = form.permissionCode
     }
-    const saved = await request(id.value ? `/admin/permissions/${id.value}` : '/admin/permissions', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await permissionApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/permissions', 'permissionId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(permissionApi.resource, 'permissionId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -129,8 +125,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/permissions', 'permissionId', [row])
-    await request('/admin/permissions/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(permissionApi.resource, 'permissionId', [row])
+    await permissionApi.deleteBatch(payload)
     ElMessage.success('权限已删除')
     load()
   } catch (failure) {
@@ -152,8 +148,8 @@ const batchActions = computed(() => {
   const actions = []
   if (can('sys:permission:update')) {
     actions.push(
-      { label: '批量启用', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量禁用', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。' },
+      { label: '批量启用', type: 'success', ...batchStatus, body: { status: 1 } },
+      { label: '批量禁用', type: 'warning', ...batchStatus, body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。' },
     )
   }
   if (can('sys:permission:delete')) {
@@ -223,7 +219,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/permissions" id-key="permissionId"
+        ref="batch" :resource="permissionApi.resource" id-key="permissionId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />

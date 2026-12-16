@@ -1,4 +1,5 @@
 <script setup>
+import * as fileApi from '../api/file.js'
 import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
 import {
   ElButton,
@@ -28,8 +29,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import 'element-plus/es/components/tooltip/style/css'
-import { getFile, request } from '../api.js'
-import { fileAccept, uploadFile } from '../fileUpload.js'
+import { getFile } from '../utils/request.js'
 import { can } from '../session.js'
 import { formatCount, formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -46,7 +46,7 @@ const storageTones = { local: 'cyan', oss: 'indigo' }
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/files',
+  fileApi.resource,
   { keyword: '', uploaderId: '', mimeType: '' },
 )
 const input = ref(null)
@@ -107,7 +107,7 @@ async function openDetail(fileId) {
   detailVisible.value = true
 
   try {
-    const { data } = await request(`/admin/files/${fileId}`, { signal })
+    const { data } = await fileApi.getDetail(fileId, signal)
     if (signal.aborted) {
       return
     }
@@ -162,7 +162,7 @@ async function upload(event) {
   busy.value = true
   uploadName.value = file.name
   try {
-    await uploadFile(file, undefined, undefined, (percentage) => {
+    await fileApi.uploadFile(file, undefined, undefined, (percentage) => {
       uploadPercentage.value = percentage
     })
     ElMessage.success('文件已上传')
@@ -188,7 +188,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    const { data } = await request('/admin/files/batch-delete', { method: 'POST', body: { ids: [row.fileId] } })
+    const { data } = await fileApi.deleteBatch({ ids: [row.fileId] })
     if (data.results[0].code !== 'OK') {
       throw new Error(data.results[0].msg)
     }
@@ -228,7 +228,7 @@ const batchActions = computed(() => {
         <h1>文件管理</h1>
       </div>
       <div>
-        <input ref="input" type="file" :accept="Object.values(fileAccept).join(',')" hidden @change="upload" />
+        <input ref="input" type="file" :accept="Object.values(fileApi.fileAccept).join(',')" hidden @change="upload" />
         <el-tooltip
           v-if="can('blog:file:upload')"
           :trigger="['hover', 'focus']"
@@ -293,7 +293,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/files" id-key="fileId"
+        ref="batch" :resource="fileApi.resource" id-key="fileId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />
@@ -372,7 +372,7 @@ const batchActions = computed(() => {
         />
         <audio
           v-else-if="detailVisible && detail.mimeType.startsWith('audio/')"
-          :src="`/api/v1/admin/files/${detail.fileId}/content`"
+          :src="fileApi.contentUrl(detail.fileId)"
           :aria-label="detail.originalName"
           controls preload="metadata"
           @error="previewError = '播放失败，请检查音频文件或访问权限。'"

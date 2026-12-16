@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { apiRoot, request } from '../api.js'
+import { getSubscription, subscribe, cancelSubscription } from '../api/subscription.js'
+import { rssFeedUrl } from '../api/site.js'
 import { can, session } from '../session.js'
 import { useResource } from '../composables/useResource.js'
 import ResourceState from './ResourceState.vue'
@@ -12,7 +13,7 @@ const subscription = useResource([() => session.user?.userId, email], async (sig
   if (!session.user) {
     return null
   }
-  const { data } = await request('/blog/me/rss-subscription', { signal })
+  const { data } = await getSubscription(signal)
   return data
 })
 const submitLabel = computed(() => {
@@ -27,10 +28,7 @@ async function update(cancel = false) {
   const requestedEmail = email.value
   busy.value = true
   try {
-    const { data } = await request('/blog/me/rss-subscription', {
-      method: cancel ? 'DELETE' : 'PUT',
-      body: cancel ? undefined : { email: requestedEmail },
-    })
+    const { data } = await (cancel ? cancelSubscription() : subscribe(requestedEmail))
     if (session.user?.userId !== userId || email.value !== requestedEmail) {
       return
     }
@@ -81,7 +79,7 @@ async function update(cancel = false) {
             {{ email || '请先在个人资料中设置账号邮箱' }}
           </span>
           <div class="sub-compact-actions">
-            <a :href="`${apiRoot}/blog/rss.xml`" target="_blank" rel="noopener noreferrer" class="text-button">RSS ↗</a>
+            <a :href="rssFeedUrl" target="_blank" rel="noopener noreferrer" class="text-button">RSS ↗</a>
             <button
               v-if="can('blog:rss:subscribe')"
               type="button"

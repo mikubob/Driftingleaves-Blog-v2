@@ -2,7 +2,10 @@
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '../api.js'
+import {
+  authorizeOAuth, exchangeOAuthTicket, getOAuthProviders,
+  loginWithEmail, loginWithPassword, registerAccount, requestEmailCode,
+} from '../api/auth.js'
 import { validatePassword } from '../shared/form.js'
 import { acceptSession } from '../session.js'
 import { useResource } from '../composables/useResource.js'
@@ -57,9 +60,7 @@ async function popupResult(event) {
   awaitingPopup = false
   busy.value = true
   try {
-    const { data } = await request('/blog/auth/oauth/exchange', {
-      method: 'POST', body: { ticket: event.data.ticket },
-    })
+    const { data } = await exchangeOAuthTicket(event.data.ticket)
     if (data.operation !== 'LOGIN' || !data.session) {
       throw new Error('授权流程不匹配，请重新登录。')
     }
@@ -77,7 +78,7 @@ onBeforeUnmount(() => {
   popupWindow?.close()
 })
 const providers = useResource(() => true, async (signal) => {
-  const { data } = await request('/blog/auth/oauth/providers', { signal })
+  const { data } = await getOAuthProviders(signal)
   if (!Array.isArray(data) || !data.every((item) => typeof item.source === 'string' && typeof item.displayName === 'string')) {
     throw new Error('登录平台列表加载异常，请刷新页面后重试，或使用邮箱登录。')
   }
@@ -106,7 +107,7 @@ async function submit() {
       body.nickname = form.nickname.trim()
       body.email = form.email.trim()
       body.emailCode = form.emailCode
-      await request('/blog/auth/register', { method: 'POST', body, captcha: captcha.value.getValue() })
+      await registerAccount(body, captcha.value.getValue())
       register.value = false
       emailLogin.value = false
       form.emailCode = ''
@@ -114,9 +115,9 @@ async function submit() {
       ElMessage.success('注册成功，请使用刚才的账号密码登录。')
       return
     }
-    const path = emailLogin.value ? '/blog/auth/email-login' : '/blog/auth/login'
+    const login = emailLogin.value ? loginWithEmail : loginWithPassword
     const credentials = emailLogin.value ? { email: form.email.trim(), emailCode: form.emailCode } : body
-    const { data } = await request(path, { method: 'POST', body: credentials, captcha: captcha.value.getValue() })
+    const { data } = await login(credentials, captcha.value.getValue())
     await acceptSession(data)
     form.password = ''
     form.emailCode = ''
@@ -139,11 +140,9 @@ async function sendEmailCode() {
   }
   busy.value = true
   try {
-    await request('/blog/auth/email-code', {
-      method: 'POST', body: { email: form.email.trim(), purpose: register.value ? 'REGISTER' : 'LOGIN' },
-      captcha: captcha.value.getValue(),
-      rateLimitInForm: true,
-    })
+    await requestEmailCode({
+      email: form.email.trim(), purpose: register.value ? 'REGISTER' : 'LOGIN',
+    }, captcha.value.getValue())
     startCooldown()
     form.emailCode = ''
     ElMessage.success('验证码已发送，五分钟内有效。请填写邮件验证码和新图片中的数字；再次发送需等待一分钟。')
@@ -172,9 +171,7 @@ async function authorize(provider) {
   busy.value = true
   try {
     // 2. 取得授权地址，再用弹窗或当前页打开。
-    const { data } = await request(`/blog/auth/oauth/${encodeURIComponent(provider.source)}/authorize`, {
-      method: 'POST', body: { operation: 'LOGIN' },
-    })
+    const { data } = await authorizeOAuth(provider.source, 'LOGIN')
     if (props.popup) {
       awaitingPopup = true
       popupWindow.location = data.authorizationUrl
@@ -289,7 +286,7 @@ async function authorize(provider) {
             </template>
           </div>
         </Transition>
-        <CaptchaField ref="captcha" :request="request" endpoint="/blog/auth/captcha" :disabled="busy" />
+        <CaptchaField ref="captcha" :disabled="busy" />
         <div class="auth-collapsible" :class="{ 'is-collapsed': !(register || emailLogin) }">
           <div class="auth-collapsible-inner">
             <button

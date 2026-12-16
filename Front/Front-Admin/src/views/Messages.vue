@@ -1,4 +1,5 @@
 <script setup>
+import * as messageApi from '../api/message.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -28,8 +29,7 @@ import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
-import { request } from '../api.js'
-import { prepareBatch } from '../batch.js'
+import { prepareBatch, batchReview } from '../batch.js'
 import { can } from '../session.js'
 import RequestError from '../components/RequestError.vue'
 import { useList } from '../composables/useList.js'
@@ -39,7 +39,7 @@ import DiscussionDetail from '../components/DiscussionDetail.vue'
 const route = useRoute()
 const listRoute = route.name
 const initialFilters = { status: '', userId: '', isSecret: '', begin: '', end: '' }
-const list = useList('/admin/messages', initialFilters)
+const list = useList(messageApi.resource, initialFilters)
 const { error, load } = list
 const filters = reactive({ ...initialFilters })
 const table = ref(null)
@@ -69,7 +69,7 @@ const reply = reactive({ content: '', contentFormat: 0, notifyReply: 0 })
 
 async function view(row, replying = false) {
   try {
-    detail.value = (await request(`/admin/messages/${row.messageId}`)).data
+    detail.value = (await messageApi.getDetail(row.messageId)).data
     if (replying) {
       Object.assign(reply, { content: '', contentFormat: 0, notifyReply: 0 })
       replyVisible.value = true
@@ -84,11 +84,8 @@ async function view(row, replying = false) {
 async function review(row, status) {
   busy.value = true
   try {
-    const payload = await prepareBatch('/admin/messages', 'messageId', [row])
-    await request('/admin/messages/batch-review', {
-      method: 'PUT',
-      body: { ...payload, status },
-    })
+    const payload = await prepareBatch(messageApi.resource, 'messageId', [row])
+    await messageApi.review({ ...payload, status })
     ElMessage.success('审核状态已更新')
     await load()
   } catch (failure) {
@@ -101,13 +98,10 @@ async function review(row, status) {
 async function sendReply() {
   busy.value = true
   try {
-    await request(`/admin/messages/${detail.value.messageId}/replies`, {
-      method: 'POST',
-      body: {
-        content: reply.content,
-        contentFormat: reply.contentFormat,
-        notifyReply: reply.notifyReply,
-      },
+    await messageApi.reply(detail.value.messageId, {
+      content: reply.content,
+      contentFormat: reply.contentFormat,
+      notifyReply: reply.notifyReply,
     })
     replyVisible.value = false
     ElMessage.success('回复已提交')
@@ -130,7 +124,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    await request('/admin/messages/batch-delete', { method: 'POST', body: { ids: [row.messageId] } })
+    await messageApi.deleteBatch({ ids: [row.messageId] })
     ElMessage.success('留言已删除')
     await load()
   } catch (failure) {
@@ -160,14 +154,12 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量通过',
       type: 'success',
-      path: 'batch-review',
-      method: 'PUT',
+      ...batchReview,
       body: { status: 1 },
     }, {
       label: '批量驳回',
       type: 'warning',
-      path: 'batch-review',
-      method: 'PUT',
+      ...batchReview,
       body: { status: 2 },
     })
   }

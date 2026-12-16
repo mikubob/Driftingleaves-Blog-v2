@@ -3,7 +3,8 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, 
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { getPage, isWebUrl, pageNumber, request } from '@/api.js'
+import { isWebUrl, pageNumber } from '../../utils/request.js'
+import { getLinkPage, getLinkApplication, submitLinkApplication, deleteLinkApplication } from '../../api/link.js'
 import { formatDateTime } from '@/format.js'
 import { session } from '@/session.js'
 import { useBlogStore } from '@/stores'
@@ -52,7 +53,7 @@ const fieldErrors = reactive({
 /** 分页加载公开友链列表。 */
 const listing = useResource(
   () => route.query.page,
-  (signal) => getPage('/blog/links', { page: pageNumber(route.query.page), pageSize: 20 }, signal)
+  (signal) => getLinkPage({ page: pageNumber(route.query.page), pageSize: 20 }, signal)
 )
 
 /** 查询当前登录用户的友链申请，未登录时不发起请求。 */
@@ -62,7 +63,7 @@ const application = useResource(
     if (!session.user) {
       return null
     }
-    const { data } = await request('/blog/me/link-application', { signal })
+    const { data } = await getLinkApplication(signal)
     return data
   }
 )
@@ -277,10 +278,7 @@ async function submitApplication() {
     description: form.description.trim() || null,
   }
   try {
-    const result = await request('/blog/me/link-application', {
-      method: 'POST',
-      body,
-    })
+    const result = await submitLinkApplication(body)
     application.data = result.data
     resetForm()
     closeApplySheet(true)
@@ -332,9 +330,7 @@ async function removeApplication() {
   const wasPublic = current.status === 1
   deleting.value = true
   try {
-    await request(`/blog/me/link-application/${current.linkId}`, {
-      method: 'DELETE',
-    })
+    await deleteLinkApplication(current.linkId)
     application.data = null
     confirmingDelete.value = false
     ElMessage.success('友链申请已删除。')

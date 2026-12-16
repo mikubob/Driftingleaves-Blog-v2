@@ -5,7 +5,7 @@ import { ElDialog, ElMessage } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/message/style/css'
 import { useBlogStore } from '@/stores'
-import { request } from '@/api.js'
+import { getSubscription, subscribe, cancelSubscription } from '../api/subscription.js'
 import { can, session } from '@/session.js'
 import { safeLink } from '@shared/links.mjs'
 import RollingNumber from '@/components/RollingNumber.vue'
@@ -42,7 +42,7 @@ async function openRssModal() {
   showRssModal.value = true
   rssSubmitting.value = true
   try {
-    const { data } = await request('/blog/me/rss-subscription')
+    const { data } = await getSubscription()
     if (session.user?.userId === userId && rssEmail.value === requestedEmail) {
       subscription.value = data
     }
@@ -64,9 +64,7 @@ async function handleRssSubscribe() {
   const requestedEmail = rssEmail.value
   rssSubmitting.value = true
   try {
-    const { data } = await request('/blog/me/rss-subscription', {
-      method: 'PUT', body: { email: requestedEmail },
-    })
+    const { data } = await subscribe(requestedEmail)
     if (session.user?.userId !== userId || rssEmail.value !== requestedEmail) {
       return
     }
@@ -81,7 +79,7 @@ async function handleRssSubscribe() {
 async function handleRssUnsubscribe() {
   rssSubmitting.value = true
   try {
-    await request('/blog/me/rss-subscription', { method: 'DELETE' })
+    await cancelSubscription()
     subscription.value = null
     showRssModal.value = false
     ElMessage.success('已取消订阅')

@@ -1,10 +1,10 @@
 <script setup>
+import * as authApi from '../api/auth.js'
 import { ElButton, ElResult } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/result/style/css'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { request } from '../api.js'
 import { firstPage, registerMenuRoutes } from '../router.js'
 import { acceptSession } from '../session.js'
 import { mobileAuthorizationPath, readMobileAuthorization } from '../mobile-authorization.js'
@@ -38,10 +38,7 @@ onMounted(async () => {
     return
   }
   try {
-    const { data } = await request('/admin/auth/oauth/exchange', {
-      method: 'POST',
-      body: { ticket },
-    })
+    const { data } = await authApi.exchange(ticket)
     if (data?.operation !== 'LOGIN') {
       throw new Error('授权结果与登录流程不匹配。')
     }

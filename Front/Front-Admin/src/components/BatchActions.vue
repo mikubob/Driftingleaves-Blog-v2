@@ -11,7 +11,7 @@ import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import { prepareBatch } from '../batch.js'
-import { request } from '../api.js'
+import { request } from '../utils/request.js'
 import { Check, Close, Delete, Hide, View, RefreshLeft, Upload, Download, Lock, Unlock, Clock, Bell, BellFilled, Select } from '@element-plus/icons-vue'
 
 const actionIcons = {

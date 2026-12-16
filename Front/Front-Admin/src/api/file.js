@@ -1,4 +1,21 @@
-import { request } from './api.js'
+import { apiRoot, request } from '../utils/request.js'
+
+export const resource = '/admin/files'
+
+/** 查询文件详情。 */
+export function getDetail(id, signal) {
+  return request(`${resource}/${id}`, { signal })
+}
+
+/** 批量删除文件。 */
+export function deleteBatch(body) {
+  return request(`${resource}/batch-delete`, { method: 'POST', body })
+}
+
+/** 提交附件表单并回传上传进度。 */
+export function uploadAttachment(body, onUploadProgress) {
+  return request(resource, { method: 'POST', body, onUploadProgress })
+}
 
 export const fileAccept = {
   image: '.png,.jpg,.jpeg,.webp',
@@ -29,16 +46,21 @@ function prepareUpload(file, kind, usage) {
 /** 上传普通附件。 */
 export async function uploadFile(file, kind, usage, onUploadProgress) {
   const { body, extension } = prepareUpload(file, kind, usage)
-  const { data } = await request('/admin/files', { method: 'POST', body, onUploadProgress })
+  const { data } = await uploadAttachment(body, onUploadProgress)
   return { file: data, extension }
 }
 
 /** 上传公开展示图片，返回可用于前台的地址。 */
 export async function uploadDisplayImage(file, usage, onUploadProgress) {
   const { body } = prepareUpload(file, 'image', usage)
-  const { data } = await request('/admin/files/display-images', { method: 'POST', body, onUploadProgress })
+  const { data } = await request(`${resource}/display-images`, { method: 'POST', body, onUploadProgress })
   if (typeof data !== 'string' || !/^https?:\/\//i.test(data)) {
     throw new Error('未收到可用的图片地址，请在文件管理中检查上传结果。')
   }
   return data
+}
+
+/** 生成私密文件读取地址。 */
+export function contentUrl(id) {
+  return `${apiRoot}${resource}/${id}/content`
 }

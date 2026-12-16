@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '../api.js'
+import { getOAuthProviders, getOAuthBindings, authorizeOAuth, exchangeOAuthTicket, unbindOAuth } from '../api/auth.js'
 import { session, sessionRevoked } from '../session.js'
 import { useResource } from '../composables/useResource.js'
 import ResourceState from './ResourceState.vue'
@@ -16,7 +16,8 @@ const platforms = useResource(() => session.user?.userId, async (signal) => {
     return null
   }
   const [providers, bindings] = await Promise.all([
-    request('/blog/auth/oauth/providers', { signal }), request('/blog/me/oauth-bindings', { signal }),
+    getOAuthProviders(signal),
+    getOAuthBindings(signal),
   ])
   return providers.data.map((provider) => ({
     ...provider, bound: bindings.data.some((binding) => binding.source === provider.source),
@@ -40,9 +41,7 @@ async function bind(source) {
   }
   busy.value = true
   try {
-    const { data } = await request(`/blog/auth/oauth/${encodeURIComponent(source)}/authorize`, {
-      method: 'POST', body: { operation: 'BIND' },
-    })
+    const { data } = await authorizeOAuth(source, 'BIND')
     const url = new URL(data.authorizationUrl)
     if (!['http:', 'https:'].includes(url.protocol)) {
       throw new Error('授权地址无效。')
@@ -69,9 +68,7 @@ async function receive(event) {
   closePopup()
   busy.value = true
   try {
-    const { data } = await request('/blog/auth/oauth/exchange', {
-      method: 'POST', body: { ticket: event.data.ticket },
-    })
+    const { data } = await exchangeOAuthTicket(event.data.ticket)
     if (data.operation !== 'BIND') {
       throw new Error('授权结果与绑定操作不匹配。')
     }
@@ -87,7 +84,7 @@ async function receive(event) {
 async function unbind(source) {
   busy.value = true
   try {
-    await request(`/blog/me/oauth-bindings/${encodeURIComponent(source)}`, { method: 'DELETE' })
+    await unbindOAuth(source)
     confirmingUnbind.value = ''
     sessionRevoked()
   } catch (failure) {

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { useRoute } from 'vue-router'
-import { request } from '@/api.js'
+import { getTaxonomy } from '../../api/taxonomy.js'
 import { useArticleList } from '@/composables/useArticleList.js'
 import ArticleCard from '@/components/ArticleCard.vue'
 import SidebarCard from '@/components/SidebarCard.vue'
@@ -16,7 +16,7 @@ const route = useRoute()
 const { articleTitle, articleMeta } = inject('setHero')
 const { listing, articles, changePage } = useArticleList(10, async (signal) => {
   const { path, id, name } = taxonomy.value
-  const { data } = await request(`/blog/${path}/${encodeURIComponent(route.params.slug)}`, { signal })
+  const { data } = await getTaxonomy(path, route.params.slug, signal)
   articleTitle.value = data[name]
   articleMeta.value = (data.description || '') + ' · 共 ' + data.articleCount + ' 篇文章'
 

@@ -1,4 +1,12 @@
-import { isId, request } from './api.js'
+import { isId, request } from './utils/request.js'
+
+// 列表中的状态变更统一使用 PUT，删除等操作使用批量组件默认的 POST。
+export const batchStatus = { path: 'batch-status', method: 'PUT' }
+export const batchReview = { path: 'batch-review', method: 'PUT' }
+export const batchEnable = { path: 'batch-enable', method: 'PUT' }
+export const batchDisable = { path: 'batch-disable', method: 'PUT' }
+export const batchBlock = { path: 'batch-block', method: 'PUT' }
+export const batchUnblock = { path: 'batch-unblock', method: 'PUT' }
 
 /** 准备批量操作，只处理用户选中的记录；任一详情读取失败就停止整批操作，不改为逐条提交。 */
 export async function prepareBatch(resource, idKey, rows, needsRevision = true, matchDetail) {

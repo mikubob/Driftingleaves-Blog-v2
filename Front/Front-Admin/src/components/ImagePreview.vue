@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { getImage } from '../api.js'
+import { getImage } from '../utils/request.js'
 import { imagePreviewSource } from '../shared/imagePreviewSource.mjs'
 import ImageLightbox from './ImageLightbox.vue'
 

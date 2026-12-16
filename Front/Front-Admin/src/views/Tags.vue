@@ -1,4 +1,5 @@
 <script setup>
+import * as tagApi from '../api/tag.js'
 import ResourceDetail from '../components/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
 import {
@@ -21,7 +22,6 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
 import { prepareBatch } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
@@ -34,7 +34,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/tags',
+  tagApi.resource,
   { keyword: '' },
 )
 const detailId = ref('')
@@ -48,7 +48,7 @@ async function edit(row) {
   try {
     id.value = row?.tagId || ''
     if (row) {
-      const result = await request(`/admin/tags/${row.tagId}`)
+      const result = await tagApi.getDetail(row.tagId)
       revision.value = result.revision
       Object.assign(form, { tagName: result.data.tagName, slug: result.data.slug })
     } else {
@@ -63,11 +63,7 @@ async function edit(row) {
 async function save() {
   saving.value = true
   try {
-    await request(id.value ? `/admin/tags/${id.value}` : '/admin/tags', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body: { tagName: form.tagName, slug: form.slug },
-    })
+    await tagApi.save(id.value, { tagName: form.tagName, slug: form.slug }, revision.value)
     dialog.value = false
     ElMessage.success('标签已保存')
     load()
@@ -89,8 +85,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/tags', 'tagId', [row])
-    await request('/admin/tags/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(tagApi.resource, 'tagId', [row])
+    await tagApi.deleteBatch(payload)
     ElMessage.success('标签已删除')
     load()
   } catch (failure) {
@@ -148,7 +144,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/tags" id-key="tagId"
+        ref="batch" :resource="tagApi.resource" id-key="tagId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />
@@ -200,7 +196,7 @@ const batchActions = computed(() => {
     <ResourceDetail
       v-if="detailId"
       :key="detailId"
-      :path="`/admin/tags/${detailId}`"
+      :path="`${tagApi.resource}/${detailId}`"
       title="标签详情"
       @close="detailId = ''"
     >

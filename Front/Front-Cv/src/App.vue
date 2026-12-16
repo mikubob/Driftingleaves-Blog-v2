@@ -1,6 +1,10 @@
 <script setup>
 import { createOnlineConnection } from './shared/online.mjs'
-import { apiRoot, getOnlineTicket, getProfile, getSocialLinks, getExperiences, getSkills, recordPageView } from './api.js'
+import { apiRoot } from './utils/request.js'
+import { getProfile, getSocialLinks } from './api/personalInfo.js'
+import { getExperiences } from './api/experience.js'
+import { getSkills } from './api/skill.js'
+import { getOnlineTicket, recordPageView } from './api/analytics.js'
 import { createPageView, getFingerprint } from './tracking.js'
 import RequestFailure from './shared/RequestFailure.vue'
 import { setRequestFailureHandler } from './shared/requestFailure.mjs'

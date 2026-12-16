@@ -1,4 +1,5 @@
 <script setup>
+import * as categoryApi from '../api/category.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import ResourceDetail from '../components/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
@@ -26,8 +27,7 @@ import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -42,7 +42,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/categories',
+  categoryApi.resource,
   { keyword: '', status: '' },
 )
 const detailId = ref('')
@@ -57,7 +57,7 @@ const form = reactive({ categoryName: '', slug: '', description: '', sortOrder: 
 async function edit(row) {
   try {
     if (row) {
-      const result = await request(`/admin/categories/${row.categoryId}`)
+      const result = await categoryApi.getDetail(row.categoryId)
       id.value = row.categoryId
       revision.value = result.revision
       initialStatus.value = result.data.status
@@ -91,16 +91,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/categories/${id.value}` : '/admin/categories', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await categoryApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/categories', 'categoryId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(categoryApi.resource, 'categoryId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -128,11 +124,8 @@ async function changeStatus(row) {
   }
   changingStatus.value = true
   try {
-    const payload = await prepareBatch('/admin/categories', 'categoryId', [row])
-    await request('/admin/categories/batch-status', {
-      method: 'PUT',
-      body: { ...payload, status },
-    })
+    const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
+    await categoryApi.updateStatus({ ...payload, status })
     ElMessage.success(`${title}成功`)
     load()
   } catch (failure) {
@@ -153,8 +146,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/categories', 'categoryId', [row])
-    await request('/admin/categories/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
+    await categoryApi.deleteBatch(payload)
     ElMessage.success('分类已删除')
     load()
   } catch (failure) {
@@ -177,10 +170,10 @@ const batchActions = computed(() => {
   if (can('blog:category:update')) {
     actions.push(
       {
-        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+        label: '批量展示', type: 'success', ...batchStatus, body: { status: 1 },
       },
       {
-        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+        label: '批量隐藏', type: 'warning', ...batchStatus, body: { status: 0 },
       },
     )
   }
@@ -241,7 +234,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('blog:category:update')"
-            resource="/admin/categories"
+            :resource="categoryApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -251,7 +244,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/categories" id-key="categoryId"
+        ref="batch" :resource="categoryApi.resource" id-key="categoryId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || changingStatus || !!error" @completed="load()"
       />
@@ -317,7 +310,7 @@ const batchActions = computed(() => {
     <ResourceDetail
       v-if="detailId"
       :key="detailId"
-      :path="`/admin/categories/${detailId}`"
+      :path="`${categoryApi.resource}/${detailId}`"
       title="分类详情"
       @close="detailId = ''"
     >

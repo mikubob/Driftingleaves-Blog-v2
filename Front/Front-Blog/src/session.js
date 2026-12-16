@@ -1,5 +1,7 @@
 import { reactive } from 'vue'
-import { bindSessionState, invalidateSessionRequests, isId, request } from './api.js'
+import { bindSessionState, invalidateSessionRequests, isId } from './utils/request.js'
+import { getCurrentUser, getCapabilities } from './api/account.js'
+import { logoutAccount } from './api/auth.js'
 import { removeStoredSession } from './shared/sessionStorage.mjs'
 import { reloadSessionPage, syncSession } from './shared/sessionSync.mjs'
 
@@ -83,12 +85,12 @@ export function ensureSessionRestored() {
 /** 登录和刷新共用同一套服务端核验。 */
 async function loadSession() {
   try {
-    const me = await request('/blog/me', { expectedUserId: null })
+    const me = await getCurrentUser({ expectedUserId: null })
     const expectedUserId = me.data?.userId
     if (!isId(expectedUserId)) {
       throw new Error('服务器返回的账号资料无效。')
     }
-    const capabilities = await request('/blog/me/capabilities', { expectedUserId })
+    const capabilities = await getCapabilities(expectedUserId)
     if (!Array.isArray(capabilities.data?.permissionCodes)) {
       throw new Error('用户资料或权限加载异常，请重新登录后重试。')
     }
@@ -103,7 +105,7 @@ async function loadSession() {
 
 /** 服务端撤销成功后再清除页面上的登录状态。 */
 export async function logout() {
-  await request('/blog/auth/logout', { method: 'POST' })
+  await logoutAccount()
   sessionRevoked()
 }
 

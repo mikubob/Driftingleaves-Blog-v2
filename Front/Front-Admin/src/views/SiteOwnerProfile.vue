@@ -1,4 +1,5 @@
 <script setup>
+import * as profileApi from '../api/profile.js'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { ElButton, ElCard, ElInput, ElMessage, ElTooltip } from 'element-plus'
@@ -7,7 +8,6 @@ import 'element-plus/es/components/card/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/tooltip/style/css'
-import { request } from '../api.js'
 import { can } from '../session.js'
 import { nullable } from '../form.js'
 import RequestError from '../components/RequestError.vue'
@@ -32,7 +32,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await request('/admin/home/profile')
+    const result = await profileApi.getProfile()
     revision.value = result.revision
     if (result.data) {
       const data = result.data
@@ -60,20 +60,16 @@ async function save() {
   }
   saving.value = true
   try {
-    const result = await request('/admin/home/profile', {
-      method: 'PUT',
-      revision: revision.value,
-      body: {
-        nickname: form.nickname,
-        tagline: form.tagline,
-        description: nullable(form.description),
-        avatar: nullable(form.avatar),
-        website: nullable(form.website),
-        publicEmail: nullable(form.publicEmail),
-        githubUrl: nullable(form.githubUrl),
-        location: nullable(form.location),
-      },
-    })
+    const result = await profileApi.saveProfile({
+      nickname: form.nickname,
+      tagline: form.tagline,
+      description: nullable(form.description),
+      avatar: nullable(form.avatar),
+      website: nullable(form.website),
+      publicEmail: nullable(form.publicEmail),
+      githubUrl: nullable(form.githubUrl),
+      location: nullable(form.location),
+    }, revision.value)
     revision.value = result.revision
     ElMessage.success('站长资料已保存')
   } catch (failure) {

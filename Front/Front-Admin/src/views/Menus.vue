@@ -1,4 +1,7 @@
 <script setup>
+import * as permissionApi from '../api/permission.js'
+import * as menuApi from '../api/menu.js'
+import * as authApi from '../api/auth.js'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
 import {
   ElButton,
@@ -30,8 +33,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { getOptions, request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can, session } from '../session.js'
 import { flattenMenus, pageRegistry } from '../navigation.js'
 import { nullable } from '../form.js'
@@ -96,13 +98,13 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await request('/admin/menus')
+    const result = await menuApi.getMenus()
     if (!Array.isArray(result.data)) {
       throw new Error('菜单加载异常，请刷新页面后重试；仍失败时请联系管理员。')
     }
     rows.value = result.data
     if (can('sys:permission:query')) {
-      permissions.value = await getOptions('/admin/permissions')
+      permissions.value = await permissionApi.getOptionsList()
     }
   } catch (failure) {
     error.value = failure.message
@@ -149,7 +151,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/menus/${row.menuId}`, { signal: controller.signal })
+    const result = await menuApi.getDetail(row.menuId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -226,16 +228,12 @@ async function save() {
       body.status = form.status
       body.menuCode = form.menuCode
     }
-    const saved = await request(id.value ? `/admin/menus/${id.value}` : '/admin/menus', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await menuApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/menus', 'menuId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(menuApi.resource, 'menuId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -261,8 +259,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/menus', 'menuId', [row])
-    await request('/admin/menus/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(menuApi.resource, 'menuId', [row])
+    await menuApi.deleteBatch(payload)
     ElMessage.success('菜单已删除')
     load()
   } catch (failure) {
@@ -284,7 +282,7 @@ function sortSiblings(row) {
 async function reloadSortedMenus() {
   await Promise.all([
     load(),
-    request('/admin/me/menus').then(({ data }) => {
+    authApi.getMenus().then(({ data }) => {
       if (Array.isArray(data)) {
         session.menus = data
       }
@@ -295,8 +293,8 @@ const batchActions = computed(() => {
   const actions = []
   if (can('sys:menu:update')) {
     actions.push(
-      { label: '批量启用', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量禁用', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      { label: '批量启用', type: 'success', ...batchStatus, body: { status: 1 } },
+      { label: '批量禁用', type: 'warning', ...batchStatus, body: { status: 0 } },
     )
   }
   if (can('sys:menu:delete')) {
@@ -333,7 +331,7 @@ const batchActions = computed(() => {
           <ManualOrder
             v-if="can('sys:menu:update')"
             ref="manualOrder"
-            resource="/admin/menus"
+            :resource="menuApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="reloadSortedMenus"
           />
@@ -341,7 +339,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/menus" id-key="menuId"
+        ref="batch" :resource="menuApi.resource" id-key="menuId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />

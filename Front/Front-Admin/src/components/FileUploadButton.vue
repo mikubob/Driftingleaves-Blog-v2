@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { ElButton } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
-import { fileAccept } from '../fileUpload.js'
+import { fileAccept } from '../api/file.js'
 
 /** 选择单个指定类型的文件，同一个文件可以重新选择。 */
 defineProps({ kind: { type: String, required: true }, disabled: Boolean, loading: Boolean })

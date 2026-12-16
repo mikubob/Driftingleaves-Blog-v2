@@ -1,4 +1,5 @@
 <script setup>
+import * as userApi from '../api/user.js'
 import { ElDescriptionsItem } from 'element-plus'
 import 'element-plus/es/components/descriptions-item/style/css'
 import { formatTime } from '../format.js'
@@ -14,7 +15,7 @@ defineEmits(['close'])
 
 <template>
   <ResourceDetail
-    :path="`/admin/users/${userId}`"
+    :path="`${userApi.resource}/${userId}`"
     title="用户详情"
     width="680px"
     label-width="120px"

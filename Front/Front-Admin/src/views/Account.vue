@@ -1,4 +1,5 @@
 <script setup>
+import * as authApi from '../api/auth.js'
 import AccountEmailField from '../components/AccountEmailField.vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
@@ -9,7 +10,6 @@ import 'element-plus/es/components/empty/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { request } from '../api.js'
 import { session, sessionRevoked } from '../session.js'
 import { nullable, validatePassword } from '../form.js'
 import { useOAuthBinding } from '../shared/useOAuthBinding.js'
@@ -24,7 +24,7 @@ const bindings = ref([])
 const providers = ref([])
 const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async () => {
   ElMessage.success('第三方账号已绑定')
-  bindings.value = (await request('/admin/me/oauth-bindings')).data
+  bindings.value = (await authApi.getBindings()).data
 })
 const form = reactive({ nickname: '', email: '', emailCode: '', avatar: '', intro: '' })
 const password = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
@@ -34,9 +34,9 @@ async function load() {
   error.value = ''
   try {
     const [me, bindingResult, providerResult] = await Promise.all([
-      request('/admin/me'),
-      request('/admin/me/oauth-bindings'),
-      request('/admin/auth/oauth/providers'),
+      authApi.getCurrentUser(),
+      authApi.getBindings(),
+      authApi.getProviders(),
     ])
     session.user = me.data
     revision.value = me.revision
@@ -62,17 +62,13 @@ async function saveProfile() {
   }
   saving.value = true
   try {
-    const result = await request('/admin/me/profile', {
-      method: 'PATCH',
-      revision: revision.value,
-      body: {
-        nickname: form.nickname,
-        email: nullable(form.email),
-        emailCode: form.emailCode || undefined,
-        avatar: nullable(form.avatar),
-        intro: nullable(form.intro),
-      },
-    })
+    const result = await authApi.updateProfile({
+      nickname: form.nickname,
+      email: nullable(form.email),
+      emailCode: form.emailCode || undefined,
+      avatar: nullable(form.avatar),
+      intro: nullable(form.intro),
+    }, revision.value)
     session.user = result.data
     revision.value = result.revision
     form.email = result.data.email || ''
@@ -110,7 +106,7 @@ async function changePassword(clear = false) {
     if (!clear && session.user.hasPassword) {
       body.currentPassword = password.currentPassword
     }
-    await request('/admin/me/password', { method: clear ? 'DELETE' : 'PUT', body })
+    await authApi.changePassword(clear, body)
     Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })
     sessionRevoked()
     ElMessage.success('安全设置已更新，请重新登录')
@@ -133,7 +129,7 @@ async function unbind(source) {
   }
   saving.value = true
   try {
-    await request(`/admin/me/oauth-bindings/${encodeURIComponent(source)}`, { method: 'DELETE' })
+    await authApi.unbind(source)
     sessionRevoked()
     ElMessage.success('已解除绑定，请重新登录')
   } catch (failure) {
@@ -173,7 +169,7 @@ onBeforeUnmount(() => {
             v-model="form.email"
             v-model:code="form.emailCode"
             :current-email="session.user?.email || ''"
-            code-path="/admin/me/email-change-code"
+            :code-path="authApi.emailCodePath"
             :disabled="saving"
           />
           <DisplayImageField

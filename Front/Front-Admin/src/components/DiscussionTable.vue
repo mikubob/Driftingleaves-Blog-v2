@@ -1,4 +1,6 @@
 <script setup>
+import * as commentApi from '../api/comment.js'
+import * as messageApi from '../api/message.js'
 import { ElCard, ElTable, ElTableColumn } from 'element-plus'
 import 'element-plus/es/components/card/style/css'
 import 'element-plus/es/components/table/style/css'
@@ -24,7 +26,7 @@ const table = ref(null)
 const isMessage = computed(() => props.kind === 'message')
 const label = computed(() => isMessage.value ? '留言' : '评论')
 const idKey = computed(() => isMessage.value ? 'messageId' : 'commentId')
-const resource = computed(() => isMessage.value ? '/admin/messages' : '/admin/comments')
+const resource = computed(() => isMessage.value ? messageApi.resource : commentApi.resource)
 const disabled = computed(() => loading.value || props.busy || !!batch.value?.busy)
 defineExpose({ disabled })
 </script>

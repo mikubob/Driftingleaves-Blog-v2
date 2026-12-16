@@ -4,7 +4,7 @@ import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/descriptions/style/css'
 import 'element-plus/es/components/dialog/style/css'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { request } from '../api.js'
+import { request } from '../utils/request.js'
 import RequestError from './RequestError.vue'
 
 /** 加载资源详情并显示弹窗，调用方提供展示字段。 */

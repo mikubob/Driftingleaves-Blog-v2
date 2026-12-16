@@ -71,7 +71,8 @@ public final class EmailTemplateUtils {
      */
     private static String button(String text, String url) {
         return """
-                <a href="%s" style="display:inline-block;padding:12px 28px;background:#333;border-radius:6px;color:#fff;font-size:16px;text-decoration:none;">%s</a>
+                <a href="%s" style="display:inline-block;padding:12px 28px;background:#333;\
+                border-radius:6px;color:#fff;font-size:16px;text-decoration:none;">%s</a>
                 """.formatted(EscapeUtil.escapeHtml4(url), EscapeUtil.escapeHtml4(text));
     }
 
@@ -90,7 +91,8 @@ public final class EmailTemplateUtils {
                 <body style="margin:0;padding:0;background:#f5f5f5;font-family:'PingFang SC','Microsoft YaHei',Arial,sans-serif;">
                     <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;">
                         <tr><td align="center" style="padding:40px 16px;">
-                            <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);">
+                            <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:600px;\
+                background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);">
                                 <tr><td align="center" style="padding:28px 20px;background:#333;">
                                     <h1 style="margin:0;color:#fff;font-size:24px;font-weight:500;">DriftingLeaves</h1>
                                     <p style="margin:12px 0 0;color:#bbb;font-size:14px;">—— %s ——</p>

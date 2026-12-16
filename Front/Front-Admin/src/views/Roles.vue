@@ -1,4 +1,7 @@
 <script setup>
+import * as permissionApi from '../api/permission.js'
+import * as roleApi from '../api/role.js'
+import * as menuApi from '../api/menu.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed } from 'vue'
 import {
@@ -31,8 +34,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { getOptions, request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { flattenMenus } from '../navigation.js'
 import { nullable } from '../form.js'
@@ -48,7 +50,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/roles',
+  roleApi.resource,
   { keyword: '', status: '' },
 )
 const dialog = ref(false)
@@ -93,7 +95,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/roles/${row.roleId}`, { signal: controller.signal })
+    const result = await roleApi.getDetail(row.roleId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -129,16 +131,12 @@ async function save() {
       body.status = form.status
       body.roleCode = form.roleCode
     }
-    const saved = await request(id.value ? `/admin/roles/${id.value}` : '/admin/roles', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await roleApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/roles', 'roleId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(roleApi.resource, 'roleId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -159,9 +157,9 @@ async function grant(row) {
   editController = controller
   try {
     const [current, dictionary, menuResult] = await Promise.all([
-      request(`/admin/roles/${row.roleId}`, { signal: controller.signal }),
-      getOptions('/admin/permissions', {}, controller.signal),
-      request('/admin/menus', { signal: controller.signal }),
+      roleApi.getDetail(row.roleId, controller.signal),
+      permissionApi.getOptionsList(controller.signal),
+      menuApi.getMenus(controller.signal),
     ])
     if (controller.signal.aborted) {
       return
@@ -184,11 +182,10 @@ async function grant(row) {
 async function saveGrants() {
   saving.value = true
   try {
-    await request(`/admin/roles/${id.value}/grants`, {
-      method: 'PUT',
-      revision: revision.value,
-      body: { permissionIds: [...permissionIds.value], menuIds: [...menuIds.value] },
-    })
+    await roleApi.updateGrants(id.value, {
+      permissionIds: [...permissionIds.value],
+      menuIds: [...menuIds.value],
+    }, revision.value)
     grantsDialog.value = false
     ElMessage.success('角色授权已更新，受影响会话需重新登录')
     load()
@@ -210,8 +207,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/roles', 'roleId', [row])
-    await request('/admin/roles/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(roleApi.resource, 'roleId', [row])
+    await roleApi.deleteBatch(payload)
     ElMessage.success('角色已删除')
     load()
   } catch (failure) {
@@ -233,10 +230,10 @@ const batchActions = computed(() => {
   if (can('sys:role:update')) {
     actions.push(
       {
-        label: '批量启用', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+        label: '批量启用', type: 'success', ...batchStatus, body: { status: 1 },
       },
       {
-        label: '批量禁用', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。',
+        label: '批量禁用', type: 'warning', ...batchStatus, body: { status: 0 }, warning: '状态变化，相关用户的会话将被撤销，必须保留至少一个有效管理员。',
       },
     )
   }
@@ -299,7 +296,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/roles" id-key="roleId"
+        ref="batch" :resource="roleApi.resource" id-key="roleId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
         :selectable="row => !['admin', 'author', 'member'].includes(row.roleCode)"

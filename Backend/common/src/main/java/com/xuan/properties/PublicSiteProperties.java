@@ -102,7 +102,10 @@ public class PublicSiteProperties {
             if (originOf(value).equals(sourceOrigin)
                     && (StrUtil.isEmpty(prefix) || path.equals(prefix) || path.startsWith(prefix + "/"))) {
                 if (prefix.length() == longest) {
-                    throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.OVERLAPPING_SITE_ROUTES);
+                    throw new BusinessException(
+                            HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                            ErrorCode.SERVICE_UNAVAILABLE,
+                            SiteMessages.OVERLAPPING_SITE_ROUTES);
                 }
                 if (prefix.length() > longest) {
                     longest = prefix.length();

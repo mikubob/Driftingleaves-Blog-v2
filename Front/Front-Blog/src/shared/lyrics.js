@@ -1,3 +1,16 @@
+import axios from 'axios'
+
+const MAX_LYRIC_BYTES = 1024 * 1024
+
+/** 外部歌词读取实例，使用 fetch 适配器确保匿名读取并支持流式限制体积。 */
+export const lyricsHttp = axios.create({
+  adapter: 'fetch',
+  withCredentials: false,
+  responseType: 'stream',
+  validateStatus: () => true,
+  fetchOptions: { cache: 'no-store' },
+})
+
 /** 解析歌词，将 LRC/JSON 转为秒数和文本，TXT 保留全文，不按 HTML 显示。 */
 export function parseLyrics(source, type) {
   const text = source.replace(/^\uFEFF/, '')
@@ -38,13 +51,28 @@ export function parseLyrics(source, type) {
   return lines.sort((left, right) => left.time - right.time)
 }
 
-/** 外部歌词同样限 1 MiB，直接匿名读取；切歌或关闭面板时调用方取消请求。 */
+/** 外部歌词同样限 1 MiB，直接匿名流式读取；切歌或关闭面板时调用方取消请求。 */
 export async function loadLyrics(url, type, signal) {
-  const response = await fetch(url, { signal, credentials: 'omit', cache: 'no-store' })
-  if (!response.ok || !response.body) {
-    throw new Error(`歌词读取失败（HTTP ${response.status}）。`)
+  let response
+  try {
+    response = await lyricsHttp.get(url, { signal })
+  } catch (error) {
+    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
+      throw new DOMException(error.message, 'AbortError')
+    }
+    throw error
   }
-  const reader = response.body.getReader()
+
+  const { status, data } = response
+  if (status < 200 || status >= 300 || !data || typeof data.getReader !== 'function') {
+    if (data && typeof data.cancel === 'function') {
+      await data.cancel().catch(() => {})
+    }
+    throw new Error(`歌词读取失败（HTTP ${status}）。`)
+  }
+
+  // 逐块累计字节并在超限时立即取消流，避免大文件完整进入内存。
+  const reader = data.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let bytes = 0
   let text = ''
@@ -55,14 +83,14 @@ export async function loadLyrics(url, type, signal) {
         break
       }
       bytes += chunk.value.byteLength
-      if (bytes > 1024 * 1024) {
+      if (bytes > MAX_LYRIC_BYTES) {
         throw new Error('歌词超过 1 MiB。')
       }
       text += decoder.decode(chunk.value, { stream: true })
     }
     text += decoder.decode()
   } finally {
-    await reader.cancel()
+    await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
   return parseLyrics(text, type)

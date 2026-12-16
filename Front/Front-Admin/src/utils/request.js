@@ -1,7 +1,15 @@
-import { reportRequestFailure } from './shared/requestFailure.mjs'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha } from './shared/captcha.mjs'
+import axios, { AxiosHeaders } from 'axios'
+import { reportRequestFailure } from '../shared/requestFailure.mjs'
+import { isCaptchaId, setCaptchaHeaders, validateCaptcha } from '../shared/captcha.mjs'
 
 export const apiRoot = '/api/v1'
+export const http = axios.create({
+  baseURL: apiRoot,
+  timeout: 300000,
+  withCredentials: true,
+  headers: { Accept: 'application/json' },
+})
+
 let sessionVersion = 0
 let sessionUserId = () => null
 let onExpired = () => {}
@@ -65,47 +73,16 @@ function validateNumbers(value, key = '') {
   }
 }
 
-/** 发送上传表单，按浏览器报告的请求体字节数更新进度。 */
-function sendUpload(url, { method, headers, body, signal, onUploadProgress }) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason)
-      return
-    }
-
-    const xhr = new XMLHttpRequest()
-    xhr.upload.addEventListener('progress', ({ lengthComputable, loaded, total }) => {
-      if (lengthComputable && total > 0) {
-        onUploadProgress(Math.floor(loaded / total * 100))
-      }
-    })
-    xhr.open(method, url)
-    for (const [name, value] of headers) {
-      xhr.setRequestHeader(name, value)
-    }
-    xhr.addEventListener('load', () => {
-      resolve({
-        status: xhr.status,
-        ok: xhr.status >= 200 && xhr.status < 300,
-        headers: { get: (name) => xhr.getResponseHeader(name) },
-        json: () => JSON.parse(xhr.responseText),
-      })
-    })
-    xhr.addEventListener('error', () => reject(new TypeError('上传请求连接失败。')))
-    xhr.addEventListener('abort', () => reject(signal?.reason ?? new DOMException('上传已取消。', 'AbortError')))
-    const abort = () => xhr.abort()
-    xhr.addEventListener('loadend', () => signal?.removeEventListener('abort', abort))
-    xhr.send(body)
-    signal?.addEventListener('abort', abort, { once: true })
-  })
-}
-
 /** 发送后台请求，统一处理登录状态、Result 响应、版本和限流提示；失败后不自动重试。 */
 export async function request(path, {
   body, revision, captcha, expectedUserId = sessionUserId(), blob = false, rateLimitInForm = false,
   fatalFailure = false, onUploadProgress, ...options
 } = {}) {
-  const headers = new Headers({ Accept: blob ? '*/*' : 'application/json' })
+  // 1. 校验验证码和编辑版本，带上发起请求时的账号。
+  const headers = new AxiosHeaders({ 'Cache-Control': 'no-cache' })
+  if (blob) {
+    headers.set('Accept', '*/*')
+  }
   setCaptchaHeaders(headers, captcha)
   if (expectedUserId) {
     headers.set('X-Expected-User-Id', expectedUserId)
@@ -121,27 +98,39 @@ export async function request(path, {
     headers.set('Content-Type', 'application/json')
   }
 
+  // 2. 让浏览器生成上传表单的分隔符，未知总字节数时保留未定进度。
+  const config = {
+    ...options,
+    headers,
+    data: body,
+    responseType: blob ? 'blob' : 'json',
+    validateStatus: () => true,
+  }
+  if (onUploadProgress) {
+    config.onUploadProgress = ({ loaded, total }) => {
+      if (total > 0) {
+        onUploadProgress(Math.min(100, Math.floor((loaded / total) * 100)))
+      }
+    }
+  }
+
   const requestSessionVersion = sessionVersion
-  const url = `${apiRoot}${path}`
   let response
   try {
-    if (multipart && onUploadProgress) {
-      response = await sendUpload(url, { ...options, headers, body, onUploadProgress })
-    } else {
-      response = await fetch(url, {
-        ...options,
-        headers,
-        body: body === undefined || multipart ? body : JSON.stringify(body),
-        cache: 'no-store',
-        credentials: 'same-origin',
-      })
-    }
+    response = await http.request(path, config)
   } catch (error) {
+    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
+      const reason = options.signal?.reason
+      throw reason?.name === 'AbortError' ? reason : new DOMException('请求已取消。', 'AbortError')
+    }
     if (error.name === 'AbortError') {
       throw error
     }
     throw reportRequestFailure(new Error('无法连接服务器，请检查网络后重试。'), path, { fatal: fatalFailure })
   }
+
+  // 3. 先处理限流和下载成功，再按业务响应检查错误。
+  const ok = response.status >= 200 && response.status < 300
   if (response.status === 429) {
     const seconds = response.headers.get('Retry-After')
     const message = /^\d+$/.test(seconds || '')
@@ -151,39 +140,43 @@ export async function request(path, {
     error.retryAfter = Number(seconds) || 60
     throw rateLimitInForm ? error : reportRequestFailure(error, path, { fatal: fatalFailure })
   }
-  if (blob && response.ok) {
-    const file = await response.blob()
+  if (blob && ok) {
+    const file = response.data
     if (!['image/png', 'image/jpeg', 'image/webp', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/flac',
       'text/plain', 'application/json'].includes(file.type.split(';')[0])) {
       throw new Error('暂时无法读取此文件，请重新选择文件后重试。')
     }
     return { data: file }
   }
-  let result
-  try {
-    result = await response.json()
-  } catch (failure) {
-    if (failure.name === 'AbortError') {
-      throw failure
+  let result = response.data
+  if (result instanceof Blob) {
+    // 下载失败时，服务端的 JSON 错误也会被浏览器包装成 Blob。
+    const text = await result.text()
+    try {
+      result = JSON.parse(text)
+    } catch {
+      result = null
     }
+  }
+  if (!result || Object.getPrototypeOf(result) !== Object.prototype || !Object.keys(result).length) {
     const error = new Error(`服务器返回异常（HTTP ${response.status}）。`)
-    throw response.ok || response.status >= 500
+    throw ok || response.status >= 500
       ? reportRequestFailure(error, path, { fatal: fatalFailure })
       : error
   }
-  if (!response.ok || result?.code !== 'OK') {
+  if (!ok || result.code !== 'OK') {
     let message =
-      typeof result?.msg === 'string' ? result.msg : `请求失败（HTTP ${response.status}）。`
-    const errors = Array.isArray(result?.errors)
+      typeof result.msg === 'string' ? result.msg : `请求失败（HTTP ${response.status}）。`
+    const errors = Array.isArray(result.errors)
       ? result.errors.filter(
           (item) => typeof item?.field === 'string' && typeof item.message === 'string',
         )
       : []
-    if (response.status === 401 && result?.code === 'UNAUTHENTICATED'
+    if (response.status === 401 && result.code === 'UNAUTHENTICATED'
       && requestSessionVersion === sessionVersion) {
       onExpired()
     }
-    if (response.status === 409 && result?.code === 'SESSION_ACCOUNT_CHANGED'
+    if (response.status === 409 && result.code === 'SESSION_ACCOUNT_CHANGED'
       && requestSessionVersion === sessionVersion) {
       onAccountChanged()
     }
@@ -193,8 +186,8 @@ export async function request(path, {
     if (response.status === 428) {
       message = '缺少编辑版本，请重新加载详情后操作。'
     }
-    const error = new ApiError(message, response.status, result?.code, errors)
-    throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED'
+    const error = new ApiError(message, response.status, result.code, errors)
+    throw response.status >= 500 || result.code === 'ACCESS_BLOCKED'
       ? reportRequestFailure(error, path, { fatal: fatalFailure })
       : error
   }
@@ -205,7 +198,7 @@ export async function request(path, {
     validateCaptcha(result.data)
   }
   validateNumbers(result.data)
-  return { data: result.data, revision: response.headers.get('X-Revision') }
+  return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
 }
 
 /** 只发送非空筛选条件，保留数字 0 和字符串 ID。 */

@@ -1,4 +1,5 @@
 <script setup>
+import * as logApi from '../api/log.js'
 import { onMounted, ref, computed } from 'vue'
 import {
   ElButton,
@@ -28,7 +29,6 @@ import 'element-plus/es/components/option/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -41,7 +41,7 @@ import AdminBadge from '../components/AdminBadge.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/operation-logs',
+  logApi.resource,
   {
     userId: '',
     operationType: '',
@@ -91,7 +91,7 @@ async function loadOperationTypes() {
   typesLoading.value = true
   typesError.value = ''
   try {
-    const { data } = await request('/admin/operation-logs/types')
+    const { data } = await logApi.getTypes()
     if (!Array.isArray(data)) {
       throw new Error('操作类型响应格式无效')
     }
@@ -110,7 +110,7 @@ function operationLabel(row) {
 
 async function view(row) {
   try {
-    detail.value = (await request(`/admin/operation-logs/${row.logId}`)).data
+    detail.value = (await logApi.getDetail(row.logId)).data
     visible.value = true
   } catch (failure) {
     ElMessage.error(failure.message)
@@ -129,7 +129,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    await request('/admin/operation-logs/batch-delete', { method: 'POST', body: { ids: [row.logId] } })
+    await logApi.deleteBatch({ ids: [row.logId] })
     ElMessage.success('记录已删除')
     load()
   } catch (failure) {
@@ -239,7 +239,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/operation-logs" id-key="logId"
+        ref="batch" :resource="logApi.resource" id-key="logId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />

@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
 
@@ -23,11 +24,7 @@ onBeforeUnmount(() => dialog.value.close())
 async function saveImage() {
   saving.value = true
   try {
-    const response = await fetch(props.src)
-    if (!response.ok) {
-      throw new Error(`下载失败（HTTP ${response.status}）`)
-    }
-    const blob = await response.blob()
+    const { data: blob } = await axios.get(props.src, { responseType: 'blob' })
     let extension = blob.type.startsWith('image/') ? blob.type.slice(6).split('+')[0] : ''
     if (extension === 'jpeg') {
       extension = 'jpg'

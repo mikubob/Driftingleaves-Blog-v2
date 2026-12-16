@@ -5,17 +5,13 @@ import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 
-/**
- * 校验上传用途与文件类型是否匹配，未指定用途时按文件类型选择默认值。
- */
+/** 根据文件类型确定上传用途。 */
 public final class FileUploadUsagePolicy {
 
     private FileUploadUsagePolicy() {
     }
 
-    /**
-     * 返回可保存的用途，拒绝未知用途和类型不匹配的用途。
-     */
+    /** 校验指定用途是否与文件类型匹配，未指定时返回该类型的默认用途。 */
     public static String resolve(String usage, String mimeType) {
         String defaultUsage;
         if (mimeType.startsWith("image/")) {

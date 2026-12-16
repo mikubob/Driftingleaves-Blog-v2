@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '../api.js'
+import { confirmSubscription, unsubscribeByTicket } from '../api/subscription.js'
 import { can, session } from '../session.js'
 import AuthForm from '../components/AuthForm.vue'
 const route = useRoute()
@@ -18,9 +18,8 @@ const done = ref(false)
 async function submit() {
   busy.value = true
   try {
-    await request(confirm ? '/blog/me/rss-subscription/confirm' : '/blog/rss-subscriptions/unsubscribe', {
-      method: 'POST', body: { ticket },
-    })
+    const submit = confirm ? confirmSubscription : unsubscribeByTicket
+    await submit(ticket)
     done.value = true
     ticket = null
   } catch (failure) {

@@ -1,10 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { getCaptcha } from '../api/auth.js'
 
-/** 通过调用方提供的请求入口加载验证码，支持图形和算术题。 */
+/** 按表单类型加载图形或算术验证码。 */
 const props = defineProps({
-  request: { type: Function, required: true },
-  endpoint: { type: String, required: true },
   disabled: Boolean,
   arithmetic: Boolean,
 })
@@ -28,10 +27,7 @@ async function refresh() {
   loading.value = true
   controller = new AbortController()
   try {
-    const { data } = await props.request(props.endpoint, {
-      signal: controller.signal,
-      rateLimitInForm: !props.arithmetic,
-    })
+    const { data } = await getCaptcha(props.arithmetic, controller.signal)
     challenge.value = data
   } catch (failure) {
     if (failure.name !== 'AbortError') {

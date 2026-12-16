@@ -1,4 +1,5 @@
 <script setup>
+import * as subscriptionApi from '../api/subscription.js'
 import { onMounted, ref, computed } from 'vue'
 import {
   ElButton,
@@ -22,8 +23,7 @@ import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch } from '../batch.js'
+import { prepareBatch, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { useList } from '../composables/useList.js'
@@ -36,7 +36,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/rss-subscriptions',
+  subscriptionApi.resource,
   { email: '', userId: '', status: '' },
 )
 const busy = ref(false)
@@ -45,7 +45,7 @@ const visible = ref(false)
 
 async function view(row) {
   try {
-    detail.value = (await request(`/admin/rss-subscriptions/${row.subscriptionId}`)).data
+    detail.value = (await subscriptionApi.getDetail(row.subscriptionId)).data
     visible.value = true
   } catch (failure) {
     ElMessage.error(failure.message)
@@ -64,11 +64,8 @@ async function change(row, status) {
   }
   busy.value = true
   try {
-    const payload = await prepareBatch('/admin/rss-subscriptions', 'subscriptionId', [row])
-    await request('/admin/rss-subscriptions/batch-status', {
-      method: 'PUT',
-      body: { ...payload, status },
-    })
+    const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
+    await subscriptionApi.updateStatus({ ...payload, status })
     ElMessage.success('订阅状态已更新')
     load()
   } catch (failure) {
@@ -89,8 +86,8 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    const payload = await prepareBatch('/admin/rss-subscriptions', 'subscriptionId', [row])
-    await request('/admin/rss-subscriptions/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
+    await subscriptionApi.deleteBatch(payload)
     ElMessage.success('订阅已删除')
     load()
   } catch (failure) {
@@ -115,8 +112,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量激活',
       type: 'success',
-      path: 'batch-status',
-      method: 'PUT',
+      ...batchStatus,
       body: { status: 1 },
       warning: '仅激活邮箱已验证且所属账号启用的订阅，不会跳过邮箱验证。',
     })
@@ -125,8 +121,7 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量退订',
       type: 'warning',
-      path: 'batch-status',
-      method: 'PUT',
+      ...batchStatus,
       body: { status: 2 },
     })
   }
@@ -193,7 +188,7 @@ const batchActions = computed(() => {
         </el-button>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/rss-subscriptions" id-key="subscriptionId"
+        ref="batch" :resource="subscriptionApi.resource" id-key="subscriptionId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || busy || !!error" @completed="load()"
       />

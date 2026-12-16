@@ -3,7 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { getPage, isWebUrl, request } from '../api.js'
+import { isWebUrl } from '../utils/request.js'
+import {
+  getCurrentUser, getActivityPage, requestEmailChangeCode, updateProfile, updatePassword,
+} from '../api/account.js'
+import { setArticleLike } from '../api/article.js'
+import { deleteDiscussion } from '../api/discussion.js'
 import { validatePassword } from '../shared/form.js'
 import { useEmailCodeCooldown } from '../shared/useEmailCodeCooldown.js'
 import { can, logout, session, sessionRevoked } from '../session.js'
@@ -72,7 +77,7 @@ const me = useResource(() => session.user?.userId, async (signal) => {
   if (!session.user) {
     return null
   }
-  const result = await request('/blog/me', { signal })
+  const result = await getCurrentUser({ signal })
   Object.assign(form, {
     nickname: result.data.nickname,
     email: result.data.email || '',
@@ -89,9 +94,9 @@ const summaryCounts = useResource(() => session.user?.userId, async (signal) => 
     return null
   }
   const [likes, comments, messages] = await Promise.all([
-    getPage('/blog/me/liked-articles', { page: 1, pageSize: 1 }, signal),
-    getPage('/blog/me/comments', { page: 1, pageSize: 1 }, signal),
-    getPage('/blog/me/messages', { page: 1, pageSize: 1 }, signal),
+    getActivityPage('liked-articles', { page: 1, pageSize: 1 }, signal),
+    getActivityPage('comments', { page: 1, pageSize: 1 }, signal),
+    getActivityPage('messages', { page: 1, pageSize: 1 }, signal),
   ])
   return {
     'liked-articles': likes.total ?? '0',
@@ -111,7 +116,7 @@ const activity = useResource(
     if (tab.value !== 'liked-articles' && statusFilter.value !== null) {
       query.status = statusFilter.value
     }
-    return getPage(`/blog/me/${tab.value}`, query, signal)
+    return getActivityPage(tab.value, query, signal)
   }
 )
 
@@ -203,11 +208,7 @@ async function sendEmailChangeCode() {
   }
   sendingEmailCode.value = true
   try {
-    await request('/blog/me/email-change-code', {
-      method: 'POST',
-      body: { email: normalizedEmail.value },
-      rateLimitInForm: true,
-    })
+    await requestEmailChangeCode(normalizedEmail.value)
     startCooldown()
     form.emailCode = ''
     ElMessage.success('验证码已发送到新邮箱。')
@@ -237,14 +238,11 @@ async function saveProfile() {
   }
   busy.value = true
   try {
-    const result = await request('/blog/me/profile', {
-      method: 'PATCH', revision: me.data.revision,
-      body: {
-        nickname: form.nickname.trim(), email: form.email.trim() || null,
-        emailCode: needsEmailCode.value ? form.emailCode : undefined,
-        avatar: form.avatar || null, intro: form.intro || null,
-      },
-    })
+    const result = await updateProfile({
+      nickname: form.nickname.trim(), email: form.email.trim() || null,
+      emailCode: needsEmailCode.value ? form.emailCode : undefined,
+      avatar: form.avatar || null, intro: form.intro || null,
+    }, me.data.revision)
     session.user = result.data
     me.data = result
     closeSheets()
@@ -268,7 +266,7 @@ async function changePassword() {
     if (session.user.hasPassword) {
       body.currentPassword = password.current
     }
-    await request('/blog/me/password', { method: 'PUT', body })
+    await updatePassword(body)
     password.current = ''
     password.next = ''
     closeSheets()
@@ -284,12 +282,13 @@ async function changePassword() {
 /** 取消喜欢或删除本人评论、留言，并同步刷新列表与总数。 */
 async function remove() {
   const item = deleting.value
-  const path = tab.value === 'liked-articles'
-    ? `/blog/articles/${item.article.articleId}/like`
-    : `/blog/me/${tab.value}/${item.commentId || item.messageId}`
   busy.value = true
   try {
-    await request(path, { method: 'DELETE' })
+    if (tab.value === 'liked-articles') {
+      await setArticleLike(item.article.articleId, false)
+    } else {
+      await deleteDiscussion(tab.value, item.commentId || item.messageId)
+    }
     deleting.value = null
     await Promise.all([activity.reload(), summaryCounts.reload()])
   } catch (failure) {

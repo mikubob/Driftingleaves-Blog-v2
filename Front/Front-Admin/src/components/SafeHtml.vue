@@ -1,6 +1,6 @@
 <script setup>
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { getImage } from '../api.js'
+import { getImage } from '../utils/request.js'
 import highlighter from 'highlight.js/lib/common'
 import { enhanceHtml } from '../shared/enhanceHtml.mjs'
 import '../shared/reading-content.css'

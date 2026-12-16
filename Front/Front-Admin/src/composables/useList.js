@@ -1,5 +1,5 @@
 import { onScopeDispose, reactive, ref } from 'vue'
-import { getPage } from '../api.js'
+import { getPage } from '../utils/request.js'
 
 /** 管理列表共用分页和请求取消，业务筛选与操作留在各页面。 */
 export function useList(path, initialFilters = {}, initialPageSize = 10) {

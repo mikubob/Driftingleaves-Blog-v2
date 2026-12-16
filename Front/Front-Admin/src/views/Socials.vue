@@ -1,4 +1,5 @@
 <script setup>
+import * as socialApi from '../api/social.js'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
@@ -26,8 +27,7 @@ import 'element-plus/es/components/message-box/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -43,7 +43,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/home/social-links',
+  socialApi.resource,
   { keyword: '', status: '' },
 )
 const dialog = ref(false)
@@ -58,7 +58,7 @@ async function edit(row) {
   try {
     id.value = row?.socialId || ''
     if (row) {
-      const result = await request(`/admin/home/social-links/${row.socialId}`)
+      const result = await socialApi.getDetail(row.socialId)
       revision.value = result.revision
       const data = result.data
       initialStatus.value = data.status
@@ -95,16 +95,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/home/social-links/${id.value}` : '/admin/home/social-links', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await socialApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/home/social-links', 'socialId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(socialApi.resource, 'socialId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -129,8 +125,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/home/social-links', 'socialId', [row])
-    await request('/admin/home/social-links/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(socialApi.resource, 'socialId', [row])
+    await socialApi.deleteBatch(payload)
     ElMessage.success('社交链接已删除')
     load()
   } catch (failure) {
@@ -152,8 +148,8 @@ const batchActions = computed(() => {
   const actions = []
   if (can('home:social:update', true)) {
     actions.push(
-      { label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 } },
-      { label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 } },
+      { label: '批量展示', type: 'success', ...batchStatus, body: { status: 1 } },
+      { label: '批量隐藏', type: 'warning', ...batchStatus, body: { status: 0 } },
     )
   }
   if (can('home:social:delete', true)) {
@@ -212,7 +208,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('home:social:update', true)"
-            resource="/admin/home/social-links"
+            :resource="socialApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -222,7 +218,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/home/social-links" id-key="socialId"
+        ref="batch" :resource="socialApi.resource" id-key="socialId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />

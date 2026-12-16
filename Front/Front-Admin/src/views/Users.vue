@@ -1,4 +1,6 @@
 <script setup>
+import * as userApi from '../api/user.js'
+import * as roleApi from '../api/role.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import AccountEmailField from '../components/AccountEmailField.vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
@@ -28,9 +30,8 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { getOptions, request } from '../api.js'
 import { can } from '../session.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchEnable, batchDisable } from '../batch.js'
 import { formatTime } from '../format.js'
 import { nullable, validatePassword } from '../form.js'
 import { useList } from '../composables/useList.js'
@@ -44,7 +45,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/users',
+  userApi.resource,
   { keyword: '', status: '', roleId: '' },
 )
 const batch = ref(null)
@@ -55,10 +56,10 @@ const batchActions = computed(() => {
   if (can('sys:user:update')) {
     actions.push(
       {
-        label: '批量启用', type: 'success', path: 'batch-enable', method: 'PUT', targetStatus: 1,
+        label: '批量启用', type: 'success', ...batchEnable, targetStatus: 1,
       },
       {
-        label: '批量禁用', type: 'warning', path: 'batch-disable', method: 'PUT', targetStatus: 0,
+        label: '批量禁用', type: 'warning', ...batchDisable, targetStatus: 0,
         warning: '将撤销目标账号的全部会话，必须保留至少一个有效管理员。',
       },
     )
@@ -128,7 +129,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/users/${row.userId}`, { signal: controller.signal })
+    const result = await userApi.getDetail(row.userId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -177,11 +178,7 @@ async function save() {
     } else if (form.emailCode) {
       body.emailCode = form.emailCode
     }
-    const saved = await request(id.value ? `/admin/users/${id.value}` : '/admin/users', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await userApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
@@ -190,7 +187,7 @@ async function save() {
     form.emailCode = ''
     if (id.value && form.status !== initialStatus.value) {
       await syncRowStatus(
-        '/admin/users',
+        userApi.resource,
         'userId',
         id.value,
         saved?.revision,
@@ -215,8 +212,8 @@ async function assignRoles(row) {
   editController = controller
   try {
     const [current, options] = await Promise.all([
-      request(`/admin/users/${row.userId}`, { signal: controller.signal }),
-      getOptions('/admin/roles', {}, controller.signal),
+      userApi.getDetail(row.userId, controller.signal),
+      roleApi.getOptionsList(controller.signal),
     ])
     if (controller.signal.aborted) {
       return
@@ -237,11 +234,7 @@ async function assignRoles(row) {
 async function saveRoles() {
   saving.value = true
   try {
-    await request(`/admin/users/${id.value}/roles`, {
-      method: 'PUT',
-      revision: revision.value,
-      body: { roleIds: [...roleIds.value] },
-    })
+    await userApi.updateRoles(id.value, { roleIds: [...roleIds.value] }, revision.value)
     roleDialog.value = false
     ElMessage.success('用户角色已更新，受影响会话需重新登录')
     load()
@@ -259,7 +252,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    const body = await prepareBatch('/admin/users', 'userId', [row])
+    const body = await prepareBatch(userApi.resource, 'userId', [row])
     try {
       await ElMessageBox.confirm(
         `永久删除用户「${row.nickname}」（${row.username}）？角色、绑定、点赞和订阅将一并删除；存在内容引用时无法删除。`,
@@ -269,7 +262,7 @@ async function remove(row) {
     } catch {
       return
     }
-    await request('/admin/users/batch-delete', { method: 'POST', body })
+    await userApi.deleteBatch(body)
     ElMessage.success('用户已删除')
     await load()
   } catch (failure) {
@@ -283,7 +276,7 @@ onMounted(async () => {
   load()
   if (can('sys:role:query')) {
     try {
-      roles.value = await getOptions('/admin/roles')
+      roles.value = await roleApi.getOptionsList()
     } catch (failure) {
       ElMessage.error(`角色选项加载失败：${failure.message}`)
     }
@@ -363,7 +356,7 @@ function switchStatus(status) {
       </div>
       <BatchActions
         ref="batch"
-        resource="/admin/users"
+        :resource="userApi.resource"
         id-key="userId"
         :rows="rows"
         :table="batchTable"
@@ -507,7 +500,7 @@ function switchStatus(status) {
           v-model="form.email"
           v-model:code="form.emailCode"
           :current-email="initialEmail"
-          :code-path="`/admin/users/${id}/email-change-code`"
+          :code-path="`${userApi.resource}/${id}/email-change-code`"
           :disabled="saving"
         />
         <label v-else>

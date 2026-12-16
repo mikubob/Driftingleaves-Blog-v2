@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import 'element-plus/es/components/message-box/style/css'
-import { getPage, request } from '@/api.js'
+import { getCommentPage, getMessagePage, deleteDiscussion } from '../api/discussion.js'
 import { discussionView } from '@/shared/presentation.js'
 import { session, can } from '@/session.js'
 import { useResource } from '@/composables/useResource.js'
@@ -86,8 +86,11 @@ watch(() => [props.kind, props.articleId, props.parentId, session.user?.userId],
 const listing = useResource(
   () => [page.value, props.kind, props.articleId, props.parentId, session.user?.userId],
   (signal) => {
-    const path = isComment.value ? '/blog/articles/' + props.articleId + '/comments' : '/blog/messages'
-    return getPage(path, { page: page.value, pageSize: 10, parentId: props.parentId }, signal)
+    const params = { page: page.value, pageSize: 10, parentId: props.parentId }
+    if (isComment.value) {
+      return getCommentPage(props.articleId, params, signal)
+    }
+    return getMessagePage(params, signal)
   },
 )
 /** 同步最新一页数据，回复列表翻页时追加到已有记录末尾，根列表同时上报总数。 */
@@ -184,7 +187,7 @@ async function doDelete(item) {
   deleting.value = true
   error.value = ''
   try {
-    await request('/blog/me/' + props.kind + '/' + item.id, { method: 'DELETE' })
+    await deleteDiscussion(props.kind, item.id)
     if (props.parentId) {
       // 删除一条回复也会删除它的后代，整组重新查询，避免残留已删除的回复和计数。
       loadedPage.value = null

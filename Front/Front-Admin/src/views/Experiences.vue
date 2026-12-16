@@ -1,4 +1,5 @@
 <script setup>
+import * as experienceApi from '../api/experience.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import DisplayImageField from '../components/DisplayImageField.vue'
 import ImagePreview from '../components/ImagePreview.vue'
@@ -36,8 +37,7 @@ import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/switch/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -57,7 +57,7 @@ const textEncoder = new TextEncoder()
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/cv/experiences',
+  experienceApi.resource,
   { keyword: '', status: '', experienceType: '' },
 )
 const experienceTypeMeta = {
@@ -128,9 +128,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/cv/experiences/${row.experienceId}`, {
-      signal: controller.signal,
-    })
+    const result = await experienceApi.getDetail(row.experienceId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -185,16 +183,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/cv/experiences/${id.value}` : '/admin/cv/experiences', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await experienceApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/cv/experiences', 'experienceId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(experienceApi.resource, 'experienceId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -219,8 +213,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/cv/experiences', 'experienceId', [row])
-    await request('/admin/cv/experiences/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(experienceApi.resource, 'experienceId', [row])
+    await experienceApi.deleteBatch(payload)
     ElMessage.success('简历经历已删除')
     load()
   } catch (failure) {
@@ -237,10 +231,10 @@ const batchActions = computed(() => {
   if (can('cv:experience:update', true)) {
     actions.push(
       {
-        label: '批量展示', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+        label: '批量展示', type: 'success', ...batchStatus, body: { status: 1 },
       },
       {
-        label: '批量隐藏', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 0 },
+        label: '批量隐藏', type: 'warning', ...batchStatus, body: { status: 0 },
       },
     )
   }
@@ -311,7 +305,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('cv:experience:update', true)"
-            resource="/admin/cv/experiences"
+            :resource="experienceApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -321,7 +315,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/cv/experiences" id-key="experienceId"
+        ref="batch" :resource="experienceApi.resource" id-key="experienceId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />
@@ -403,7 +397,7 @@ const batchActions = computed(() => {
     <ResourceDetail
       v-if="detailId"
       :key="detailId"
-      :path="`/admin/cv/experiences/${detailId}`"
+      :path="`${experienceApi.resource}/${detailId}`"
       title="简历经历详情"
       @close="detailId = ''"
     >

@@ -3,7 +3,7 @@ import { inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '@/api.js'
+import { postMessage } from '../../api/discussion.js'
 import { session, can } from '@/session.js'
 import { useDiscussionForm } from '@/composables/useDiscussionForm.js'
 import SidebarCard from '@/components/SidebarCard.vue'
@@ -49,7 +49,7 @@ async function handleSubmit() {
       parentId: replyTarget.value?.id || null,
       isSecret: form.value.isSecret || replyTarget.value?.isSecret === 1 ? 1 : 0,
     }
-    const result = await request('/blog/messages', { method: 'POST', body, captcha: captcha.value.getValue() })
+    const result = await postMessage(body, captcha.value.getValue())
     resetForm()
     refresh.value += 1
     ElMessage.success(result.data.status === 0 ? '留言已提交，正在等待审核' : '留言已发表')
@@ -100,7 +100,7 @@ async function handleSubmit() {
               /2000
             </div>
           </div>
-          <CaptchaField ref="captcha" :request="request" endpoint="/blog/auth/math-captcha" arithmetic :disabled="submitting" />
+          <CaptchaField ref="captcha" arithmetic :disabled="submitting" />
           <div class="form-options">
             <DrawnCheckbox
               v-model="form.isSecret"

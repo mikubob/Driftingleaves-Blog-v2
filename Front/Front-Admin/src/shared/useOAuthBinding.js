@@ -1,7 +1,7 @@
+import * as authApi from '../api/auth.js'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { request } from '../api.js'
 
 /** 从同源弹窗接收并兑换绑定票据，整个流程固定发起时看到的账号。 */
 export function useOAuthBinding(expectedUserId, onBound) {
@@ -34,11 +34,7 @@ export function useOAuthBinding(expectedUserId, onBound) {
     try {
       // 2. 请求授权地址并校验协议，锁定发起时对应的后台账号。
       openerUserId = expectedUserId()
-      const { data } = await request(`/admin/auth/oauth/${encodeURIComponent(provider.source)}/authorize`, {
-        method: 'POST',
-        body: { operation: 'BIND' },
-        expectedUserId: openerUserId,
-      })
+      const { data } = await authApi.authorize(provider.source, 'BIND', openerUserId)
       const url = new URL(data.authorizationUrl)
       if (!['http:', 'https:'].includes(url.protocol)) {
         throw new Error('授权地址无效。')
@@ -80,11 +76,7 @@ export function useOAuthBinding(expectedUserId, onBound) {
     clearPopup()
     bindingBusy.value = true
     try {
-      const { data } = await request('/admin/auth/oauth/exchange', {
-        method: 'POST',
-        body: { ticket: event.data.ticket },
-        expectedUserId: userId,
-      })
+      const { data } = await authApi.exchange(event.data.ticket, userId)
       if (data.operation !== 'BIND') {
         throw new Error('授权结果与绑定流程不匹配。')
       }

@@ -1,8 +1,17 @@
-import { validateOnlineTicket } from './shared/online.mjs'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha, validateArithmeticCaptcha } from './shared/captcha.mjs'
-import { reportRequestFailure } from './shared/requestFailure.mjs'
+import axios, { AxiosHeaders } from 'axios'
+import { isCaptchaId, setCaptchaHeaders, validateCaptcha, validateArithmeticCaptcha } from '../shared/captcha.mjs'
+import { reportRequestFailure } from '../shared/requestFailure.mjs'
 
 export const apiRoot = '/api/v1'
+export const http = axios.create({
+  baseURL: apiRoot,
+  timeout: 15000,
+  withCredentials: true,
+  headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+  // 所有 HTTP 状态都交给业务层处理，保留限流提示和会话检查。
+  validateStatus: () => true,
+})
+
 let sessionVersion = 0
 let sessionUserId = () => null
 let onExpired = () => {}
@@ -246,7 +255,8 @@ class ApiError extends Error {
 export async function request(path, {
   body, revision, captcha, expectedUserId = sessionUserId(), rateLimitInForm = false, ...options
 } = {}) {
-  const headers = new Headers({ Accept: 'application/json' })
+  // 1. 校验验证码和版本，记录发起请求时的会话。
+  const headers = new AxiosHeaders()
   setCaptchaHeaders(headers, captcha)
   if (expectedUserId) {
     headers.set('X-Expected-User-Id', expectedUserId)
@@ -262,23 +272,24 @@ export async function request(path, {
   }
   const requestSessionVersion = sessionVersion
   const method = options.method || 'GET'
+
+  // 2. 只将连接失败上报为网络错误，取消请求交给组件处理。
   let response
   try {
-    response = await fetch(`${apiRoot}${path}`, {
-      ...options,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store',
-      credentials: 'same-origin',
-    })
+    response = await http.request({ ...options, url: path, method, headers, data: body })
   } catch (error) {
+    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
+      throw new DOMException(error.message, 'AbortError')
+    }
     if (error.name === 'AbortError') {
       throw error
     }
     throw reportRequestFailure(new Error('暂时无法连接服务器，请检查网络后重试。'), path, method)
   }
+
+  // 3. 限流响应即使没有 JSON，也按 Retry-After 提示等待。
+  const result = response.data
   if (response.status === 429) {
-    const result = await response.json().catch(() => null)
     const seconds = response.headers.get('Retry-After')
     const prefix = typeof result?.msg === 'string' && result.msg.includes('友链申请次数')
       ? result.msg
@@ -289,17 +300,12 @@ export async function request(path, {
     error.retryAfter = Number(seconds) || 60
     throw rateLimitInForm ? error : reportRequestFailure(error, path, method)
   }
-  let result
-  try {
-    result = await response.json()
-  } catch (failure) {
-    if (failure.name === 'AbortError') {
-      throw failure
-    }
+  const ok = response.status >= 200 && response.status < 300
+  if (!result || Object.getPrototypeOf(result) !== Object.prototype || !Object.keys(result).length) {
     const error = new Error(`服务器返回异常（HTTP ${response.status}）。`)
-    throw response.ok || response.status >= 500 ? reportRequestFailure(error, path, method) : error
+    throw ok || response.status >= 500 ? reportRequestFailure(error, path, method) : error
   }
-  if (!response.ok || result?.code !== 'OK') {
+  if (!ok || result.code !== 'OK') {
     if (response.status === 401 && result?.code === 'UNAUTHENTICATED'
       && requestSessionVersion === sessionVersion) {
       onExpired()
@@ -317,6 +323,8 @@ export async function request(path, {
     const error = new ApiError(message, response.status, result?.code)
     throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED' ? reportRequestFailure(error, path, method) : error
   }
+
+  // 4. 校验响应字段和各接口的数据格式。
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
   }
@@ -328,7 +336,7 @@ export async function request(path, {
   }
   validateFields(result.data)
   validateData(path, result.data, method)
-  return { data: result.data, revision: response.headers.get('X-Revision') }
+  return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
 }
 
 /** 拼接非空查询条件，保留数字 0 和字符串 ID。 */
@@ -360,10 +368,4 @@ export function pageNumber(value) {
     return 1
   }
   return Math.min(Number(value), 100000)
-}
-
-/** 通过博客 HTTP 接口领取在线票据。 */
-export async function getOnlineTicket(body, signal) {
-  const { data } = await request('/blog/analytics/online/tickets', { method: 'POST', body, signal })
-  return validateOnlineTicket(data)
 }

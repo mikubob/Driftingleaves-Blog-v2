@@ -1,4 +1,5 @@
 <script setup>
+import * as settingApi from '../api/setting.js'
 import { onMounted, reactive, ref } from 'vue'
 import { ElButton, ElCard, ElDatePicker, ElInput, ElMessage, ElSwitch } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
@@ -7,7 +8,6 @@ import 'element-plus/es/components/date-picker/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/switch/style/css'
-import { request } from '../api.js'
 import { can } from '../session.js'
 import { nullable } from '../form.js'
 import RequestError from '../components/RequestError.vue'
@@ -38,7 +38,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await request(`/admin/configs/${key.value}`)
+    const result = await settingApi.getSetting(key.value)
     revision.value = result.revision
     Object.assign(form, result.data.configValue, {
       remark: result.data.description || '',
@@ -64,15 +64,11 @@ async function save() {
             startDate: form.startDate || null,
           }
         : { enabled: form.enabled, reviewRequired: form.reviewRequired }
-    const result = await request(`/admin/configs/${key.value}`, {
-      method: 'PUT',
-      revision: revision.value,
-      body: {
-        configValue,
-        description: nullable(form.remark),
-        isPublic: key.value === 'site' ? form.isPublic : 0,
-      },
-    })
+    const result = await settingApi.saveSetting(key.value, {
+      configValue,
+      description: nullable(form.remark),
+      isPublic: key.value === 'site' ? form.isPublic : 0,
+    }, revision.value)
     revision.value = result.revision
     ElMessage.success('配置已保存')
   } catch (failure) {

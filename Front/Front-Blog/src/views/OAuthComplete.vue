@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { request } from '../api.js'
+import { exchangeOAuthTicket } from '../api/auth.js'
 import { acceptSession } from '../session.js'
 const router = useRouter()
 const result = new URLSearchParams(location.hash.slice(1))
@@ -27,9 +27,7 @@ onMounted(async () => {
     return
   }
   try {
-    const { data } = await request('/blog/auth/oauth/exchange', {
-      method: 'POST', body: { ticket },
-    })
+    const { data } = await exchangeOAuthTicket(ticket)
     if (data.operation !== 'LOGIN' || !data.session) {
       throw new Error('授权流程不匹配，请重新登录。')
     }

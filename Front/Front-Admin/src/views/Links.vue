@@ -1,4 +1,6 @@
 <script setup>
+import * as linkApi from '../api/link.js'
+import * as userApi from '../api/user.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import ResourceDetail from '../components/ResourceDetail.vue'
 import UserDetail from '../components/UserDetail.vue'
@@ -35,8 +37,7 @@ import 'element-plus/es/components/radio-group/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
-import { getOptions, request } from '../api.js'
-import { prepareBatch, syncRowStatus } from '../batch.js'
+import { prepareBatch, syncRowStatus, batchStatus } from '../batch.js'
 import { can } from '../session.js'
 import { formatTime } from '../format.js'
 import { nullable } from '../form.js'
@@ -53,7 +54,7 @@ import AdminIcon from '../components/AdminIcon.vue'
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
-  '/admin/links',
+  linkApi.resource,
   { keyword: '', status: '', source: '', applicantId: '' },
 )
 const detailId = ref('')
@@ -83,7 +84,7 @@ async function loadUsers() {
   }
   loadingUsers.value = true
   try {
-    users.value = await getOptions('/admin/users', { status: 1 })
+    users.value = await userApi.getOptionsList()
   } catch {
     users.value = null
     ElMessage.warning('账号列表加载失败，可直接填写用户 ID。')
@@ -126,7 +127,7 @@ async function edit(row) {
   const controller = new AbortController()
   editController = controller
   try {
-    const result = await request(`/admin/links/${row.linkId}`, { signal: controller.signal })
+    const result = await linkApi.getDetail(row.linkId, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -172,16 +173,12 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    const saved = await request(id.value ? `/admin/links/${id.value}` : '/admin/links', {
-      method: id.value ? 'PUT' : 'POST',
-      revision: id.value ? revision.value : undefined,
-      body,
-    })
+    const saved = await linkApi.save(id.value, body, revision.value)
     if (saved?.revision) {
       revision.value = saved.revision
     }
     if (id.value && form.status !== initialStatus.value) {
-      await syncRowStatus('/admin/links', 'linkId', id.value, saved?.revision, 'batch-status', {
+      await syncRowStatus(linkApi.resource, 'linkId', id.value, saved?.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -206,8 +203,8 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch('/admin/links', 'linkId', [row])
-    await request('/admin/links/batch-delete', { method: 'POST', body: payload })
+    const payload = await prepareBatch(linkApi.resource, 'linkId', [row])
+    await linkApi.deleteBatch(payload)
     ElMessage.success('友链已删除')
     load()
   } catch (failure) {
@@ -247,13 +244,13 @@ const batchActions = computed(() => {
   if (can('blog:link:update')) {
     actions.push(
       {
-        label: '批量通过', type: 'success', path: 'batch-status', method: 'PUT', body: { status: 1 },
+        label: '批量通过', type: 'success', ...batchStatus, body: { status: 1 },
       },
       {
-        label: '批量下架', type: 'warning', path: 'batch-status', method: 'PUT', body: { status: 2 },
+        label: '批量下架', type: 'warning', ...batchStatus, body: { status: 2 },
       },
       {
-        label: '批量设为待审', path: 'batch-status', method: 'PUT', body: { status: 0 },
+        label: '批量设为待审', ...batchStatus, body: { status: 0 },
       },
     )
   }
@@ -326,7 +323,7 @@ const batchActions = computed(() => {
         <div class="heading-actions">
           <ManualOrder
             v-if="can('blog:link:update')"
-            resource="/admin/links"
+            :resource="linkApi.resource"
             :disabled="loading || !!error || batch?.busy"
             @saved="load()"
           />
@@ -336,7 +333,7 @@ const batchActions = computed(() => {
         </div>
       </div>
             <BatchActions
-        ref="batch" resource="/admin/links" id-key="linkId"
+        ref="batch" :resource="linkApi.resource" id-key="linkId"
         :rows="rows" :table="batchTable" :actions="batchActions"
         :disabled="loading || !!error" @completed="load()"
       />
@@ -417,7 +414,7 @@ const batchActions = computed(() => {
     <ResourceDetail
       v-if="detailId"
       :key="detailId"
-      :path="`/admin/links/${detailId}`"
+      :path="`${linkApi.resource}/${detailId}`"
       title="友链详情"
       @close="detailId = ''"
     >

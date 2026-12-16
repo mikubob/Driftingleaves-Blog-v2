@@ -1,11 +1,11 @@
 <script setup>
 /** 为手机管理端发起第三方账号绑定。 */
+import * as authApi from '../api/auth.js'
 import { ElButton, ElCard } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/card/style/css'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { request } from '../api.js'
 import { logout, session } from '../session.js'
 import {
   clearMobileAuthorization, mobileAuthorizationPath, mobileCallback, readMobileAuthorization,
@@ -24,7 +24,7 @@ const returnLink = ref('')
 const cancelLink = flow ? mobileCallback(flow, { cancel: '1' }) : ''
 
 const { bind, bindingBusy } = useOAuthBinding(() => expectedUserId, async (source, userId) => {
-  const { data } = await request('/admin/me/oauth-bindings', { expectedUserId })
+  const { data } = await authApi.getBindings({ expectedUserId })
   if (!data.some((item) => item.source === source)) {
     throw new Error('账号绑定尚未确认，请重试。')
   }
@@ -46,8 +46,8 @@ onMounted(async () => {
   // 2. 绑定流程下加载尚未绑定的第三方登录平台列表。
   try {
     const [{ data: available }, { data: bound }] = await Promise.all([
-      request('/admin/auth/oauth/providers', { expectedUserId: null }),
-      request('/admin/me/oauth-bindings', { expectedUserId }),
+      authApi.getProviders({ expectedUserId: null }),
+      authApi.getBindings({ expectedUserId }),
     ])
     providers.value = available.filter((provider) => !bound.some((item) => item.source === provider.source))
   } catch (failure) {

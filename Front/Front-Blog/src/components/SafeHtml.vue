@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { apiRoot } from '../api.js'
+import { apiRoot } from '../utils/request.js'
 import { enhanceHtml } from '../shared/enhanceHtml.mjs'
 import '../shared/reading-content.css'
 

@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
-import { getPage, request } from '../../api.js'
+import { getDirectoryPage } from '../../api/taxonomy.js'
+import { getMusicPage } from '../../api/music.js'
+import { getSocialLinks, getSiteProfile, getSiteStatistics, getSiteConfigs } from '../../api/site.js'
 
 /** 管理博客的公开配置和首页数据，供页面共用。 */
 export const useBlogStore = defineStore('blog', () => {
@@ -22,11 +24,11 @@ export const useBlogStore = defineStore('blog', () => {
   const inflight = new Map()
   let pending
 
-  async function allPages(path) {
+  async function allPages(loadPage) {
     const records = []
     let page = 1
     while (true) {
-      const result = await getPage(path, { page, pageSize: 100 })
+      const result = await loadPage({ page, pageSize: 100 })
       records.push(...result.records)
       if (BigInt(page) >= BigInt(result.totalPages)) {
         return records
@@ -65,7 +67,8 @@ export const useBlogStore = defineStore('blog', () => {
   /** 按需加载分类列表（仅打开侧栏分类弹窗时请求）。 */
   function ensureCategories() {
     return loadOptional('categories', async () => {
-      categories.value = (await allPages('/blog/categories')).map((item) => ({
+      const records = await allPages((params) => getDirectoryPage('categories', params))
+      categories.value = records.map((item) => ({
         ...item, id: item.categoryId, name: item.categoryName,
       }))
     })
@@ -74,7 +77,8 @@ export const useBlogStore = defineStore('blog', () => {
   /** 按需加载标签列表（仅打开侧栏标签弹窗时请求）。 */
   function ensureTags() {
     return loadOptional('tags', async () => {
-      tags.value = (await allPages('/blog/tags')).map((item) => ({
+      const records = await allPages((params) => getDirectoryPage('tags', params))
+      tags.value = records.map((item) => ({
         ...item, id: item.tagId, name: item.tagName,
       }))
     })
@@ -83,7 +87,7 @@ export const useBlogStore = defineStore('blog', () => {
   /** 按需加载社交外链（仅进入关于页时请求）。 */
   function ensureSocialLinks() {
     return loadOptional('social', async () => {
-      socialLinks.value = (await request('/blog/social-links')).data
+      socialLinks.value = (await getSocialLinks()).data
     })
   }
 
@@ -94,7 +98,7 @@ export const useBlogStore = defineStore('blog', () => {
     }
     const sources = [
       ['profile', async () => {
-        const { data } = await request('/blog/profile')
+        const { data } = await getSiteProfile()
         personalInfo.value = {
           ...data,
           nickname: data?.nickname || '', tag: data?.tagline || '',
@@ -102,7 +106,7 @@ export const useBlogStore = defineStore('blog', () => {
         }
       }],
       ['report', async () => {
-        const { data } = await request('/blog/statistics')
+        const { data } = await getSiteStatistics()
         report.value = {
           articleTotalCount: data.articleCount, categoryTotalCount: data.categoryCount,
           tagTotalCount: data.tagCount, viewTodayCount: data.todayPageViewCount,
@@ -110,11 +114,11 @@ export const useBlogStore = defineStore('blog', () => {
         }
       }],
       ['site', async () => {
-        const { data } = await request('/blog/configs')
+        const { data } = await getSiteConfigs()
         site.value = data.find((item) => item.configKey === 'site')?.configValue || {}
       }],
       ['music', async () => {
-        musics.value = (await allPages('/blog/music')).map((item) => ({
+        musics.value = (await allPages(getMusicPage)).map((item) => ({
           ...item, id: item.musicId, musicUrl: item.audioUrl, coverImage: item.coverUrl,
         }))
       }],

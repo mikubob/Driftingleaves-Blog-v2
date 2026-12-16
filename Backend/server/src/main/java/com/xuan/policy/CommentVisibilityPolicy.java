@@ -11,24 +11,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * 评论可见性检查，文章计数和评论查询都检查全部上级评论。
- */
+/** 逐级检查评论及其上级评论，确定读者可见的评论。 */
 public final class CommentVisibilityPolicy {
 
     private CommentVisibilityPolicy() {
     }
 
-    /**
-     * 判断评论是否可见，逐级检查并缓存结果；仅审核通过的评论可见，未通过的上级隐藏全部下级回复，不受 SQL 递归深度限制。
-     */
+    /** 返回公开可见的评论 ID，评论及其全部上级都须审核通过。 */
     public static Set<Long> visible(List<CommentNode> nodes) {
         return visible(nodes, null);
     }
 
-    /**
-     * 判断当前读者可见的评论，未通过的节点仅作者本人可见，全部上级仍须逐级检查。
-     */
+    /** 返回当前读者可见的评论 ID，逐级检查时仅允许作者查看自己未通过审核的评论。 */
     public static Set<Long> visible(List<CommentNode> nodes, Long viewer) {
         Map<Long, CommentNode> byId = new HashMap<>();
         nodes.forEach(node -> byId.put(node.getCommentId(), node));

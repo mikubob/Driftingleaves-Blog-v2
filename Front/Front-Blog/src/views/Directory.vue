@@ -1,6 +1,7 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
-import { getPage, pageNumber } from '../api.js'
+import { pageNumber } from '../utils/request.js'
+import { getDirectoryPage } from '../api/taxonomy.js'
 import { useResource } from '../composables/useResource.js'
 import { formatDate } from '../format.js'
 import ResourceState from '../components/ResourceState.vue'
@@ -8,7 +9,7 @@ import ListPager from '../components/ListPager.vue'
 const route = useRoute()
 const router = useRouter()
 const type = route.meta.directory
-const listing = useResource(() => route.query.page, (signal) => getPage(`/blog/${type}`, {
+const listing = useResource(() => route.query.page, (signal) => getDirectoryPage(type, {
   page: pageNumber(route.query.page), pageSize: 20,
 }, signal))
 

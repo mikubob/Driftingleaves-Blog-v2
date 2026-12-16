@@ -11,7 +11,7 @@ import 'element-plus/es/components/dropdown-item/style/css'
 import 'element-plus/es/components/dropdown-menu/style/css'
 import 'element-plus/es/components/input-number/style/css'
 import 'element-plus/es/components/message/style/css'
-import { isId, queryString, request } from '../api.js'
+import { isId, queryString, request } from '../utils/request.js'
 import ListPager from './ListPager.vue'
 import RequestError from './RequestError.vue'
 

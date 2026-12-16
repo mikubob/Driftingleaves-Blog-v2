@@ -1,4 +1,5 @@
 <script setup>
+import * as analyticsApi from '../api/analytics.js'
 import {
   ElButton,
   ElCard,
@@ -14,7 +15,6 @@ import 'element-plus/es/components/empty/style/css'
 import 'element-plus/es/components/table/style/css'
 import 'element-plus/es/components/table-column/style/css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { request, queryString } from '../api.js'
 import { can, session } from '../session.js'
 import { allowedPages } from '../navigation.js'
 import { formatCount, ratio } from '../format.js'
@@ -103,18 +103,7 @@ async function load() {
   controller = current
   loading.value = true
   try {
-    const query = queryString(filters)
-    // 文章排行没有 siteCode 参数，不能透传总览的全部筛选。
-    const articleQuery = queryString({ begin: filters.begin, end: filters.end, limit: 10 })
-    const refererQuery = queryString({ ...filters, limit: 10 })
-    const results = await Promise.all([
-      request(`/admin/statistics/overview${query}`, { signal: current.signal }),
-      request(`/admin/statistics/page-views${query}`, { signal: current.signal }),
-      request(`/admin/statistics/visitors${query}`, { signal: current.signal }),
-      request(`/admin/statistics/provinces${query}`, { signal: current.signal }),
-      request(`/admin/statistics/articles${articleQuery}`, { signal: current.signal }),
-      request(`/admin/statistics/referers${refererQuery}`, { signal: current.signal }),
-    ])
+    const results = await analyticsApi.getDashboard(filters, current.signal)
     if (controller !== current) return
     if (!results[0].data || !results.slice(1).every((result) => Array.isArray(result.data))) {
       throw new Error('统计数据加载异常，请刷新页面后重试。')

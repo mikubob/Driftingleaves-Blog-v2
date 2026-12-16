@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 验证前台留言响应模型中 isOwn 字段的 JSON 序列化契约。 */
+/** 验证前台留言响应模型中 isOwn 字段的 JSON 序列化结果。 */
 class MessageJsonTest {
 
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 1, 1, 0, 0);

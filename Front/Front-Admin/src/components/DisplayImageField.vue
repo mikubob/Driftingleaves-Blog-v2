@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { Briefcase, Link, Picture, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/es/components/message/style/css'
-import { uploadDisplayImage } from '../fileUpload.js'
+import { uploadDisplayImage } from '../api/file.js'
 import { can } from '../session.js'
 import ImageUploadField from './ImageUploadField.vue'
 

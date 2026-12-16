@@ -1,7 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isId, request } from '@/api.js'
+import { isId } from '../../utils/request.js'
+import { getAuthor } from '../../api/taxonomy.js'
 import { useArticleList } from '@/composables/useArticleList.js'
 import ArticleCard from '@/components/ArticleCard.vue'
 import SidebarCard from '@/components/SidebarCard.vue'
@@ -26,7 +27,7 @@ const { searchKeyword, listing, articles, changePage } = useArticleList(6, async
     if (!isId(route.params.userId)) {
       throw new Error('作者地址无效')
     }
-    const { data } = await request('/blog/authors/' + route.params.userId, { signal })
+    const { data } = await getAuthor(route.params.userId, signal)
     filters.authorId = data.userId
     articleTitle.value = data.nickname + '的文章'
     articleMeta.value = data.intro || ''

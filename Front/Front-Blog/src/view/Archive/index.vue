@@ -1,7 +1,8 @@
 <script setup>
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getPage, pageNumber } from '@/api.js'
+import { pageNumber } from '../../utils/request.js'
+import { getArchivePage } from '../../api/article.js'
 import { useResource } from '@/composables/useResource.js'
 import SidebarCard from '@/components/SidebarCard.vue'
 import ListPager from '@/components/ListPager.vue'
@@ -10,7 +11,7 @@ const router = useRouter()
 const { articleTitle, articleMeta } = inject('setHero')
 articleTitle.value = '归档'
 articleMeta.value = '时光轴上的足迹'
-const listing = useResource(() => route.query.page, (signal) => getPage('/blog/archives', { page: pageNumber(route.query.page), pageSize: 12 }, signal))
+const listing = useResource(() => route.query.page, (signal) => getArchivePage({ page: pageNumber(route.query.page), pageSize: 12 }, signal))
 const loading = computed(() => listing.loading)
 const totalCount = computed(() => (listing.data?.records || []).reduce((total, item) => total + BigInt(item.articleCount), 0n).toString())
 const yearGroups = computed(() => {

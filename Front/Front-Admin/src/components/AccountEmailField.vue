@@ -4,7 +4,7 @@ import { ElButton, ElInput, ElMessage } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
-import { request } from '../api.js'
+import { request } from '../utils/request.js'
 import { useEmailCodeCooldown } from '../shared/useEmailCodeCooldown.js'
 
 const props = defineProps({

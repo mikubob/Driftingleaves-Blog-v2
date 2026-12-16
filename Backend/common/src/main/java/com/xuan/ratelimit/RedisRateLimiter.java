@@ -60,10 +60,17 @@ public class RedisRateLimiter {
      */
     private void reject(Long retryAfter) {
         if (retryAfter == null) {
-            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
+            throw new BusinessException(
+                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    ErrorCode.SERVICE_UNAVAILABLE,
+                    TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
         }
         if (retryAfter > 0) {
-            throw new BusinessException(HttpConstants.STATUS_TOO_MANY_REQUESTS, ErrorCode.RATE_LIMITED, TrafficMessages.RATE_LIMITED, Math.toIntExact(retryAfter));
+            throw new BusinessException(
+                    HttpConstants.STATUS_TOO_MANY_REQUESTS,
+                    ErrorCode.RATE_LIMITED,
+                    TrafficMessages.RATE_LIMITED,
+                    Math.toIntExact(retryAfter));
         }
     }
 }

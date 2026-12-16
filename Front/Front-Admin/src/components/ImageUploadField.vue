@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { Camera } from '@element-plus/icons-vue'
 import { ElInput } from 'element-plus'
 import 'element-plus/es/components/input/style/css'
-import { fileAccept } from '../fileUpload.js'
+import { fileAccept } from '../api/file.js'
 import FileUploadProgress from './FileUploadProgress.vue'
 import ImagePreview from './ImagePreview.vue'
 

@@ -1,4 +1,4 @@
-import { request } from './api.js'
+import { recordPageView } from './api/analytics.js'
 let fingerprint
 let hasTracked = false
 let lastTrackedUrl = null
@@ -68,9 +68,7 @@ export async function recordPage(path, title, articleId = null) {
     lastTrackedUrl = `${window.location.origin}${payload.pagePath}`
   }
   try {
-    await request('/blog/analytics/page-views', {
-      method: 'POST', body: payload,
-    })
+    await recordPageView(payload)
   } catch {
     console.warn('博客浏览统计未完成；公开阅读不受影响。')
   }

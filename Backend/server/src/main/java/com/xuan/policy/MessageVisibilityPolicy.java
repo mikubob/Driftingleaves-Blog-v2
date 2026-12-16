@@ -14,26 +14,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * 留言可见性检查，检查全部上级留言的审核状态和最早的私密限制，管理员 Token 不能放宽前台权限。
- */
+/** 根据各级留言的审核状态和首条私密留言的作者判断前台可见性，管理员身份不放宽限制。 */
 public final class MessageVisibilityPolicy {
 
     private MessageVisibilityPolicy() {
     }
 
-    /**
-     * 按id整理上级留言信息，不包含原文、邮箱或 IP。
-     */
+    /** 按留言 ID 建立索引，方便逐级查找上级留言。 */
     public static Map<Long, MessageNode> index(List<MessageNode> nodes) {
         Map<Long, MessageNode> result = new HashMap<>();
         nodes.forEach(node -> result.put(node.getMessageId(), node));
         return result;
     }
 
-    /**
-     * 判断留言是否可见，从根留言逐级检查，缺少上级或出现循环时拒绝，自己隐藏的留言仅本人可见。
-     */
+    /** 从根留言逐级检查当前读者能否查看留言，上级缺失或出现循环时返回 false。 */
     public static boolean visible(long id, Map<Long, MessageNode> nodes, Long viewer) {
         List<MessageNode> path = new ArrayList<>();
         Set<Long> seen = new HashSet<>();

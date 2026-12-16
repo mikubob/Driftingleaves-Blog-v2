@@ -1,4 +1,5 @@
 <script setup>
+import * as commentApi from '../api/comment.js'
 import RowMoreActions from '../components/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -16,8 +17,7 @@ import 'element-plus/es/components/dialog/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/message/style/css'
 import 'element-plus/es/components/message-box/style/css'
-import { request } from '../api.js'
-import { prepareBatch } from '../batch.js'
+import { prepareBatch, batchReview } from '../batch.js'
 import { can } from '../session.js'
 import RequestError from '../components/RequestError.vue'
 import { useList } from '../composables/useList.js'
@@ -27,7 +27,7 @@ import DiscussionDetail from '../components/DiscussionDetail.vue'
 const route = useRoute()
 const listRoute = route.name
 const initialFilters = { articleId: '', userId: '', status: '' }
-const list = useList('/admin/comments', initialFilters)
+const list = useList(commentApi.resource, initialFilters)
 const { error, load } = list
 const filters = reactive({ ...initialFilters })
 const table = ref(null)
@@ -55,7 +55,7 @@ const busy = ref(false)
 
 async function view(row) {
   try {
-    detail.value = (await request(`/admin/comments/${row.commentId}`)).data
+    detail.value = (await commentApi.getDetail(row.commentId)).data
     detailVisible.value = true
   } catch (failure) {
     ElMessage.error(failure.message)
@@ -65,11 +65,8 @@ async function view(row) {
 async function review(row, status) {
   busy.value = true
   try {
-    const payload = await prepareBatch('/admin/comments', 'commentId', [row])
-    await request('/admin/comments/batch-review', {
-      method: 'PUT',
-      body: { ...payload, status },
-    })
+    const payload = await prepareBatch(commentApi.resource, 'commentId', [row])
+    await commentApi.review({ ...payload, status })
     ElMessage.success(status === 1 ? '评论已通过' : '评论已驳回')
     await load()
   } catch (failure) {
@@ -90,7 +87,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    await request('/admin/comments/batch-delete', { method: 'POST', body: { ids: [row.commentId] } })
+    await commentApi.deleteBatch({ ids: [row.commentId] })
     ElMessage.success('评论已删除')
     await load()
   } catch (failure) {
@@ -120,14 +117,12 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量通过',
       type: 'success',
-      path: 'batch-review',
-      method: 'PUT',
+      ...batchReview,
       body: { status: 1 },
     }, {
       label: '批量驳回',
       type: 'warning',
-      path: 'batch-review',
-      method: 'PUT',
+      ...batchReview,
       body: { status: 2 },
     })
   }

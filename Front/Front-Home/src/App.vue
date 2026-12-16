@@ -1,6 +1,10 @@
 <script setup>
 import { createOnlineConnection } from './shared/online.mjs'
-import { apiRoot, getOnlineTicket, getProfile, getSocialLinks, getSiteConfig, recordPageView } from './api.js'
+import { apiRoot } from './utils/request.js'
+import { getOnlineTicket, recordPageView } from './api/analytics.js'
+import { getProfile } from './api/personalInfo.js'
+import { getSocialLinks } from './api/socialMedia.js'
+import { getSiteConfig } from './api/systemConfig.js'
 import RequestFailure from './shared/RequestFailure.vue'
 import { setRequestFailureHandler } from './shared/requestFailure.mjs'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watchEffect } from 'vue'
