@@ -44,7 +44,7 @@ function formatDate(date) {
               alt=""
               class="experience-logo"
               loading="lazy"
-              referrerpolicy="no-referrer"
+              referrerpolicy="strict-origin-when-cross-origin"
               @error="failedLogos.add(item.logoUrl)"
             />
             <div class="experience-info">

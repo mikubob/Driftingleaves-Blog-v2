@@ -10,7 +10,7 @@
 
 ## 音乐与歌词播放
 
-音乐播放器支持外部地址及 `/api/v1/blog/music/files/{fileId}/content` 受管地址，API 层统一补上已配置的 API origin。原生 audio 使用后端 Range 响应；打开播放列表面板后加载歌词，LRC/JSON同步展示当前行，TXT保留全文。切歌、关闭面板或组件卸载时取消歌词请求；失败可重试。歌词必须为UTF-8且≤1 MiB，JSON为 `[{"time":0,"text":"歌词"}]`（秒），外站歌词需允许浏览器CORS。隐藏音乐不能通过公开文件路径读取。
+音乐播放器支持外部地址及 `/api/v1/blog/music/files/{fileId}/content` 受管地址，只有本站相对路径补上 API origin。CDN 绝对地址直接使用，正文链接按详情 fileUrls 映射。原生 audio 使用目标站 Range 响应；打开播放列表面板后加载歌词，LRC/JSON同步展示当前行，TXT保留全文。切歌、关闭面板或组件卸载时取消歌词请求；失败可重试。歌词必须为UTF-8且≤1 MiB，JSON为 `[{"time":0,"text":"歌词"}]`（秒），外站歌词需允许浏览器CORS。隐藏音乐不能通过公开文件路径读取。
 
 ## 本地运行
 

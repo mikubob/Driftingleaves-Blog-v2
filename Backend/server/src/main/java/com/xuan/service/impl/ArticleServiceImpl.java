@@ -334,6 +334,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         ArticleContent parsed = MarkdownUtils.article(markdown);
         BlogCategory category = row.getCategoryId() == null ? null : articleMapper.category(row.getCategoryId());
         ArticlePublicDetailVO value = publicView(row, new ArticlePublicDetailVO(), category, articleMapper.tags(row.getArticleId()));
+        value.setMarkdownLinks(parsed.blogLinks());
         value.setWordCount(parsed.wordCount());
         value.setReadingMinutes(parsed.readingMinutes());
         value.setPrevArticle(articleMapper.adjacent(row, true, at));

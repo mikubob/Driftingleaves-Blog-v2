@@ -107,7 +107,7 @@
 <a id="group-11"></a>
 <a id="file-consistency"></a>
 
-本站附件请使用接口返回的访问路径，文章附件需带上所属文章 ID。公开音乐的 OSS 音频可能返回 302，客户端应跟随跳转。后端文件流响应带 `Accept-Ranges: bytes`，单区间读取返回 206，无法满足的区间返回 416 和空正文。详见[文件引用与访问](API_CONTRACT.md#file-consistency)。
+公开端优先使用返回的[固定 CDN 直链](API_CONTRACT.md#public-cdn)，本站附件请使用接口返回的访问路径，文章附件需带上所属文章 ID。公开音乐的 OSS 音频可能返回 302，客户端应跟随跳转。后端文件流响应带 `Accept-Ranges: bytes`，单区间读取返回 206，无法满足的区间返回 416 和空正文。详见[文件引用与访问](API_CONTRACT.md#file-consistency)。
 
 ### 1.4 编辑防冲突（`X-Revision` 版本号）
 

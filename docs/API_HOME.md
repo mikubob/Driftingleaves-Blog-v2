@@ -2,6 +2,8 @@
 
 # 主页端接口
 
+公开图片和文件可返回[固定 CDN 直链](API_CONTRACT.md#public-cdn)，绝对地址直接使用，保留跨域来源。
+
 本端接口使用 `/api/v1/home` 前缀。
 
 [本端接口索引](API_INDEX.md#index-home) · [通用协议](API.md#common) · [错误码](API.md#errors)

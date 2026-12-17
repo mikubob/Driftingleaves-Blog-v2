@@ -1,5 +1,7 @@
 # 各端接口索引
 
+[Home、Blog、Cv 公开资源直链及文章 fileUrls](API_CONTRACT.md#public-cdn)
+
 [接口文档总入口](API.md) · [路径与鉴权](API.md#路径与鉴权) · [错误码](API.md#errors) · [开发约定](API_CONTRACT.md)
 
 [管理端](#index-admin) · [博客端](#index-blog) · [主页端](#index-home) · [简历端](#index-cv) · [手机后台](#index-mobile-admin)

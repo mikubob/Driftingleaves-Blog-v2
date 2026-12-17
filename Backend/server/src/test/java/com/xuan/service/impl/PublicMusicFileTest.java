@@ -95,8 +95,12 @@ class PublicMusicFileTest {
     /** 验证 CDN 使用原对象路径，无需签名或读取 OSS。 */
     @Test
     void cdn() throws IOException {
-        properties.setCdnDomain("cdn.example.com");
-        assertEquals("https://cdn.example.com/" + file.getObjectKey(), read(oss).getHeader("Location"));
+        properties.setCdnDomain("https://cdn.example.com/");
+        properties.validateEnabled();
+        MockHttpServletResponse response = read(oss);
+        assertEquals("https://cdn.example.com/" + file.getObjectKey(), response.getHeader("Location"));
+        assertEquals("strict-origin-when-cross-origin", response.getHeader("Referrer-Policy"));
+        assertEquals("no-store", response.getHeader("Cache-Control"));
         verifyNoInteractions(oss);
     }
 
@@ -109,9 +113,9 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 拒绝带协议、路径、端口或空白的 CDN 配置。 */
+    /** 拒绝非 HTTPS 协议、路径、端口或空白的 CDN 配置。 */
     @ParameterizedTest
-    @ValueSource(strings = {"https://cdn.example.com", "cdn.example.com/x", "cdn.example.com:443", " cdn.example.com"})
+    @ValueSource(strings = {"https://", "/", "http://cdn.example.com", "cdn.example.com/x", "cdn.example.com:443", " cdn.example.com"})
     void invalidDomain(String domain) {
         properties.setCdnDomain(domain);
         assertThrows(IllegalArgumentException.class, properties::validateEnabled);

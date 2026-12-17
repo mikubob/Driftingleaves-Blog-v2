@@ -168,7 +168,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
         <section class="profile" aria-label="个人介绍" :aria-busy="resources.profile.loading">
           <div class="avatar-container" :class="{ skeleton: resources.profile.loading }">
             <img v-if="profile?.avatar && failedAvatar !== profile.avatar"
-              :src="profile.avatar" :alt="`${profile.nickname}的头像`" referrerpolicy="no-referrer"
+              :src="profile.avatar" :alt="`${profile.nickname}的头像`" referrerpolicy="strict-origin-when-cross-origin"
               @error="failedAvatar = profile.avatar" />
             <span v-else-if="!resources.profile.loading" class="avatar-placeholder" aria-hidden="true">
               {{ Array.from(displayName)[0] }}
@@ -219,7 +219,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
               :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
               :style="{ '--link-index': Math.min(index, 10) }">
               <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
-                class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="no-referrer"
+                class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
                 @error="failedIcons.add(item.icon)" />
               <HomeIcon v-else :name="item.icon || 'link'" />
               <span>{{ item.name }}</span>

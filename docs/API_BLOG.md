@@ -2,6 +2,8 @@
 
 # 博客端接口
 
+公开图片和文件可返回[固定 CDN 直链](API_CONTRACT.md#public-cdn)，绝对地址直接使用，保留跨域来源。
+
 本端接口使用 `/api/v1/blog` 前缀。
 
 [本端接口索引](API_INDEX.md#index-blog) · [通用协议](API.md#common) · [错误码](API.md#errors)
@@ -1393,6 +1395,7 @@ X-Revision: "<current-revision>"
 | \|- `tags[].tagName` | string | 是 | 标签名称 |
 | \|- `tags[].slug` | string | 是 | 稳定 URL 标识，区分大小写 |
 | `markdownContent` | string | 是 | 公开文章的 Markdown 原文。网页渲染后须清理 HTML |
+| `fileUrls` | object | 否 | 正文原链接到 HTTPS CDN 直链的映射，仅有可转换资源时提供。清理 HTML 后按 img 的 src 和 a 的 href 精确查表，未命中走原路径 |
 | `wordCount` | string | 是 | 正文可见字数，忽略 Markdown 标记、链接目标和代码块 |
 | `readingMinutes` | 整数 | 是 | 预计阅读分钟数，按每分钟 300 字向上取整，最少 1 分钟 |
 | `prevArticle` | 对象 | 是 | 更早的公开文章，可为 null |
@@ -1423,7 +1426,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。正文附件的引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
+- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。直链在返回时核对引用。使用兼容路径时，引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
 - 私密、草稿、下架、回收站或未到发布时间均返回 404，携带 Token 也一样。上下篇和推荐只含公开文章，见[导航与阅读统计](API_CONTRACT.md#model-12-15)。
 - 详情必须含字符串 `markdownContent`，空串有效，缺失或类型错误应拒绝响应。列表不含正文。网页渲染原文后须清理 HTML，排版偏好只保存在浏览器。写入只接受 Markdown，拒绝 `htmlContent`，见[接口开发约定](API_CONTRACT.md)。
 
@@ -3704,6 +3707,8 @@ X-Revision: "<current-revision>"
 
 - 仅status=1，sortOrder ASC,musicId ASC；不由服务端代理或抓取音频。是否有歌词由lyricUrl判断，不重复存储hasLyric。
 
+歌单的 `coverUrl`、`audioUrl`、`lyricUrl` 可直接返回固定 CDN 地址。歌词以匿名 GET 读取，无需自定义请求头。
+
 <a id="music-file-content"></a>
 
 ### 2.14.2 读取公开音乐文件
@@ -3735,7 +3740,7 @@ X-Revision: "<current-revision>"
 
 #### 响应数据
 
-公开 OSS 音频默认可返回 `302 Found`，`Location` 指向 HTTPS 签名地址（15 分钟）或已配置的 CDN 地址。响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。请跟随跳转，保留本站路径供重新播放，勿保存或记录签名。目标站处理后续 Range 和错误。
+公开 OSS 音频默认可返回 `302 Found`，`Location` 指向 HTTPS 签名地址（15 分钟）或已配置的 CDN 地址。响应带 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。签名地址使用 `Referrer-Policy: no-referrer`，固定 CDN 使用 `strict-origin-when-cross-origin`。请跟随跳转，保留本站路径供重新播放，勿保存或记录签名。目标站处理后续 Range 和错误。
 
 歌词、图片、本地文件、关闭跳转及未取得直链时返回以下文件流。未配置 CDN 时内网 OSS 也走中转。
 

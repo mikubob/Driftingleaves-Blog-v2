@@ -220,8 +220,7 @@ public class AliOssClient {
      * 检查 OSS 文件路径，只接受完整合法的对象键，不通过解码或整理路径放宽检查。
      */
     private void requireKey(String key) {
-        if (key == null || key.length() > 512 || !key.startsWith(prefix)
-                || !FileUtils.validObjectKey(key.substring(prefix.length()))) {
+        if (!FileUtils.validOssKey(key, prefix)) {
             throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OBJECT_KEY);
         }
     }

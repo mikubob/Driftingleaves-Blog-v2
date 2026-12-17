@@ -34,6 +34,16 @@ public class AliOssProperties {
      */
     private String keyPrefix = "drifting-leaves-v2/";
 
+    /** 接受 HTTPS 地址或裸主机名，规范化后仍按主机名白名单校验。 */
+    public void setCdnDomain(String value) {
+        if (value == null || value.isEmpty()) {
+            cdnDomain = value;
+            return;
+        }
+        String host = value.replaceFirst("(?i)^https://", "").replaceFirst("/+$", "");
+        cdnDomain = host.isEmpty() ? value : host;
+    }
+
     /**
      * 检查 OSS 配置是否完整，仅在启用时校验，报错不包含凭据或地址。
      */
@@ -52,7 +62,7 @@ public class AliOssProperties {
         if (cdnDomain != null && !cdnDomain.isEmpty()
                 && (cdnDomain.length() > 253 || !cdnDomain.matches(
                         "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}"))) {
-            throw new IllegalArgumentException("CDN 域名只能填写完整主机名");
+            throw new IllegalArgumentException("CDN 必须是完整主机名或不带路径的 HTTPS 地址");
         }
         if (region == null || !region.matches("[a-z0-9-]{1,63}")
                 || bucket == null || !bucket.matches("[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")

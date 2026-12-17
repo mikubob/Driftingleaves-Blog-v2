@@ -113,8 +113,9 @@ sa-token:
   right-now-create-token-session: true
 app:
   oss:
-    # 公开音频默认跳转，CDN 留空时使用短期签名。
+    # 旧音乐接口默认允许音频跳转。CDN 留空时使用短期签名。
     public-audio-redirect: ${OSS_PUBLIC_AUDIO_REDIRECT:true}
+    # 公开资源直链，可填 cdn.example.com 或 https://cdn.example.com/，私有回源须限制可读对象。
     cdn-domain: "${OSS_CDN_DOMAIN:}"
   mail:
     # 收件人看到的发件人显示名，发件地址仍使用各环境的 MAIL_FROM。

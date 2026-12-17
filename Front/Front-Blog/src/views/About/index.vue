@@ -152,7 +152,7 @@ onMounted(() => {
                   alt=""
                   class="social-link-icon"
                   loading="lazy"
-                  referrerpolicy="no-referrer"
+                  referrerpolicy="strict-origin-when-cross-origin"
                   @error="failedSocialIcons.add(link.icon)"
                 />
                 <svg

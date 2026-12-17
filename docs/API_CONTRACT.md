@@ -381,14 +381,22 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 2. 默认 OSS，配置缺失不能回退本地。按每条元数据的 storageType 读取。OSS 使用专属前缀/分类/随机文件名，本地使用分类/随机文件名。目录按 image、audio、lyric、text 和 publicimage 区分。拒绝无分类键、路径穿越和符号链接越界，存储根目录禁止静态映射。
 3. 先写临时文件并校验，再写入随机最终键，本地采用原子移动。最后插入元数据并提交。落库失败清理刚写入的对象，补偿失败记录运维错误。没有成功元数据的对象不得通过 API 读取。
 
+<a id="public-cdn"></a>
+
+#### 公开资源直链
+
+启用 OSS 并配置 `OSS_CDN_DOMAIN` 后，Home、Blog、Cv 公开 GET 在响应时按文件 ID 批量核对 Bucket、对象键和公开引用。展示图限 publicimage，文章附件限对应的公开文章，音乐附件限展示曲目。头像、图标、经历 Logo、封面、音频、歌词及清理后 HTML 的图片和链接可直接使用 `https://{cdnDomain}/{objectKey}`。文章详情保留 Markdown 原文，另按需返回 `fileUrls`。未配置、非 OSS、外链或没有合规引用时保留原值。管理端、移动后台和私密预览不做转换，写入仍使用原接口地址。
+
+固定地址不含签名。浏览器保留来源，歌词匿名 GET。下架后须在 CDN 同步撤销访问并清缓存，参见[部署说明](../DockerForDriftingLeaves/README.md)。
+
 #### 谁能读到文件
 
 - **文章附件**使用 `/api/v1/blog/articles/{articleId}/files/{fileId}/content`。先建草稿取得 ID，再保存引用。解析 Markdown 语法树、清理后保留的链接和图片及封面，不靠字符串包含判断。本站等价绝对地址归一成相对路径，拒绝跨文章路径、编码绕过和存储直链。
 - 写入要求文件存在且操作者具备 `blog:file:query` 和对应范围，发布再查可用性。前台必须是当前 PUBLIC 文章真实引用，否则 404。后台文章读取同时查文章和文件范围，预览替换后台内容路径，不改原文。单独原文件预览只按文件权限和上传者范围判断。
 - **公开展示图片**通过[专用上传](API_ADMIN.md#display-image-upload)写入 publicimage，上传成功即可由[公开地址](API_BLOG.md#display-image-content)读取，存储对象仍私有。头像、Logo 和图标不得用普通附件路径或等价绝对地址。音乐文件另查可见曲目。
 - **共享文件**只要仍有一个合规公开上下文就能从该处读取。需要私密隔离时另传一份。后端文件流返回实际字节、可信 MIME、正确长度、安全编码的 inline 文件名、nosniff 和 no-store。不支持分片上传。
-- **公开音乐跳转**仅适用于 GET。先校验当前公开曲目引用，无引用返回 404。仅 OSS 的 `audio/*` 在 `app.oss.public-audio-redirect=true`（默认）时可返回 302，优先使用 `app.oss.cdn-domain`，否则使用公网 OSS 的 15 分钟 HTTPS 签名。响应带 Location、no-store、nosniff 和 no-referrer。禁止持久化或记录跳转地址。隐藏后不再签发，旧签名可能在到期前有效，CDN 无签名地址需另行限制访问。跳转后由目标站处理 Range 和错误。
-- **后端分段读取**返回 `Accept-Ranges: bytes`。GET 未指定范围、格式错误或请求多个区间时返回 200 和完整文件。单区间支持 `bytes=0-1023`、`bytes=1024-` 和 `bytes=-128`，末端超出文件时截到最后一个字节。返回 206、`Content-Range: bytes start-end/total` 和本段实际长度 `Content-Length`。起点越界、后缀长度为零或空文件请求有效区间时返回 416、`Content-Range: bytes */total` 和空正文。管理端、歌词、封面、本地文件、关闭跳转或未取得直链时均由后端中转，允许代理缓冲。
+- **公开音乐跳转**仅适用于 GET。先校验当前公开曲目引用，无引用返回 404。仅 OSS 的 `audio/*` 在 `app.oss.public-audio-redirect=true`（默认）时可返回 302，优先使用 `app.oss.cdn-domain`，否则使用公网 OSS 的 15 分钟 HTTPS 签名。响应带 Location、no-store 和 nosniff。签名地址使用 no-referrer，固定 CDN 使用 strict-origin-when-cross-origin。禁止持久化或记录跳转地址。隐藏后不再签发，旧签名可能在到期前有效，CDN 无签名地址需另行限制访问。跳转后由目标站处理 Range 和错误。
+- **后端分段读取**返回 `Accept-Ranges: bytes`。GET 未指定范围、格式错误或请求多个区间时返回 200 和完整文件。单区间支持 `bytes=0-1023`、`bytes=1024-` 和 `bytes=-128`，末端超出文件时截到最后一个字节。返回 206、`Content-Range: bytes start-end/total` 和本段实际长度 `Content-Length`。起点越界、后缀长度为零或空文件请求有效区间时返回 416、`Content-Range: bytes */total` 和空正文。兼容文件接口中的管理端文件、歌词、封面、本地文件及关闭跳转或未取得直链的音频均由后端中转，允许代理缓冲。
 
 #### 删除前查引用，提交后删对象
 

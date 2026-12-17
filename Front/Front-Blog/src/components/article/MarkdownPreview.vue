@@ -7,6 +7,7 @@ import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/c
 /** 接收文章的 Markdown，并按读者偏好渲染正文。 */
 const props = defineProps({
   markdown: { type: String, required: true },
+  fileUrls: { type: Object, default: () => ({}) },
 })
 /** 正文处理完成后通知文章页恢复链接中的锚点。 */
 const emit = defineEmits(['rendered'])
@@ -25,6 +26,10 @@ const imageDialog = ref(null)
 const previewImage = ref(null)
 watch(source, () => imageDialog.value?.close())
 const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(source, value => {
+  // 仅在渲染图片和链接时使用直链，保留代码示例和原始 Markdown。
+  if (Object.hasOwn(props.fileUrls, value)) {
+    return props.fileUrls[value]
+  }
   const path = value.replace(/^https?:\/\/[^/]+(?=\/api\/v1\/blog\/articles\/)/, '')
   if (/^\/api\/v1\/blog\/articles\/[1-9]\d*\/files\/[1-9]\d*\/content$/.test(path)) {
     return `${apiRoot}${path.slice('/api/v1'.length)}`

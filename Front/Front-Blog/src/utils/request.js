@@ -75,6 +75,10 @@ const musicAttachment = /^\/api\/v1\/blog\/music\/files\/[1-9]\d*\/content$/
  * @returns {void}
  */
 function validateFields(value, key = '') {
+  if (key === 'fileUrls' && (!value || typeof value !== 'object' || Array.isArray(value)
+    || !Object.values(value).every(url => isWebUrl(url) && url.startsWith('https://')))) {
+    throw new Error('文章附件地址无效。')
+  }
   if (key === 'captchaId' && isCaptchaId(value)) {
     return
   }

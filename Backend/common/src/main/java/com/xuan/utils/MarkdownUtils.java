@@ -99,15 +99,28 @@ public final class MarkdownUtils {
     public static ArticleContent article(String markdown) {
         String html = toHtml(markdown);
         Document document = Jsoup.parseBodyFragment(html);
+        Set<String> links = blogLinks(document);
         document.select("pre").remove();
         long count = WORD.matcher(document.body().text()).results().count();
-        return new ArticleContent(html, count, (int) Math.max(1, (count + 299) / 300));
+        return new ArticleContent(html, count, (int) Math.max(1, (count + 299) / 300), links);
+    }
+
+    /** 只从清理后的图片和链接属性提取候选地址，忽略代码和普通文本。 */
+    public static Set<String> blogLinks(Document document) {
+        Set<String> links = new HashSet<>();
+        for (Element element : document.select("img[src], a[href]")) {
+            String url = element.attr(element.normalName().equals("a") ? "href" : "src");
+            if (url.contains("/blog/")) {
+                links.add(url);
+            }
+        }
+        return links;
     }
 
     /**
      * 文章正文处理结果，id和计数的字符串转换由应用负责。
      */
-    public record ArticleContent(String htmlContent, long wordCount, int readingMinutes) {
+    public record ArticleContent(String htmlContent, long wordCount, int readingMinutes, Set<String> blogLinks) {
 
     }
 }

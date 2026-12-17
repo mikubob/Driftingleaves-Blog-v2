@@ -44,7 +44,8 @@ watch(() => [props.html, container.value], async () => {
     }
     if (element.tagName === 'A' && /^https?:\/\//.test(value)) {
       element.setAttribute('target', '_blank')
-      element.setAttribute('rel', 'noopener noreferrer')
+      const allowOrigin = element.referrerPolicy === 'strict-origin-when-cross-origin'
+      element.setAttribute('rel', allowOrigin ? 'noopener' : 'noopener noreferrer')
     }
   }
   const headings = []

@@ -7,6 +7,7 @@ import com.xuan.entity.BlogFile;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -14,6 +15,24 @@ import java.util.List;
  */
 @Mapper
 public interface FileMapper extends BaseMapper<BlogFile> {
+
+    /** 按路径中的文章和文件编号匹配同一条引用。 */
+    record ArticleFile(long articleId, long fileId) {
+    }
+
+    /** 返回当前存储空间的文件，只有文章附件需要携带文章编号。 */
+    record PublicFile(long fileId, String objectKey, Long articleId) {
+    }
+
+    /** 批量读取展示图候选文件，公开目录由调用方检查。 */
+    List<PublicFile> displayImages(@Param("ids") List<Long> ids, @Param("bucket") String bucket);
+
+    /** 批量读取指定公开文章实际引用的附件。 */
+    List<PublicFile> publicArticleFiles(@Param("pairs") List<ArticleFile> pairs, @Param("bucket") String bucket,
+            @Param("now") LocalDateTime now);
+
+    /** 批量读取至少有一首启用曲目引用的文件。 */
+    List<PublicFile> publicMusicFiles(@Param("ids") List<Long> ids, @Param("bucket") String bucket);
 
     /**
      * 分页查询文件列表，并在 SQL 中限制上传者权限范围。

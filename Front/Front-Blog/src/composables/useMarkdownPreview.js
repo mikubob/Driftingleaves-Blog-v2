@@ -125,8 +125,12 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
       const attribute = element.tagName === 'A' ? 'href' : 'src'
       const value = mapUrl(element.getAttribute(attribute))
       if (element.tagName === 'A') {
+        const mapped = value !== element.getAttribute(attribute)
         element.setAttribute('href', value)
-        element.setAttribute('rel', 'nofollow noopener noreferrer')
+        element.setAttribute('rel', mapped ? 'nofollow noopener' : 'nofollow noopener noreferrer')
+        if (mapped) {
+          element.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+        }
         continue
       }
       if (!loadImage || !value.startsWith('/api/v1/admin/')) {

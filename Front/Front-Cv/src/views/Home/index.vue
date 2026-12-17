@@ -281,7 +281,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
             :src="resources.profile.data.avatar"
             alt="个人头像"
             class="avatar"
-            referrerpolicy="no-referrer"
+            referrerpolicy="strict-origin-when-cross-origin"
             @error="failedAvatar = resources.profile.data.avatar"
           />
           <h1>{{ resources.profile.data.nickname }}</h1>
@@ -323,7 +323,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
                 v-if="isImageIcon(link.icon) && !failedSocialIcons.has(link.icon)"
                 :src="link.icon"
                 alt=""
-                referrerpolicy="no-referrer"
+                referrerpolicy="strict-origin-when-cross-origin"
                 @error="failedSocialIcons.add(link.icon)"
               />
               <CvIcon v-else :name="isImageIcon(link.icon) ? 'link' : (link.icon || 'link')" />{{ link.name }}
@@ -378,7 +378,7 @@ onBeforeUnmount(() => setRequestFailureHandler())
               alt=""
               class="skill-logo"
               loading="lazy"
-              referrerpolicy="no-referrer"
+              referrerpolicy="strict-origin-when-cross-origin"
               @error="failedSkillIcons.add(skill.icon)"
             />
             <div v-else-if="skill.icon && !isImageIcon(skill.icon)" class="skill-logo skill-initial"><CvIcon :name="skill.icon" /></div>

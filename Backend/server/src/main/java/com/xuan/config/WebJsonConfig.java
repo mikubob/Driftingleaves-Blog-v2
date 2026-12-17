@@ -1,6 +1,8 @@
 package com.xuan.config;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xuan.constant.RequestMessages;
+import com.xuan.vo.ArticlePublicDetailVO;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -31,6 +33,11 @@ import java.time.format.DateTimeFormatter;
  */
 @Configuration
 public class WebJsonConfig {
+
+    /** 仅在 Web 响应隐藏正文候选链接，缓存仍保存解析结果。 */
+    @JsonIgnoreProperties("markdownLinks")
+    private interface ArticleDetailMixin {
+    }
 
     /**
      * 配置id和时间的 JSON 格式，拒绝不符合类型要求的输入。
@@ -80,6 +87,7 @@ public class WebJsonConfig {
 
             // 4. 未知字段、重复属性、数字枚举和隐式类型转换都要拒绝。
             builder.addModule(module)
+                    .addMixIn(ArticlePublicDetailVO.class, ArticleDetailMixin.class)
                     .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
                             DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES,
                             DeserializationFeature.FAIL_ON_TRAILING_TOKENS)

@@ -61,7 +61,10 @@ public class FileController {
             response.setHeader("Location", content.getRedirectUrl());
             response.setHeader(HttpConstants.HEADER_CACHE_CONTROL, HttpConstants.CACHE_NO_STORE);
             response.setHeader(HttpConstants.HEADER_CONTENT_TYPE_OPTIONS, HttpConstants.NOSNIFF);
-            response.setHeader(HttpConstants.HEADER_REFERRER_POLICY, HttpConstants.REFERRER_NO_REFERRER);
+            // 覆盖过滤器默认策略，固定 CDN 地址需要来源，签名地址继续隐藏来源。
+            String policy = content.getRedirectUrl().contains("?")
+                    ? HttpConstants.REFERRER_NO_REFERRER : "strict-origin-when-cross-origin";
+            response.setHeader(HttpConstants.HEADER_REFERRER_POLICY, policy);
             return;
         }
         FileResponseUtils.inline(content, request, response);

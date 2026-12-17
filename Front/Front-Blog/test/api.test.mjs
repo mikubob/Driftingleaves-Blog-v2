@@ -42,6 +42,22 @@ afterEach(() => {
   setRequestFailureHandler()
 })
 
+test('公开歌单保留 CDN 封面、音频和歌词绝对地址', async () => {
+  const root = 'https://cdn.example.org/files/'
+  const track = {
+    musicId: '1', title: '歌曲', artist: null, lyricType: 'lrc',
+    audioUrl: root + 'a.mp3', coverUrl: root + 'a.jpg', lyricUrl: root + 'a.lrc',
+  }
+  http.defaults.adapter = async () => ({
+    status: 200, headers: {}, data: {
+      code: 'OK', errors: [],
+      data: { page: 1, pageSize: 1, total: '1', totalPages: '1', records: [track] },
+    },
+  })
+  const { data } = await request('/blog/music')
+  assert.deepEqual(data.records[0], track)
+})
+
 test('歌单首批可立即播放，并发初始化复用请求，失败后只补未完成页', async () => {
   const store = useBlogStore(createPinia())
   const pages = []

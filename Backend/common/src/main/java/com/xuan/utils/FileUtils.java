@@ -63,6 +63,12 @@ public final class FileUtils {
         return mime.startsWith("audio/") ? 128 * 1024 * 1024 : 1024 * 1024;
     }
 
+    /** 检查完整 OSS 对象键，限定在当前应用的存储目录内。 */
+    public static boolean validOssKey(String key, String prefix) {
+        return key != null && key.length() <= 512 && key.startsWith(prefix)
+                && validObjectKey(key.substring(prefix.length()));
+    }
+
     /**
      * 检查文件存储路径，本地和 OSS 都只允许分类正确的随机文件名，不接受客户端路径。
      */

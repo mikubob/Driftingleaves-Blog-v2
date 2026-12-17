@@ -61,9 +61,13 @@ docker inspect --format '{{with index .NetworkSettings.Networks "driftingleaves"
 
 OSS 验收需执行一次上传、读取和删除，确认私有对象经本站接口可读，并清理本次测试文件。`InvalidAccessKeyId` 表示云端不认可当前 AccessKey，需在阿里云确认凭据有效，不能通过更改 Bucket ACL 或切换本地存储解决。
 
-公开音乐 GET `/api/v1/blog/music/files/{fileId}/content` 默认将已公开的 OSS 音频以 302 跳转到 15 分钟有效的 HTTPS 签名地址。旧 `.env` 无需修改。未配置 CDN 时，仅标准公网 `oss-*.aliyuncs.com` 地址参与签名，内网、IP 和自定义源站继续中转。签名过期后重新请求本站路径。若客户端无法访问目标站，设置 `OSS_PUBLIC_AUDIO_REDIRECT=false` 并重建后端容器即可恢复中转。
+公开音乐 GET `/api/v1/blog/music/files/{fileId}/content` 默认将已公开的 OSS 音频以 302 跳转到 15 分钟有效的 HTTPS 签名地址。旧 `.env` 无需修改。未配置 CDN 时，仅标准公网 `oss-*.aliyuncs.com` 地址参与签名，内网、IP 和自定义源站继续中转。签名过期后重新请求本站路径。若客户端无法访问目标站，清空 `OSS_CDN_DOMAIN`、设置 `OSS_PUBLIC_AUDIO_REDIRECT=false` 并重建后端容器即可恢复中转。
 
-可选 `OSS_CDN_DOMAIN=cdn.example.com` 只填主机名。配置后优先通过 HTTPS 访问 CDN，可搭配内网 OSS 源站。保持 Bucket 和对象私有，启用 CDN 私有回源、HTTPS 和 Range。仅允许分发已公开音频，禁止将整个私有 Bucket 开放给访客。CDN 地址不带签名且不会自动到期，隐藏曲目时须在 CDN 禁用对应路径并清缓存。无法限制访问时请留空。已签发的 OSS 地址在到期前也可能继续有效。
+`OSS_ENABLED=true` 时可配置 `OSS_CDN_DOMAIN=cdn.example.com` 或 `https://cdn.example.com/`，不带端口、子路径、查询或片段。重建后端容器并同步 Home、Blog、Cv 的 dist。公开 JSON 中的展示图、文章封面与正文附件、音乐封面、音频和歌词使用 `https://cdn.example.com/{objectKey}`，包含原键前缀，不签名、不经过业务服务器。文章正文通过 `fileUrls` 映射。留空沿用本站接口。`OSS_PUBLIC_AUDIO_REDIRECT` 只控制旧音乐 GET 的音频跳转。
+
+- 保持 Bucket 和对象私有，启用 CDN 私有回源、HTTPS 和 Range，正确返回 MIME。仅放行公开对象。普通附件与私密文件可能共用目录，不能按整个 Bucket 或音频、图片目录放行。Referer 可伪造，不能用于鉴权。无法限制对象访问时请留空。
+- 固定地址不会自动到期。撤回文章、隐藏音乐、删除或转私密时同步撤销对应 CDN 路径并清缓存，已签发的 OSS 地址可能持续到过期。应用只控制后续响应中是否提供直链。
+- Referer 白名单需包含三端来源（如 `driftingleaves.xyz` 与 `*.driftingleaves.xyz`）。歌词跨域 GET 允许 Blog 的 HTTPS Origin，匿名读取。拒绝空来源时，直接打开、外部阅读器或隐私插件可能收到 403，RSS 保留本站附件接口。
 
 同时部署 `nginx/nginx.conf` 和 `nginx/security-headers.conf`，执行 `nginx -t` 后重载。公开音乐中转与后台预览均开启代理缓冲（64 KiB 首缓冲、16 × 128 KiB、忙缓冲上限 256 KiB），读取超时 180 秒。验收时用单区间 Range 检查跳转后目标站或中转接口返回 206 和正确的 Content-Range，确认歌词、封面和已授权后台预览无跳转。避免记录完整签名地址。
 
