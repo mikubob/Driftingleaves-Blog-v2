@@ -7,7 +7,8 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 
 import {
   audioUploadHint,
-  downloadAdminFile,
+  audioErrorText,
+  playAdminFileAudio,
   pickAdminFile,
   playNativeAudio,
   stopNativeAudio,
@@ -194,6 +195,20 @@ export default function MusicScreen() {
     [generation, keyword, restore, statusFilter],
   );
 
+  /** 停止当前试听，同时使尚未返回的准备结果失效。 */
+  const stopAudition = useCallback(() => {
+    auditionRequest.current += 1;
+    setAudioBusyKey(null);
+    setPlayingKey(null);
+    void stopNativeAudio();
+  }, []);
+
+  function auditionLabel(key: string, idle: string) {
+    if (audioBusyKey === key) return '取消加载';
+    if (playingKey === key) return '停止试听';
+    return idle;
+  }
+
   useFocusEffect(
     useCallback(() => {
       void load(1);
@@ -201,12 +216,9 @@ export default function MusicScreen() {
         requestNumber.current += 1;
         detailRequest.current += 1;
         paging.current = false;
-        auditionRequest.current += 1;
-        setAudioBusyKey(null);
-        void stopNativeAudio();
-        setPlayingKey(null);
+        stopAudition();
       };
-    }, [load]),
+    }, [load, stopAudition]),
   );
 
   /** 清空当前列表与多选状态，并使进行中的旧请求失效。 */
@@ -261,39 +273,37 @@ export default function MusicScreen() {
     setStatusFilter(null);
   }
 
-  /** 切换指定曲目的试听播放状态；站内音频会先通过后台流式下载再播放。 */
+  /** 切换试听曲目，忽略旧播放器的准备结果与结束通知。 */
   async function toggleAudition(key: string, audioUrl: string) {
     if (!generation) return;
-    // 切换曲目或离开页面后，忽略之前的下载结果。
-    const attempt = ++auditionRequest.current;
-    if (playingKey === key) {
-      setAudioBusyKey(null);
-      await stopNativeAudio();
-      setPlayingKey(null);
+    if (playingKey === key || audioBusyKey === key) {
+      stopAudition();
       return;
     }
+    const attempt = ++auditionRequest.current;
+    setPlayingKey(null);
     setAudioBusyKey(key);
+    const onEnded = (error?: string | null) => {
+      if (attempt !== auditionRequest.current) return;
+      setPlayingKey(null);
+      const text = audioErrorText(error);
+      if (text) setNotice({ text, tone: 'error' });
+    };
     try {
-      // 2. 识别站内受控文件地址，必要时先下载到本地临时文件再调用原生播放器。
       const localFileId = extractMusicFileId(audioUrl);
-      let source = audioUrl.trim();
-      if (localFileId) {
-        // 本站音频按后台原文件流式读取，保存前也可直接试听。
-        const downloaded = await downloadAdminFile(generation, localFileId);
-        if (attempt !== auditionRequest.current) return;
-        source = downloaded.localUri;
-      }
-      const res = await playNativeAudio(source, generation);
+      const res = localFileId
+        ? await playAdminFileAudio(localFileId, generation, onEnded)
+        : await playNativeAudio(audioUrl.trim(), generation, onEnded);
       if (attempt !== auditionRequest.current) return;
       if (res.playing) {
         setPlayingKey(key);
-      } else {
-        setNotice({ text: '试听失败，请检查音频地址或文件格式', tone: 'error' });
+      } else if (res.error) {
+        onEnded(res.error);
       }
     } catch (failure) {
       if (attempt !== auditionRequest.current) return;
       if (isSessionEnded(failure)) void restore();
-      else setNotice({ text: sessionErrorText(failure, '读取音频失败，请检查网络和可用存储空间后重试'), tone: 'error' });
+      else setNotice({ text: sessionErrorText(failure, '试听失败，请检查网络后重试'), tone: 'error' });
     } finally {
       if (attempt === auditionRequest.current) {
         setAudioBusyKey(null);
@@ -354,6 +364,7 @@ export default function MusicScreen() {
 
   /** 根据曲目详情与版本号打开编辑表单。 */
   function openEdit(music: MusicItem, revision: string) {
+    stopAudition();
     setDetailId(null);
     setEditorMode('edit');
     setEditId(music.musicId);
@@ -496,6 +507,7 @@ export default function MusicScreen() {
           sortOrder,
           status: statusInput,
         });
+        stopAudition();
         setEditorMode(null);
         setNotice({ text: '已添加曲目并建立文件引用', tone: 'success' });
       } else if (editId && editRevision) {
@@ -514,6 +526,7 @@ export default function MusicScreen() {
           await batchUpdateMusicStatus(generation, [{ id: editId, revision: updated.revision }], statusInput);
           setEditInitialStatus(statusInput);
         }
+        stopAudition();
         setEditorMode(null);
         setNotice({ text: '曲目已保存', tone: 'success' });
       }
@@ -521,6 +534,7 @@ export default function MusicScreen() {
     } catch (failure) {
       // 3. 区分会话失效、412 并发冲突与普通保存错误。
       if (isSessionEnded(failure)) {
+        stopAudition();
         setEditorMode(null);
         void restore();
       } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
@@ -547,6 +561,10 @@ export default function MusicScreen() {
       setNotice({ text: targetStatus === 1 ? `已展示 ${ids.length} 首曲目` : `已隐藏 ${ids.length} 首曲目`, tone: 'success' });
       setSelectedIds([]);
       setSelecting(false);
+      const activeKey = audioBusyKey ?? playingKey;
+      if (ids.some((id) => activeKey === id || activeKey === `detail:${id}`)) {
+        stopAudition();
+      }
       if (detailId && ids.includes(detailId)) {
         await openDetail(detailId);
       }
@@ -575,6 +593,10 @@ export default function MusicScreen() {
       setNotice({ text: `已删除 ${ids.length} 首曲目`, tone: 'warning' });
       setSelectedIds([]);
       setSelecting(false);
+      const activeKey = audioBusyKey ?? playingKey;
+      if (ids.some((id) => activeKey === id || activeKey === `detail:${id}`)) {
+        stopAudition();
+      }
       if (detailId && ids.includes(detailId)) {
         setDetailId(null);
         setDetailData(null);
@@ -741,12 +763,11 @@ export default function MusicScreen() {
                 </View>
                 <PressableScale
                   accessibilityRole="button"
-                  accessibilityLabel={isPlaying ? '停止试听' : '试听'}
-                  disabled={isBusy}
+                  accessibilityLabel={isPlaying || isBusy ? '停止试听' : '试听'}
                   onPress={() => void toggleAudition(row.musicId, row.audioUrl)}
                   style={[styles.playPill, { backgroundColor: colors.backgroundElement }]}>
                   <ThemedText type="caption" style={styles.playPillText}>
-                    {isBusy ? '加载中…' : isPlaying ? '停止' : '试听'}
+                    {auditionLabel(row.musicId, '试听')}
                   </ThemedText>
                 </PressableScale>
               </View>
@@ -787,6 +808,9 @@ export default function MusicScreen() {
         <BottomSheet
           title="曲目详情"
           close={() => {
+            if (playingKey === `detail:${detailId}` || audioBusyKey === `detail:${detailId}`) {
+              stopAudition();
+            }
             setDetailId(null);
             setDetailData(null);
             setDetailError('');
@@ -821,9 +845,8 @@ export default function MusicScreen() {
                 )}
               </DetailCard>
               <ActionButton
-                label={playingKey === `detail:${detailData.music.musicId}` ? '停止试听' : '试听音频'}
+                label={auditionLabel(`detail:${detailId}`, '试听音频')}
                 variant={playingKey === `detail:${detailData.music.musicId}` ? 'danger' : 'secondary'}
-                loading={audioBusyKey === `detail:${detailData.music.musicId}`}
                 onPress={() => void toggleAudition(`detail:${detailData.music.musicId}`, detailData.music.audioUrl)}
               />
               <ActionRow style={styles.sheetActionsWrap}>
@@ -865,10 +888,7 @@ export default function MusicScreen() {
           title={editorMode === 'create' ? '新建曲目' : '编辑曲目'}
           dismissDisabled={saving || !!uploadingField}
           close={() => {
-            auditionRequest.current += 1;
-            setAudioBusyKey(null);
-            void stopNativeAudio();
-            setPlayingKey(null);
+            stopAudition();
             setEditorMode(null);
           }}>
           <View style={styles.formStack}>
@@ -921,10 +941,9 @@ export default function MusicScreen() {
                     <PressableScale
                       accessibilityRole="button"
                       accessibilityLabel="试听表单音频"
-                      disabled={audioBusyKey === 'form'}
                       onPress={() => void toggleAudition('form', audioInput)}>
                       <ThemedText type="caption" themeColor="textSecondary">
-                        {playingKey === 'form' ? '停止试听' : '试听'}
+                        {auditionLabel('form', '试听')}
                       </ThemedText>
                     </PressableScale>
                   )}

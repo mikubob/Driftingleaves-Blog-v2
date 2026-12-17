@@ -2807,6 +2807,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `articleId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
 | `fileId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `Range` | string | 否 | [Header] 请求单个字节区间，如 `bytes=1024-` |
 
 请求参数样例：`/api/v1/admin/articles/101/files/42/content`
 
@@ -2818,7 +2819,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
+| 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；响应头包含 `Accept-Ranges: bytes`，单区间返回 206 和 `Content-Range`，无可读字节时返回 416、`Content-Range: bytes */总字节数` 和空正文 |
 | `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
@@ -4536,6 +4537,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `fileId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
+| `Range` | string | 否 | [Header] 请求单个字节区间，如 `bytes=1024-` |
 
 请求参数样例：`/api/v1/admin/files/42/content`
 
@@ -4547,7 +4549,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
+| 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；响应头包含 `Accept-Ranges: bytes`，单区间返回 206 和 `Content-Range`，无可读字节时返回 416、`Content-Range: bytes */总字节数` 和空正文 |
 | `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |

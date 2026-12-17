@@ -13,10 +13,11 @@ import com.xuan.utils.FileResponseUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.BatchFileResultsVO;
 import com.xuan.vo.FileVO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.net.URI;
 
 /**
@@ -109,14 +111,17 @@ public class FileController {
      * 读取原文件内容
      *
      * @param fileId 文件 ID
-     * @return 文件内联响应
+     * @param request 读取可选的字节范围
+     * @param response 写入完整文件或单个区间
+     * @throws IOException 传输中断
      */
     @GetMapping("/admin/files/{fileId}/content")
     @SaCheckPermission("blog:file:query")
-    public ResponseEntity<Resource> original(@PathVariable String fileId) {
+    public void original(@PathVariable String fileId,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取原文件内容: fileId={}", fileId);
         FileContent content = fileService.original(IdUtils.parse(fileId));
-        return FileResponseUtils.inline(content);
+        FileResponseUtils.inline(content, request, response);
     }
 
     /**
@@ -138,13 +143,16 @@ public class FileController {
      *
      * @param articleId 文章 ID
      * @param fileId 文件 ID
-     * @return 文件内联响应
+     * @param request 读取可选的字节范围
+     * @param response 写入完整文件或单个区间
+     * @throws IOException 传输中断
      */
     @GetMapping("/admin/articles/{articleId}/files/{fileId}/content")
     @SaCheckPermission({"blog:article:query", "blog:file:query"})
-    public ResponseEntity<Resource> attachment(@PathVariable String articleId, @PathVariable String fileId) {
+    public void attachment(@PathVariable String articleId, @PathVariable String fileId,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取后台文章附件: articleId={}, fileId={}", articleId, fileId);
         FileContent content = fileService.attachment(IdUtils.parse(articleId), IdUtils.parse(fileId), true);
-        return FileResponseUtils.inline(content);
+        FileResponseUtils.inline(content, request, response);
     }
 }

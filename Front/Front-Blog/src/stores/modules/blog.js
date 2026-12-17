@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
-import { getDirectoryPage } from '@/api/taxonomy.js'
-import { getMusicPage } from '@/api/music.js'
-import { getSocialLinks, getSiteProfile, getSiteStatistics, getSiteConfigs } from '@/api/site.js'
+import { getDirectoryPage } from '../../api/taxonomy.js'
+import { getMusicPage } from '../../api/music.js'
+import { getSocialLinks, getSiteProfile, getSiteStatistics, getSiteConfigs } from '../../api/site.js'
 
 /**
  * 管理博客的公开配置和首页数据，供页面共用。
@@ -26,6 +26,7 @@ export const useBlogStore = defineStore('blog', () => {
   })
   const initialized = new Set()
   const inflight = new Map()
+  let musicPage = 1
   let pending
 
   /**
@@ -146,9 +147,18 @@ export const useBlogStore = defineStore('blog', () => {
         site.value = data.find((item) => item.configKey === 'site')?.configValue || {}
       }],
       ['music', async () => {
-        musics.value = (await allPages(getMusicPage)).map((item) => ({
-          ...item, id: item.musicId, musicUrl: item.audioUrl, coverImage: item.coverUrl,
-        }))
+        // 首批歌曲拿到即可播放，后续失败时从未完成的页继续。
+        while (true) {
+          const { records, totalPages } = await getMusicPage({ page: musicPage, pageSize: 100 })
+          const tracks = records.map((item) => ({
+            ...item, id: item.musicId, musicUrl: item.audioUrl, coverImage: item.coverUrl,
+          }))
+          musics.value.push(...tracks)
+          if (BigInt(musicPage) >= BigInt(totalPages)) {
+            return
+          }
+          musicPage += 1
+        }
       }],
     ]
     // 3. 只补齐未成功的模块，全部结束后再更新首屏状态。

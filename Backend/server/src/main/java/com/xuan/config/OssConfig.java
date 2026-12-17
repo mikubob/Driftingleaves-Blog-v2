@@ -42,7 +42,7 @@ public class OssConfig {
     }
 
     /**
-     * 创建 OSS 文件客户端，只允许读写指定前缀下的文件，不返回云端直链。
+     * 创建 OSS 文件客户端，只允许读写指定前缀下的文件。
      */
     @Bean
     public AliOssClient aliOssClient(OSS oss, AliOssProperties properties) {

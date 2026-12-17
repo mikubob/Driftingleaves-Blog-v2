@@ -41,7 +41,16 @@ const miniPlayerWrapRef = ref(null)
 const themeSwitchRef = ref(null)
 
 /* 音乐播放 */
-const isPlaying = ref(false)
+const audioPreload = ref('none')
+const playbackState = ref('paused')
+const isPlaying = computed(() => playbackState.value === 'playing')
+const isBuffering = computed(() => playbackState.value === 'buffering')
+const playLabel = computed(() => {
+  if (isBuffering.value) {
+    return '缓冲中，点击暂停'
+  }
+  return isPlaying.value ? '暂停' : '播放'
+})
 const audioRef = ref(null)
 const musicIndex = ref(0)
 const musicListVisible = ref(false)
@@ -166,32 +175,47 @@ const togglePlay = async () => {
   if (!audio || !currentTrack.value) {
     return
   }
-  if (!audio.paused) {
+  if (!audio.paused && !audio.error) {
     audio.pause()
     return
-  }
-  if (audio.error) {
-    audio.load()
   }
   await playAudio(audio)
 }
 
 /** 播放当前音频，媒体加载错误由 error 事件统一提示。 */
 async function playAudio(audio) {
+  if (audio.error) {
+    audio.load()
+  }
+  playbackState.value = 'buffering'
   try {
     await audio.play()
+    if (!audio.paused) {
+      playbackState.value = 'playing'
+    }
   } catch (failure) {
     if (failure.name === 'AbortError' || audio.error || audio !== audioRef.value) {
       return
     }
-    isPlaying.value = false
+    playbackState.value = 'paused'
     ElMessage.error(failure.name === 'NotSupportedError' ? '浏览器不支持此音频格式' : '播放失败，请手动重试')
+  }
+}
+
+/** 预取元数据时不显示缓冲，已有足够数据时忽略下载停顿。 */
+function syncPlaybackState({ target }) {
+  if (target.paused || target.error) {
+    playbackState.value = 'paused'
+  } else if (target.readyState < target.HAVE_FUTURE_DATA) {
+    playbackState.value = 'buffering'
+  } else {
+    playbackState.value = 'playing'
   }
 }
 
 /** 区分解码失败和资源加载失败。 */
 function onAudioError(event) {
-  isPlaying.value = false
+  playbackState.value = 'paused'
   const code = event.target.error?.code
   if (code === MediaError.MEDIA_ERR_DECODE) {
     ElMessage.error('浏览器无法解码此音频，请切换曲目')
@@ -208,18 +232,24 @@ function onAudioError(event) {
  * @returns {void}
  */
 const playTrack = (index) => {
-  musicIndex.value = index
+  const audio = audioRef.value
+  if (!audio) {
+    return
+  }
   playbackTime.value = 0
-  isPlaying.value = false
-  nextTick(() => {
-    if (audioRef.value) {
-      audioRef.value.load()
-      playAudio(audioRef.value)
-    }
-  })
+  if (index === musicIndex.value) {
+    audio.currentTime = 0
+    playAudio(audio)
+    return
+  }
+
+  // Vue 更新 src 后浏览器会自动加载新曲目。
+  musicIndex.value = index
+  nextTick(() => playAudio(audio))
 }
 
 const nextTrack = () => {
+  playbackState.value = 'paused'
   if (!blogStore.musics.length) {
     return
   }
@@ -227,6 +257,7 @@ const nextTrack = () => {
 }
 
 const toggleMusicList = () => {
+  audioPreload.value = 'metadata'
   openPopover.value = ''
   musicListVisible.value = !musicListVisible.value
 }
@@ -487,18 +518,24 @@ onUnmounted(() => {
             :aria-label="isPlaying ? '播放器（播放中）' : '播放器'"
             aria-controls="blog-music-panel"
             :aria-expanded="musicListVisible"
+            @mouseenter="audioPreload = 'metadata'"
+            @focus="audioPreload = 'metadata'"
             @click="toggleMusicList"
           >
-            <i aria-hidden="true" class="iconfont icon-yinle" />
+            <i aria-hidden="true" class="iconfont icon-yinle" :class="{ buffering: isBuffering }" />
           </button>
           <audio
             ref="audioRef"
             :src="currentTrack.musicUrl"
-            preload="none"
+            :preload="audioPreload"
+            @loadstart="syncPlaybackState"
+            @waiting="syncPlaybackState"
+            @stalled="syncPlaybackState"
+            @canplay="syncPlaybackState"
+            @playing="syncPlaybackState"
             @ended="nextTrack"
             @timeupdate="onAudioTimeUpdate"
-            @play="isPlaying = true"
-            @pause="isPlaying = false"
+            @pause="syncPlaybackState"
             @error="onAudioError"
           />
           <transition name="fade">
@@ -516,9 +553,9 @@ onUnmounted(() => {
               </div>
               <div class="music-panel-controls">
                 <span class="music-panel-name">{{ currentTrack.title }}</span>
-                <button type="button" class="player-btn" @click="togglePlay">
+                <button type="button" class="player-btn" :aria-label="playLabel" @click="togglePlay">
                   <i aria-hidden="true" class="iconfont" :class="isPlaying ? 'icon-zanting' : 'icon-play-full'" />
-                  {{ isPlaying ? '暂停' : '播放' }}
+                  {{ isBuffering ? '缓冲中' : playLabel }}
                 </button>
                 <button type="button" class="player-btn" @click="nextTrack">
                   <i aria-hidden="true" class="iconfont icon-next" /> 下一首
@@ -721,8 +758,11 @@ onUnmounted(() => {
       <template v-if="currentTrack">
         <button
           type="button"
+          @mouseenter="audioPreload = 'metadata'"
+          @focus="audioPreload = 'metadata'"
           class="drawer-track"
-          :aria-label="`${isPlaying ? '暂停' : '播放'} ${currentTrack.title}`"
+          :class="{ buffering: isBuffering }"
+          :aria-label="`${playLabel} ${currentTrack.title}`"
           @click="togglePlay"
         >
           <i aria-hidden="true" class="iconfont" :class="isPlaying ? 'icon-zanting' : 'icon-play-full'" />
@@ -1021,6 +1061,9 @@ button.account-trigger .iconfont {
   background: var(--blog-success-text);
   content: '';
   animation: playback-pulse 2s ease-in-out infinite alternate;
+}
+.buffering {
+  animation: playback-pulse 0.55s ease-in-out infinite alternate;
 }
 @keyframes playback-pulse {
   from { opacity: 0.55; }

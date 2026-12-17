@@ -11,9 +11,12 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.functions.Coroutine
@@ -36,17 +39,20 @@ import java.util.UUID
 class MobileSessionModule : Module() {
   private lateinit var articleImagePicker: AppContextActivityResultLauncher<String, Uri?>
   private lateinit var adminFilePicker: AppContextActivityResultLauncher<Array<String>, Uri?>
-  private val audioLock = Any()
-  private var mediaPlayer: MediaPlayer? = null
+  private val audioHandler = Handler(Looper.getMainLooper())
+  private var preview: AudioPreview? = null
+  @Volatile
   private var activeAudioSource: String? = null
-  private var activeAudioGeneration: String? = null
+  @Volatile
+  private var destroyed = false
 
   override fun definition() = ModuleDefinition {
     Name("MobileSession")
-    Events("onUploadProgress")
+    Events("onUploadProgress", "onAudioEnded")
 
     OnDestroy {
-      releaseAudioPlayer()
+      destroyed = true
+      audioHandler.post { preview?.finish() }
     }
 
     RegisterActivityContracts {
@@ -425,57 +431,29 @@ class MobileSessionModule : Module() {
       }
     }
 
-    AsyncFunction("playAudio") Coroutine { source: String, generation: String ->
-      withContext(Dispatchers.IO) {
-        val context = context()
-        val current = MobileCredentials.load(context).generation
-        if (current != generation) {
-          return@withContext JSONObject().put("playing", false).put("error", "SESSION_ACCOUNT_CHANGED").toString()
-        }
+    AsyncFunction("playAdminFileAudio") { fileId: String, generation: String, requestId: String, promise: Promise ->
+      playPreview(generation, requestId, promise) { context, session ->
+        require(origin(context, session.origin) == session.origin)
+        session.audioSource(fileId)
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("playAudio") { source: String, generation: String, requestId: String, promise: Promise ->
+      playPreview(generation, requestId, promise) { context, _ ->
         val uri = Uri.parse(source)
         val allowed = when (uri.scheme?.lowercase(Locale.ROOT)) {
           "file" -> {
             val file = uri.path?.let(::File)?.canonicalFile
-            val cacheRoot = File(context.cacheDir, "admin-files").canonicalFile
-            file != null && file.exists() && file.path.startsWith(cacheRoot.path + File.separator)
+            val cacheRoot = File(context.cacheDir, "admin-files/$generation").canonicalFile
+            file != null && file.isFile && file.path.startsWith(cacheRoot.path + File.separator)
           }
           "http", "https" -> !uri.host.isNullOrBlank()
           else -> false
         }
-        if (!allowed) {
-          return@withContext JSONObject().put("playing", false).put("error", "INVALID_AUDIO_SOURCE").toString()
-        }
-
-        releaseAudioPlayer()
-        try {
-          val player = MediaPlayer().apply {
-            setAudioAttributes(
-              AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            )
-            setDataSource(context, uri)
-            setOnCompletionListener { releaseAudioPlayer() }
-            setOnErrorListener { _, _, _ ->
-              releaseAudioPlayer()
-              true
-            }
-            prepare()
-            start()
-          }
-          synchronized(audioLock) {
-            mediaPlayer = player
-            activeAudioSource = source
-            activeAudioGeneration = generation
-          }
-          JSONObject().put("playing", true).put("source", source).toString()
-        } catch (_: Exception) {
-          releaseAudioPlayer()
-          JSONObject().put("playing", false).put("error", "AUDIO_PLAY_FAILED").toString()
-        }
+        require(allowed)
+        uri to emptyMap()
       }
-    }
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("saveImageToGallery") Coroutine { imageUrl: String, filename: String?, generation: String? ->
       withContext(Dispatchers.IO) {
@@ -484,22 +462,13 @@ class MobileSessionModule : Module() {
     }
 
     AsyncFunction("stopAudio") {
-      releaseAudioPlayer()
+      preview?.finish()
       JSONObject().put("playing", false).toString()
-    }
+    }.runOnQueue(Queues.MAIN)
 
     Function("audioState") {
-      synchronized(audioLock) {
-        val isPlaying = try {
-          mediaPlayer?.isPlaying == true
-        } catch (_: IllegalStateException) {
-          false
-        }
-        JSONObject()
-          .put("playing", isPlaying)
-          .put("source", if (isPlaying) activeAudioSource else JSONObject.NULL)
-          .toString()
-      }
+      val source = activeAudioSource
+      JSONObject().put("playing", source != null).put("source", source ?: JSONObject.NULL).toString()
     }
 
     AsyncFunction("summaryState") Coroutine { generation: String ->
@@ -531,7 +500,7 @@ class MobileSessionModule : Module() {
 
     AsyncFunction("logout") Coroutine { baseUrl: String, generation: String ->
       withContext(Dispatchers.IO) {
-        releaseAudioPlayer()
+        withContext(Dispatchers.Main) { preview?.finish() }
         val context = context()
         File(context.cacheDir, "admin-files").deleteRecursively()
         val origin = origin(context, baseUrl)
@@ -585,19 +554,111 @@ class MobileSessionModule : Module() {
   )
 
   /** 停止并释放当前音频播放器实例。 */
-  private fun releaseAudioPlayer() {
-    synchronized(audioLock) {
-      try {
-        mediaPlayer?.stop()
-      } catch (_: IllegalStateException) {
+  /** 在主线程按调用顺序替换试听，网络缓冲交给播放器异步处理。 */
+  private fun playPreview(
+    generation: String, requestId: String, promise: Promise,
+    source: (Context, Credential) -> Pair<Uri, Map<String, String>>
+  ) {
+    val context = context()
+    val state = MobileCredentials.load(context)
+    val session = state.session
+    if (destroyed || state.generation != generation || session == null) {
+      promise.resolve(audioFailure("SESSION_ACCOUNT_CHANGED"))
+      return
+    }
+    preview?.finish()
+    try {
+      val (uri, headers) = source(context, session)
+      val next = AudioPreview(requestId, promise)
+      preview = next
+      synchronized(MobileCredentials) {
+        if (MobileCredentials.load(context).generation != generation) {
+          next.finish("SESSION_ACCOUNT_CHANGED")
+          return
+        }
+        MobileCredentials.cancelAudio = next.cancel
       }
-      try {
-        mediaPlayer?.release()
-      } catch (_: Exception) {
+      next.prepare(context, generation, uri, headers)
+    } catch (_: Exception) {
+      val current = preview
+      if (current == null) {
+        promise.resolve(audioFailure("INVALID_AUDIO_SOURCE"))
+      } else {
+        current.finish("AUDIO_PLAY_FAILED")
       }
-      mediaPlayer = null
+    }
+  }
+
+  private fun audioFailure(error: String) = JSONObject().put("playing", false).put("error", error).toString()
+
+  /** 每次试听单独持有播放器和超时任务，旧回调只能结束自己的试听。 */
+  private inner class AudioPreview(private val requestId: String, private val promise: Promise) {
+    private val player = MediaPlayer()
+    private var started = false
+    private val timeout = Runnable { finish("AUDIO_TIMEOUT") }
+    val cancel: () -> Unit = {
+      audioHandler.post { finish("SESSION_ACCOUNT_CHANGED") }
+    }
+
+    fun prepare(context: Context, generation: String, uri: Uri, headers: Map<String, String>) {
+      player.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_MEDIA)
+          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+          .build()
+      )
+      player.setOnPreparedListener {
+        if (preview !== this) return@setOnPreparedListener
+        audioHandler.removeCallbacks(timeout)
+        try {
+          // 换号与开始播放互斥，避免旧音频在清理消息到达前响起。
+          synchronized(MobileCredentials) {
+            if (destroyed || MobileCredentials.load(context).generation != generation) {
+              finish("SESSION_ACCOUNT_CHANGED")
+              return@setOnPreparedListener
+            }
+            player.start()
+          }
+          started = true
+          activeAudioSource = uri.toString()
+          promise.resolve(JSONObject().put("playing", true).toString())
+        } catch (_: Exception) {
+          finish("AUDIO_PLAY_FAILED")
+        }
+      }
+      player.setOnErrorListener { _, _, _ ->
+        finish("AUDIO_PLAY_FAILED")
+        true
+      }
+      player.setOnCompletionListener { finish() }
+      player.setOnInfoListener { _, what, _ ->
+        if (preview === this && started) {
+          when (what) {
+            MediaPlayer.MEDIA_INFO_BUFFERING_START -> audioHandler.postDelayed(timeout, 30_000L)
+            MediaPlayer.MEDIA_INFO_BUFFERING_END -> audioHandler.removeCallbacks(timeout)
+          }
+        }
+        false
+      }
+      player.setDataSource(context, uri, headers)
+      audioHandler.postDelayed(timeout, 30_000L)
+      player.prepareAsync()
+    }
+
+    fun finish(error: String? = null) {
+      if (preview !== this) return
+      preview = null
       activeAudioSource = null
-      activeAudioGeneration = null
+      audioHandler.removeCallbacks(timeout)
+      synchronized(MobileCredentials) {
+        if (MobileCredentials.cancelAudio === cancel) MobileCredentials.cancelAudio = null
+      }
+      player.release()
+      if (!started) {
+        promise.resolve(audioFailure(error ?: "AUDIO_CANCELLED"))
+      } else if (!destroyed) {
+        sendEvent("onAudioEnded", mapOf("requestId" to requestId, "error" to error))
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 package xyz.driftingleaves.admin.buildinfo
 
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import org.json.JSONObject
 import java.io.File
@@ -14,6 +15,18 @@ import java.util.UUID
 internal enum class ApiNamespace(val segment: String) {
   ADMIN("admin"),
   MOBILE_ADMIN("mobile-admin")
+}
+
+/** 仅为当前账号的后台原文件构造试听地址，禁止将请求头转发到其他站点。 */
+internal fun Credential.audioSource(fileId: String): Pair<Uri, Map<String, String>> {
+  require(fileId.matches(articleIdPattern) && fileId.toLongOrNull() != null) { "文件 ID 无效" }
+  val uri = Uri.parse("$origin/api/v1/admin/files/$fileId/content")
+  val headers = mapOf(
+    "Authorization" to "Bearer $token",
+    "X-Expected-User-Id" to userId,
+    "android-allow-cross-domain-redirect" to "0"
+  )
+  return uri to headers
 }
 
 internal const val MAX_AUDIO_BYTES = 128L * 1024 * 1024

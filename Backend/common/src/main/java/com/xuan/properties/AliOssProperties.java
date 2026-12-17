@@ -16,6 +16,10 @@ import java.net.URI;
 public class AliOssProperties {
 
     private boolean enabled;
+    /** 允许公开音乐音频跳转到 OSS 或 CDN。 */
+    private boolean publicAudioRedirect = true;
+    /** 指定已配置私有回源的 CDN 主机名。 */
+    private String cdnDomain;
     private String endpoint;
     private String region;
     private String bucket;
@@ -44,6 +48,11 @@ public class AliOssProperties {
                 || uri.getQuery() != null || uri.getFragment() != null
                 || !(uri.getPath().isEmpty() || "/".equals(uri.getPath()))) {
             throw new IllegalArgumentException("OSS endpoint 必须是 HTTPS origin");
+        }
+        if (cdnDomain != null && !cdnDomain.isEmpty()
+                && (cdnDomain.length() > 253 || !cdnDomain.matches(
+                        "(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}"))) {
+            throw new IllegalArgumentException("CDN 域名只能填写完整主机名");
         }
         if (region == null || !region.matches("[a-z0-9-]{1,63}")
                 || bucket == null || !bucket.matches("[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")

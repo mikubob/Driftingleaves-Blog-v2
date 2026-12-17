@@ -19,6 +19,10 @@ type NativeMobileSession = {
     eventName: 'onUploadProgress',
     listener: (event: { uploadId: string; percentage: number }) => void,
   ): { remove(): void };
+  addListener(
+    eventName: 'onAudioEnded',
+    listener: (event: { requestId: string; error?: string | null }) => void,
+  ): { remove(): void };
   takeColdWidgetTarget(): { target: string; generation: string } | null;
   widgetPlacement(): { registered: boolean; pinSupported: boolean; count: number };
   requestWidgetPin(): Promise<boolean>;
@@ -60,7 +64,8 @@ type NativeMobileSession = {
   ): Promise<string>;
   downloadAdminFile(baseUrl: string, generation: string, fileId: string): Promise<string>;
   saveImageToGallery(imageUrl: string, filename: string | null, generation: string | null): Promise<string>;
-  playAudio(source: string, generation: string): Promise<string>;
+  playAdminFileAudio(fileId: string, generation: string, requestId: string): Promise<string>;
+  playAudio(source: string, generation: string, requestId: string): Promise<string>;
   stopAudio(): Promise<string>;
   audioState(): string;
   logout(baseUrl: string, generation: string): Promise<string>;

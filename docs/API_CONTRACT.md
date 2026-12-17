@@ -386,7 +386,9 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 - **文章附件**使用 `/api/v1/blog/articles/{articleId}/files/{fileId}/content`。先建草稿取得 ID，再保存引用。解析 Markdown 语法树、清理后保留的链接和图片及封面，不靠字符串包含判断。本站等价绝对地址归一成相对路径，拒绝跨文章路径、编码绕过和存储直链。
 - 写入要求文件存在且操作者具备 `blog:file:query` 和对应范围，发布再查可用性。前台必须是当前 PUBLIC 文章真实引用，否则 404。后台文章读取同时查文章和文件范围，预览替换后台内容路径，不改原文。单独原文件预览只按文件权限和上传者范围判断。
 - **公开展示图片**通过[专用上传](API_ADMIN.md#display-image-upload)写入 publicimage，上传成功即可由[公开地址](API_BLOG.md#display-image-content)读取，存储对象仍私有。头像、Logo 和图标不得用普通附件路径或等价绝对地址。音乐文件另查可见曲目。
-- **共享文件**只要仍有一个合规公开上下文就能从该处读取。需要私密隔离时另传一份。文件响应返回实际字节、可信 MIME、正确长度、安全编码的 inline 文件名、nosniff 和 no-store。支持 Range 的 200、206、416，不支持分片上传。
+- **共享文件**只要仍有一个合规公开上下文就能从该处读取。需要私密隔离时另传一份。后端文件流返回实际字节、可信 MIME、正确长度、安全编码的 inline 文件名、nosniff 和 no-store。不支持分片上传。
+- **公开音乐跳转**仅适用于 GET。先校验当前公开曲目引用，无引用返回 404。仅 OSS 的 `audio/*` 在 `app.oss.public-audio-redirect=true`（默认）时可返回 302，优先使用 `app.oss.cdn-domain`，否则使用公网 OSS 的 15 分钟 HTTPS 签名。响应带 Location、no-store、nosniff 和 no-referrer。禁止持久化或记录跳转地址。隐藏后不再签发，旧签名可能在到期前有效，CDN 无签名地址需另行限制访问。跳转后由目标站处理 Range 和错误。
+- **后端分段读取**返回 `Accept-Ranges: bytes`。GET 未指定范围、格式错误或请求多个区间时返回 200 和完整文件。单区间支持 `bytes=0-1023`、`bytes=1024-` 和 `bytes=-128`，末端超出文件时截到最后一个字节。返回 206、`Content-Range: bytes start-end/total` 和本段实际长度 `Content-Length`。起点越界、后缀长度为零或空文件请求有效区间时返回 416、`Content-Range: bytes */total` 和空正文。管理端、歌词、封面、本地文件、关闭跳转或未取得直链时均由后端中转，允许代理缓冲。
 
 #### 删除前查引用，提交后删对象
 

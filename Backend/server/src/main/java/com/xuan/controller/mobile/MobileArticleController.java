@@ -27,9 +27,10 @@ import com.xuan.vo.ArticleAdminVO;
 import com.xuan.vo.ArticleProfileVO;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.FileVO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.net.URI;
 
 /** 查询、编辑和发布手机后台文章，上传并预览文章插图。 */
@@ -116,8 +118,10 @@ public class MobileArticleController {
     /** 读取已引用的附件，检查文章和文件各自的查询范围。 */
     @GetMapping("/articles/{articleId}/files/{fileId}/content")
     @SaCheckPermission({"blog:article:query", "blog:file:query"})
-    public ResponseEntity<Resource> attachment(@PathVariable String articleId, @PathVariable String fileId) {
-        return FileResponseUtils.inline(fileService.attachment(IdUtils.parse(articleId), IdUtils.parse(fileId), true));
+    public void attachment(@PathVariable String articleId, @PathVariable String fileId,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var content = fileService.attachment(IdUtils.parse(articleId), IdUtils.parse(fileId), true);
+        FileResponseUtils.inline(content, request, response);
     }
 
     /** 分页查询编辑可选分类。 */

@@ -1543,7 +1543,7 @@ usage=ARTICLE_IMAGE
 
 参数格式：文件流
 
-参数说明：直接返回附件字节，不包装为 `Result<T>`。
+参数说明：直接返回附件字节，不包装为 `Result<T>`。响应头包含 `Accept-Ranges: bytes`，单区间返回 206 和 `Content-Range`，无可读字节时返回 416、`Content-Range: bytes */总字节数` 和空正文。移动端分段试听音频附件时，每次请求都要携带 Bearer 凭据和所需范围，如 `Range: bytes=1024-`。
 
 响应数据样例：
 
@@ -1715,6 +1715,7 @@ Cache-Control: no-store
   - 评论与留言：`GET /comments`、`POST /comments/batch-delete`、`GET /messages`、`POST /messages/batch-delete`
   - 友链管理：`GET/POST /links`、`GET/PUT /links/{linkId}`、`PUT /links/batch-status`、`POST /links/batch-delete`、`GET/PUT /links/sort-order`
   - 文件管理：`GET /files`、`GET /files/{fileId}`、`POST /files/display-images`、`GET /files/{fileId}/content`、`POST /files/batch-delete`
+    - 试听本站音频使用 `GET /api/v1/admin/files/{fileId}/content`，每次分段请求都携带手机 Bearer 和 `Range`。响应头包含 `Accept-Ranges: bytes`。按 206 的 `Content-Range` 定位音频，200 表示完整文件，416 表示当前范围不可读。不要向外链发送管理站凭据。
   - 背景音乐：`GET/POST /music`、`GET/PUT /music/{id}`、`PUT /music/batch-status`、`POST /music/batch-delete`、`GET/PUT /music/sort-order`
   - 邮件订阅：`GET /rss-subscriptions`、`GET /rss-subscriptions/{id}`、`PUT /rss-subscriptions/batch-status`、`POST /rss-subscriptions/batch-delete`
 

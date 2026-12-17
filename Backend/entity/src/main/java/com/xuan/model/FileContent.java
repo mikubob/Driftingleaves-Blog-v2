@@ -4,13 +4,15 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 /**
- * 权限和存储检查通过后的文件流描述，按类型限长（最多128MiB），本地走文件路径、OSS走输入流，避免整包入堆。
+ * 描述已授权的文件，按类型限长（最多128MiB），本地走文件路径、OSS走输入流，避免整包入堆。
  */
 @Data
 @Builder
@@ -32,4 +34,16 @@ public class FileContent {
 
     // 每次读取远端对象时打开新流，由响应写出阶段负责关闭。
     private Supplier<InputStream> openStream;
+
+    /** 打开远端文件指定区间，起止位置均包含在内。 */
+    private BiFunction<Long, Long, InputStream> openRange;
+
+    /** 仅供公开音乐 GET 请求跳转，避免日志记录签名。 */
+    @ToString.Exclude
+    private String redirectUrl;
+
+    /** 创建只提供完整流的文件描述。 */
+    public FileContent(String name, String mimeType, long sizeBytes, Path localPath, Supplier<InputStream> openStream) {
+        this(name, mimeType, sizeBytes, localPath, openStream, null, null);
+    }
 }

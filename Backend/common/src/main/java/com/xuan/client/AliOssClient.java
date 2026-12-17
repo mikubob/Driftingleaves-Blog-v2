@@ -1,9 +1,12 @@
 package com.xuan.client;
 
 import com.aliyun.oss.ClientException;
+import com.aliyun.oss.HttpMethod;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.CannedAccessControlList;
+import com.aliyun.oss.model.GeneratePresignedUrlRequest;
+import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.PutObjectRequest;
 import com.xuan.constant.ErrorCode;
@@ -16,9 +19,15 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URL;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.Locale;
 
 /**
- * OSS 文件客户端，文件名由服务端生成，只读写指定前缀，不提供公开直链。
+ * OSS 文件客户端，文件名由服务端生成，只读写指定前缀。
  */
 public class AliOssClient {
 
@@ -27,6 +36,8 @@ public class AliOssClient {
     private final OSS oss;
     private final String bucket;
     private final String prefix;
+    private final String cdnDomain;
+    private final boolean publicEndpoint;
 
     /**
      * 初始化 OSS 文件客户端，不保留明文凭据，SDK 由容器关闭。
@@ -36,6 +47,11 @@ public class AliOssClient {
         this.oss = oss;
         this.bucket = properties.getBucket();
         this.prefix = properties.getKeyPrefix();
+        this.cdnDomain = properties.getCdnDomain();
+        // 只公开阿里云标准公网域名，内网地址、IP 和自定义源站继续中转。
+        String host = URI.create(properties.getEndpoint()).getHost().toLowerCase(Locale.ROOT);
+        this.publicEndpoint = host.matches("oss-[a-z0-9-]+\\.aliyuncs\\.com")
+                && !host.endsWith("-internal.aliyuncs.com");
     }
 
     /**
@@ -96,8 +112,44 @@ public class AliOssClient {
      */
     public InputStream open(String key) {
         requireKey(key);
+        return openObject(new GetObjectRequest(bucket, key));
+    }
+
+    /** 打开包含首尾字节的 OSS 区间，避免下载起点之前的数据。 */
+    public InputStream openRange(String key, long start, long end) {
+        requireKey(key);
+        GetObjectRequest request = new GetObjectRequest(bucket, key);
+        request.setRange(start, end);
+        return openObject(request);
+    }
+
+    /** 生成已公开音频的读取地址，签名失败时让调用方继续使用原有文件流。 */
+    public String publicReadUrl(String key, String mimeType, String fileName, Duration ttl) {
+        requireKey(key);
+        if (cdnDomain != null && !cdnDomain.isEmpty()) {
+            return "https://" + cdnDomain + "/" + key;
+        }
+        if (!publicEndpoint) {
+            return null;
+        }
+
         try {
-            return oss.getObject(bucket, key).getObjectContent();
+            // 阿里云默认公网域名禁止用查询参数覆盖响应头，依赖上传时已写入对象的 Content-Type。
+            GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethod.GET);
+            request.setExpiration(Date.from(Instant.now().plus(ttl)));
+            URL url = oss.generatePresignedUrl(request);
+            return "https".equals(url.getProtocol()) ? url.toExternalForm() : null;
+        } catch (RuntimeException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "音频签名失败，改用文件流，异常类型={0}",
+                    exception.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** 执行一次读取，区分对象缺失和存储故障。 */
+    private InputStream openObject(GetObjectRequest request) {
+        try {
+            return oss.getObject(request).getObjectContent();
         } catch (OSSException exception) {
             if ("NoSuchKey".equals(exception.getErrorCode())) {
                 throw new BusinessException(HttpServletResponse.SC_NOT_FOUND, ErrorCode.NOT_FOUND, FileMessages.FILE_NOT_FOUND);

@@ -323,7 +323,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 读取音乐附件，确认有公开曲目引用后在事务外打开文件。
      */
     @Override
-    public FileContent musicAttachment(long fileId) {
+    public FileContent musicAttachment(long fileId, boolean allowRedirect) {
         BlogFile file = readOnly(() -> {
             BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, null));
             if (!musicMapper.hasPublicFileReference(fileId)) {
@@ -331,7 +331,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             }
             return candidate;
         });
-        return content(file);
+        return allowRedirect ? fileStore.openPublicMusic(file) : content(file);
     }
 
     /**

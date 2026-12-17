@@ -71,9 +71,9 @@ public interface IFileService extends IService<BlogFile> {
     FileContent attachment(long articleId, long fileId, boolean admin);
 
     /**
-     * 读取音乐附件，未登录时只能读取当前展示曲目实际引用的文件。
+     * 读取当前展示曲目实际引用的文件，仅 GET 允许音频跳转。
      */
-    FileContent musicAttachment(long fileId);
+    FileContent musicAttachment(long fileId, boolean allowRedirect);
     /**
      * 批量删除文件，每个文件独立提交，按输入顺序返回结果，部分失败时不能把整批标为成功。
      */

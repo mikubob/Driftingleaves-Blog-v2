@@ -45,7 +45,7 @@ export type MusicCreatePayload = MusicWritePayload & {
 export type MusicRevisionTarget = { id: string; revision: string };
 
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
-const MUSIC_FILE_PATH_PATTERN = /\/api\/v1\/blog\/music\/files\/([1-9]\d{0,18})\/content$/;
+const MUSIC_FILE_PATH_PATTERN = /^\/api\/v1\/blog\/music\/files\/([1-9]\d{0,18})\/content$/;
 
 function isValidId(value: unknown): value is string {
   return typeof value === 'string' && ID_PATTERN.test(value);
@@ -66,7 +66,12 @@ function isValidMusic(value: unknown): value is MusicItem {
 /** 从音乐附件路径中提取本站文件 ID，外部直链返回 null。 */
 export function extractMusicFileId(url: string | null | undefined): string | null {
   if (!url) return null;
-  const match = MUSIC_FILE_PATH_PATTERN.exec(url.trim());
+  let path = url.trim();
+  const origin = apiBaseUrl.replace(/\/$/, '');
+  if (origin && path.startsWith(origin + '/')) {
+    path = path.slice(origin.length);
+  }
+  const match = MUSIC_FILE_PATH_PATTERN.exec(path);
   return match ? match[1] : null;
 }
 

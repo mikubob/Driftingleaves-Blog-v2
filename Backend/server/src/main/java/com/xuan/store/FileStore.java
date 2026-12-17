@@ -24,6 +24,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.util.function.Supplier;
 
 /**
  * 文件存储，统一读写本地和 OSS 文件，检查路径、文件可用性并处理失败清理。
@@ -123,10 +125,20 @@ public class FileStore {
      * @return 本地路径或可重复打开的远端输入流描述
      */
     public FileContent open(BlogFile file, String displayName) {
+        return open(file, displayName, false);
+    }
+
+    /** 读取已通过公开引用检查的音乐附件，仅允许音频跳转。 */
+    public FileContent openPublicMusic(BlogFile file) {
+        return open(file, file.getOriginalName(), aliOssProperties.isPublicAudioRedirect());
+    }
+
+    /** 先核对类型、大小和存储空间，再决定是否生成音频地址。 */
+    private FileContent open(BlogFile file, String displayName, boolean allowAudioRedirect) {
         String key = file.getObjectKey();
         String extension = key == null ? "" : key.substring(key.lastIndexOf('.') + 1);
         int limit = FileUtils.maxBytes(extension);
-        if (file.getSizeBytes() == null || file.getSizeBytes().signum() <= 0
+        if (file.getSizeBytes() == null || file.getSizeBytes().signum() < 0
                 || file.getSizeBytes().compareTo(BigInteger.valueOf(limit)) > 0
                 || !file.getMimeType().equals(FileUtils.mimeType(extension))) {
             throw unavailable();
@@ -134,23 +146,17 @@ public class FileStore {
         long sizeBytes = file.getSizeBytes().longValueExact();
         if (FileStorageType.OSS.equals(file.getStorageType())) {
             AliOssClient client = ossClient(file);
-            if (!client.exists(key)) {
-                throw unavailable();
+            String redirectUrl = null;
+            if (allowAudioRedirect && file.getMimeType().startsWith("audio/")) {
+                redirectUrl = client.publicReadUrl(key, file.getMimeType(), displayName, Duration.ofMinutes(15));
             }
             return FileContent.builder()
+                    .redirectUrl(redirectUrl)
                     .name(displayName)
                     .mimeType(file.getMimeType())
                     .sizeBytes(sizeBytes)
-                    .openStream(() -> {
-                        try {
-                            return client.open(key);
-                        } catch (BusinessException exception) {
-                            if (exception.getStatus() == HttpStatus.NOT_FOUND.value()) {
-                                throw unavailable();
-                            }
-                            throw exception;
-                        }
-                    })
+                    .openStream(() -> openOss(() -> client.open(key)))
+                    .openRange((start, end) -> openOss(() -> client.openRange(key, start, end)))
                     .build();
         }
         try {
@@ -202,6 +208,21 @@ public class FileStore {
             }
         } catch (IOException exception) {
             logFailure("清理上传临时文件", null, exception);
+        }
+    }
+
+    /** 打开已引用的对象，存储端缺失或拒绝读取时统一返回文件不可用。 */
+    private InputStream openOss(Supplier<InputStream> reader) {
+        try {
+            return reader.get();
+        } catch (BusinessException exception) {
+            if (exception.getStatus() != HttpStatus.NOT_FOUND.value()
+                    && exception.getStatus() != HttpStatus.SERVICE_UNAVAILABLE.value()) {
+                throw exception;
+            }
+            BusinessException failure = unavailable();
+            failure.initCause(exception);
+            throw failure;
         }
     }
 

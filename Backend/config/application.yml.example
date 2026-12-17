@@ -112,6 +112,10 @@ sa-token:
   # 签发Token时创建对应Session，用来保存该次登录的认证时间和方式。
   right-now-create-token-session: true
 app:
+  oss:
+    # 公开音频默认跳转，CDN 留空时使用短期签名。
+    public-audio-redirect: ${OSS_PUBLIC_AUDIO_REDIRECT:true}
+    cdn-domain: "${OSS_CDN_DOMAIN:}"
   mail:
     # 收件人看到的发件人显示名，发件地址仍使用各环境的 MAIL_FROM。
     from-name: ${MAIL_FROM_NAME:DriftingLeaves}

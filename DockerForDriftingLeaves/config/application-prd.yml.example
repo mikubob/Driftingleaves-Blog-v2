@@ -32,6 +32,9 @@ app:
     local-root: ${UPLOAD_ROOT:/app/uploads}
     public-origins: ${FILE_PUBLIC_ORIGINS:}
   oss:
+    # 公开音频默认跳转，CDN 留空时使用短期签名。
+    public-audio-redirect: ${OSS_PUBLIC_AUDIO_REDIRECT:true}
+    cdn-domain: "${OSS_CDN_DOMAIN:}"
     enabled: ${OSS_ENABLED:true}
     endpoint: "${OSS_ENDPOINT:}"
     region: "${OSS_REGION:}"

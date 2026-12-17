@@ -1891,7 +1891,7 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| 响应体 | 二进制 | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
+| 响应体 | 二进制 | 是 | 已存储文件字节（图片可能已压缩），不是 Result；响应头包含 `Accept-Ranges: bytes`，单区间返回 206 和 `Content-Range`，无可读字节时返回 416、`Content-Range: bytes */总字节数` 和空正文 |
 | `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（如 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
@@ -3714,11 +3714,11 @@ X-Revision: "<current-revision>"
 >
 > 请求方式：`GET`
 >
-> 接口描述：读取展示曲目引用的完整文件或指定字节范围
+> 接口描述：读取展示曲目引用的文件，公开音频可跳转至 OSS 或 CDN
 >
 > 访问权限：公开，仅限展示曲目实际引用的规范路径
 >
-> 成功状态：`200 OK`（完整）或 `206 Partial Content`（分段）
+> 成功状态：`302 Found`（跳转）、`200 OK`（完整）或 `206 Partial Content`（分段）
 
 #### 请求参数
 
@@ -3735,7 +3735,9 @@ X-Revision: "<current-revision>"
 
 #### 响应数据
 
-参数格式：文件流
+公开 OSS 音频默认可返回 `302 Found`，`Location` 指向 HTTPS 签名地址（15 分钟）或已配置的 CDN 地址。响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。请跟随跳转，保留本站路径供重新播放，勿保存或记录签名。目标站处理后续 Range 和错误。
+
+歌词、图片、本地文件、关闭跳转及未取得直链时返回以下文件流。未配置 CDN 时内网 OSS 也走中转。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
@@ -3743,7 +3745,7 @@ X-Revision: "<current-revision>"
 | `Content-Type` | string | 是 | 文件的实际媒体类型，文本使用 UTF-8 |
 | `Content-Length` | 整数 | 是 | 返回的字节数 |
 | `Accept-Ranges` | string | 是 | bytes |
-| `Content-Range` | string | 206 时 | 本次返回的字节范围和文件总大小 |
+| `Content-Range` | string | 206 或 416 时 | 206 为 `bytes start-end/total`，416 为 `bytes */total` |
 | `Cache-Control` | string | 是 | no-store |
 | `X-Content-Type-Options` | string | 是 | nosniff |
 | `Content-Disposition` | string | 是 | inline，附带安全编码的文件名 |
@@ -3754,8 +3756,8 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 不接受请求体或查询参数。无效范围返回 416。
-- 只存在隐藏引用或未保存到曲目时404，管理员Token不放宽公开规则。存储不可用503；业务错误为JSON Result，Range错误由Spring MVC处理。
+- 不接受请求体或查询参数。无法满足的单区间返回 416 和空正文。格式错误或多区间返回 200 和完整文件。
+- 只存在隐藏引用或未保存到曲目时404，管理员Token不放宽公开规则。后端中转时存储不可用503；业务错误为 JSON Result。
 - 后台预览沿用需后台会话的 `/api/v1/admin/files/{fileId}/content`，校验文件查询权限和数据范围。保存音乐及文件删除规则见[音乐文件规则](API_CONTRACT.md#model-12-11)。
 
 <a id="blog-group-15"></a>
@@ -4222,6 +4224,7 @@ X-Revision: "<current-revision>"
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
 | 响应体 | 二进制 | GET | PNG、JPEG 或 WebP 图片（默认压缩配置输出 WebP），HEAD 仅返回响应头 |
+| `Accept-Ranges` | string | 是 | bytes，GET 单区间返回 206 和 `Content-Range`，无可读字节时返回 416、`Content-Range: bytes */总字节数` 和空正文 |
 | `Content-Type` | string | 是 | `image/webp`、`image/png` 或 `image/jpeg` |
 | `Cache-Control` | string | 是 | no-store |
 | `X-Content-Type-Options` | string | 是 | nosniff |

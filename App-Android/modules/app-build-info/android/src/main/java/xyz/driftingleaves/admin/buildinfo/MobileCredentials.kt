@@ -26,6 +26,9 @@ internal object MobileCredentials {
   private const val keyAlias = "mobile-admin.session"
   private var state: CredentialState? = null
 
+  // 播放期间在会话锁内登记清理操作，后台请求导致登录失效时也要停止试听。
+  internal var cancelAudio: (() -> Unit)? = null
+
   /** 读取当前凭据；若已保存凭据的站点与目标站点不一致，则清空旧会话。 */
   @Synchronized
   fun load(context: Context, origin: String): CredentialState {
@@ -78,6 +81,8 @@ internal object MobileCredentials {
     }
     // 3. 切换代次，并立即清理属于旧账号的摘要与提醒。
     state = next
+    cancelAudio?.invoke()
+    cancelAudio = null
     BrowserAuthorization.clear(context)
     MobileSummary.accountChanged(context)
     return next

@@ -10,7 +10,8 @@ import {
   downloadAdminFile,
   formatFileSize,
   pickAdminFile,
-  playNativeAudio,
+  audioErrorText,
+  playAdminFileAudio,
   readFileDetail,
   readFiles,
   stopNativeAudio,
@@ -113,6 +114,8 @@ export default function FilesScreen() {
   const [previewError, setPreviewError] = useState('');
   const [previewData, setPreviewData] = useState<DownloadedAdminFile | null>(null);
   const [audioPlaying, setAudioPlaying] = useState(false);
+  let audioPreviewLabel = audioPlaying ? '停止试听' : '试听音频';
+  if (previewLoading) audioPreviewLabel = '取消加载';
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
 
@@ -184,6 +187,8 @@ export default function FilesScreen() {
         requestNumber.current += 1;
         detailRequest.current += 1;
         paging.current = false;
+        setAudioPlaying(false);
+        setPreviewLoading(false);
         void stopNativeAudio();
       };
     }, [load]),
@@ -308,19 +313,38 @@ export default function FilesScreen() {
     }
   }
 
-  /** 切换当前预览音频文件的播放与停止状态。 */
+  /** 直接试听后台原文件，关闭详情或取消加载后忽略旧回调。 */
   async function toggleAudioPreview() {
-    if (!generation || !previewData) return;
-    if (audioPlaying) {
-      await stopNativeAudio();
+    if (!generation || !detailData) return;
+    const attempt = ++detailRequest.current;
+    if (audioPlaying || previewLoading) {
       setAudioPlaying(false);
+      setPreviewLoading(false);
+      await stopNativeAudio();
       return;
     }
-    const result = await playNativeAudio(previewData.localUri, generation);
-    if (result.playing) {
-      setAudioPlaying(true);
-    } else {
-      setNotice({ text: '无法播放该音频文件', tone: 'error' });
+    setPreviewLoading(true);
+    const onEnded = (error?: string | null) => {
+      if (attempt !== detailRequest.current) return;
+      setAudioPlaying(false);
+      const text = audioErrorText(error);
+      if (text) setNotice({ text, tone: 'error' });
+    };
+    try {
+      const result = await playAdminFileAudio(detailData.fileId, generation, onEnded);
+      if (attempt !== detailRequest.current) return;
+      setAudioPlaying(result.playing);
+      if (result.error) onEnded(result.error);
+    } catch (failure) {
+      if (attempt !== detailRequest.current) return;
+      if (isSessionEnded(failure)) {
+        setDetailId(null);
+        void restore();
+      } else {
+        setNotice({ text: sessionErrorText(failure, '无法播放该音频文件'), tone: 'error' });
+      }
+    } finally {
+      if (attempt === detailRequest.current) setPreviewLoading(false);
     }
   }
 
@@ -390,6 +414,8 @@ export default function FilesScreen() {
       setSelectedIds([]);
       setSelecting(false);
       if (detailId && results.some((item) => item.id === detailId && item.httpStatus === 200)) {
+        detailRequest.current += 1;
+        void stopNativeAudio();
         setDetailId(null);
         setDetailData(null);
       }
@@ -670,7 +696,13 @@ export default function FilesScreen() {
                 )}
               </DetailCard>
 
-              {!previewData && !previewLoading && !previewError && (
+              {detailData.mimeType.startsWith('audio/') ? (
+                <ActionButton
+                  label={audioPreviewLabel}
+                  variant={audioPlaying || previewLoading ? 'danger' : 'primary'}
+                  onPress={() => void toggleAudioPreview()}
+                />
+              ) : !previewData && !previewLoading && !previewError && (
                 <ActionButton
                   label="流式读取并预览原文件"
                   variant="secondary"
@@ -678,7 +710,7 @@ export default function FilesScreen() {
                 />
               )}
 
-              {previewLoading && (
+              {previewLoading && !detailData.mimeType.startsWith('audio/') && (
                 <View style={styles.loadingBox}>
                   <ActivityIndicator color={colors.text} />
                   <ThemedText type="caption" themeColor="textSecondary">
@@ -698,13 +730,6 @@ export default function FilesScreen() {
                   </ThemedText>
                   {previewData.mimeType.startsWith('image/') && (
                     <Image source={{ uri: previewData.localUri }} style={styles.previewImage} contentFit="contain" />
-                  )}
-                  {previewData.mimeType.startsWith('audio/') && (
-                    <ActionButton
-                      label={audioPlaying ? '停止试听' : '试听音频'}
-                      variant={audioPlaying ? 'danger' : 'primary'}
-                      onPress={() => void toggleAudioPreview()}
-                    />
                   )}
                   {previewData.textPreview !== null && (
                     <ScrollView style={styles.textPreviewScroll} nestedScrollEnabled>

@@ -61,6 +61,12 @@ docker inspect --format '{{with index .NetworkSettings.Networks "driftingleaves"
 
 OSS 验收需执行一次上传、读取和删除，确认私有对象经本站接口可读，并清理本次测试文件。`InvalidAccessKeyId` 表示云端不认可当前 AccessKey，需在阿里云确认凭据有效，不能通过更改 Bucket ACL 或切换本地存储解决。
 
+公开音乐 GET `/api/v1/blog/music/files/{fileId}/content` 默认将已公开的 OSS 音频以 302 跳转到 15 分钟有效的 HTTPS 签名地址。旧 `.env` 无需修改。未配置 CDN 时，仅标准公网 `oss-*.aliyuncs.com` 地址参与签名，内网、IP 和自定义源站继续中转。签名过期后重新请求本站路径。若客户端无法访问目标站，设置 `OSS_PUBLIC_AUDIO_REDIRECT=false` 并重建后端容器即可恢复中转。
+
+可选 `OSS_CDN_DOMAIN=cdn.example.com` 只填主机名。配置后优先通过 HTTPS 访问 CDN，可搭配内网 OSS 源站。保持 Bucket 和对象私有，启用 CDN 私有回源、HTTPS 和 Range。仅允许分发已公开音频，禁止将整个私有 Bucket 开放给访客。CDN 地址不带签名且不会自动到期，隐藏曲目时须在 CDN 禁用对应路径并清缓存。无法限制访问时请留空。已签发的 OSS 地址在到期前也可能继续有效。
+
+同时部署 `nginx/nginx.conf` 和 `nginx/security-headers.conf`，执行 `nginx -t` 后重载。公开音乐中转与后台预览均开启代理缓冲（64 KiB 首缓冲、16 × 128 KiB、忙缓冲上限 256 KiB），读取超时 180 秒。验收时用单区间 Range 检查跳转后目标站或中转接口返回 206 和正确的 Content-Range，确认歌词、封面和已授权后台预览无跳转。避免记录完整签名地址。
+
 管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 请求体上限为 129 MiB，向上游发送和读取上游响应的超时均为 180 秒。文件列表 GET 共用第一个路径。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 128 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。确认超出 128 MiB 的音频被拒绝，再读取并删除本次上传的文件。
 
 手机后台使用同一管理站 HTTPS 源。旧版继续调用 `/api/v1/mobile-admin/`，其专用图片上传入口向上游发送和读取响应的超时均为 180 秒。迁移后的客户端通过同一管理站的 `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id`、`If-Revision`、`X-Revision` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。

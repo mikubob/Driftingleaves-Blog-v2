@@ -199,10 +199,48 @@ export async function saveImageToGallery(
   return JSON.parse(raw) as { saved: boolean; message?: string };
 }
 
-/** 播放本地缓存或外部音频地址。 */
-export async function playNativeAudio(source: string, generation: string): Promise<{ playing: boolean; error?: string }> {
-  const raw = await nativeSession().playAudio(source, generation);
-  return JSON.parse(raw) as { playing: boolean; error?: string };
+type AudioEnded = (error?: string | null) => void;
+let audioSequence = 0;
+
+/** 先监听播放结束，再发起试听，避免短音频结束或切歌时误更新其他曲目。 */
+async function startAudio(play: (requestId: string) => Promise<string>, onEnded: AudioEnded) {
+  const requestId = String(++audioSequence);
+  let ended = false;
+  const subscription = nativeSession().addListener('onAudioEnded', (event) => {
+    if (event.requestId !== requestId) return;
+    ended = true;
+    subscription.remove();
+    onEnded(event.error);
+  });
+  try {
+    const result = JSON.parse(await play(requestId)) as { playing: boolean; error?: string };
+    if (!result.playing) {
+      if (result.error === 'SESSION_ACCOUNT_CHANGED') throw new SessionError(result.error);
+      subscription.remove();
+    }
+    return { ...result, playing: result.playing && !ended };
+  } catch (failure) {
+    subscription.remove();
+    throw failure;
+  }
+}
+
+/** 仅传递文件 ID，由原生层使用当前站点和登录凭据试听。 */
+export function playAdminFileAudio(fileId: string, generation: string, onEnded: AudioEnded) {
+  if (!isValidId(fileId)) throw new SessionError('VALIDATION_ERROR');
+  return startAudio((id) => nativeSession().playAdminFileAudio(fileId, generation, id), onEnded);
+}
+
+/** 播放本地缓存或外部音频地址，不发送后台凭据。 */
+export function playNativeAudio(source: string, generation: string, onEnded: AudioEnded) {
+  return startAudio((id) => nativeSession().playAudio(source, generation, id), onEnded);
+}
+
+/** 区分试听超时和播放失败，主动停止不显示错误。 */
+export function audioErrorText(error?: string | null) {
+  if (!error || error === 'AUDIO_CANCELLED') return '';
+  if (error === 'AUDIO_TIMEOUT') return '音频缓冲超时，请检查网络后重试';
+  return '试听失败，请检查网络、访问权限或音频格式';
 }
 
 /** 停止当前原生音频播放。 */

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import axios from 'axios'
+import { createPinia } from 'pinia'
+import { useBlogStore } from '../src/stores/modules/blog.js'
 import { getCurrentUser, updateProfile } from '../src/api/account.js'
 import { getOnlineTicket } from '../src/api/analytics.js'
 import { getArticlePage, setArticleLike } from '../src/api/article.js'
@@ -38,6 +40,50 @@ afterEach(() => {
   notFoundHttp.defaults.adapter = notFoundAdapter
   bindSessionState(() => null, () => {}, () => {})
   setRequestFailureHandler()
+})
+
+test('歌单首批可立即播放，并发初始化复用请求，失败后只补未完成页', async () => {
+  const store = useBlogStore(createPinia())
+  const pages = []
+  let firstTrack
+  http.defaults.adapter = async ({ url }) => {
+    const { pathname, searchParams } = new URL(url, 'https://example.org')
+    let data = null
+    if (pathname === '/blog/configs') {
+      data = []
+    } else if (pathname === '/blog/statistics') {
+      data = {
+        articleCount: '0', categoryCount: '0', tagCount: '0',
+        pageViewCount: '0', visitorCount: '0', todayPageViewCount: '0',
+      }
+    } else if (pathname === '/blog/music') {
+      const page = Number(searchParams.get('page'))
+      pages.push(page)
+      if (pages.length === 2) {
+        firstTrack = store.musics[0]
+        throw new Error('第二页加载失败')
+      }
+      data = {
+        page, pageSize: 100, totalPages: '2', total: '101',
+        records: [{
+          musicId: String(page), title: '歌曲', artist: null, lyricUrl: null, lyricType: null,
+          audioUrl: 'https://example.org/' + page + '.mp3',
+        }],
+      }
+    }
+    return { status: 200, headers: {}, data: { code: 'OK', data, errors: [] } }
+  }
+
+  await Promise.all([store.init(), store.init()])
+  assert.equal(firstTrack?.musicUrl, 'https://example.org/1.mp3')
+  assert.ok(store.loadError)
+  assert.deepEqual(store.musics.map((track) => track.id), ['1'])
+
+  await store.init()
+  assert.equal(store.loadError, '')
+  assert.equal(store.loaded, true)
+  assert.deepEqual(pages, [1, 2, 2])
+  assert.deepEqual(store.musics.map((track) => track.id), ['1', '2'])
 })
 
 test('写请求携带账号、验证码和带引号的版本，读取新版本或 null', async () => {
