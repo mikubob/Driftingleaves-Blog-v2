@@ -236,7 +236,7 @@ const batchActions = computed(() => {
         <el-tooltip
           v-if="can('blog:file:upload')"
           :trigger="['hover', 'focus']"
-          content="图片 ≤10 MiB；MP3/WAV/OGG/FLAC ≤60 MiB；UTF-8 LRC/TXT/JSON ≤1 MiB"
+          content="图片 ≤10 MiB；MP3/WAV/OGG/FLAC/M4A/AAC/Opus ≤128 MiB；UTF-8 LRC/TXT/JSON ≤1 MiB"
           placement="bottom"
         >
           <el-button type="primary" :loading="busy" @click="input.click()">
@@ -279,8 +279,10 @@ const batchActions = computed(() => {
           <el-option label="WebP" value="image/webp" />
           <el-option label="MP3" value="audio/mpeg" />
           <el-option label="WAV" value="audio/wav" />
-          <el-option label="OGG" value="audio/ogg" />
+          <el-option label="OGG / Opus" value="audio/ogg" />
           <el-option label="FLAC" value="audio/flac" />
+          <el-option label="M4A" value="audio/mp4" />
+          <el-option label="AAC" value="audio/aac" />
           <el-option label="LRC / TXT" value="text/plain" />
           <el-option label="JSON 歌词" value="application/json" />
         </el-select>

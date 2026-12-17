@@ -29,9 +29,9 @@ public final class HttpConstants {
      */
     public static final int MAX_JSON_BODY_BYTES = 8 * 1024 * 1024;
     /**
-     * 单个文件上传请求体上限（61 MiB，音频上限 60 MiB 另留 1 MiB 表单开销）。
+     * 单个文件上传请求体上限（129 MiB，音频上限 128 MiB 另留 1 MiB 表单开销）。
      */
-    public static final long MAX_UPLOAD_REQUEST_BYTES = 61L * 1024 * 1024;
+    public static final long MAX_UPLOAD_REQUEST_BYTES = 129L * 1024 * 1024;
 
     private HttpConstants() {
     }

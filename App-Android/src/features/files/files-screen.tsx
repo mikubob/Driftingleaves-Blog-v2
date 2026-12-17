@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 
 import {
   batchDeleteFiles,
+  audioUploadHint,
   downloadAdminFile,
   formatFileSize,
   pickAdminFile,
@@ -256,6 +257,7 @@ export default function FilesScreen() {
       setDetailId(id);
       setDetailData(null);
       setDetailError('');
+      setPreviewLoading(false);
       setPreviewData(null);
       setPreviewError('');
       setDetailLoading(true);
@@ -284,20 +286,25 @@ export default function FilesScreen() {
   /** 通过后台受控下载接口流式读取原文件用于本地预览。 */
   async function loadStreamPreview(fileId: string) {
     if (!generation) return;
+    const attempt = detailRequest.current;
     setPreviewLoading(true);
     setPreviewError('');
     try {
       const downloaded = await downloadAdminFile(generation, fileId);
+      if (attempt !== detailRequest.current) return;
       setPreviewData(downloaded);
     } catch (failure) {
+      if (attempt !== detailRequest.current) return;
       if (isSessionEnded(failure)) {
         setDetailId(null);
         void restore();
       } else {
-        setPreviewError(sessionErrorText(failure, '读取原文件内容失败'));
+        setPreviewError(sessionErrorText(failure, '下载失败，请检查网络和可用存储空间后重试'));
       }
     } finally {
-      setPreviewLoading(false);
+      if (attempt === detailRequest.current) {
+        setPreviewLoading(false);
+      }
     }
   }
 
@@ -589,7 +596,7 @@ export default function FilesScreen() {
           headerAction={
             <InfoTooltip
               title="文件类型与大小限制"
-              message="普通附件：图片至多 10 MiB、音频至多 60 MiB、歌词至多 1 MiB。公开展示图支持 PNG、JPEG 和 WebP，可用于头像、封面与友链图标。"
+              message={`${audioUploadHint}。图片最大 10 MB，歌词最大 1 MB。公开展示图支持 PNG、JPEG 和 WebP。`}
             />
           }>
           <View style={styles.detailStack}>
@@ -627,6 +634,7 @@ export default function FilesScreen() {
         <BottomSheet
           title="文件详情"
           close={() => {
+            detailRequest.current += 1;
             void stopNativeAudio();
             setAudioPlaying(false);
             setDetailId(null);
@@ -662,7 +670,7 @@ export default function FilesScreen() {
                 )}
               </DetailCard>
 
-              {!previewData && !previewLoading && (
+              {!previewData && !previewLoading && !previewError && (
                 <ActionButton
                   label="流式读取并预览原文件"
                   variant="secondary"

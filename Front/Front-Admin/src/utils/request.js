@@ -176,7 +176,7 @@ export async function request(path, {
   if (blob && ok) {
     const file = response.data
     if (!['image/png', 'image/jpeg', 'image/webp', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/flac',
-      'text/plain', 'application/json'].includes(file.type.split(';')[0])) {
+      'audio/mp4', 'audio/aac', 'text/plain', 'application/json'].includes(file.type.split(';')[0])) {
       throw new Error('暂时无法读取此文件，请重新选择文件后重试。')
     }
     return { data: file }

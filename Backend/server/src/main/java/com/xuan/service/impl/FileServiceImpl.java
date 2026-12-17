@@ -335,7 +335,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 有界流式复制上传文件到临时路径，边读边校验字节上限，避免 60 MiB 音频整包入堆。
+     * 有界流式复制上传文件到临时路径，边读边校验字节上限，避免 128 MiB 音频整包入堆。
      */
     private long copyBounded(MultipartFile upload, Path temporary, int limit) throws IOException {
         byte[] buffer = new byte[8192];

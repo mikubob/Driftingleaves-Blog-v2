@@ -146,8 +146,14 @@ export function sessionErrorText(error: unknown, fallback: string) {
       return '当前状态不允许此操作，请刷新后重试';
     case 'RESOURCE_IN_USE':
       return '资源仍被站内内容引用，无法删除';
+    case 'DOWNLOAD_TOO_LARGE':
+      return '文件超过 128 MB，无法在手机上预览';
+    case 'DOWNLOAD_TIMEOUT':
+      return '下载超时，请在网络稳定时重试';
+    case 'DOWNLOAD_INCOMPLETE':
+      return '文件未下载完整，请重试';
     case 'FILE_TOO_LARGE':
-      return '文件体积超出上传限制，请压缩或更换文件后重试';
+      return '文件过大，音频最大 128 MB，图片最大 10 MB，歌词最大 1 MB';
     case 'INVALID_FILE':
       return '无法读取所选文件，请重新选择';
     case 'VALIDATION_ERROR':

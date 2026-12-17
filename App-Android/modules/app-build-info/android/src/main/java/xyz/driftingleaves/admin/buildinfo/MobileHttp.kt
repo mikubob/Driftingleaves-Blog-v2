@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.UUID
 
@@ -15,7 +16,26 @@ internal enum class ApiNamespace(val segment: String) {
   MOBILE_ADMIN("mobile-admin")
 }
 
-private const val MAX_STREAM_DOWNLOAD_BYTES = 64L * 1024 * 1024
+internal const val MAX_AUDIO_BYTES = 128L * 1024 * 1024
+private const val MAX_STREAM_DOWNLOAD_BYTES = MAX_AUDIO_BYTES
+
+/** 统一文件选择和缓存使用的音频扩展名，Ogg 容器也可承载 Opus。 */
+internal val audioExtensionsByMime = mapOf(
+  "audio/mpeg" to "mp3",
+  "audio/mp3" to "mp3",
+  "audio/wav" to "wav",
+  "audio/x-wav" to "wav",
+  "audio/ogg" to "ogg",
+  "audio/flac" to "flac",
+  "audio/x-flac" to "flac",
+  "audio/mp4" to "m4a",
+  "audio/x-m4a" to "m4a",
+  "audio/m4a" to "m4a",
+  "audio/aac" to "aac",
+  "audio/x-aac" to "aac",
+  "audio/opus" to "opus"
+)
+
 private const val MAX_TEXT_PREVIEW_BYTES = 1024L * 1024
 private const val STREAM_BUFFER_SIZE = 64 * 1024
 
@@ -114,6 +134,9 @@ internal fun streamUpload(
   onUploadProgress: (Int) -> Unit,
   openStream: () -> InputStream?
 ): ApiReply {
+  if (sizeBytes != null && sizeBytes > maxBytes) {
+    return ApiReply(413, "FILE_TOO_LARGE")
+  }
   val boundary = UUID.randomUUID().toString()
   val connection = URI("$origin/api/v1/admin$path").toURL().openConnection() as HttpURLConnection
   try {
@@ -207,7 +230,7 @@ internal fun streamFileToCache(
     connection.instanceFollowRedirects = false
     connection.useCaches = false
     connection.connectTimeout = 15000
-    connection.readTimeout = 120000
+    connection.readTimeout = 180000
     connection.setRequestProperty("Accept", "*/*")
     connection.setRequestProperty("Authorization", "Bearer ${credential.token}")
     connection.setRequestProperty("X-Expected-User-Id", credential.userId)
@@ -218,6 +241,10 @@ internal fun streamFileToCache(
     }
 
     // 2. 流式写入缓存目录并限制最大字节数，异常时清理半成品文件。
+    val expectedBytes = connection.getHeaderField("Content-Length")?.toLongOrNull()
+    if (expectedBytes != null && expectedBytes > MAX_STREAM_DOWNLOAD_BYTES) {
+      return ApiReply(413, "DOWNLOAD_TOO_LARGE")
+    }
     val rawContentType = connection.contentType ?: "application/octet-stream"
     val mimeType = rawContentType.substringBefore(';').trim().lowercase()
     val ext = extensionForMime(mimeType)
@@ -235,10 +262,15 @@ internal fun streamFileToCache(
             val read = input.read(buffer)
             if (read <= 0) break
             total += read
-            if (total > MAX_STREAM_DOWNLOAD_BYTES) return ApiReply(502, "INVALID_RESPONSE")
+            if (total > MAX_STREAM_DOWNLOAD_BYTES) {
+              return ApiReply(413, "DOWNLOAD_TOO_LARGE")
+            }
             out.write(buffer, 0, read)
           }
         }
+      }
+      if (expectedBytes != null && total != expectedBytes) {
+        return ApiReply(502, "DOWNLOAD_INCOMPLETE")
       }
       if (!partial.renameTo(dest)) throw IOException("无法更新文件缓存")
     } finally {
@@ -257,6 +289,8 @@ internal fun streamFileToCache(
       .put("sizeBytes", total.toString())
       .put("textPreview", textPreview ?: JSONObject.NULL)
     return ApiReply(200, "OK", payload)
+  } catch (_: SocketTimeoutException) {
+    return ApiReply(0, "DOWNLOAD_TIMEOUT")
   } catch (_: IOException) {
     return ApiReply(0, "NETWORK")
   } finally {
@@ -287,10 +321,7 @@ private fun extensionForMime(mimeType: String): String = when (mimeType) {
   "image/png" -> "png"
   "image/jpeg" -> "jpg"
   "image/webp" -> "webp"
-  "audio/mpeg" -> "mp3"
-  "audio/wav", "audio/x-wav" -> "wav"
-  "audio/ogg" -> "ogg"
-  "audio/flac", "audio/x-flac" -> "flac"
+  in audioExtensionsByMime -> audioExtensionsByMime.getValue(mimeType)
   "text/plain" -> "txt"
   "application/json" -> "json"
   else -> if (mimeType.startsWith("image/")) {

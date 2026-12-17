@@ -365,12 +365,14 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 
 #### 上传和校验
 
-单次 multipart 最多 61 MiB。只收非空文件，扩展名和真实内容必须匹配。内容校验后检查 usage 与类型，省略时按类型取默认值。用途只描述上传目的，不授予访问权。
+单次 multipart 最多 129 MiB。只收非空文件，扩展名和真实内容必须匹配。内容校验后检查 usage 与类型，省略时按类型取默认值。用途只描述上传目的，不授予访问权。
+
+本站上传的音频单文件最多 128 MiB。MP3、WAV、FLAC、M4A、AAC 分别返回 `audio/mpeg`、`audio/wav`、`audio/flac`、`audio/mp4`、`audio/aac`，OGG 和 OPUS 均返回 `audio/ogg`。
 
 | 文件 | 上限 | 校验和处理 |
 | --- | --- | --- |
 | PNG、JPEG、WebP | 10 MiB | 解码前检查宽高各不超过 10000，总像素不超过 2500 万，再实际解码 |
-| MP3、WAV、OGG、FLAC | 60 MiB | 检查容器和首个音频头。MP3 查 ID3 后的 Layer III 帧，WAV 用 JDK 解析，OGG 只收 Vorbis 或 Opus |
+| MP3、WAV、OGG、FLAC、M4A、AAC、OPUS | 128 MiB | 检查容器和首个音频头。MP3 查 ID3 后的 Layer III 帧，WAV 用 JDK 解析，OGG 支持 Vorbis 和 Opus，OPUS 只收 Opus。FLAC 可带前置 ID3v2，检查 STREAMINFO 和首帧同步字。AAC 至少有两个连续 ADTS 帧，M4A 必须有音频轨且无视频轨 |
 | LRC、TXT、JSON 歌词 | 1 MiB | 非空 UTF-8，控制字符只允许换行、回车和 Tab。LRC 有有效时间标签，JSON 每行含非负有限秒数 time 和文本 text |
 
 默认开启 `app.image.compress`，输出 WebP，目标 500 KiB，最长边 2560 px，起始质量 0.9，WebP/JPEG 最低 0.3。可改为 PNG 或 JPEG。同格式且未缩放时只采用更小的结果，换格式或缩放允许增大。关闭压缩保留原字节。MIME、大小和响应长度均以实际存储结果为准。

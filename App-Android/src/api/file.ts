@@ -1,5 +1,7 @@
 import { apiBaseUrl, nativeSession, observeUpload, parseReply, SessionError } from '@/lib/api-client';
 
+export const audioUploadHint = '音频支持 MP3、WAV、OGG、FLAC、M4A、AAC、Opus，最大 128 MB';
+
 export type FileItem = {
   fileId: string;
   uploaderId: string;

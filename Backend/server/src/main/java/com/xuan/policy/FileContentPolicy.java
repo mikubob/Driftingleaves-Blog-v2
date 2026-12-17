@@ -11,7 +11,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.awt.image.BufferedImage;
+import java.io.BufferedInputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -20,8 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -94,10 +99,16 @@ public class FileContentPolicy {
      */
     public void validateAudio(Path path, long size, String extension) throws IOException {
         boolean valid = false;
-        if (size >= 42 && "flac".equals(extension)) {
-            byte[] header = readPrefix(path, 42);
-            valid = header.length >= 42 && ascii(header, 0, 4).equals("fLaC") && (header[4] & 0x7f) == 0
-                    && header[5] == 0 && header[6] == 0 && header[7] == 34;
+        if ("flac".equals(extension)) {
+            valid = validFlac(path, size);
+        } else if ("aac".equals(extension)) {
+            valid = validAdts(path, size);
+        } else if ("m4a".equals(extension)) {
+            try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
+                Set<String> parts = new HashSet<>();
+                scanBoxes(file, size, "root", parts, 4096);
+                valid = parts.containsAll(Set.of("ftyp", "soun", "mdat"));
+            }
         } else if (size >= 44 && "wav".equals(extension)) {
             // 交给 JDK 直接从文件识别音频格式，保留带 LIST/JUNK 等附加块的合法 WAV。
             try {
@@ -106,28 +117,20 @@ public class FileContentPolicy {
             } catch (IOException | UnsupportedAudioFileException exception) {
                 valid = false;
             }
-        } else if (size >= 35 && "ogg".equals(extension)) {
+        } else if (size >= 35 && ("ogg".equals(extension) || "opus".equals(extension))) {
             byte[] header = readPrefix(path, 300);
             if (header.length >= 35) {
                 int segments = header[26] & 0xff;
                 int payload = 27 + segments;
                 valid = ascii(header, 0, 4).equals("OggS") && header[4] == 0 && segments > 0
-                        && payload + 8 <= header.length
+                        && payload + 8 <= header.length && (header[27] & 255) >= 8
+                        && payload + (header[27] & 255) <= size
                         && (ascii(header, payload, 8).equals("OpusHead")
-                        || (header[payload] == 1 && ascii(header, payload + 1, 6).equals("vorbis")));
+                        || ("ogg".equals(extension) && header[payload] == 1
+                        && ascii(header, payload + 1, 6).equals("vorbis")));
             }
         } else if (size >= 4 && "mp3".equals(extension)) {
-            byte[] id3 = readPrefix(path, 10);
-            long offset = 0;
-            if (id3.length >= 10 && ascii(id3, 0, 3).equals("ID3")) {
-                if ((id3[6] | id3[7] | id3[8] | id3[9]) < 0) {
-                    throw invalid();
-                }
-                offset = 10L + (id3[6] << 21 | id3[7] << 14 | id3[8] << 7 | id3[9]);
-                if (id3[3] == 4 && (id3[5] & 0x10) != 0) {
-                    offset += 10;
-                }
-            }
+            long offset = audioOffset(path, size);
             if (offset + 4 <= size) {
                 byte[] frame = readAt(path, offset, 4);
                 if (frame.length == 4) {
@@ -206,6 +209,160 @@ public class FileContentPolicy {
         return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.UNRECOGNIZED_CONTENT);
     }
 
+    /** 跳过前置 ID3v2 标签，检查版本、保留位和标签长度，v2.4 可另带尾标。 */
+    private long audioOffset(Path path, long size) throws IOException {
+        byte[] id3 = readPrefix(path, 10);
+        if (id3.length < 10 || !"ID3".equals(ascii(id3, 0, 3))) {
+            return 0;
+        }
+        int version = id3[3];
+        if (version < 2 || version > 4 || id3[4] == -1 || (id3[5] & (0xff >> version)) != 0
+                || (id3[6] | id3[7] | id3[8] | id3[9]) < 0) {
+            throw invalid();
+        }
+        long offset = 10L + (id3[6] << 21 | id3[7] << 14 | id3[8] << 7 | id3[9]);
+        if (version == 4 && (id3[5] & 0x10) != 0) {
+            byte[] footer = readAt(path, offset, 10);
+            if (footer.length != 10 || !"3DI".equals(ascii(footer, 0, 3))
+                    || !Arrays.equals(id3, 3, 10, footer, 3, 10)) {
+                throw invalid();
+            }
+            offset += 10;
+        }
+        if (offset >= size) {
+            throw invalid();
+        }
+        return offset;
+    }
+
+    /** 检查 FLAC 首块和音频参数，按块长跳过封面等元数据后确认首帧同步字。 */
+    private boolean validFlac(Path path, long size) throws IOException {
+        long offset = audioOffset(path, size);
+        if (size - offset < 52) {
+            return false;
+        }
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
+            file.seek(offset);
+            byte[] header = new byte[42];
+            file.readFully(header);
+            ByteBuffer info = ByteBuffer.wrap(header);
+            if (!"fLaC".equals(ascii(header, 0, 4)) || (info.getInt(4) & 0x7fffffff) != 34
+                    || info.getChar(8) < 16 || info.getChar(10) < info.getChar(8)) {
+                return false;
+            }
+            int parameters = info.getInt(18);
+            int sampleRate = parameters >>> 12;
+            int channels = ((parameters >>> 9) & 7) + 1;
+            int bitDepth = ((parameters >>> 4) & 31) + 1;
+            if (sampleRate == 0 || bitDepth < 4) {
+                return false;
+            }
+
+            int block = info.getInt(4);
+            for (int count = 0; block >= 0; count++) {
+                if (count >= 4096 || size - file.getFilePointer() < 4) {
+                    return false;
+                }
+                block = file.readInt();
+                int type = (block >>> 24) & 127;
+                int length = block & 0xffffff;
+                if (type == 0 || type == 127 || length > size - file.getFilePointer()) {
+                    return false;
+                }
+                file.seek(file.getFilePointer() + length);
+            }
+            if (size - file.getFilePointer() < 10 || (file.readUnsignedShort() & 0xfffe) != 0xfff8) {
+                return false;
+            }
+            int format = file.readUnsignedByte();
+            int assignment = file.readUnsignedByte() >>> 4;
+            // 独立声道按编号加一，左右声道差分编码仅适用于双声道。
+            int frameChannels = assignment < 8 ? assignment + 1 : 2;
+            return (format >>> 4) != 0 && (format & 15) != 15
+                    && assignment <= 10 && frameChannels == channels;
+        }
+    }
+
+    /** 逐帧检查 ADTS 同步字、采样率索引和帧长，包含校验码的帧头多占两字节。 */
+    private boolean validAdts(Path path, long size) throws IOException {
+        long offset = audioOffset(path, size);
+        try (InputStream input = new BufferedInputStream(Files.newInputStream(path))) {
+            input.skipNBytes(offset);
+            byte[] header = new byte[7];
+            int frames = 0;
+            while (offset < size) {
+                if (input.readNBytes(header, 0, 7) != 7 || header[0] != -1
+                        || (header[1] & 0xf6) != 0xf0 || ((header[2] >>> 2) & 15) > 12) {
+                    return false;
+                }
+                int headerLength = (header[1] & 1) == 0 ? 9 : 7;
+                int length = ((header[3] & 3) << 11) | ((header[4] & 255) << 3) | ((header[5] & 255) >>> 5);
+                if (length <= headerLength || length > size - offset) {
+                    return false;
+                }
+                input.skipNBytes(length - 7);
+                offset += length;
+                frames++;
+            }
+            return frames >= 2;
+        }
+    }
+
+    /** 只沿 moov/trak/mdia 查轨道，限制盒子总数和各层长度，跳过媒体数据。 */
+    private int scanBoxes(RandomAccessFile file, long end, String parent, Set<String> parts,
+            int remaining) throws IOException {
+        byte[] typeBytes = new byte[4];
+        while (file.getFilePointer() < end) {
+            long start = file.getFilePointer();
+            if (remaining == 0 || end - start < 8) {
+                throw invalid();
+            }
+            remaining--;
+            long length = Integer.toUnsignedLong(file.readInt());
+            file.readFully(typeBytes);
+            String type = ascii(typeBytes, 0, 4);
+            if (length == 1) {
+                if (end - start < 16) {
+                    throw invalid();
+                }
+                length = file.readLong();
+            } else if (length == 0) {
+                length = end - start;
+            }
+            if (length < file.getFilePointer() - start || length > end - start) {
+                throw invalid();
+            }
+            long next = start + length;
+            long payload = next - file.getFilePointer();
+            if ("root".equals(parent) && "ftyp".equals(type)) {
+                if (payload < 8 || payload % 4 != 0 || !parts.add("ftyp")) {
+                    throw invalid();
+                }
+            } else if ("root".equals(parent) && "mdat".equals(type) && payload > 0) {
+                parts.add("mdat");
+            } else if (("root".equals(parent) && "moov".equals(type))
+                    || ("moov".equals(parent) && "trak".equals(type))
+                    || ("trak".equals(parent) && "mdia".equals(type))) {
+                remaining = scanBoxes(file, next, type, parts, remaining);
+            } else if ("mdia".equals(parent) && "hdlr".equals(type)) {
+                if (payload < 24) {
+                    throw invalid();
+                }
+                file.skipBytes(8);
+                file.readFully(typeBytes);
+                String handler = ascii(typeBytes, 0, 4);
+                if ("vide".equals(handler)) {
+                    throw invalid();
+                }
+                if ("soun".equals(handler)) {
+                    parts.add(handler);
+                }
+            }
+            file.seek(next);
+        }
+        return remaining;
+    }
+
     /**
      * 读取文件开头最多 maxBytes 字节，供二进制头校验使用。
      */
@@ -216,7 +373,7 @@ public class FileContentPolicy {
     }
 
     /**
-     * 从文件指定偏移读取固定字节，供 MP3 跳过 ID3 标签后校验帧头。
+     * 从文件指定偏移读取固定字节，供音频跳过标签后校验文件头。
      */
     private byte[] readAt(Path path, long offset, int length) throws IOException {
         try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {

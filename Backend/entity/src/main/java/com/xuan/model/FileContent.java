@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import java.util.function.Supplier;
 
 /**
- * 权限和存储检查通过后的文件流描述，按类型限长（最多60MiB），本地走文件路径、OSS走输入流，避免整包入堆。
+ * 权限和存储检查通过后的文件流描述，按类型限长（最多128MiB），本地走文件路径、OSS走输入流，避免整包入堆。
  */
 @Data
 @Builder

@@ -2819,7 +2819,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |
@@ -4472,7 +4472,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `file` | binary | 是 | 唯一文件字段，非空；PNG/JPEG/WebP≤10MiB、MP3/WAV/OGG/FLAC≤60MiB、UTF-8 LRC/TXT/JSON≤1MiB，不收路径/上传者 |
+| `file` | binary | 是 | 唯一文件字段，非空；PNG/JPEG/WebP≤10MiB、MP3/WAV/OGG/FLAC/M4A/AAC/OPUS≤128MiB、UTF-8 LRC/TXT/JSON≤1MiB，不收路径/上传者 |
 | `usage` | string | 否 | 单个 multipart 文本字段，使用 [文件列表中的用途代码](#api-80)。省略时按文件类型填写 |
 
 请求参数样例：
@@ -4503,7 +4503,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 单文件非空。
-- PNG/JPEG/WebP 图片≤10MiB，MP3/WAV/OGG/FLAC 音频≤60MiB，UTF-8 LRC/TXT/JSON 歌词≤1MiB，单次 multipart≤61MiB。
+- PNG/JPEG/WebP 图片≤10MiB，MP3/WAV/OGG/FLAC/M4A/AAC/OPUS 音频≤128MiB，UTF-8 LRC/TXT/JSON 歌词≤1MiB，单次 multipart≤129MiB。
+- OGG 支持 Vorbis 和 Opus，OPUS 仅支持 Opus。FLAC 可带前置 ID3v2，AAC 需包含至少两个连续 ADTS 帧，M4A 须含音频轨且不含视频轨。
 - 扩展名须与服务端识别的真实内容一致。图片先校验尺寸和像素数（宽高各≤10000、总像素≤2500万），再解码校验。
 - 默认开启 app.image.compress，输出 WebP，目标 500KiB，最长边 2560px，起始质量 0.9，WebP/JPEG 最低质量 0.3。
 - 输出也可配置为 PNG 或 JPEG。换格式或缩放后可使用比原文件更大的结果。输入已是目标格式且未缩放时，只采用更小的结果。
@@ -4547,7 +4548,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | 响应体 | binary | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（以实际存储文件为准，支持 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |

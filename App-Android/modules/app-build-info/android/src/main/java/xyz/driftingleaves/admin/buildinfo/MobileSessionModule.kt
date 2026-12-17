@@ -303,7 +303,7 @@ class MobileSessionModule : Module() {
       if (current != generation) return@Coroutine null
       val mimes = when (kind) {
         "image" -> arrayOf("image/png", "image/jpeg", "image/webp")
-        "audio" -> arrayOf("audio/mpeg", "audio/wav", "audio/x-wav", "audio/ogg", "audio/flac", "audio/x-flac", "audio/*")
+        "audio" -> audioExtensionsByMime.keys.toTypedArray() + "audio/*"
         "lyric" -> arrayOf("text/plain", "application/json", "*/*")
         else -> arrayOf("*/*")
       }
@@ -631,13 +631,9 @@ private fun resolveUploadDescriptor(displayName: String?, rawMime: String?, imag
     "image/png" -> "png"
     "image/jpeg", "image/jpg" -> "jpg"
     "image/webp" -> "webp"
-    "audio/mpeg", "audio/mp3" -> "mp3"
-    "audio/wav", "audio/x-wav" -> "wav"
-    "audio/ogg" -> "ogg"
-    "audio/flac", "audio/x-flac" -> "flac"
     "text/plain" -> "lrc"
     "application/json" -> "json"
-    else -> null
+    else -> audioExtensionsByMime[rawMime?.substringBefore(';')?.trim()]
   }
   val ext = when {
     extFromName != null && supportedUploadMime(extFromName) != null -> extFromName
@@ -650,7 +646,7 @@ private fun resolveUploadDescriptor(displayName: String?, rawMime: String?, imag
   }
   val maxBytes = when {
     mime.startsWith("image/") -> 10L * 1024 * 1024
-    mime.startsWith("audio/") -> 60L * 1024 * 1024
+    mime.startsWith("audio/") -> MAX_AUDIO_BYTES
     else -> 1024L * 1024
   }
   val finalName = if (cleanedName.isNotEmpty() && cleanedName.contains('.')) cleanedName else "upload.$ext"
@@ -664,7 +660,9 @@ private fun supportedUploadMime(ext: String): String? = when (ext) {
   "webp" -> "image/webp"
   "mp3" -> "audio/mpeg"
   "wav" -> "audio/wav"
-  "ogg" -> "audio/ogg"
+  "ogg", "opus" -> "audio/ogg"
+  "m4a" -> "audio/mp4"
+  "aac" -> "audio/aac"
   "flac" -> "audio/flac"
   "lrc", "txt" -> "text/plain"
   "json" -> "application/json"

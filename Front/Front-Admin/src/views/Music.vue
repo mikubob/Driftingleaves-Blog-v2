@@ -270,8 +270,15 @@ async function togglePlay(row) {
     if (audioInstance !== audio) {
       return
     }
+    const code = audio.error?.code
     stopAudio()
-    ElMessage.error('播放失败，请检查音频地址或访问权限。')
+    if (code === MediaError.MEDIA_ERR_DECODE) {
+      ElMessage.error('浏览器无法解码此音频，请检查文件或换用其他格式。')
+    } else if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+      ElMessage.error('音频地址不可用或浏览器不支持此格式。')
+    } else {
+      ElMessage.error('音频加载失败，请检查网络或访问权限。')
+    }
   }
   audio.onended = stopAudio
   audio.onerror = fail
@@ -572,7 +579,10 @@ const batchActions = computed(() => {
         </label>
         <div class="dialog-actions">
           <el-button :disabled="saving || !!uploading" @click="dialog = false">取消</el-button>
-          <el-button type="primary" native-type="submit" :loading="saving" :disabled="!!uploading">{{ uploading ? '正在上传文件' : '保存音乐' }}</el-button>
+          <el-button type="primary" native-type="submit" :loading="saving" :disabled="!!uploading">
+            <template v-if="uploading">{{ uploadPercentage === 100 ? '正在保存文件' : '正在上传文件' }}</template>
+            <template v-else>保存音乐</template>
+          </el-button>
         </div>
       </form>
     </el-dialog>

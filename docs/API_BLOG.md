@@ -1892,11 +1892,13 @@ X-Revision: "<current-revision>"
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
 | 响应体 | 二进制 | 是 | 已存储文件字节（图片可能已压缩），不是 Result；支持 Range/206/416 |
-| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（如 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`text/plain;charset=UTF-8`、`application/json` 等） |
+| `Content-Type` | string | 是 | 服务端确认的文件实际 MIME 类型（如 `image/png`、`image/jpeg`、`image/webp`、`audio/mpeg`、`audio/wav`、`audio/ogg`、`audio/flac`、`audio/mp4`、`audio/aac`、`text/plain;charset=UTF-8`、`application/json` 等） |
 | `Content-Length` | 整数 | 是 | 实际文件字节数 |
 | `Content-Disposition` | string | 是 | inline；filename* 使用安全 UTF-8 编码 |
 | `X-Content-Type-Options` | string | 是 | nosniff |
 | `Cache-Control` | string | 是 | no-store；下架/撤销引用后重新鉴权 |
+
+本站上传的音频单文件最多 128 MiB。MP3、WAV、FLAC、M4A、AAC 分别返回 `audio/mpeg`、`audio/wav`、`audio/flac`、`audio/mp4`、`audio/aac`，OGG 和 OPUS 均返回 `audio/ogg`。
 
 响应数据样例：
 ```http

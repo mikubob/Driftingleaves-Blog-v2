@@ -18,9 +18,9 @@ spring:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   servlet:
     multipart:
-      # 音频最多60MiB，总请求多留1MiB；图片10MiB和歌词1MiB由文件业务分别限制。
-      max-file-size: 60MB
-      max-request-size: 61MB
+      # 音频最多128MiB，总请求多留1MiB；图片10MiB和歌词1MiB由文件业务分别限制。
+      max-file-size: 128MB
+      max-request-size: 129MB
       # 上传内容直接落临时文件，避免把整张图片留在内存。
       file-size-threshold: 0
   threads:

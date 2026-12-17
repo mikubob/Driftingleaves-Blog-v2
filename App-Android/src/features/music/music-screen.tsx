@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import {
+  audioUploadHint,
   downloadAdminFile,
   pickAdminFile,
   playNativeAudio,
@@ -133,6 +134,7 @@ export default function MusicScreen() {
 
   const requestNumber = useRef(0);
   const detailRequest = useRef(0);
+  const auditionRequest = useRef(0);
   const paging = useRef(false);
 
   useEffect(() => {
@@ -199,6 +201,8 @@ export default function MusicScreen() {
         requestNumber.current += 1;
         detailRequest.current += 1;
         paging.current = false;
+        auditionRequest.current += 1;
+        setAudioBusyKey(null);
         void stopNativeAudio();
         setPlayingKey(null);
       };
@@ -260,8 +264,10 @@ export default function MusicScreen() {
   /** 切换指定曲目的试听播放状态；站内音频会先通过后台流式下载再播放。 */
   async function toggleAudition(key: string, audioUrl: string) {
     if (!generation) return;
-    // 1. 正在播放同一标识时直接停止并复位。
+    // 切换曲目或离开页面后，忽略之前的下载结果。
+    const attempt = ++auditionRequest.current;
     if (playingKey === key) {
+      setAudioBusyKey(null);
       await stopNativeAudio();
       setPlayingKey(null);
       return;
@@ -274,19 +280,24 @@ export default function MusicScreen() {
       if (localFileId) {
         // 本站音频按后台原文件流式读取，保存前也可直接试听。
         const downloaded = await downloadAdminFile(generation, localFileId);
+        if (attempt !== auditionRequest.current) return;
         source = downloaded.localUri;
       }
       const res = await playNativeAudio(source, generation);
+      if (attempt !== auditionRequest.current) return;
       if (res.playing) {
         setPlayingKey(key);
       } else {
         setNotice({ text: '试听失败，请检查音频地址或文件格式', tone: 'error' });
       }
     } catch (failure) {
+      if (attempt !== auditionRequest.current) return;
       if (isSessionEnded(failure)) void restore();
-      else setNotice({ text: sessionErrorText(failure, '读取音频失败'), tone: 'error' });
+      else setNotice({ text: sessionErrorText(failure, '读取音频失败，请检查网络和可用存储空间后重试'), tone: 'error' });
     } finally {
-      setAudioBusyKey(null);
+      if (attempt === auditionRequest.current) {
+        setAudioBusyKey(null);
+      }
     }
   }
 
@@ -854,6 +865,8 @@ export default function MusicScreen() {
           title={editorMode === 'create' ? '新建曲目' : '编辑曲目'}
           dismissDisabled={saving || !!uploadingField}
           close={() => {
+            auditionRequest.current += 1;
+            setAudioBusyKey(null);
             void stopNativeAudio();
             setPlayingKey(null);
             setEditorMode(null);
@@ -927,6 +940,7 @@ export default function MusicScreen() {
                 onChangeText={setAudioInput}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {canUpload && <ThemedText type="caption" themeColor="textSecondary">{audioUploadHint}</ThemedText>}
               {uploadingField === 'audio' && <FileUploadProgress progress={progress} />}
             </View>
             <View style={styles.fieldGroup}>

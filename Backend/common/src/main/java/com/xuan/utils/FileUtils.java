@@ -17,7 +17,7 @@ public final class FileUtils {
         return switch (extension) {
             case "jpg", "png", "gif", "bmp", "webp", "jpeg", "svg", "ico", "tiff" -> "image";
             case "mp4", "avi", "mov", "mkv", "wmv", "flv", "webm", "m4v", "3gp" -> "video";
-            case "mp3", "wav", "wma", "ogg", "aac", "flac", "m4a", "ape", "mid", "midi" -> "audio";
+            case "mp3", "wav", "wma", "ogg", "opus", "aac", "flac", "m4a", "ape", "mid", "midi" -> "audio";
             case "lrc", "lrcx", "krc", "qrc", "trc", "ksc" -> "lyric";
             case "txt", "json", "md", "rtf" -> "text";
             case "pdf" -> "pdf";
@@ -39,7 +39,9 @@ public final class FileUtils {
             case "webp" -> "image/webp";
             case "mp3" -> "audio/mpeg";
             case "wav" -> "audio/wav";
-            case "ogg" -> "audio/ogg";
+            case "m4a" -> "audio/mp4";
+            case "aac" -> "audio/aac";
+            case "ogg", "opus" -> "audio/ogg";
             case "flac" -> "audio/flac";
             case "lrc", "txt" -> "text/plain";
             case "json" -> "application/json";
@@ -58,7 +60,7 @@ public final class FileUtils {
         if (mime.startsWith("image/")) {
             return 10 * 1024 * 1024;
         }
-        return mime.startsWith("audio/") ? 60 * 1024 * 1024 : 1024 * 1024;
+        return mime.startsWith("audio/") ? 128 * 1024 * 1024 : 1024 * 1024;
     }
 
     /**

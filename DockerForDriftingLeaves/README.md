@@ -61,7 +61,7 @@ docker inspect --format '{{with index .NetworkSettings.Networks "driftingleaves"
 
 OSS 验收需执行一次上传、读取和删除，确认私有对象经本站接口可读，并清理本次测试文件。`InvalidAccessKeyId` 表示云端不认可当前 AccessKey，需在阿里云确认凭据有效，不能通过更改 Bucket ACL 或切换本地存储解决。
 
-管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 请求体上限为 61 MiB，向上游发送和读取上游响应的超时均为 180 秒。文件列表 GET 共用第一个路径。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 60 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。测试结束后删除该文件。
+管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 请求体上限为 129 MiB，向上游发送和读取上游响应的超时均为 180 秒。文件列表 GET 共用第一个路径。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 128 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。确认超出 128 MiB 的音频被拒绝，再读取并删除本次上传的文件。
 
 手机后台使用同一管理站 HTTPS 源。旧版继续调用 `/api/v1/mobile-admin/`，其专用图片上传入口向上游发送和读取响应的超时均为 180 秒。迁移后的客户端通过同一管理站的 `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id`、`If-Revision`、`X-Revision` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。
 

@@ -170,12 +170,35 @@ const togglePlay = async () => {
     audio.pause()
     return
   }
+  if (audio.error) {
+    audio.load()
+  }
+  await playAudio(audio)
+}
+
+/** 播放当前音频，媒体加载错误由 error 事件统一提示。 */
+async function playAudio(audio) {
   try {
     await audio.play()
   } catch (failure) {
-    if (failure.name !== 'AbortError') {
-      ElMessage.error('音频暂时无法播放，请重试或切换曲目')
+    if (failure.name === 'AbortError' || audio.error || audio !== audioRef.value) {
+      return
     }
+    isPlaying.value = false
+    ElMessage.error(failure.name === 'NotSupportedError' ? '浏览器不支持此音频格式' : '播放失败，请手动重试')
+  }
+}
+
+/** 区分解码失败和资源加载失败。 */
+function onAudioError(event) {
+  isPlaying.value = false
+  const code = event.target.error?.code
+  if (code === MediaError.MEDIA_ERR_DECODE) {
+    ElMessage.error('浏览器无法解码此音频，请切换曲目')
+  } else if (code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+    ElMessage.error('音频不可访问或浏览器不支持此格式')
+  } else if (code === MediaError.MEDIA_ERR_NETWORK) {
+    ElMessage.error('音频加载失败，请检查网络后重试')
   }
 }
 
@@ -191,11 +214,7 @@ const playTrack = (index) => {
   nextTick(() => {
     if (audioRef.value) {
       audioRef.value.load()
-      audioRef.value.play().catch((failure) => {
-        if (failure.name !== 'AbortError') {
-          ElMessage.error('音频暂时无法播放，请切换曲目')
-        }
-      })
+      playAudio(audioRef.value)
     }
   })
 }
@@ -480,7 +499,7 @@ onUnmounted(() => {
             @timeupdate="onAudioTimeUpdate"
             @play="isPlaying = true"
             @pause="isPlaying = false"
-            @error="isPlaying = false"
+            @error="onAudioError"
           />
           <transition name="fade">
             <div

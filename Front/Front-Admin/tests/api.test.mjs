@@ -61,12 +61,38 @@ test('上传原始表单，忽略未知总量并对百分比向下取整和封�
   const result = await uploadFile(file, 'image', 'ARTICLE_IMAGE', (value) => progress.push(value))
   assert.deepEqual(result, { file: success.data, extension: 'png' })
   assert.equal(sent.url, '/admin/files')
+  assert.equal(sent.timeout, 600000)
   assert.equal(sent.method, 'post')
   assert.ok(sent.data instanceof FormData)
   assert.equal(sent.data.get('file'), file)
   assert.equal(sent.data.get('usage'), 'ARTICLE_IMAGE')
   assert.notEqual(sent.headers.get('Content-Type'), 'application/json')
   assert.deepEqual(progress, [66, 100])
+})
+
+test('音频按扩展名上传，允许空或非标准 MIME，最大 128 MiB', async () => {
+  respond(200, success)
+  for (const extension of ['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'opus']) {
+    const type = extension === 'opus' ? 'audio/x-opus' : ''
+    const file = new File(['abc'], 'song.' + extension.toUpperCase(), { type })
+    const result = await uploadFile(file, 'audio', 'SONG')
+    assert.equal(result.extension, extension)
+  }
+  const file = new File(['abc'], 'song.m4a')
+  // 只替换浏览器报告的大小，避免分配大文件。
+  const limit = 128 * 1024 * 1024
+  Object.defineProperty(file, 'size', { value: limit, configurable: true })
+  await uploadFile(file, 'audio', 'SONG')
+  Object.defineProperty(file, 'size', { value: limit + 1 })
+  await assert.rejects(uploadFile(file, 'audio', 'SONG'), /128 MiB/)
+})
+
+test('文件预览允许 M4A 和 AAC 响应', async () => {
+  for (const type of ['audio/mp4', 'audio/aac']) {
+    const file = new Blob(['abc'], { type })
+    respond(200, file)
+    assert.equal((await request('/admin/files/1/content', { blob: true })).data, file)
+  }
 })
 
 test('取消请求统一抛出 AbortError，保留调用方的取消原因', async () => {
