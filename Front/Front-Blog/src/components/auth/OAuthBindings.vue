@@ -1,14 +1,18 @@
 <script setup>
-import { onBeforeUnmount, ref } from 'vue'
-import { getOAuthProviders, getOAuthBindings, authorizeOAuth, exchangeOAuthTicket, unbindOAuth } from '@/api/auth.js'
+import { ref, watch } from 'vue'
+import { getOAuthProviders, getOAuthBindings, unbindOAuth } from '@/api/auth.js'
 import { session, sessionRevoked } from '@/stores/session.js'
+import { useOAuthPopup } from '@/composables/useOAuthPopup.js'
 import { useResource } from '@/composables/useResource.js'
 import ResourceState from '@/components/common/ResourceState.vue'
 
 const busy = ref(false)
 const confirmingUnbind = ref('')
-let popup
-let popupTimer
+const popup = useOAuthPopup()
+watch(() => session.user?.userId, () => {
+  popup.cancel()
+  confirmingUnbind.value = ''
+}, { flush: 'sync' })
 const platforms = useResource(() => session.user?.userId, async (signal) => {
   if (!session.user) {
     return null
@@ -22,61 +26,16 @@ const platforms = useResource(() => session.user?.userId, async (signal) => {
   }))
 })
 
-/** 授权结束或组件卸载时释放窗口和轮询，不保留旧流程。 */
-function closePopup() {
-  clearInterval(popupTimer)
-  popup?.close()
-  popup = null
-  busy.value = false
-}
-
-/**
- * 原页面保留 Token，弹窗只能交回票据，不能自行证明绑定用户。
- * @param {string} source 平台标识
- * @returns {Promise<void>}
- */
+/** 绑定仅接受当前账号发起的授权，关闭弹窗时不显示成功。 */
 async function bind(source) {
-  popup = window.open('about:blank', 'dl-blog-bind', 'popup,width=640,height=760')
-  if (!popup) {
-    ElMessage.error('请允许本站弹窗后重试。')
+  if (busy.value || !session.user) {
     return
   }
   busy.value = true
   try {
-    const { data } = await authorizeOAuth(source, 'BIND')
-    const url = new URL(data.authorizationUrl)
-    if (!['http:', 'https:'].includes(url.protocol)) {
-      throw new Error('授权地址无效。')
-    }
-    popup.location.replace(url.href)
-    popupTimer = setInterval(() => {
-      if (popup?.closed) {
-        closePopup()
-      }
-    }, 1000)
-  } catch (failure) {
-    ElMessage.error(failure.message)
-    closePopup()
-  }
-}
-
-/**
- * 只接受刚打开的同源弹窗，兑换时仍由后端核对发起绑定的原 Token。
- * @param {MessageEvent} event 弹窗消息
- * @returns {Promise<void>}
- */
-async function receive(event) {
-  if (!busy.value || !popup || event.origin !== location.origin || event.source !== popup
-    || event.data?.type !== 'dl-blog-oauth-login' || typeof event.data.ticket !== 'string'
-    || !event.data.ticket || event.data.ticket.length > 512) {
-    return
-  }
-  closePopup()
-  busy.value = true
-  try {
-    const { data } = await exchangeOAuthTicket(event.data.ticket)
-    if (data.operation !== 'BIND') {
-      throw new Error('授权结果与绑定操作不匹配。')
+    const result = await popup.open(source, 'BIND')
+    if (!result) {
+      return
     }
     ElMessage.success('第三方账号已绑定，下次可直接使用此平台登录。')
     await platforms.reload()
@@ -93,6 +52,9 @@ async function receive(event) {
  * @returns {Promise<void>}
  */
 async function unbind(source) {
+  if (busy.value || !session.user || confirmingUnbind.value !== source) {
+    return
+  }
   busy.value = true
   try {
     await unbindOAuth(source)
@@ -104,12 +66,6 @@ async function unbind(source) {
     busy.value = false
   }
 }
-
-window.addEventListener('message', receive)
-onBeforeUnmount(() => {
-  window.removeEventListener('message', receive)
-  closePopup()
-})
 </script>
 
 <template>

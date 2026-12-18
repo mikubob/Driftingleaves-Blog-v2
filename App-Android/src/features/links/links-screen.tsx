@@ -39,7 +39,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseLinks, hasPermission, useSession } from '@/session/session';
 
@@ -77,7 +77,7 @@ export default function LinksScreen() {
   const [rows, setRows] = useState<LinkItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -104,8 +104,14 @@ export default function LinksScreen() {
   const [sortInput, setSortInput] = useState('0');
   const [statusInput, setStatusInput] = useState<LinkStatus>(0);
   const [applicantIdInput, setApplicantIdInput] = useState('');
-  const [applicantDirectory, setApplicantDirectory] = useState<{ generation: string; options: FilterOption<string>[] }>();
-  const applicantOptions = applicantDirectory?.generation === generation ? applicantDirectory?.options ?? [] : [];
+  const [applicantDirectory, setApplicantDirectory] = useState<{
+    generation: string;
+    options?: FilterOption<string>[];
+    error?: string;
+  }>();
+  const [applicantAttempt, setApplicantAttempt] = useState(0);
+  const directory = canReadApplicants && applicantDirectory?.generation === generation ? applicantDirectory : undefined;
+  const applicantOptions = directory?.options;
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
@@ -129,11 +135,14 @@ export default function LinksScreen() {
       setApplicantDirectory({ generation, options });
     }).catch((error: unknown) => {
       if (!active) return;
-      setApplicantDirectory(undefined);
-      if (isSessionEnded(error)) void restore();
+      if (isSessionEnded(error)) {
+        void restore();
+        return;
+      }
+      setApplicantDirectory({ generation, error: sessionErrorText(error, '申请人账号加载失败') });
     });
     return () => { active = false; };
-  }, [canReadApplicants, editorMode, generation, restore]);
+  }, [applicantAttempt, canReadApplicants, editorMode, generation, restore]);
 
   useEffect(() => {
     if (!notice) return;
@@ -156,7 +165,7 @@ export default function LinksScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -177,7 +186,7 @@ export default function LinksScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
         if (attempt !== requestNumber.current) return;
@@ -211,7 +220,7 @@ export default function LinksScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
     setSelectedIds([]);
@@ -683,7 +692,7 @@ export default function LinksScreen() {
       {!loading && !error && rows.length === 0 && (
         <ResourceEmptyCard icon={{ ios: 'link', android: 'link' }} title="暂无友链" />
       )}
-      {!loading && !error && page < totalPages && (
+      {!loading && !error && hasNextPage(page, totalPages) && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
 
@@ -885,7 +894,13 @@ export default function LinksScreen() {
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
             </View>
-            {canReadApplicants && applicantOptions.length > 0 ? (
+            {directory?.error && (
+              <ResourceErrorCard message={directory.error} onRetry={() => {
+                setApplicantDirectory(undefined);
+                setApplicantAttempt((attempt) => attempt + 1);
+              }} />
+            )}
+            {applicantOptions && applicantOptions.length > 0 ? (
               <SearchableFilterOptions label="绑定申请人账号" options={applicantOptions}
                 value={applicantIdInput} onChange={setApplicantIdInput} disabled={saving}
                 emptyLabel="不绑定" customCode={/^[1-9]\d{0,18}$/} />

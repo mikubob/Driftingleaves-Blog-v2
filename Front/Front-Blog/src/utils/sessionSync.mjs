@@ -2,7 +2,7 @@
  * 通知同源标签页重新核验会话，消息只表示会话发生变化。
  * @param {string} site 站点代号
  * @param {Function} recheck 收到通知后的核验函数
- * @returns {Function} 通知其他标签页的函数
+ * @returns {object} 变化通知和释放通道的方法
  */
 export function syncSession(site, recheck) {
   const channel = typeof globalThis.window?.BroadcastChannel === 'function'
@@ -10,7 +10,10 @@ export function syncSession(site, recheck) {
   if (channel) {
     channel.onmessage = recheck
   }
-  return () => channel?.postMessage(null)
+  return {
+    notify: () => channel?.postMessage(null),
+    close: () => channel?.close(),
+  }
 }
 
 /**

@@ -23,6 +23,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { hasNextPage } from '@/lib/api-client';
 import { flattenMenus } from '@/session/navigation';
 import { hasAllScope, hasPermission, useSession, type Account } from '@/session/session';
 import { MenuTree } from './menu-tree';
@@ -387,12 +388,12 @@ export default function SystemScreen({ resource, account, title }: { resource: S
       {result.data?.tree ? (
         <MenuTree nodes={result.data.tree} renderRow={renderMenu} />
       ) : items.map((item) => <View key={recordText(item[spec.id])}>{renderRow(item)}</View>)}
-      {result.data && (page > 1 || Number(result.data.totalPages) > 1) && (
+      {result.data && (page > 1 || hasNextPage(1, result.data.totalPages)) && (
         <Actions>
           <ActionButton label="上一页" variant="secondary" disabled={action.busy || page <= 1}
             onPress={() => { setSelection(null); setPage(page - 1); }} />
           <ThemedText type="small">第 {page} 页 · 共 {result.data.totalPages} 页</ThemedText>
-          <ActionButton label="下一页" variant="secondary" disabled={action.busy || page >= Number(result.data.totalPages)}
+          <ActionButton label="下一页" variant="secondary" disabled={action.busy || !hasNextPage(page, result.data.totalPages)}
             onPress={() => { setSelection(null); setPage(page + 1); }} />
         </Actions>
       )}

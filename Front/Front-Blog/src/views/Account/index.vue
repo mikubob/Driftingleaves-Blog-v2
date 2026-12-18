@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { useRouter } from 'vue-router'
 import { isWebUrl } from '@/utils/request.js'
 import {
-  getCurrentUser, getActivityPage, requestEmailChangeCode, updateProfile, updatePassword,
+  getCurrentUser, getActivityPage, profileChanges, requestEmailChangeCode, updateProfile, updatePassword,
 } from '@/api/account.js'
 import { setArticleLike } from '@/api/article.js'
 import { deleteDiscussion } from '@/api/discussion.js'
@@ -34,15 +34,16 @@ const editOpen = ref(false)
 const passwordOpen = ref(false)
 const editFirstInput = ref(null)
 const passwordFirstInput = ref(null)
-const cachedCounts = reactive({ 'liked-articles': '0', comments: '0', messages: '0' })
+const formError = ref('')
 let previousFocus = null
 
 const STATUS_LABELS = ['待审核', '已通过', '未通过']
 const STATUS_CLASSES = ['pill-warning', 'pill-success', 'pill-danger']
 const TAB_INDEX = { 'liked-articles': 0, comments: 1, messages: 2 }
 
-const profileAvatar = computed(() => me.data?.data?.avatar || session.user?.avatar || '')
-const profileNickname = computed(() => me.data?.data?.nickname || session.user?.nickname || '')
+const profile = computed(() => me.data?.data ?? session.user)
+const profileAvatar = computed(() => profile.value?.avatar)
+const profileNickname = computed(() => profile.value?.nickname || '')
 const profileInitial = computed(() => [...profileNickname.value][0] || 'U')
 const normalizedEmail = computed(() => form.email.trim().toLowerCase())
 const needsEmailCode = computed(() => normalizedEmail.value !== ''
@@ -79,6 +80,7 @@ const me = useResource(() => session.user?.userId, async (signal) => {
     return null
   }
   const result = await getCurrentUser({ signal })
+  signal.throwIfAborted()
   Object.assign(form, {
     nickname: result.data.nickname,
     email: result.data.email || '',
@@ -100,9 +102,9 @@ const summaryCounts = useResource(() => session.user?.userId, async (signal) => 
     getActivityPage('messages', { page: 1, pageSize: 1 }, signal),
   ])
   return {
-    'liked-articles': likes.total ?? '0',
-    comments: comments.total ?? '0',
-    messages: messages.total ?? '0',
+    'liked-articles': likes.total,
+    comments: comments.total,
+    messages: messages.total,
   }
 })
 
@@ -121,27 +123,18 @@ const activity = useResource(
   }
 )
 
-watch(
-  () => summaryCounts.data,
-  (next) => {
-    if (!next) {
-      return
-    }
-    cachedCounts['liked-articles'] = String(next['liked-articles'] ?? '0')
-    cachedCounts.comments = String(next.comments ?? '0')
-    cachedCounts.messages = String(next.messages ?? '0')
-  },
-  { immediate: true }
-)
-
-watch(
-  () => activity.data,
-  (next) => {
-    if (next && (tab.value === 'liked-articles' || statusFilter.value === null)) {
-      cachedCounts[tab.value] = String(next.total ?? '0')
-    }
+// 未筛选的当前页有最新总数，其他标签使用汇总请求，避免两次响应互相覆盖。
+const counts = computed(() => {
+  if (!activity.data || statusFilter.value !== null) {
+    return summaryCounts.data
   }
-)
+  return { ...summaryCounts.data, [tab.value]: activity.data.total }
+})
+
+watch(() => session.user?.userId, () => {
+  deleting.value = null
+  closeSheets()
+})
 
 watch(tab, () => {
   statusFilter.value = null
@@ -155,6 +148,9 @@ watch(statusFilter, () => {
 })
 
 function closeSheets() {
+  formError.value = ''
+  password.current = ''
+  password.next = ''
   editOpen.value = false
   passwordOpen.value = false
   if (previousFocus && typeof previousFocus.focus === 'function') {
@@ -189,7 +185,7 @@ async function openPasswordSheet() {
 }
 
 function onKeydown(event) {
-  if (event.key !== 'Escape') {
+  if (event.key !== 'Escape' || busy.value || sendingEmailCode.value) {
     return
   }
   closeSheets()
@@ -207,9 +203,10 @@ async function sendEmailChangeCode() {
     return
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail.value)) {
-    ElMessage.error('请输入有效的新邮箱。')
+    formError.value = '请输入有效的新邮箱。'
     return
   }
+  formError.value = ''
   sendingEmailCode.value = true
   try {
     await requestEmailChangeCode(normalizedEmail.value)
@@ -234,30 +231,36 @@ async function saveProfile() {
   if (busy.value || sendingEmailCode.value) {
     return
   }
+  formError.value = ''
   // 1. 先确认资料版本可用，再校验昵称和头像。
   if (!me.data?.revision) {
-    ElMessage.warning('资料尚未加载完成，请稍后重试。')
+    formError.value = '缺少资料版本，请重新获取资料。'
     return
   }
   if (!form.nickname.trim() || [...form.nickname.trim()].length > 64
     || (form.avatar && !isWebUrl(form.avatar))) {
-    ElMessage.error('请填写有效昵称，头像仅支持 HTTP(S) 地址。')
+    formError.value = '请填写有效昵称，头像仅支持 HTTP(S) 地址。'
+    return
+  }
+  const changes = profileChanges(form, me.data.data)
+  if (!Object.keys(changes).length) {
+    formError.value = '个人资料没有变化。'
     return
   }
   busy.value = true
   try {
-    // 2. 原样提交版本号，仅在需要时附带邮箱验证码。
-    const result = await updateProfile({
-      nickname: form.nickname.trim(), email: form.email.trim() || null,
-      emailCode: needsEmailCode.value ? form.emailCode : undefined,
-      avatar: form.avatar || null, intro: form.intro || null,
-    }, me.data.revision)
+    // 2. 原样提交当前版本，保留未修改的字段。
+    const result = await updateProfile(changes, me.data.revision)
     // 3. 同步账号资料和新版本，供下次编辑使用。
     session.user = result.data
     me.data = result
     closeSheets()
     ElMessage.success('个人资料已更新。')
   } catch (failure) {
+    if (failure.fields?.length || [412, 428].includes(failure.status)) {
+      formError.value = failure.fields?.[0]?.message || failure.message
+      return
+    }
     ElMessage.error(failure.message)
   } finally {
     busy.value = false
@@ -269,8 +272,12 @@ async function saveProfile() {
  * @returns {Promise<void>}
  */
 async function changePassword() {
+  if (busy.value || !session.user) {
+    return
+  }
+  formError.value = ''
   if (!validatePassword(password.next)) {
-    ElMessage.error('新密码为 8–64 个字符，UTF-8 不超过 72 字节。')
+    formError.value = '新密码为 8–64 个字符，UTF-8 不超过 72 字节。'
     return
   }
   busy.value = true
@@ -280,8 +287,6 @@ async function changePassword() {
       body.currentPassword = password.current
     }
     await updatePassword(body)
-    password.current = ''
-    password.next = ''
     closeSheets()
     sessionRevoked()
     await router.push('/login')
@@ -297,6 +302,9 @@ async function changePassword() {
  * @returns {Promise<void>}
  */
 async function remove() {
+  if (busy.value || !deleting.value || !session.user) {
+    return
+  }
   const item = deleting.value
   busy.value = true
   try {
@@ -386,13 +394,13 @@ function messageTarget(item) {
                 <h1 class="profile-name">{{ profileNickname }}</h1>
                 <p class="profile-sub">
                   <span v-if="session.user.username">@{{ session.user.username }}</span>
-                  <span v-if="session.user.username && (me.data?.data?.email || session.user.email)"> · </span>
-                  <span v-if="me.data?.data?.email || session.user.email">{{ me.data?.data?.email || session.user.email }}</span>
+                  <span v-if="session.user.username && (profile.email)"> · </span>
+                  <span v-if="profile.email">{{ profile.email }}</span>
                 </p>
               </div>
             </div>
             <div class="profile-actions">
-              <button type="button" @click="openEditSheet">编辑资料</button>
+              <button type="button" :disabled="!me.data" @click="openEditSheet">编辑资料</button>
               <button type="button" :disabled="signingOut" @click="signOut">退出</button>
             </div>
           </div>
@@ -403,22 +411,23 @@ function messageTarget(item) {
           </p>
         </div>
 
-        <div class="stats-row">
+        <ResourceState :resource="summaryCounts" />
+        <div v-if="summaryCounts.data" class="stats-row">
           <div class="stat-box">
             <div class="stat-num">
-              <RollingNumber :value="cachedCounts['liked-articles']" />
+              <RollingNumber :value="counts['liked-articles']" />
             </div>
             <div class="stat-label">喜欢的文章</div>
           </div>
           <div class="stat-box">
             <div class="stat-num">
-              <RollingNumber :value="cachedCounts.comments" />
+              <RollingNumber :value="counts.comments" />
             </div>
             <div class="stat-label">发表的评论</div>
           </div>
           <div class="stat-box">
             <div class="stat-num">
-              <RollingNumber :value="cachedCounts.messages" />
+              <RollingNumber :value="counts.messages" />
             </div>
             <div class="stat-label">留言板足迹</div>
           </div>
@@ -561,9 +570,9 @@ function messageTarget(item) {
                   <div class="like-masonry-meta">
                     <span v-if="item.article.category?.categoryName">{{ item.article.category.categoryName }}</span>
                     <span v-if="item.article.category?.categoryName">·</span>
-                    <span>{{ item.article.viewCount ?? 0 }} 阅读</span>
+                    <span>{{ item.article.viewCount }} 阅读</span>
                     <span>·</span>
-                    <span>{{ item.article.commentCount ?? 0 }} 评论</span>
+                    <span>{{ item.article.commentCount }} 评论</span>
                   </div>
                 </router-link>
                 <div class="like-masonry-foot">
@@ -635,12 +644,12 @@ function messageTarget(item) {
               <div v-if="tab === 'comments' && item.parentId" class="tl-quote">
                 回复评论 #{{ item.parentId }}
               </div>
-              <div v-else-if="tab === 'messages' && (item.replyTarget || item.parentId)" class="tl-quote">
-                回复 {{ item.replyTarget?.nickname ? `@${item.replyTarget.nickname}` : `#${item.parentId}` }}
+              <div v-else-if="tab === 'messages' && item.parentId" class="tl-quote">
+                回复 #{{ item.parentId }}
               </div>
 
-              <SafeHtml v-if="tab === 'messages' && item.htmlContent" :html="item.htmlContent" class="tl-content" />
-              <p v-else class="tl-content">{{ item.content }}</p>
+              <SafeHtml v-if="tab === 'messages' && item.contentFormat === 1" :html="item.htmlContent" class="tl-content" />
+              <p v-else class="tl-content" style="white-space: pre-wrap">{{ item.content }}</p>
 
               <div class="tl-foot">
                 <span>{{ deviceMetaText(item) || '—' }}</span>
@@ -681,8 +690,9 @@ function messageTarget(item) {
           <h2 id="edit-sheet-title" class="sheet-title">编辑个人资料</h2>
           <button type="button" class="sheet-close" aria-label="关闭" @click="closeSheets">✕</button>
         </div>
-        <form @submit.prevent="saveProfile">
-          <fieldset :disabled="busy || sendingEmailCode">
+        <form @submit.prevent="saveProfile" @input="formError = ''">
+          <p v-if="me.error" class="error-text" role="alert">{{ me.error }}</p>
+          <fieldset :disabled="busy || sendingEmailCode || me.loading">
             <div class="form-grid">
               <div>
                 <label for="profile-nickname">昵称</label>
@@ -733,6 +743,7 @@ function messageTarget(item) {
             />
             <label for="profile-intro">个人简介</label>
             <textarea id="profile-intro" v-model="form.intro" maxlength="500" rows="3"></textarea>
+            <p v-if="formError" class="error-text" role="alert">{{ formError }}</p>
             <div class="sheet-footer">
               <button type="button" :disabled="busy || me.loading" @click="me.reload">重新获取资料</button>
               <button type="button" :disabled="busy" @click="closeSheets">取消</button>
@@ -761,7 +772,7 @@ function messageTarget(item) {
           </div>
           <button type="button" class="sheet-close" aria-label="关闭" @click="closeSheets">✕</button>
         </div>
-        <form @submit.prevent="changePassword">
+        <form @submit.prevent="changePassword" @input="formError = ''">
           <fieldset :disabled="busy">
             <template v-if="session.user.hasPassword">
               <label for="current-password">当前密码</label>
@@ -784,6 +795,7 @@ function messageTarget(item) {
               placeholder="8–64 个字符"
               required
             />
+            <p v-if="formError" class="error-text" role="alert">{{ formError }}</p>
             <div class="sheet-footer">
               <button type="button" :disabled="busy" @click="closeSheets">取消</button>
               <button class="primary" :disabled="busy">保存新密码</button>

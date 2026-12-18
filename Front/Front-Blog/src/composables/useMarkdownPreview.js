@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { config } from 'md-editor-v3'
 import highlighter from 'highlight.js/lib/common'
 import xss from 'xss'
@@ -30,12 +30,9 @@ config({
   markdownItPlugins: plugins => plugins.filter(plugin => ['image', 'taskList', 'heading', 'code'].includes(plugin.type)),
 })
 
-/**
- * 保存本机偏好，监听随页面存活，关闭预览弹窗后仍能继续保存。
- * @param {string} key 本地存储键
- * @returns {import('vue').Ref<string>} 排版主题
- */
-function storedPreference(key) {
+/** 仅保存当前读者的排版偏好，监听随文章组件卸载。 */
+export function useMarkdownPreferences() {
+  const key = 'dl-reader-markdown-theme'
   let stored
   try {
     stored = localStorage.getItem(key)
@@ -53,30 +50,13 @@ function storedPreference(key) {
   return preference
 }
 
-const authorTheme = storedPreference('dl-author-markdown-theme')
-const readerTheme = storedPreference('dl-reader-markdown-theme')
-
 /**
- * 作者与读者使用各自的排版，不写入文章。
- * @param {string} role 作者或读者
- * @returns {import('vue').Ref<string>} 当前主题
+ * 过滤公开文章的 Markdown 渲染结果并管理代码交互。
+ * @param {Function} mapUrl 用服务端返回的映射替换公开资源地址
+ * @returns {object} 渲染器引用和预览回调
  */
-export function useMarkdownPreferences(role) {
-  return role === 'author' ? authorTheme : readerTheme
-}
-
-/**
- * 清理 Markdown 渲染结果，并管理需要鉴权的图片临时地址。
- * @param {import('vue').WatchSource} source 正文数据源
- * @param {Function} mapUrl 转换资源地址
- * @param {Function} [loadImage] 加载私密图片并返回临时地址
- * @returns {object} 渲染器引用、错误和预览回调
- */
-export function useMarkdownRendering(source, mapUrl, loadImage) {
+export function useMarkdownRendering(mapUrl) {
   const renderer = ref(null)
-  const error = ref('')
-  const images = new Map()
-  let controller = new AbortController()
   const usedHeadings = new Set()
 
   function headingId({ text, index }) {
@@ -85,27 +65,6 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
     }
     return uniqueHeadingId(text, usedHeadings)
   }
-
-  /**
-   * 取消图片请求并释放已生成的临时地址。
-   * @returns {void}
-   */
-  function cleanup() {
-    controller.abort()
-    for (const url of images.values()) {
-      if (url) {
-        URL.revokeObjectURL(url)
-      }
-    }
-    images.clear()
-  }
-
-  watch(source, () => {
-    cleanup()
-    controller = new AbortController()
-    error.value = ''
-  }, { flush: 'sync' })
-  onBeforeUnmount(cleanup)
 
   /**
    * 过滤预览内容，统一标题锚点并转换资源地址。
@@ -120,7 +79,7 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
     for (const heading of document.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
       heading.id = uniqueHeadingId(heading.textContent, used)
     }
-    // 3. 分别处理链接和图片，私密图片等待授权加载。
+    // 3. 分别处理链接和图片，只展示公开资源。
     for (const element of document.querySelectorAll('img[src], a[href]')) {
       const attribute = element.tagName === 'A' ? 'href' : 'src'
       const value = mapUrl(element.getAttribute(attribute))
@@ -133,31 +92,7 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
         }
         continue
       }
-      if (!loadImage || !value.startsWith('/api/v1/admin/')) {
-        element.setAttribute('src', value)
-        continue
-      }
-      // 清理函数同步返回，私密图片拿到 Blob 后才允许浏览器加载。
-      element.removeAttribute('src')
-      if (images.get(value)) {
-        element.src = images.get(value)
-      } else if (!images.has(value)) {
-        images.set(value, null)
-        const current = controller
-        loadImage(value, current.signal).then(async url => {
-          if (current.signal.aborted) {
-            URL.revokeObjectURL(url)
-            return
-          }
-          images.set(value, url)
-          await nextTick()
-          renderer.value?.rerender()
-        }).catch(failure => {
-          if (!current.signal.aborted) {
-            error.value = failure.message
-          }
-        })
-      }
+      element.setAttribute('src', value)
     }
     return document.body.innerHTML
   }
@@ -215,7 +150,10 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
       copy.onclick = async event => {
         event.preventDefault()
         event.stopPropagation()
-        const pre = copy.closest('.md-editor-code').querySelector('pre')
+        const pre = copy.closest('.md-editor-code')?.querySelector('pre')
+        if (!pre) {
+          return
+        }
         try {
           const source = pre.hasAttribute('data-code-source')
             ? decodeURIComponent(pre.getAttribute('data-code-source')) : pre.textContent
@@ -238,5 +176,5 @@ export function useMarkdownRendering(source, mapUrl, loadImage) {
     }
   }
 
-  return { renderer, error, sanitize, headingId, onRendered }
+  return { renderer, sanitize, headingId, onRendered }
 }

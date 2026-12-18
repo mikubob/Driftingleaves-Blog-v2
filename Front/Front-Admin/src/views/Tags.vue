@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as tagApi from '@/api/tag.js'
 import ResourceDetail from '@/components/common/ResourceDetail.vue'
 import { onMounted, reactive, ref, computed } from 'vue'
@@ -11,6 +13,8 @@ import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -20,31 +24,40 @@ const {
 const detailId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const id = ref('')
 const revision = ref('')
 const form = reactive({ tagName: '', slug: '' })
+
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
-  try {
-    id.value = row?.tagId || ''
-    if (row) {
-      // 1. 编辑时从详情取得最新字段和版本。
-      const result = await tagApi.getDetail(row.tagId)
+function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
+  if (!row) {
+    dialogRequest.cancel()
+    id.value = ''
+    revision.value = ''
+    Object.assign(form, { tagName: '', slug: '' })
+    dialog.value = true
+    return
+  }
+  return dialogRequest.run(
+    (signal) => tagApi.getDetail(row.tagId, signal),
+    (result) => {
+      id.value = row.tagId
       revision.value = result.revision
       Object.assign(form, { tagName: result.data.tagName, slug: result.data.slug })
-    } else {
-      // 2. 新增时按默认值初始化表单。
-      Object.assign(form, { tagName: '', slug: '' })
+      dialog.value = true
     }
-    dialog.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+  )
 }
 
 /**
@@ -52,6 +65,10 @@ async function edit(row) {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     await tagApi.save(id.value, { tagName: form.tagName, slug: form.slug }, revision.value)
@@ -59,7 +76,7 @@ async function save() {
     ElMessage.success('标签已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -71,6 +88,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -79,6 +100,7 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -89,6 +111,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 onMounted(load)
@@ -144,13 +168,13 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="tagApi.resource" id-key="tagId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="tagId"
         border
@@ -215,6 +239,7 @@ const batchActions = computed(() => {
       :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           标签名称
           <el-input v-model="form.tagName" required maxlength="64" />

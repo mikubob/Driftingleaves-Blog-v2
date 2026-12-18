@@ -9,7 +9,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,7 +54,6 @@ export function AdminScreen({
   const titleEnd = useSharedValue(0);
   const contentHeight = useSharedValue(0);
   const viewportHeight = useSharedValue(0);
-  const reduceMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
   useScrollToTop(scrollView);
 
@@ -77,22 +75,27 @@ export function AdminScreen({
   );
 
   const largeTitleStyle = useAnimatedStyle(() => {
-    const { scroll, titleEnd, canCollapse, collapsed, largeFadeStart } = headerScroll.value;
-    if (!canCollapse) return { opacity: 1 };
-    if (reduceMotion) return { opacity: collapsed ? 0 : 1 };
+    const { scroll, titleEnd, canCollapse, largeFadeStart } = headerScroll.value;
+    if (!canCollapse) {
+      return { opacity: 1 };
+    }
     return {
       opacity: interpolate(scroll, [largeFadeStart, titleEnd], [1, 0], Extrapolation.CLAMP),
     };
   });
   const smallTitleOpacity = useDerivedValue(() => {
     const { scroll, titleEnd, collapsed, smallFadeEnd } = headerScroll.value;
-    if (!collapsed) return 0;
-    if (reduceMotion || smallFadeEnd <= titleEnd) return 1;
+    if (!collapsed) {
+      return 0;
+    }
+    if (smallFadeEnd <= titleEnd) {
+      return 1;
+    }
     return interpolate(scroll, [titleEnd, smallFadeEnd], [0, 1], Extrapolation.CLAMP);
   });
   const smallTitleStyle = useAnimatedStyle(() => ({
     opacity: smallTitleOpacity.value,
-    transform: [{ translateY: reduceMotion ? 0 : (1 - smallTitleOpacity.value) * SMALL_TITLE_ENTER_OFFSET }],
+    transform: [{ translateY: (1 - smallTitleOpacity.value) * SMALL_TITLE_ENTER_OFFSET }],
   }));
   const separatorStyle = useAnimatedStyle(() => ({ opacity: smallTitleOpacity.value }));
 
@@ -117,7 +120,7 @@ export function AdminScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${title}，回到顶部`}
-            onPress={() => scrollView.current?.scrollTo({ y: 0, animated: !reduceMotion })}
+            onPress={() => scrollView.current?.scrollTo({ y: 0, animated: true })}
             style={styles.titleButton}>
             <ThemedText type="heading" numberOfLines={1} maxFontSizeMultiplier={2} style={styles.centeredText}>
               {title}

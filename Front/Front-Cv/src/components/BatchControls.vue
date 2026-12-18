@@ -7,7 +7,7 @@ const props = defineProps({
   listId: { type: String, required: true },
   title: { type: String, required: true },
   total: { type: Number, required: true },
-  batchSize: { type: Number, required: true },
+  batchSize: { type: Number, required: true }
 })
 const visibleCount = defineModel({ type: Number, required: true })
 const moreButton = ref(null)
@@ -22,7 +22,7 @@ async function showMore() {
   visibleCount.value = Math.min(firstNewIndex + props.batchSize, props.total)
   // 2. 等待列表更新后再移动键盘焦点，保持滚动位置。
   await nextTick()
-  document.getElementById(props.listId).children[firstNewIndex].focus({ preventScroll: true })
+  document.getElementById(props.listId)?.children[firstNewIndex]?.focus({ preventScroll: true })
 }
 
 /**
@@ -32,18 +32,31 @@ async function showMore() {
 async function collapse() {
   visibleCount.value = props.batchSize
   await nextTick()
-  moreButton.value.focus()
+  moreButton.value?.focus()
 }
 </script>
 
 <template>
   <div v-if="total > batchSize" class="batch-controls no-print">
-    <button v-if="visibleCount < total" ref="moreButton" type="button" class="batch-button"
-      :aria-controls="listId" :aria-label="`展开更多${title}`" @click="showMore">
+    <button
+      v-if="visibleCount < total"
+      ref="moreButton"
+      type="button"
+      class="batch-button"
+      :aria-controls="listId"
+      :aria-label="`展开更多${title}`"
+      @click="showMore"
+    >
       <CvIcon name="chevron-down" />展开更多
     </button>
-    <button v-if="visibleCount > batchSize" type="button" class="batch-button"
-      :aria-controls="listId" :aria-label="`收起${title}`" @click="collapse">
+    <button
+      v-if="visibleCount > batchSize"
+      type="button"
+      class="batch-button"
+      :aria-controls="listId"
+      :aria-label="`收起${title}`"
+      @click="collapse"
+    >
       <CvIcon name="chevron-up" />收起
     </button>
   </div>

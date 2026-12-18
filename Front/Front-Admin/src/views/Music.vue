@@ -1,4 +1,5 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
 import * as musicApi from '@/api/music.js'
 import * as fileApi from '@/api/file.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -22,6 +23,8 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' }
 
 const {
@@ -32,6 +35,7 @@ const {
 )
 const dialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const uploading = ref('')
 const uploadPercentage = ref(null)
 const canUpload = computed(() => can('blog:file:upload') && can('blog:file:query'))
@@ -185,7 +189,7 @@ async function upload(file, kind) {
       uploadPercentage.value = percentage
     })
     // 2. 封面和歌词上传属于人工覆盖，音频上传则切换默认值来源。
-    const url = `/api/v1/blog/music/files/${result.file.fileId}/content`
+    const url = fileApi.publicContentUrl(result.file.fileId)
     if (kind === 'audio') {
       const title = file.name.replace(/\.[^.]+$/, '').trim()
       changeAudio(url, [...title].slice(0, 200).join(''))
@@ -231,6 +235,10 @@ function cancelEditLoad() {
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   filenameTitle.value = ''
@@ -298,12 +306,13 @@ async function save() {
   if (uploading.value || saving.value || metadataBusy.value) {
     return
   }
+  formError.value = ''
   if (!form.title.trim()) {
-    ElMessage.error('请填写曲目标题')
+    formError.value = '请填写曲目标题'
     return
   }
   if (Boolean(form.lyricUrl.trim()) !== Boolean(form.lyricType)) {
-    ElMessage.error('歌词地址和歌词格式必须同时填写或同时清空。')
+    formError.value = '歌词地址和歌词格式必须同时填写或同时清空。'
     return
   }
   saving.value = true
@@ -330,12 +339,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await musicApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(musicApi.resource, 'musicId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(musicApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status
       })
       initialStatus.value = form.status
@@ -344,7 +351,7 @@ async function save() {
     ElMessage.success('音乐已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -356,6 +363,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除音乐', {
@@ -363,6 +374,7 @@ async function remove(row) {
       cancelButtonText: '取消'
     })
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -373,6 +385,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -559,13 +573,13 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="musicApi.resource" id-key="musicId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="musicId"
         border
@@ -649,6 +663,7 @@ const batchActions = computed(() => {
       :close-on-press-escape="!saving && !uploading"
     >
       <form class="edit-form" @submit.prevent="save" :aria-busy="saving">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <div class="file-url-row">
           <label>
             音频地址
@@ -831,7 +846,7 @@ const batchActions = computed(() => {
             v-model="form.status"
             :active-value="1"
             :inactive-value="0"
-            :disabled="Boolean(id) && !can('blog:music:update', true)"
+            :disabled="saving || (Boolean(id) && !can('blog:music:update', true))"
           />
         </label>
         <div class="dialog-actions">

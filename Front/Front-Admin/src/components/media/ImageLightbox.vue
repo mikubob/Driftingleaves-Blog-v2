@@ -1,6 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import axios from 'axios'
+import { downloadImage } from '@/utils/request.js'
 
 /** 查看已加载的原图，下载图片或打开上传入口。 */
 const props = defineProps({
@@ -17,17 +17,27 @@ const saving = ref(false)
 const openOriginal = ref(false)
 
 onMounted(() => dialog.value.showModal())
-onBeforeUnmount(() => dialog.value.close())
+const controller = new AbortController()
+onBeforeUnmount(() => {
+  controller.abort()
+  dialog.value.close()
+})
 
 /**
  * 保存当前预览图片。
  * @returns {Promise<void>}
  */
 async function saveImage() {
+  if (saving.value || props.uploading) {
+    return
+  }
   saving.value = true
   try {
     // 1. 按响应类型推断保存时的扩展名。
-    const { data: blob } = await axios.get(props.src, { responseType: 'blob' })
+    const blob = await downloadImage(props.src, controller.signal)
+    if (controller.signal.aborted) {
+      return
+    }
     let extension = blob.type.startsWith('image/') ? blob.type.slice(6).split('+')[0] : ''
     if (extension === 'jpeg') {
       extension = 'jpg'
@@ -35,16 +45,22 @@ async function saveImage() {
     const name = props.imageName === '头像' ? 'avatar' : 'image'
     // 2. 通过临时链接下载，触发后立即释放地址。
     const objectUrl = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = objectUrl
-    link.download = extension ? `${name}.${extension}` : name
-    link.click()
-    URL.revokeObjectURL(objectUrl)
+    try {
+      const link = document.createElement('a')
+      link.href = objectUrl
+      link.download = extension ? `${name}.${extension}` : name
+      link.click()
+    } finally {
+      URL.revokeObjectURL(objectUrl)
+    }
     if (dialog.value) {
       ElMessage.success({ message: `${props.imageName}已开始保存`, appendTo: dialog.value })
     }
   } catch {
-    openOriginal.value = true
+    if (!controller.signal.aborted) {
+      openOriginal.value = true
+      ElMessage.error({ message: '图片保存失败，请打开原图后手动保存。', appendTo: dialog.value })
+    }
   } finally {
     saving.value = false
   }

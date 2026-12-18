@@ -60,6 +60,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AuthWebConfig implements WebMvcConfigurer {
 
+    /** 按请求方法和完整路径匹配的公开接口。 */
     private static final Set<String> PUBLIC = Set.of(
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "GET /admin/auth/captcha", "GET /blog/auth/captcha",
@@ -82,10 +83,11 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "GET /cv/profile", "GET /cv/social-links", "GET /cv/configs", "GET /cv/experiences", "GET /cv/skills",
             "POST /cv/analytics/page-views", "POST /cv/analytics/online/tickets");
     private static final Set<String> ONLINE_SOCKETS = Set.of("/home/ws/online", "/blog/ws/online", "/cv/ws/online");
+    /** 无需网页登录身份和同源校验的匿名写入。 */
     private static final Set<String> ANONYMOUS_WRITES = Set.of(
             "POST /admin/security/not-found", "POST /blog/security/not-found",
             "POST /blog/rss-subscriptions/unsubscribe");
-    // 使用 MVC 已匹配的路由模板，详情参数不能把其他方法或入口加入手机范围。
+    /** 仅接受 MVC 已匹配的路由模板，防止路径参数扩大手机端授权范围。 */
     private static final Set<String> MOBILE_ADMIN_ROUTES = Set.of(
             "GET /admin/me", "GET /admin/me/capabilities", "GET /admin/me/menus", "PATCH /admin/me/profile",
             "GET /admin/comments", "GET /admin/comments/{commentId}", "GET /admin/comments/{commentId}/conversation",
@@ -336,11 +338,13 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 || path.matches("/blog/(authors|categories|tags)/[^/]+")));
     }
 
+    /** 判断公开接口能否在页面明确提供预期账号时使用登录身份。 */
     private static boolean optionalSession(String method, String path) {
         return ("GET".equals(method) && (path.equals("/blog/messages") || path.matches("/blog/articles/[^/]+/comments")))
                 || ("POST".equals(method) && path.matches("/blog/analytics/(page-views|online/tickets)"));
     }
 
+    /** 除明确允许的匿名写入外，网页端写请求都要核对来源。 */
     private static boolean requiresOrigin(WebSession side, String method, String route) {
         return side != null && !Set.of("GET", "HEAD", "OPTIONS").contains(method) && !ANONYMOUS_WRITES.contains(route);
     }
@@ -353,22 +357,24 @@ public class AuthWebConfig implements WebMvcConfigurer {
         if (origins.equals(List.of(trustedOrigin))) {
             return;
         }
-        if (origins.isEmpty()) {
-            List<String> referers = Collections.list(request.getHeaders(HttpHeaders.REFERER));
-            if (referers.size() == 1) {
-                try {
-                    URI referer = URI.create(referers.getFirst());
-                    if (referer.getScheme() != null && referer.getHost() != null && referer.getRawUserInfo() == null
-                            && referer.getRawFragment() == null
-                            && trustedOrigin.equals(PublicSiteProperties.originOf(referer))) {
-                        return;
-                    }
-                } catch (IllegalArgumentException ignored) {
-                    // 无法解析时拒绝，不从请求 Host 或转发头推断来源。
-                }
-            }
+        if (!origins.isEmpty() || !matchesReferer(request, trustedOrigin)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, RequestMessages.ORIGIN_NOT_ALLOWED);
         }
-        throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, RequestMessages.ORIGIN_NOT_ALLOWED);
+    }
+
+    /** 仅接受唯一且可解析的 Referer，不从 Host 或转发头推断来源。 */
+    private static boolean matchesReferer(HttpServletRequest request, String trustedOrigin) {
+        List<String> referers = Collections.list(request.getHeaders(HttpHeaders.REFERER));
+        if (referers.size() != 1) {
+            return false;
+        }
+        try {
+            URI referer = URI.create(referers.getFirst());
+            return referer.getScheme() != null && referer.getHost() != null && referer.getRawUserInfo() == null
+                    && referer.getRawFragment() == null && trustedOrigin.equals(PublicSiteProperties.originOf(referer));
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
     }
 
     /**
@@ -437,6 +443,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         return filter;
     }
 
+    /** 只为指定公开站点放行查询和统计请求。 */
     private CorsConfiguration publicCors(String origin) {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(origin));
@@ -447,6 +454,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         return config;
     }
 
+    /** 启动时校验网页端来源隔离，只有开发环境的回环地址可用不同端口区分。 */
     private void validateSessionOrigins(URI admin, URI blog) {
         boolean dev = environment.acceptsProfiles(Profiles.of("dev & !prd"));
         boolean localAdmin = dev && isLoopback(admin);
@@ -460,6 +468,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         }
     }
 
+    /** 识别开发环境允许的本机地址。 */
     private boolean isLoopback(URI origin) {
         String host = origin.getHost();
         return host.equals("127.0.0.1") || host.equals("[::1]") || host.equals("localhost") || host.endsWith(".localhost");

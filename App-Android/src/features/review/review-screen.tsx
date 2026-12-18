@@ -36,7 +36,7 @@ import { reviewQueues } from '@/constants/review-queues';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { hapticLight, hapticMedium, hapticNotification } from '@/lib/haptics';
 import { canBrowseReview, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -488,12 +488,9 @@ function QueueScreen({
     (userIdFilter ? 1 : 0) +
     (current.queue === 'messages' ? Number(!!messageTime.begin) + Number(!!messageTime.end) : 0);
 
-  const nextPage =
-    mode === 'pending' ? (loadedPending?.items.page ?? 0) + 1 : (loadedAll?.page ?? 0) + 1;
-  const hasNext =
-    mode === 'pending'
-      ? !!loadedPending && nextPage <= Number(loadedPending.items.totalPages) && nextPage <= 100000
-      : !!loadedAll && nextPage <= Number(loadedAll.totalPages) && nextPage <= 100000;
+  const currentPage = mode === 'pending' ? loadedPending?.items : loadedAll;
+  const nextPage = (currentPage?.page ?? 0) + 1;
+  const hasNext = !!currentPage && hasNextPage(currentPage.page, currentPage.totalPages);
 
   const summaryCounts: Record<Queue['queue'], string | undefined> = {
     comments: summary?.pendingCommentCount,

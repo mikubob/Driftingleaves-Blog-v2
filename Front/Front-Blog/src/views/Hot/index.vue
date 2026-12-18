@@ -1,7 +1,6 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
 import { getArticleRankings } from '@/api/article.js'
-import { articleView } from '@/utils/presentation.js'
 import { useResource } from '@/composables/useResource.js'
 import { articlePath, formatDate } from '@/utils/format.js'
 import SidebarCard from '@/components/layout/SidebarCard.vue'
@@ -17,11 +16,10 @@ const listing = useResource(() => [activeScope.value, activeMetric.value], async
     metric: activeMetric.value,
     limit: rankingLimit,
   }, signal)
-  return data.map(articleView)
+  return data
 })
 const loading = computed(() => listing.loading)
 const hotArticles = computed(() => listing.data || [])
-const fmtDate = formatDate
 </script>
 
 <template>
@@ -48,7 +46,6 @@ const fmtDate = formatDate
                 </svg>
               </span>
               <span class="header-title">热门文章</span>
-              <span class="header-note">网站流量TOP</span>
             </div>
             <div class="header-controls">
               <label class="hot-filter-switch" aria-label="切换范围">
@@ -93,7 +90,7 @@ const fmtDate = formatDate
           <div v-else-if="hotArticles.length" class="hot-list">
             <router-link
               v-for="(article, index) in hotArticles"
-              :key="article.id"
+              :key="article.articleId"
               :to="articlePath(article)"
               class="hot-item"
               :class="{ 'is-top': index < 3 }"
@@ -102,12 +99,11 @@ const fmtDate = formatDate
                 <span v-if="index < 3" class="rank-badge">{{ index + 1 }}</span>
                 <span v-else class="rank-num">{{ index + 1 }}</span>
               </div>
-              <div v-if="article.coverImage" class="item-cover">
-                <img :src="article.coverImage" :alt="article.title" loading="lazy" />
+              <div v-if="article.coverUrl" class="item-cover">
+                <img :src="article.coverUrl" :alt="article.title" loading="lazy" />
               </div>
               <div class="item-content">
                 <div class="item-head">
-                  <span v-if="article.categoryName" class="item-category">{{ article.categoryName }}</span>
                   <span class="item-score">
                     <i v-if="activeMetric === 'view'" class="iconfont icon-eye" />
                     <svg v-else viewBox="0 0 24 24" class="item-score-like" xmlns="http://www.w3.org/2000/svg">
@@ -115,7 +111,7 @@ const fmtDate = formatDate
                         d="M17.5,1.917a6.4,6.4,0,0,0-5.5,3.3,6.4,6.4,0,0,0-5.5-3.3A6.8,6.8,0,0,0,0,8.967c0,4.547,4.786,9.513,8.8,12.88a4.974,4.974,0,0,0,6.4,0C19.214,18.48,24,13.514,24,8.967A6.8,6.8,0,0,0,17.5,1.917Zm-3.585,18.4a2.973,2.973,0,0,1-3.83,0C4.947,16.006,2,11.87,2,8.967a4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,11,8.967a1,1,0,0,0,2,0,4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,22,8.967C22,11.87,19.053,16.006,13.915,20.313Z"
                       />
                     </svg>
-                    {{ article.hotValue ?? 0 }}
+                    {{ article.hotValue }}
                   </span>
                 </div>
                 <h3 class="item-title">{{ article.title }}</h3>
@@ -123,11 +119,11 @@ const fmtDate = formatDate
                 <div class="item-meta">
                   <span>
                     <i class="iconfont icon-time" />
-                    {{ fmtDate(article.publishTime) }}
+                    {{ formatDate(article.publishTime) }}
                   </span>
                   <span>
                     <i class="iconfont icon-eye" />
-                    {{ article.viewCount ?? 0 }}
+                    {{ article.viewCount }}
                   </span>
                   <span class="item-meta-like">
                     <svg viewBox="0 0 24 24" class="item-meta-like-icon" xmlns="http://www.w3.org/2000/svg">
@@ -135,7 +131,7 @@ const fmtDate = formatDate
                         d="M17.5,1.917a6.4,6.4,0,0,0-5.5,3.3,6.4,6.4,0,0,0-5.5-3.3A6.8,6.8,0,0,0,0,8.967c0,4.547,4.786,9.513,8.8,12.88a4.974,4.974,0,0,0,6.4,0C19.214,18.48,24,13.514,24,8.967A6.8,6.8,0,0,0,17.5,1.917Zm-3.585,18.4a2.973,2.973,0,0,1-3.83,0C4.947,16.006,2,11.87,2,8.967a4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,11,8.967a1,1,0,0,0,2,0,4.8,4.8,0,0,1,4.5-5.05A4.8,4.8,0,0,1,22,8.967C22,11.87,19.053,16.006,13.915,20.313Z"
                       />
                     </svg>
-                    {{ article.likeCount ?? 0 }}
+                    {{ article.likeCount }}
                   </span>
                 </div>
               </div>
@@ -195,10 +191,6 @@ const fmtDate = formatDate
   font-size: 16px;
   font-weight: 700;
   color: var(--blog-text);
-}
-.header-note {
-  font-size: 12px;
-  color: var(--blog-text3);
 }
 .header-controls {
   display: flex;
@@ -461,13 +453,6 @@ const fmtDate = formatDate
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
-}
-.item-category {
-  font-size: 12px;
-  color: var(--blog-text3);
-  background: var(--blog-hover);
-  padding: 2px 8px;
-  border-radius: 4px;
 }
 .item-score {
   display: inline-flex;

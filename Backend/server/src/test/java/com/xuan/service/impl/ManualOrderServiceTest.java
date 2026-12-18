@@ -23,6 +23,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/** 验证手动排序的版本、父级范围与保存结果。 */
 class ManualOrderServiceTest {
     private static final List<ManualOrderRow> ROWS = List.of(
             new ManualOrderRow(101L, "Java", 0),

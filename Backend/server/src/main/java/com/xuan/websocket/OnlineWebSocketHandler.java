@@ -9,6 +9,7 @@ import com.xuan.policy.OnlineIdentityPolicy;
 import com.xuan.store.OnlineTicketStore;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -44,6 +45,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * 更新在线状态并按连接顺序发送消息，成员锁内不执行票据、身份查询或网络发送。
  * shortcut: 人数与连接仅属于当前进程，多实例部署时需改为共享成员与跨节点广播。
  */
+@Slf4j
 @Component
 public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
@@ -565,12 +567,12 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 member.session.sendMessage(new TextMessage(error));
             }
         } catch (IOException | RuntimeException failure) {
-            // 错误包无法送达时仍要关闭连接。
+            log.debug("在线连接错误消息发送失败，继续关闭连接，异常类型={}", failure.getClass().getName());
         }
         try {
             member.session.close(status);
         } catch (IOException | RuntimeException failure) {
-            // 成员已经移除，关闭失败不能重新登记。
+            log.debug("在线成员已移除，关闭连接失败，异常类型={}", failure.getClass().getName());
         }
     }
 

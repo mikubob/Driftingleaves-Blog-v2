@@ -131,10 +131,10 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<ArticleRow> publicCounts(@Param("ids") List<Long> ids, @Param("now") LocalDateTime now);
 
     /**
-     * 根据文章 ID 查询正文内容
+     * 根据文章 ID 只读取 Markdown 正文，供详情和版本校验使用。
      *
      * @param id 文章 ID
-     * @return 文章正文记录，不存在时返回 null
+     * @return 仅含 markdownContent 的记录，不存在时返回 null
      */
     BlogArticleContent content(@Param("id") long id);
 

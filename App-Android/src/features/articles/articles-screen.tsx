@@ -29,7 +29,7 @@ import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseArticles, hasPermission, useSession } from '@/session/session';
 
 import { ArticlePreview } from './article-preview';
@@ -79,7 +79,7 @@ export default function ArticlesScreen() {
 
   const [rows, setRows] = useState<ArticleRow[]>([]);
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -134,7 +134,7 @@ export default function ArticlesScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -146,7 +146,7 @@ export default function ArticlesScreen() {
           setSelectedIds((current) => current.length ? current.filter((id) => loadedIds.has(id)) : current);
         }
         setPage(nextPage);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         if (number !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -179,7 +179,7 @@ export default function ArticlesScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
     setSelectedIds([]);
@@ -271,15 +271,26 @@ export default function ArticlesScreen() {
     }
   }
 
-  /** 批量发布或下架文章，提交前先拉取各篇最新版本。 */
+  /** 详情操作使用用户看到的版本，多选列表才需要逐条查询。 */
+  function prepareTargets(generation: string, ids: string[], attempt: number) {
+    if (detailData && detailId && ids.length === 1 && ids[0] === detailId && detailData.data.articleId === detailId) {
+      return [{ id: detailId, revision: detailData.revision }];
+    }
+    return prepareArticleBatchItems(generation, ids, () => attempt !== requestNumber.current);
+  }
+
+  /** 批量发布或下架文章，按已确认的版本提交。 */
   async function executeBatchStatus(ids: string[], targetStatus: 1 | 2) {
     if (!generation || ids.length === 0) return;
     const op = requestNumber.current;
     setBatchBusy(true);
     setDetailBusy(true);
     try {
-      // 1. 拉取目标文章最新版本号并提交批量状态变更。
-      const items = await prepareArticleBatchItems(generation, ids, () => op !== requestNumber.current);
+      // 1. 核对目标文章版本号并提交批量状态变更。
+      const items = await prepareTargets(generation, ids, op);
+      if (op !== requestNumber.current) {
+        return;
+      }
       await batchUpdateArticleStatus(generation, items, targetStatus);
       // 2. 清理多选状态，并同步刷新关联详情与列表首页。
       setNotice({
@@ -293,7 +304,12 @@ export default function ArticlesScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
+      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
+        await openDetail(detailId);
+      }
       if (isSessionEnded(failure)) {
         void restore();
       } else {
@@ -318,8 +334,11 @@ export default function ArticlesScreen() {
     setBatchBusy(true);
     setDetailBusy(true);
     try {
-      // 1. 拉取目标文章最新版本并按操作类型调用对应批量接口。
-      const items = await prepareArticleBatchItems(generation, action.ids, () => op !== requestNumber.current);
+      // 1. 核对目标文章版本并按操作类型调用对应批量接口。
+      const items = await prepareTargets(generation, action.ids, op);
+      if (op !== requestNumber.current) {
+        return;
+      }
       if (action.kind === 'recycle') {
         await batchRecycleArticles(generation, items);
         setNotice({ text: `已将 ${action.ids.length} 篇文章移入回收站`, tone: 'warning' });
@@ -339,7 +358,12 @@ export default function ArticlesScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
+      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
+        await openDetail(detailId);
+      }
       if (isSessionEnded(failure)) {
         void restore();
       } else {
@@ -604,7 +628,7 @@ export default function ArticlesScreen() {
         />
       )}
 
-      {!loading && !error && page < totalPages && (
+      {!loading && !error && hasNextPage(page, totalPages) && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
 

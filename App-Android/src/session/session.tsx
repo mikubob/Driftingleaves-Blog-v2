@@ -2,16 +2,14 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { AppState } from 'react-native';
 
 import { login, logout, readIdentity, readResource, type Capabilities, type LoginCredentials, type Menu, type User } from '@/api/auth';
-import { readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
+import { failedSummary, readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
 import type { ReviewQueue } from '@/constants/review-queues';
 import { apiBaseUrl, sessionErrorText } from '@/lib/api-client';
 import {
-  allowedPages,
   canAccessComponent,
   isComponentVisible,
   resolveAccessiblePage,
   visibleMenuGroups,
-  visibleMenuPages,
   type ManagementGroup,
   type PageComponentKey,
   type ResolvedPage,
@@ -38,7 +36,7 @@ type SessionContext = {
   refreshSummary: () => Promise<void>;
   reviewChanges: Record<ReviewQueue, number>;
   reviewChanged: (queue: ReviewQueue) => void;
-  replyDrafts: Map<string, ReviewReplyDraft>;
+  replyDrafts?: Map<string, ReviewReplyDraft>;
   changeWidgetNumbers: (show: boolean) => Promise<void>;
   changeReviewReminder: (queue: ReviewQueue, enabled: boolean) => Promise<void>;
   restore: () => Promise<void>;
@@ -50,7 +48,6 @@ type SessionContext = {
 export type ReviewReplyDraft = { text: string; previousReplyIds?: ReadonlySet<string | undefined> };
 
 const emptyReviewChanges = { comments: 0, messages: 0 };
-const signedOutReplyDrafts = new Map<string, ReviewReplyDraft>();
 const Session = createContext<SessionContext | null>(null);
 
 /** 管理手机端登录会话、权限菜单与摘要轮询状态的根 Provider。 */
@@ -62,14 +59,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const summaryRequest = useRef<string>(undefined);
   const generation = state.phase === 'ready' ? state.account.generation : undefined;
   const [reviewChanges, setReviewChanges] = useState(emptyReviewChanges);
+  // 仅在有权访问留言时持有草稿，换号或失去权限后丢弃旧 Map。
+  const draftGeneration = state.phase === 'ready' && canBrowseReview(state.account, 'messages')
+    ? state.account.generation
+    : undefined;
   const replyDrafts = useMemo(
-    () => generation ? new Map<string, ReviewReplyDraft>() : signedOutReplyDrafts,
-    [generation]
+    () => draftGeneration ? new Map<string, ReviewReplyDraft>() : undefined,
+    [draftGeneration],
   );
 
   const verifyAccount = useCallback(async (keepReady: boolean, notice?: string) => {
     const attempt = ++operation.current;
-    if (!keepReady) setState({ phase: 'loading' });
+    if (!keepReady) {
+      setState({ phase: 'loading' });
+      setSummary(undefined);
+      setReviewChanges(emptyReviewChanges);
+    }
     if (!apiBaseUrl) {
       setState({ phase: 'retry', message: '尚未配置管理站点' });
       return;
@@ -140,6 +145,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const saved = await readSummary(generation);
       if (attempt !== operation.current) return;
+      if (saved.status === 'signedOut') {
+        await restore();
+        return;
+      }
       setSummary(saved);
       const latest = await readSummary(generation, true);
       if (attempt !== operation.current) return;
@@ -150,7 +159,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     } catch {
       if (attempt === operation.current) {
-        setSummary((saved) => ({ ...saved, generation, status: 'failed' }));
+        setSummary((saved) => failedSummary(generation, saved));
       }
     } finally {
       if (summaryRequest.current === generation) {
@@ -200,6 +209,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!generation || state.phase === 'login') return;
     const attempt = ++operation.current;
     setState({ phase: 'loading' });
+    setSummary(undefined);
+    setReviewChanges(emptyReviewChanges);
     let notice: string | undefined;
     try {
       await logout(generation);
@@ -254,16 +265,6 @@ export function hasPermission(account: Account, permission: string): boolean {
 /** 判断当前账号在指定权限上是否为 ALL 数据范围。 */
 export function hasAllScope(account: Account, permission: string): boolean {
   return hasPermission(account, permission) && account.capabilities.dataScopes[permission] === 'ALL';
-}
-
-/** 返回当前账号可访问的全部页面（含已授权的隐藏页，不含按钮和未登记组件）。 */
-export function getAccessiblePages(account: Account): ResolvedPage[] {
-  return allowedPages(account.menus, account.capabilities);
-}
-
-/** 返回应在菜单导航中展示的可见页面。 */
-export function getVisiblePages(account: Account): ResolvedPage[] {
-  return visibleMenuPages(account.menus, account.capabilities);
 }
 
 /** 返回工作台“全部管理”的可见分组列表，空组自动隐藏。 */

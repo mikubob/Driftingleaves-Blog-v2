@@ -234,7 +234,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     /**
      * 在短写事务内锁住操作者、复核上传权限并保存文件元数据，同时由切面记录操作审计日志。
      *
-     * @param upload 上传文件
+     * @param upload 供操作审计切面提取原文件名、类型和大小
      * @param row 已写入存储的文件资料
      * @param metadata 音频解析结果
      * @param derived 已保存的派生文件

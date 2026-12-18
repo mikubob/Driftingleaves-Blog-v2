@@ -146,11 +146,13 @@ public class SessionManager {
         return hasTokenPrefix(token, MOBILE_TOKEN_PREFIX);
     }
 
+    /** 同时校验登录端前缀和随机串格式，避免不同端混用令牌。 */
     private static boolean hasTokenPrefix(String token, String prefix) {
         return token != null && token.startsWith(prefix)
                 && token.substring(prefix.length()).matches("[A-Za-z0-9_-]{43}");
     }
 
+    /** 按网页端签发时约定的有效期选择令牌前缀。 */
     private static String webTokenPrefix(int timeoutSeconds) {
         return timeoutSeconds == ADMIN_TIMEOUT_SECONDS ? "admin." : "blog.";
     }

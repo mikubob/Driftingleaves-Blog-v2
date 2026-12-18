@@ -29,10 +29,10 @@ import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client
 import { dateForPicker, dateFromPicker, validDateOnly } from '@/lib/date-only.mjs';
 import { canBrowseConfigs, hasPermission, useSession } from '@/session/session';
 
-const CONFIG_META: Record<ConfigKey, { label: string; subtitle: string }> = {
-  site: { label: '站点信息', subtitle: '标题、描述、备案号、建站日期与公开开关' },
-  comment: { label: '评论设置', subtitle: '评论总开关与新评论审核策略（仅后台）' },
-  message: { label: '留言设置', subtitle: '留言总开关与新留言审核策略（仅后台）' },
+const configLabels: Record<ConfigKey, string> = {
+  site: '站点信息',
+  comment: '评论设置',
+  message: '留言设置',
 };
 
 /** 将服务端 ISO 时间格式化为中文 24 小时制本地时间，解析失败时原样回显。 */
@@ -41,16 +41,6 @@ function formatLocalTime(iso?: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString('zh-CN', { hour12: false });
-}
-
-/** 安全提取字符串配置字段，非字符串值回退为空串。 */
-function asString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
-/** 安全提取布尔配置字段，非布尔值回退为指定默认值。 */
-function asBoolean(value: unknown, fallback = true): boolean {
-  return typeof value === 'boolean' ? value : fallback;
 }
 
 /** 站点配置管理页面，按配置键维护站点信息、评论设置与留言设置，并处理并发版本冲突。 */
@@ -143,17 +133,17 @@ export default function ConfigsScreen() {
 
   /** 将服务端返回的配置对象回填到对应表单字段。 */
   function fillFormFromConfig(config: ConfigItem) {
-    const val = config.configValue;
     if (config.configKey === 'site') {
-      setTitleInput(asString(val.title));
-      setDescInput(asString(val.description));
-      setIcpInput(asString(val.icp));
-      setPoliceInput(asString(val.publicSecurityRecord));
-      setStartDateInput(asString(val.startDate));
+      const val = config.configValue;
+      setTitleInput(val.title);
+      setDescInput(val.description);
+      setIcpInput(val.icp);
+      setPoliceInput(val.publicSecurityRecord);
+      setStartDateInput(val.startDate ?? '');
       setIsPublicInput(config.isPublic);
     } else {
-      setEnabledInput(asBoolean(val.enabled, true));
-      setReviewRequiredInput(asBoolean(val.reviewRequired, true));
+      setEnabledInput(config.configValue.enabled);
+      setReviewRequiredInput(config.configValue.reviewRequired);
       setIsPublicInput(0);
     }
     setRemarkInput(config.description ?? '');
@@ -249,7 +239,7 @@ export default function ConfigsScreen() {
       setServerSnapshot(saved.config);
       fillFormFromConfig(saved.config);
       setFormConflict(false);
-      setNotice({ text: `「${CONFIG_META[activeKey].label}」已保存`, tone: 'success' });
+      setNotice({ text: `「${configLabels[activeKey]}」已保存`, tone: 'success' });
       void loadList();
     } catch (failure) {
       // 3. 区分会话失效、412 版本冲突与普通保存错误。
@@ -270,12 +260,12 @@ export default function ConfigsScreen() {
   /** 生成配置卡片的简明摘要文案。 */
   function renderSummaryPreview(item: ConfigItem) {
     if (item.configKey === 'site') {
-      const title = asString(item.configValue.title) || '未设置标题';
-      const start = asString(item.configValue.startDate);
+      const title = item.configValue.title || '未设置标题';
+      const start = item.configValue.startDate;
       return start ? `${title} · 建站 ${start}` : title;
     }
-    const enabled = asBoolean(item.configValue.enabled, true);
-    const review = asBoolean(item.configValue.reviewRequired, true);
+    const enabled = item.configValue.enabled;
+    const review = item.configValue.reviewRequired;
     return `${enabled ? '已开启' : '已关闭'} · ${review ? '新内容需审核' : '免审核'}`;
   }
 
@@ -301,12 +291,12 @@ export default function ConfigsScreen() {
         {rows.length > 0 ? (
           <View style={styles.list}>
             {rows.map((item) => {
-              const meta = CONFIG_META[item.configKey];
+              const label = configLabels[item.configKey];
               return (
                 <PressableScale
                   key={item.configKey}
                   accessibilityRole="button"
-                  accessibilityLabel={`编辑${meta.label}`}
+                  accessibilityLabel={`编辑${label}`}
                   onPress={() => void openDetail(item.configKey)}
                   style={[
                     styles.card,
@@ -315,7 +305,7 @@ export default function ConfigsScreen() {
                   ]}>
                   <View style={styles.cardTop}>
                     <View style={styles.cardTitleWrap}>
-                      <ThemedText type="smallBold">{meta.label}</ThemedText>
+                      <ThemedText type="smallBold">{label}</ThemedText>
                       <ThemedText type="small" themeColor="textMuted">
                         键名：{item.configKey}
                       </ThemedText>
@@ -350,7 +340,7 @@ export default function ConfigsScreen() {
 
       {activeKey ? (
         <BottomSheet
-          title={`${CONFIG_META[activeKey].label}（${activeKey}）`}
+          title={`${configLabels[activeKey]}（${activeKey}）`}
           toast={{ message: notice?.text, tone: notice?.tone }}
           footer={!detailLoading && !detailError && canUpdate ? (
             <ActionButton

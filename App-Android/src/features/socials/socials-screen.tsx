@@ -36,7 +36,7 @@ import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
 import { IconPreview } from '@/components/icon-preview';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseSocials, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -72,7 +72,7 @@ export default function SocialsScreen() {
   const [rows, setRows] = useState<SocialLinkItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -129,7 +129,7 @@ export default function SocialsScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -149,7 +149,7 @@ export default function SocialsScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
         if (attempt !== requestNumber.current) return;
@@ -183,7 +183,7 @@ export default function SocialsScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setSelectedIds([]);
   }
 
@@ -392,10 +392,14 @@ export default function SocialsScreen() {
   /** 批量更新指定社交链接的展示状态，提交前先补齐最新版本号。 */
   async function runBatchStatus(ids: string[], nextStatus: SocialStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 拉取待更新记录的最新版本号并提交批量状态更新。
-      const items = await prepareSocialLinkBatchItems(generation, ids);
+      const items = await prepareSocialLinkBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchUpdateSocialLinkStatus(generation, items, nextStatus);
       // 2. 清理多选与详情抽屉，提示结果并重新加载列表。
       setSelectedIds([]);
@@ -405,6 +409,9 @@ export default function SocialsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -415,10 +422,14 @@ export default function SocialsScreen() {
   /** 执行确认后的社交链接批量删除，并同步清理多选与详情状态。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 获取待删除记录的最新版本号并执行批量删除。
-      const items = await prepareSocialLinkBatchItems(generation, ids);
+      const items = await prepareSocialLinkBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchDeleteSocialLinks(generation, items);
       // 2. 关闭确认弹窗与详情抽屉、清理多选并重新加载列表。
       setConfirmDeleteIds(null);
@@ -429,6 +440,9 @@ export default function SocialsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除社交链接失败'), tone: 'error' });
     } finally {
@@ -589,7 +603,7 @@ export default function SocialsScreen() {
         </View>
       ) : null}
 
-      {page < totalPages && !loading ? (
+      {hasNextPage(page, totalPages) && !loading ? (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       ) : null}
 

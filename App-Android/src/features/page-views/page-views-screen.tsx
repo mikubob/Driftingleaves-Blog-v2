@@ -21,7 +21,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { dateTimeRangeError } from '@/lib/date-time-range';
 import { canBrowsePageViews, hasAllScope, useSession } from '@/session/session';
 
@@ -69,7 +69,7 @@ export default function PageViewsScreen() {
   const [rows, setRows] = useState<PageViewItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -113,7 +113,7 @@ export default function PageViewsScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
 
@@ -139,7 +139,7 @@ export default function PageViewsScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         if (attempt !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -183,7 +183,7 @@ export default function PageViewsScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setSelectedIds([]);
   }
 
@@ -388,7 +388,7 @@ export default function PageViewsScreen() {
         </View>
       ) : null}
 
-      {page < totalPages && !loading ? (
+      {hasNextPage(page, totalPages) && !loading ? (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       ) : null}
 

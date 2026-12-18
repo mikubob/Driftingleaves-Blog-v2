@@ -71,10 +71,8 @@ public interface OAuthProviderClient {
      * 第三方用户身份，不传递平台 Token，uuid 的大小写和空格保持原样。
      *
      * @param uuid 用户在第三方平台的唯一标识
-     * @param nickname 昵称
-     * @param avatar 头像地址
      */
-    record Identity(String uuid, String nickname, String avatar) {
+    record Identity(String uuid) {
 
     }
 }

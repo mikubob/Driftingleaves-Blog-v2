@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getCommentPage, getMessagePage, deleteDiscussion } from '@/api/discussion.js'
+import { isId, pageNumber } from '@/utils/request.js'
 import { discussionView } from '@/utils/presentation.js'
 import { session, can } from '@/stores/session.js'
 import { useResource } from '@/composables/useResource.js'
@@ -52,11 +53,8 @@ watch(
     if (props.parentId) {
       return
     }
-    const parsedPage = Number(rawPage)
-    if (Number.isInteger(parsedPage) && parsedPage > 0) {
-      page.value = parsedPage
-    }
-    if (typeof rawRoot === 'string' && rawRoot && !expanded.value.includes(rawRoot)) {
+    page.value = pageNumber(rawPage)
+    if (isId(rawRoot) && !expanded.value.includes(rawRoot)) {
       expanded.value.push(rawRoot)
     }
   },
@@ -66,9 +64,8 @@ watch(
 // 切换读者或讨论时清空已追加的回复，不能残留上一位读者的私密或待审内容。
 watch(() => [props.kind, props.articleId, props.parentId, session.user?.userId], () => {
   if (!props.parentId) {
-    const parsedPage = Number(route.query.discussionPage)
-    page.value = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
-    expanded.value = typeof route.query.rootParentId === 'string' && route.query.rootParentId
+    page.value = pageNumber(route.query.discussionPage)
+    expanded.value = isId(route.query.rootParentId)
       ? [route.query.rootParentId]
       : []
   } else {
@@ -137,6 +134,9 @@ watch(
       showAll.value = true
     }
     await nextTick()
+    if (disposed || targetId !== targetItemId.value) {
+      return
+    }
     const el = document.getElementById(`${anchorPrefix.value}${targetId}`)
     if (!el) {
       return
@@ -151,9 +151,16 @@ watch(
   { flush: 'post' }
 )
 
-onBeforeUnmount(() => clearTimeout(highlightTimer))
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(highlightTimer)
+})
 const getInitial = (name) => name?.slice(0, 1) || '叶'
-const isOwn = (item) => session.user && item.author?.userId === session.user.userId
+// 留言归属由服务端按当前会话计算，评论接口只提供作者 ID。
+const isOwn = (item) => session.user && (isComment.value
+  ? item.author?.userId === session.user.userId
+  : item.isOwn)
 
 function toggleReplies(item) {
   if (expanded.value.includes(item.id)) {
@@ -180,16 +187,20 @@ async function doDelete(item) {
   if (deleting.value) {
     return
   }
+  const userId = session.user?.userId
+  deleting.value = true
   try {
     await ElMessageBox.confirm('确定删除这条内容及其全部子回复？删除后无法恢复。', '确认删除', {
       type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
     })
-  } catch {
-    return
-  }
-  deleting.value = true
-  error.value = ''
-  try {
+    if (disposed) {
+      return
+    }
+    if (!userId || session.user?.userId !== userId) {
+      ElMessage.warning('登录账号已变化，请重新确认。')
+      return
+    }
+    error.value = ''
     await deleteDiscussion(props.kind, item.id)
     if (props.parentId) {
       // 删除一条回复也会删除它的后代，整组重新查询，避免残留已删除的回复和计数。
@@ -206,7 +217,9 @@ async function doDelete(item) {
       await listing.reload()
     }
   } catch (failure) {
-    error.value = failure.message
+    if (failure !== 'cancel' && failure !== 'close') {
+      error.value = failure.message || '删除失败，请重试。'
+    }
   } finally {
     deleting.value = false
   }
@@ -247,14 +260,15 @@ async function doDelete(item) {
             </button>
           </span>
           <span v-if="!isComment && c.isSecret === 1" :class="itemPrefix + '-pending'">悄悄话</span>
-          <span v-if="c.isApproved === 2" :class="itemPrefix + '-pending'">未通过</span>
-          <span v-if="c.isApproved === 0" :class="itemPrefix + '-pending'">未审核</span>
+          <span v-if="c.status === 2" :class="itemPrefix + '-pending'">未通过</span>
+          <span v-if="c.status === 0" :class="itemPrefix + '-pending'">未审核</span>
           <DiscussionMeta :item="c" />
           <time :class="itemPrefix + '-date'" :datetime="c.createTime">{{ formatDateTime(c.createTime) }}</time>
         </div>
         <p v-if="activeContext === c.id && c.replyTarget" class="reply-quote">{{ c.replyTarget.content }}</p>
         <div v-if="isComment" class="c-body" style="white-space: pre-wrap">{{ c.content }}</div>
-        <SafeHtml v-else class="msg-body" :html="c.contentHtml" />
+        <SafeHtml v-else-if="c.contentFormat === 1" class="msg-body" :html="c.htmlContent" />
+        <div v-else class="msg-body" style="white-space: pre-wrap">{{ c.content }}</div>
         <div class="c-footer">
           <div class="c-actions">
             <button

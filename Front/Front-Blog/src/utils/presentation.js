@@ -5,12 +5,18 @@
  */
 export function articleView(article) {
   return {
-    ...article,
+    slug: article.slug,
+    title: article.title,
+    summary: article.summary,
+    isTop: article.isTop,
+    publishTime: article.publishTime,
+    viewCount: article.viewCount,
+    commentCount: article.commentCount,
+    likeCount: article.likeCount,
     id: article.articleId,
     coverImage: article.coverUrl,
     categoryName: article.category?.categoryName,
-    tagNames: article.tags?.map((tag) => tag.tagName) || [],
-    readingTime: article.readingMinutes,
+    tagNames: article.tags.map((tag) => tag.tagName),
   }
 }
 
@@ -25,7 +31,5 @@ export function discussionView(item) {
     id: item.commentId || item.messageId,
     nickname: item.author?.nickname || '已删除的用户',
     avatar: item.author?.avatar,
-    isApproved: item.status,
-    contentHtml: item.htmlContent,
   }
 }

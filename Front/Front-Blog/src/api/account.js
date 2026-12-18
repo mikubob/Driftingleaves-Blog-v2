@@ -12,10 +12,11 @@ export function getCurrentUser({ signal, expectedUserId } = {}) {
 /**
  * 获取指定登录账号的权限。
  * @param {string} expectedUserId 预期登录用户的字符串ID
+ * @param {AbortSignal} [signal] 身份核验取消信号
  * @returns {Promise<object>} 业务数据和可空的版本号
  */
-export function getCapabilities(expectedUserId) {
-  return request('/blog/me/capabilities', { expectedUserId })
+export function getCapabilities(expectedUserId, signal) {
+  return request('/blog/me/capabilities', { expectedUserId, signal })
 }
 
 /**
@@ -38,6 +39,26 @@ export function requestEmailChangeCode(email) {
   return request('/blog/me/email-change-code', {
     method: 'POST', body: { email }, rateLimitInForm: true,
   })
+}
+
+/** 只提交发生变化的资料字段。可空项清空传 null，验证码只跟随新邮箱。 */
+export function profileChanges(form, original) {
+  const fields = {
+    nickname: form.nickname.trim(),
+    email: form.email.trim().toLowerCase() || null,
+    avatar: form.avatar.trim() || null,
+    intro: form.intro.trim() || null,
+  }
+  const changes = {}
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== original[key]) {
+      changes[key] = value
+    }
+  }
+  if (changes.email) {
+    changes.emailCode = form.emailCode
+  }
+  return changes
 }
 
 /**

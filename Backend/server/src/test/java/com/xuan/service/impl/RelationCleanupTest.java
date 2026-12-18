@@ -5,10 +5,12 @@ import com.xuan.constant.ErrorCode;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.ArticleWriteDTO;
 import com.xuan.dto.BatchItemDTO;
+import com.xuan.dto.TagWriteDTO;
 import com.xuan.dto.UserRolesDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AuthorizationMapper;
+import com.xuan.mapper.OAuthBindingMapper;
 import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.policy.ArticleAttachmentPolicy;
@@ -17,6 +19,7 @@ import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
+import com.xuan.vo.TagProfileVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -40,6 +43,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/** 使用隔离 MySQL 验证关联清理、行锁和并发修改。 */
 class RelationCleanupTest {
 
     private static final List<String> USER_RELATIONS = List.of("sys_user_role", "sys_user_oauth", "blog_article_like",
@@ -171,11 +175,66 @@ class RelationCleanupTest {
         UserAuthCache cache = mock(UserAuthCache.class);
         AuthorizationProvider authorization = new AuthorizationProvider(grants, cache);
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        UserServiceImpl service = new UserServiceImpl(users, null, null, grants, authorization,
+        OAuthBindingMapper bindings = database.sessions().getMapper(OAuthBindingMapper.class);
+        UserServiceImpl service = new UserServiceImpl(users, null, bindings, grants, authorization,
                 cache, null, sessions, null, JsonMapper.builder().build(), null, null, null, null, null,
                 database.fileReferences(), beans.getBeanProvider(AdminGuard.class));
         beans.addBean("adminGuard", new AdminGuard(users, service, sessions, authorization));
         return service;
+    }
+
+    /** 第三方登录只按平台和原样保留的身份标识查找绑定。 */
+    @Test
+    void resolvesOnlyExactBoundIdentity() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        UserServiceImpl service = userService(database, actor(1L));
+        database.transaction().executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            long id = createUser(database.jdbc(), "relations-oauth");
+            database.jdbc().update("INSERT INTO sys_user_oauth (user_id, source, uuid) VALUES (?, 'QQ', 'CaseId')", id);
+            assertEquals(id, service.resolveOAuth("QQ", "CaseId"));
+            BusinessException unbound = assertThrows(BusinessException.class,
+                    () -> service.resolveOAuth("QQ", "caseid"));
+            assertEquals("OAUTH_NOT_BOUND", unbound.getCode());
+            assertEquals(403, unbound.getStatus());
+        });
+    }
+
+    /** 修改标签时由数据库维护时间，旧版本不能覆盖已保存的资料。 */
+    @Test
+    void tagUpdateLeavesTimestampsToDatabaseAndRejectsStaleRevision() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        SessionManager session = actor(1L);
+        AuthorizationProvider authorization = new AuthorizationProvider(
+                database.sessions().getMapper(AuthorizationMapper.class), mock(UserAuthCache.class));
+        AdminGuard guard = new AdminGuard(database.sessions().getMapper(UserMapper.class),
+                userService(database, session), session, authorization);
+        TagServiceImpl tags = new TagServiceImpl(database.sessions().getMapper(TagMapper.class),
+                guard, JsonMapper.builder().build());
+        database.transaction().executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.update("""
+                    INSERT INTO blog_tag (tag_name, slug, create_time, update_time)
+                    VALUES ('待修改标签', 'tag-before', '2000-01-01', '2000-01-02')
+                    """);
+            long id = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'tag-before'", Long.class);
+            TagProfileVO before = tags.detail(id);
+            TagWriteDTO request = new TagWriteDTO();
+            request.setTagName("修改后的标签");
+            request.setSlug("tag-after");
+            TagProfileVO saved = tags.update(id, request, before.getRevision());
+            assertEquals(request.getTagName(), saved.getTag().getTagName());
+            assertEquals(request.getSlug(), saved.getTag().getSlug());
+            assertEquals(before.getTag().getCreateTime(), saved.getTag().getCreateTime());
+            assertTrue(saved.getTag().getUpdateTime().isAfter(before.getTag().getUpdateTime()));
+
+            request.setSlug("tag-stale");
+            BusinessException conflict = assertThrows(BusinessException.class,
+                    () -> tags.update(id, request, before.getRevision()));
+            assertEquals(ErrorCode.REVISION_CONFLICT, conflict.getCode());
+            assertEquals(saved.getRevision(), tags.detail(id).getRevision());
+        });
     }
 
     /** 文章保存持有标签锁时，删除标签等待提交并清理刚写入的关联。 */

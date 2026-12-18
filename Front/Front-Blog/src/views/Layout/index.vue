@@ -9,7 +9,7 @@ import { createOnlineConnection } from '@/utils/online.mjs'
 import { apiRoot } from '@/utils/request.js'
 import { getOnlineTicket } from '@/api/analytics.js'
 import { getFingerprint } from '@/utils/tracking.js'
-import { clearSession, ensureSessionRestored, onSessionChange } from '@/stores/session.js'
+import { clearSession, ensureSessionRestored, onSessionChange, restoreSession, session } from '@/stores/session.js'
 import { recordPage } from '@/utils/tracking.js'
 const route = useRoute()
 const online = ref({ status: 'connecting' })
@@ -90,6 +90,10 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
   <div class="blog-layout">
     <BlogHeader :over-image="route.name !== 'article' || Boolean(articleCover)" />
     <HeroBanner :cover-image="articleCover" :title="articleTitle" :meta="articleMeta" />
+    <div v-if="session.restoreError" role="alert">
+      登录状态核验失败，{{ session.restoreError }}
+      <button type="button" @click="restoreSession">重试</button>
+    </div>
     <div v-if="blogStore.loadError" role="alert">
       {{ blogStore.loadError }}
       <button type="button" @click="blogStore.init">重试</button>

@@ -36,7 +36,6 @@ type NativeMobileSession = {
   sendLoginEmailCode(baseUrl: string, email: string, captchaId: string, code: string): Promise<string>;
   emailLogin(baseUrl: string, generation: string, email: string, emailCode: string, captchaId: string, code: string): Promise<string>;
   read(baseUrl: string, generation: string, resource: SessionResource | ReviewResource | ReviewDetailResource | ArticleResource): Promise<string>;
-  readArticles(baseUrl: string, generation: string, page: number, status: number | null, keyword: string, trash: boolean): Promise<string>;
   saveArticle(baseUrl: string, generation: string, id: string | null, revision: string | null, body: string): Promise<string>;
   publishArticle(baseUrl: string, generation: string, id: string, revision: string): Promise<string>;
   pickArticleImage(generation: string): Promise<string | null>;
@@ -65,7 +64,6 @@ type NativeMobileSession = {
   playAdminFileAudio(fileId: string, generation: string, requestId: string): Promise<string>;
   playAudio(source: string, generation: string, requestId: string): Promise<string>;
   stopAudio(): Promise<string>;
-  audioState(): string;
   logout(baseUrl: string, generation: string): Promise<string>;
 };
 
@@ -102,11 +100,57 @@ export class SessionError extends Error {
   }
 }
 
-/** 解析原生层返回的 JSON 响应包，状态码或业务码不匹配时抛出 SessionError。 */
+/** 校验数据库主键的十进制文本，拒绝前导零、数字和超出有符号 BIGINT 的值。 */
+export function isResourceId(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) &&
+    (value.length < 19 || value <= '9223372036854775807');
+}
+
+/** 当前页码受接口上限约束，总页数保持服务端的十进制字符串。 */
+export function hasNextPage(page: number, totalPages: string) {
+  return page < 100000 && BigInt(page) < BigInt(totalPages);
+}
+
+function validatePage(value: unknown) {
+  if (!value || typeof value !== 'object' || !('records' in value)) {
+    return;
+  }
+  const page = value as Record<string, unknown>;
+  if (!Array.isArray(page.records) ||
+      typeof page.page !== 'number' || !Number.isInteger(page.page) || page.page < 1 || page.page > 100000 ||
+      typeof page.pageSize !== 'number' || !Number.isInteger(page.pageSize) || page.pageSize < 1 ||
+      typeof page.total !== 'string' || !/^\d+$/.test(page.total) ||
+      typeof page.totalPages !== 'string' || !/^\d+$/.test(page.totalPages)) {
+    throw new SessionError('INVALID_RESPONSE');
+  }
+}
+
+/** 解析原生响应，非法结构和业务失败分别报告，禁止把错误当成空页。 */
 export function parseReply<T>(json: string, expected = 200) {
-  const reply = JSON.parse(json) as Reply<T>;
+  let reply: Reply<T>;
+  try {
+    reply = JSON.parse(json, (key, value: unknown) => {
+      if (typeof value === 'number' && /^(?:id|.*Id|.*Count|sizeBytes|totalViews)$/.test(key)) {
+        throw new SessionError('INVALID_RESPONSE');
+      }
+      return value;
+    });
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new SessionError('INVALID_RESPONSE');
+    }
+    throw error;
+  }
+  if (!reply || !Number.isInteger(reply.status) || typeof reply.code !== 'string' || !reply.code ||
+      (reply.revision !== undefined && typeof reply.revision !== 'string')) {
+    throw new SessionError('INVALID_RESPONSE');
+  }
   if (reply.status !== expected || reply.code !== 'OK') {
     throw new SessionError(reply.code, reply.retryAfter, reply.status, reply.message);
+  }
+  validatePage(reply.data);
+  if (reply.data && typeof reply.data === 'object' && 'items' in reply.data) {
+    validatePage(reply.data.items);
   }
   return reply;
 }
@@ -161,6 +205,8 @@ export function sessionErrorText(error: unknown, fallback: string) {
       return '无法读取所选文件，请重新选择';
     case 'VALIDATION_ERROR':
       return '输入内容不符合要求，请检查后重试';
+    case 'PAGE_LIMIT_EXCEEDED':
+      return '数据超出可读取的页数上限，无法完整加载';
     case 'NETWORK':
       return '暂时无法连接服务器，请检查网络后重试';
     case 'SERVICE_UNAVAILABLE':

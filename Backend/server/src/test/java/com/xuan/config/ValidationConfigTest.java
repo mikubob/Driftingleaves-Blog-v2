@@ -37,6 +37,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/** 验证请求约束、中文提示和字段错误响应。 */
 class ValidationConfigTest {
 
     /** 检查后台根节点筛选及友链来源，只允许当前支持的值。 */
@@ -113,6 +114,7 @@ class ValidationConfigTest {
         }
     }
 
+    /** 覆盖已配置中文提示的无效输入。 */
     private record InvalidInputs(
             @NotNull String required,
             @NotBlank String text,
@@ -130,6 +132,7 @@ class ValidationConfigTest {
         }
     }
 
+    /** 检查未配置的约束仍使用默认提示。 */
     private record OtherInputs(@Positive int count) {
 
         private OtherInputs() {

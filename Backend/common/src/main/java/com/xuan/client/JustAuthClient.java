@@ -130,7 +130,7 @@ public class JustAuthClient implements OAuthProviderClient {
             AuthToken token = request.getAccessToken(callback);
             stage = "读取平台身份";
             AuthUser user = request.getUserInfo(token);
-            return new Identity(user.getUuid(), user.getNickname(), user.getAvatar());
+            return new Identity(user.getUuid());
         } catch (AuthException exception) {
             String reason = "GITHUB".equals(source) ? githubError(exception.getErrorMsg()) : "UNKNOWN";
             LOGGER.log(System.Logger.Level.WARNING, "平台授权被拒绝，平台={0}，阶段={1}，SDK错误码={2}，平台错误={3}",

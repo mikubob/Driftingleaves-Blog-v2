@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as messageApi from '@/api/message.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
@@ -9,6 +11,8 @@ import RequestError from '@/components/common/RequestError.vue'
 import { useList } from '@/composables/useList.js'
 import DiscussionTable from '@/components/table/DiscussionTable.vue'
 import DiscussionDetail from '@/components/table/DiscussionDetail.vue'
+
+const { formError, reportFormError } = useFormError()
 
 const route = useRoute()
 const listRoute = route.name
@@ -53,24 +57,28 @@ const replyVisible = ref(false)
 const busy = ref(false)
 const reply = reactive({ content: '', contentFormat: 0, notifyReply: 0 })
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
  * @param {boolean} [replying] 是否进入回复模式
  * @returns {Promise<void>}
  */
-async function view(row, replying = false) {
-  try {
-    detail.value = (await messageApi.getDetail(row.messageId)).data
-    if (replying) {
-      Object.assign(reply, { content: '', contentFormat: 0, notifyReply: 0 })
-      replyVisible.value = true
-    } else {
-      detailVisible.value = true
+function view(row, replying = false) {
+  formError.value = ''
+  return dialogRequest.run(
+    (signal) => messageApi.getDetail(row.messageId, signal),
+    (result) => {
+      detail.value = result.data
+      if (replying) {
+        Object.assign(reply, { content: '', contentFormat: 0, notifyReply: 0 })
+        replyVisible.value = true
+      } else {
+        detailVisible.value = true
+      }
     }
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+  )
 }
 
 /**
@@ -80,6 +88,9 @@ async function view(row, replying = false) {
  * @returns {Promise<void>}
  */
 async function review(row, status) {
+  if (busy.value) {
+    return
+  }
   busy.value = true
   try {
     const payload = await prepareBatch(messageApi.resource, 'messageId', [row])
@@ -98,6 +109,10 @@ async function review(row, status) {
  * @returns {Promise<void>}
  */
 async function sendReply() {
+  if (busy.value) {
+    return
+  }
+  formError.value = ''
   busy.value = true
   try {
     await messageApi.reply(detail.value.messageId, {
@@ -109,7 +124,7 @@ async function sendReply() {
     ElMessage.success('回复已提交')
     await load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     busy.value = false
   }
@@ -121,6 +136,10 @@ async function sendReply() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm('删除这条留言及其全部子回复？删除后无法恢复。', '删除留言', {
@@ -128,9 +147,9 @@ async function remove(row) {
       cancelButtonText: '取消',
     })
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 确认后通过批量接口提交当前记录。
     await messageApi.deleteBatch({ ids: [row.messageId] })
@@ -289,6 +308,7 @@ const batchActions = computed(() => {
       <template v-if="detail">
         <blockquote class="reply-target">{{ detail.content }}</blockquote>
         <form class="edit-form" @submit.prevent="sendReply">
+          <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
           <label>
             回复内容
             <el-input v-model="reply.content" type="textarea" :rows="6" required maxlength="2000" />

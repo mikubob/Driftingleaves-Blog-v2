@@ -38,7 +38,7 @@ const iconFonts = {
   edit: 'icon-bianjiwenzhang_huaban',
   delete: 'icon-delete',
 }
-const fontClass = computed(() => iconFonts[props.name])
+const fontClass = computed(() => Object.hasOwn(iconFonts, props.name) ? iconFonts[props.name] : null)
 const icons = {
   tag: PriceTag,
   home: House,
@@ -49,7 +49,7 @@ const icons = {
   refresh: Refresh,
   more: MoreFilled,
 }
-const icon = computed(() => icons[props.name] || Document)
+const icon = computed(() => Object.hasOwn(icons, props.name) ? icons[props.name] : Document)
 </script>
 
 <template>

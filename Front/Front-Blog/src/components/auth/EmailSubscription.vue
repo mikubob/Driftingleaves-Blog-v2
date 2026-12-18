@@ -27,7 +27,10 @@ const submitLabel = computed(() => {
  * @returns {Promise<void>}
  */
 async function update(cancel = false) {
-  const userId = session.user?.userId
+  if (busy.value || !session.user || subscription.loading || subscription.error) {
+    return
+  }
+  const userId = session.user.userId
   const requestedEmail = email.value
   busy.value = true
   try {

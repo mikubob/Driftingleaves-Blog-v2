@@ -195,7 +195,7 @@ public class OAuthServiceImpl implements IOAuthService {
             long userId;
             OAuthBindingVO binding = null;
             if (flow.getOperation() == Operation.LOGIN) {
-                userId = userService.resolveOAuth(source, identity.uuid(), identity.nickname(), identity.avatar());
+                userId = userService.resolveOAuth(source, identity.uuid());
             } else {
                 userId = flow.getUserId();
                 binding = userService.bindOAuth(userId, flow.getTokenHash(), source, identity.uuid());

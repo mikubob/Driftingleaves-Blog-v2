@@ -1,6 +1,6 @@
 <script setup>
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { getImage } from '@/utils/request.js'
+import { apiRoot, getImage } from '@/utils/request.js'
 import highlighter from 'highlight.js/lib/common'
 import { enhanceHtml } from '@/utils/enhanceHtml.mjs'
 import '@/assets/styles/reading-content.scss'
@@ -34,7 +34,7 @@ watch(
     // 2. 私密图片先移除原地址，鉴权成功后才填入临时地址。
     for (const image of document.querySelectorAll('img')) {
       const source = image.getAttribute('src') || ''
-      if (source.startsWith('/api/v1/admin/')) {
+      if (source.startsWith(apiRoot + '/admin/')) {
         image.removeAttribute('src')
         try {
           const url = await getImage(source, current.signal)

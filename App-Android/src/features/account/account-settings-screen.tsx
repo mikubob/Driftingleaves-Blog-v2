@@ -21,6 +21,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { apiBaseUrl } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 import { hasPermission, useSession, type Account } from '@/session/session';
 import {
   Actions, EmailVerification, Fields, formatLocalTime, LoadState, Panel, useSystemAction, useSystemRead,
@@ -89,12 +90,7 @@ function Profile({ account, onToast }: { account: Account; onToast: ToastHandler
   const onChange = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }));
   const email = values.email.trim();
   const emailChanged = email.toLowerCase() !== (user.email ?? '').toLowerCase();
-  const avatarText = values.avatar.trim();
-  const avatarPreview = avatarText
-    ? avatarText.startsWith('/')
-      ? `${apiBaseUrl}${avatarText}`
-      : avatarText
-    : undefined;
+  const avatarPreview = resolveImageUrl(values.avatar, apiBaseUrl);
 
   /** 选择本地图片并上传为本人头像，成功后回填头像地址。 */
   async function uploadAvatar() {
@@ -182,7 +178,7 @@ function Profile({ account, onToast }: { account: Account; onToast: ToastHandler
         )}
         <Actions>
           <ActionButton label="保存资料" onPress={save} loading={action.busy} disabled={uploadingAvatar} />
-          {action.feedback?.failed && <ActionButton label="重新核验账号" variant="secondary" onPress={() => void revalidateAccount()} />}
+          {action.failed && <ActionButton label="重新核验账号" variant="secondary" onPress={() => void revalidateAccount()} />}
         </Actions>
       </Panel>
       <ImagePreviewModal

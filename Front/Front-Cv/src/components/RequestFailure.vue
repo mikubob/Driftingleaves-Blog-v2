@@ -1,21 +1,21 @@
 <script setup>
 import { onMounted } from 'vue'
 
-/** 展示请求错误，未传入错误时展示 404 页面。 */
-const props = defineProps({ error: Error })
-const title = props.error ? '请求失败' : '页面不存在'
+/** 仅由页面的全屏请求失败分支挂载。 */
+defineProps({ error: { type: Error, required: true } })
+const title = '请求失败'
 
 onMounted(() => {
-  document.title = props.error ? title : `404 - ${title}`
+  document.title = title
 })
 </script>
 
 <template>
   <main class="error-page" role="alert">
     <div class="error-content">
-      <h1 class="error-code">{{ error ? error.status ?? '!' : '404' }}</h1>
+      <h1 class="error-code">{{ error.status ?? '!' }}</h1>
       <p class="error-title">{{ title }}</p>
-      <p class="error-desc">{{ error?.message ?? '你访问的页面已经走丢了' }}</p>
+      <p class="error-desc">{{ error.message }}</p>
       <a href="/" class="error-btn">返回首页</a>
     </div>
   </main>

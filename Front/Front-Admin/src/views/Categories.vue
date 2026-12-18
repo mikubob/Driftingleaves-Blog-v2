@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as categoryApi from '@/api/category.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import ResourceDetail from '@/components/common/ResourceDetail.vue'
@@ -15,6 +17,8 @@ import ManualOrder from '@/components/table/ManualOrder.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -24,22 +28,37 @@ const {
 const detailId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const changingStatus = ref(false)
 const id = ref('')
 const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({ categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
-  try {
-    if (row) {
-      // 1. 编辑时从详情取得最新字段和版本。
-      const result = await categoryApi.getDetail(row.categoryId)
+function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
+  if (!row) {
+    dialogRequest.cancel()
+    id.value = ''
+    revision.value = ''
+    initialStatus.value = 1
+    Object.assign(form, { categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
+    dialog.value = true
+    return
+  }
+  return dialogRequest.run(
+    (signal) => categoryApi.getDetail(row.categoryId, signal),
+    (result) => {
       id.value = row.categoryId
       revision.value = result.revision
       initialStatus.value = result.data.status
@@ -50,16 +69,9 @@ async function edit(row) {
         sortOrder: result.data.sortOrder,
         status: result.data.status,
       })
-    } else {
-      // 2. 新增时按默认值初始化表单。
-      id.value = ''
-      initialStatus.value = 1
-      Object.assign(form, { categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
+      dialog.value = true
     }
-    dialog.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+  )
 }
 
 /**
@@ -67,6 +79,10 @@ async function edit(row) {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     const body = {
@@ -80,12 +96,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await categoryApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(categoryApi.resource, 'categoryId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(categoryApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -94,7 +108,7 @@ async function save() {
     ElMessage.success('分类已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -108,15 +122,19 @@ async function save() {
 async function changeStatus(row) {
   const status = row.status === 1 ? 0 : 1
   const title = status === 1 ? '展示分类' : '隐藏分类'
+  if (changingStatus.value) {
+    return
+  }
+  changingStatus.value = true
   try {
     // 1. 确认要切换的目标状态。
     await ElMessageBox.confirm(`确认${title}「${row.categoryName}」？`, title, {
       confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning',
     })
   } catch {
+    changingStatus.value = false
     return
   }
-  changingStatus.value = true
   try {
     // 2. 重新取得版本后提交状态变更。
     const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
@@ -136,6 +154,10 @@ async function changeStatus(row) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -144,6 +166,7 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -154,6 +177,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -258,7 +283,7 @@ const batchActions = computed(() => {
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || changingStatus || batch?.busy"
+        v-loading="loading || changingStatus || deleting || batch?.busy"
         :data="rows"
         row-key="categoryId"
         border
@@ -338,10 +363,11 @@ const batchActions = computed(() => {
       :title="id ? '编辑分类' : '新建分类'"
       width="560px"
       :close-on-click-modal="false"
-      :close-on-press-escape="!saving"
       :show-close="!saving"
+      :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           分类名称
           <el-input v-model="form.categoryName" required maxlength="64" />
@@ -376,7 +402,7 @@ const batchActions = computed(() => {
               v-model="form.status"
               :active-value="1"
               :inactive-value="0"
-              :disabled="Boolean(id) && !can('blog:category:update')"
+              :disabled="saving || (Boolean(id) && !can('blog:category:update'))"
             />
           </label>
         </div>

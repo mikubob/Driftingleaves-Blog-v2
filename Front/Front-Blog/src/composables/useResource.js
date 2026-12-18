@@ -11,6 +11,7 @@ export function useResource(source, load) {
   const error = ref('')
   const errorStatus = ref(null)
   const loading = ref(false)
+  let disposed = false
   let controller
 
   /**
@@ -18,6 +19,10 @@ export function useResource(source, load) {
    * @returns {Promise<void>}
    */
   async function reload() {
+    // 写操作完成时页面可能已离开，此时无需重新取数。
+    if (disposed) {
+      return
+    }
     // 1. 筛选变化时取消旧请求并清空上次结果。
     controller?.abort()
     const current = new AbortController()
@@ -34,8 +39,8 @@ export function useResource(source, load) {
       }
     } catch (failure) {
       if (!current.signal.aborted) {
-        error.value = failure.message
-        errorStatus.value = failure.status ?? null
+        error.value = failure?.message || '加载失败，请重试。'
+        errorStatus.value = failure?.status ?? null
       }
     } finally {
       if (!current.signal.aborted) {
@@ -45,6 +50,9 @@ export function useResource(source, load) {
   }
 
   watch(source, reload, { immediate: true })
-  onScopeDispose(() => controller?.abort())
+  onScopeDispose(() => {
+    disposed = true
+    controller?.abort()
+  })
   return reactive({ data, error, errorStatus, loading, reload })
 }

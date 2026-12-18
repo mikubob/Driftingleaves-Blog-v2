@@ -1,3 +1,11 @@
+/** 只有动画进度使用浮点数，计数用精确整数插值并返回字符串。 */
+export function interpolateCount(from, to, progress) {
+  const scale = 1000000n
+  const weight = BigInt(Math.round(progress * 1000000))
+  const sum = BigInt(from) * (scale - weight) + BigInt(to) * weight
+  return ((sum + scale / 2n) / scale).toString()
+}
+
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: '2-digit', day: '2-digit',
 })

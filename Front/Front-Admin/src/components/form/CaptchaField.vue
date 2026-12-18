@@ -1,20 +1,16 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
-/** 通过调用方提供的请求入口加载验证码，支持图形和算术题。 */
-const props = defineProps({
-  request: { type: Function, required: true },
-  endpoint: { type: String, required: true },
-  disabled: Boolean,
-  arithmetic: Boolean,
-})
+import { getCaptcha } from '@/api/auth.js'
+
+/** 后台仅使用六位数字图形验证码。 */
+defineProps({ disabled: Boolean })
 const inputId = useId()
 const challenge = ref(null)
 const code = ref('')
 const loading = ref(false)
 const error = ref('')
-const answerPattern = computed(() => props.arithmetic ? '[0-9]{1,2}' : '[0-9]{6}')
-const ready = computed(() => !!challenge.value && new RegExp(`^${answerPattern.value}$`).test(code.value) && !loading.value)
+const ready = computed(() => !!challenge.value && /^\d{6}$/.test(code.value) && !loading.value)
 let controller
 
 /**
@@ -33,10 +29,7 @@ async function refresh() {
   controller = new AbortController()
   try {
     // 2. 重新取图，取消请求时不提示加载失败。
-    const { data } = await props.request(props.endpoint, {
-      signal: controller.signal,
-      rateLimitInForm: !props.arithmetic,
-    })
+    const { data } = await getCaptcha(controller.signal)
     challenge.value = data
   } catch (failure) {
     if (failure.name !== 'AbortError') {
@@ -63,18 +56,18 @@ onBeforeUnmount(() => controller?.abort())
 
 <template>
   <div class="captcha-field" :aria-busy="loading">
-    <label :for="inputId">{{ arithmetic ? '数字题目验证' : '图形验证码' }}</label>
+    <label :for="inputId">图形验证码</label>
     <div class="captcha-controls">
       <input
         :id="inputId"
         v-model="code"
-        :aria-label="arithmetic ? '算术题答案' : '六位数字验证码'"
+        aria-label="六位数字验证码"
         inputmode="numeric"
         autocomplete="off"
-        :pattern="answerPattern"
-        :maxlength="arithmetic ? 2 : 6"
+        pattern="[0-9]{6}"
+        maxlength="6"
         required
-        :placeholder="arithmetic ? '输入计算结果' : '六位数字'"
+        placeholder="六位数字"
         :disabled="disabled || loading || !challenge"
       />
       <button
@@ -84,8 +77,7 @@ onBeforeUnmount(() => controller?.abort())
         title="两分钟内有效，点击刷新验证码"
         @click="refresh"
       >
-        <span v-if="challenge && arithmetic" class="captcha-question">{{ challenge.question }}</span>
-        <img v-else-if="challenge" :src="challenge.imageBase64" alt="六位数字图形验证码，点击刷新" width="200" height="80" />
+        <img v-if="challenge" :src="challenge.imageBase64" alt="六位数字图形验证码，点击刷新" width="200" height="80" />
         <span v-else>{{ loading ? '加载中…' : '重新获取' }}</span>
       </button>
     </div>
@@ -138,10 +130,6 @@ html.dark .captcha-field {
   background: var(--el-bg-color, #fff);
   cursor: pointer;
   overflow: hidden;
-}
-.captcha-question {
-  padding: 12px;
-  font-size: 18px;
 }
 .captcha-controls img {
   display: block;

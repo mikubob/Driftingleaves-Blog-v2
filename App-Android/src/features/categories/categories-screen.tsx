@@ -45,7 +45,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseCategories, hasPermission, useSession } from '@/session/session';
 
 const STATUS_OPTIONS: readonly FilterOption<CategoryStatus | null>[] = [
@@ -125,7 +125,7 @@ function CategoriesContent() {
   const [rows, setRows] = useState<CategoryItem[]>([]);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState('0');
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -192,7 +192,7 @@ function CategoriesContent() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -206,7 +206,7 @@ function CategoriesContent() {
         setRows((current) => (nextPage === 1 ? result.records : [...current, ...result.records]));
         setPage(result.page);
         setTotal(result.total);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
         if (nextPage === 1) {
           // 刷新首页后只保留当前已加载列表中仍存在的选中项。
           const loadedIds = new Set(result.records.map((item) => item.categoryId));
@@ -260,7 +260,7 @@ function CategoriesContent() {
     setSelectedIds(new Set());
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
   }
@@ -827,7 +827,7 @@ function CategoriesContent() {
           />
         )}
 
-        {!loading && !error && page < totalPages && (
+        {!loading && !error && hasNextPage(page, totalPages) && (
           <ActionButton label="加载更多" variant="secondary" onPress={() => void loadList(page + 1)} />
         )}
       </AdminScreen>
@@ -1192,14 +1192,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   cardTitle: {
     flex: 1,

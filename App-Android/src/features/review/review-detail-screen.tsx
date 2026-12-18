@@ -85,7 +85,7 @@ function Conversation({
   const [confirmDeleteBranch, setConfirmDeleteBranch] = useState(false);
   const [replyFocused, setReplyFocused] = useState(false);
   const [draft, setDraft] = useState<ReviewReplyDraft>(() =>
-    queue === 'messages' ? replyDrafts.get(id) ?? { text: '' } : { text: '' },
+    queue === 'messages' ? replyDrafts?.get(id) ?? { text: '' } : { text: '' },
   );
   const requestInFlight = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -176,9 +176,9 @@ function Conversation({
   /** 同步更新留言回复草稿与会话级草稿缓存。 */
   function saveDraft(value: ReviewReplyDraft) {
     if (value.text) {
-      replyDrafts.set(id, value);
+      replyDrafts?.set(id, value);
     } else {
-      replyDrafts.delete(id);
+      replyDrafts?.delete(id);
     }
     setDraft(value);
   }

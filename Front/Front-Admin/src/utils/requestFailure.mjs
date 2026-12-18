@@ -20,11 +20,10 @@ export function setRequestFailureHandler(handler = null) {
  * 仅站点封禁（ACCESS_BLOCKED）或初始化会话失败触发全局异常页，
  * 页内业务请求的 5xx、429 与网络异常交由当前页面局部提示，避免卸载编辑界面丢失内容。
  * @param {Error} error 请求异常
- * @param {string} _path 请求路径
  * @param {Object} [options] 是否强制显示异常页
  * @returns {Error} 原始异常
  */
-export function reportRequestFailure(error, _path, { fatal = false } = {}) {
+export function reportRequestFailure(error, { fatal = false } = {}) {
   if (error?.code !== 'ACCESS_BLOCKED' && !fatal) {
     return error
   }

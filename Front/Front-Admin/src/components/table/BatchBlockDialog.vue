@@ -11,6 +11,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'confirm'])
 const blockedUntil = ref(null)
 const permanent = ref(false)
+const error = ref('')
 
 watch(
   () => props.modelValue,
@@ -18,6 +19,7 @@ watch(
     if (visible) {
       blockedUntil.value = null
       permanent.value = false
+      error.value = ''
     }
   },
   { immediate: true },
@@ -42,10 +44,11 @@ function submit() {
   if (props.busy || props.disabled) {
     return
   }
-  if (!permanent.value && (!(blockedUntil.value instanceof Date) || blockedUntil.value.getTime() <= Date.now())) {
-    ElMessage.warning('请选择晚于当前时间的结束时间，或明确勾选永久限制。')
+  if (!permanent.value && !(blockedUntil.value instanceof Date && blockedUntil.value.getTime() > Date.now())) {
+    error.value = '请选择晚于当前时间的结束时间，或明确勾选永久限制。'
     return
   }
+  error.value = ''
   emit('confirm', {
     blockedUntil: permanent.value ? null : blockedUntil.value.toISOString(),
   })
@@ -63,6 +66,7 @@ function submit() {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <p>{{ warning }}</p>
+    <p v-if="error" role="alert" class="error-text">{{ error }}</p>
     <el-checkbox v-model="permanent" :disabled="busy">永久封禁</el-checkbox>
     <el-date-picker
       v-model="blockedUntil"

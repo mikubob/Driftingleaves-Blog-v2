@@ -27,7 +27,7 @@ onBeforeUnmount(() => media.removeEventListener('change', updateColumns))
 <template>
   <el-descriptions class="discussion-detail" :column="columns" border>
     <el-descriptions-item label="昵称"><DiscussionAuthor :record="detail" /></el-descriptions-item>
-    <el-descriptions-item label="用户 ID">{{ detail.author?.userId || detail.userId || '—' }}</el-descriptions-item>
+    <el-descriptions-item label="用户 ID">{{ (isComment ? detail.userId : detail.author.userId) ?? '—' }}</el-descriptions-item>
     <el-descriptions-item v-if="isComment" label="所属文章" :span="columns">
       {{ detail.articleTitle || '—' }}
       <span class="muted-text">（ID：{{ detail.articleId }}）</span>
@@ -54,7 +54,7 @@ onBeforeUnmount(() => media.removeEventListener('change', updateColumns))
     </template>
     <el-descriptions-item :label="isComment ? '评论内容' : '留言内容'" :span="columns">
       <div class="discussion-detail-content" :aria-label="isComment ? '评论内容' : '留言内容'">
-        <p v-if="isComment || detail.contentFormat === 0" class="discussion-plain-content">{{ detail.content }}</p>
+        <p v-if="isComment || detail.contentFormat !== 1" class="discussion-plain-content">{{ detail.content }}</p>
         <SafeHtml v-else :html="detail.htmlContent" />
       </div>
     </el-descriptions-item>

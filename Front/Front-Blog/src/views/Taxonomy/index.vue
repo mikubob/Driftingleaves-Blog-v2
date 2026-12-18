@@ -17,6 +17,7 @@ const { articleTitle, articleMeta } = inject('setHero')
 const { listing, articles, changePage } = useArticleList(10, async (signal) => {
   const { path, id, name } = taxonomy.value
   const { data } = await getTaxonomy(path, route.params.slug, signal)
+  signal.throwIfAborted()
   articleTitle.value = data[name]
   articleMeta.value = (data.description || '') + ' · 共 ' + data.articleCount + ' 篇文章'
 

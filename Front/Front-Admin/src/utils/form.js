@@ -17,3 +17,26 @@ export function validatePassword(value) {
   return length >= 8 && length <= 64 && new TextEncoder().encode(value).length <= 72
 }
 
+
+/**
+ * 仅提交本人资料中改动的字段，保留清空操作的 null 和原样输入的验证码。
+ * @param {Object} form 当前输入
+ * @param {Object} current 已核验的账号资料
+ * @returns {Object} 允许 PATCH 的字段
+ */
+export function profileChanges(form, current) {
+  const changes = {}
+  if (form.nickname !== current.nickname) {
+    changes.nickname = form.nickname
+  }
+  for (const key of ['avatar', 'intro', 'email']) {
+    const value = nullable(form[key])
+    if (value !== current[key]) {
+      changes[key] = value
+    }
+  }
+  if (changes.email && changes.email.toLowerCase() !== current.email?.toLowerCase()) {
+    changes.emailCode = form.emailCode
+  }
+  return changes
+}

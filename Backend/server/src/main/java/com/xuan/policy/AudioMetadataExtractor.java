@@ -160,17 +160,20 @@ public class AudioMetadataExtractor {
 
     /** 清理控制字符，过长的标签不截断。 */
     private String text(Tag tag, FieldKey key, BlogAudioMetadata row) {
+        String raw;
         try {
-            String raw = tag.getFirst(key);
-            if (raw == null || raw.isEmpty()) {
-                return null;
-            }
-            String value = raw.replaceAll("\\p{Cc}", "").strip();
-            if (!value.isEmpty() && value.codePointCount(0, value.length()) <= 200) {
-                return value;
-            }
+            raw = tag.getFirst(key);
         } catch (RuntimeException invalid) {
             // 部分容器缺少对应字段的读取器。
+            row.setErrorCode("INVALID_TAG");
+            return null;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        String value = raw.replaceAll("\\p{Cc}", "").strip();
+        if (!value.isEmpty() && value.codePointCount(0, value.length()) <= 200) {
+            return value;
         }
         row.setErrorCode("INVALID_TAG");
         return null;

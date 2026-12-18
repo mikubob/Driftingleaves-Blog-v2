@@ -151,7 +151,7 @@ public class PublicCacheConfig {
                         try {
                             return super.lookup(key);
                         } catch (RuntimeException exception) {
-                            log.warn("轻量缓存读取失败，已降级直查数据库: cache={}, key={}", name, key, exception);
+                            log.warn("轻量缓存读取失败，改查数据库，缓存名={}，异常类型={}", name, exception.getClass().getName());
                             return null;
                         }
                     }
@@ -161,7 +161,7 @@ public class PublicCacheConfig {
                         try {
                             super.put(key, value);
                         } catch (RuntimeException exception) {
-                            log.warn("轻量缓存写入失败，已跳过回填: cache={}, key={}", name, key, exception);
+                            log.warn("轻量缓存写入失败，跳过回填，缓存名={}，异常类型={}", name, exception.getClass().getName());
                         }
                     }
 
@@ -170,7 +170,7 @@ public class PublicCacheConfig {
                         try {
                             super.evict(key);
                         } catch (RuntimeException exception) {
-                            log.warn("轻量缓存删除失败，等待 TTL 自动过期: cache={}, key={}", name, key, exception);
+                            log.warn("轻量缓存删除失败，等待自动过期，缓存名={}，异常类型={}", name, exception.getClass().getName());
                         }
                     }
 
@@ -179,7 +179,7 @@ public class PublicCacheConfig {
                         try {
                             super.clear();
                         } catch (RuntimeException exception) {
-                            log.warn("轻量缓存清空失败，等待 TTL 自动过期: cache={}", name, exception);
+                            log.warn("轻量缓存清空失败，等待自动过期，缓存名={}，异常类型={}", name, exception.getClass().getName());
                         }
                     }
                 };

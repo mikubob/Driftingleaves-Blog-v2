@@ -1,4 +1,5 @@
 <script setup>
+import { useDialogRequest, useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as logApi from '@/api/log.js'
 import { onMounted, ref, computed } from 'vue'
 import { can } from '@/stores/session.js'
@@ -30,8 +31,7 @@ const visible = ref(false)
 
 const operationTypes = ref([])
 const operationTypeByCode = computed(() => new Map(operationTypes.value.map((item) => [item.code, item])))
-const typesLoading = ref(false)
-const typesError = ref('')
+const { run: loadTypes, loading: typesLoading, error: typesError } = useLatestRequest()
 
 // 按类型码选色，批量操作用更醒目的同色系实底。
 const operationTones = new Map([
@@ -62,20 +62,13 @@ const operationTones = new Map([
  * 查询操作类型字典，失败时仍可查看日志。
  * @returns {Promise<void>}
  */
-async function loadOperationTypes() {
-  typesLoading.value = true
-  typesError.value = ''
-  try {
-    const { data } = await logApi.getTypes()
+function loadOperationTypes() {
+  return loadTypes(logApi.getTypes, ({ data }) => {
     if (!Array.isArray(data)) {
       throw new Error('操作类型响应格式无效')
     }
     operationTypes.value = data
-  } catch (failure) {
-    typesError.value = failure.message
-  } finally {
-    typesLoading.value = false
-  }
+  })
 }
 
 /**
@@ -87,18 +80,21 @@ function operationLabel(row) {
   return operationTypeByCode.value.get(row.operationType)?.label ?? row.operationType
 }
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function view(row) {
-  try {
-    detail.value = (await logApi.getDetail(row.logId)).data
-    visible.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+function view(row) {
+  return dialogRequest.run(
+    (signal) => logApi.getDetail(row.logId, signal),
+    (result) => {
+      detail.value = result.data
+      visible.value = true
+    }
+  )
 }
 
 /**
@@ -107,6 +103,10 @@ async function view(row) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -115,9 +115,9 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 确认后通过批量接口提交当前记录。
     await logApi.deleteBatch({ ids: [row.logId] })

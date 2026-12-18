@@ -6,8 +6,8 @@ import 'github-markdown-css/github-markdown.css'
 import './assets/styles/main.scss'
 import { installCvMotion } from './utils/motion.js'
 
-installCvMotion()
 const app = createApp(App)
+app.onUnmount(installCvMotion())
 const pinia = createPinia()
 pinia.use(piniaPluginPersistedstate)
 app.use(pinia)

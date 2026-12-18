@@ -1,14 +1,17 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as settingApi from '@/api/setting.js'
 import { onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
 import { nullable } from '@/utils/form.js'
 import RequestError from '@/components/common/RequestError.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const key = ref('site')
-const loading = ref(false)
+const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
-const error = ref('')
 const revision = ref('')
 const form = reactive({
   title: '',
@@ -36,21 +39,18 @@ function selectTab(value) {
  * 加载当前分组的站点设置。
  * @returns {Promise<void>}
  */
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await settingApi.getSetting(key.value)
-    revision.value = result.revision
-    Object.assign(form, result.data.configValue, {
-      remark: result.data.description || '',
-      isPublic: result.data.isPublic,
-    })
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    loading.value = false
-  }
+function load() {
+  formError.value = ''
+  return run(
+    (signal) => settingApi.getSetting(key.value, signal),
+    (result) => {
+      revision.value = result.revision
+      Object.assign(form, result.data.configValue, {
+        remark: result.data.description || '',
+        isPublic: result.data.isPublic
+      })
+    }
+  )
 }
 
 /**
@@ -58,6 +58,10 @@ async function load() {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (loading.value || error.value || saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     const configValue =
@@ -80,7 +84,7 @@ async function save() {
     revision.value = result.revision
     ElMessage.success('配置已保存')
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -113,6 +117,7 @@ onMounted(load)
     <RequestError :message="error" @retry="load" />
     <el-card v-if="!error" shadow="never">
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <template v-if="key === 'site'">
           <label>
             站点标题

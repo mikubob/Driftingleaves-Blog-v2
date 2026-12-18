@@ -14,7 +14,7 @@ const actionIcons = {
 
 const BatchBlockDialog = defineAsyncComponent(() => import('@/components/table/BatchBlockDialog.vue'))
 
-/** 根据资源、记录和操作配置显示批量操作；传入选中项时由父页面维护选中状态。 */
+/** 根据资源、记录和操作配置显示批量操作。 */
 const props = defineProps({
   resource: { type: String, required: true },
   idKey: { type: String, required: true },
@@ -22,13 +22,11 @@ const props = defineProps({
   table: { type: Object, default: null },
   actions: { type: Array, required: true },
   disabled: Boolean,
-  selectedRows: Array,
   selectable: { type: Function, default: () => true },
 })
-/** 批量操作成功后通知父页面刷新，外部维护选中项时由父页面清除。 */
-const emit = defineEmits(['completed', 'clear'])
-const tableSelection = ref([])
-const selected = computed(() => props.selectedRows ?? tableSelection.value)
+/** 批量操作成功后通知父页面刷新。 */
+const emit = defineEmits(['completed'])
+const selected = ref([])
 const busy = ref(false)
 const failures = ref([])
 const blockVisible = ref(false)
@@ -42,18 +40,12 @@ let generation = 0
  * @returns {void}
  */
 function clear() {
-  if (props.selectedRows) {
-    emit('clear')
-    return
-  }
-  tableSelection.value = []
+  selected.value = []
   props.table?.clearSelection()
 }
 watch(() => [props.rows, props.disabled], () => {
   generation += 1
-  if (!props.selectedRows) {
-    clear()
-  }
+  clear()
 }, { flush: 'post' })
 onBeforeUnmount(() => {
   generation += 1
@@ -65,7 +57,7 @@ onBeforeUnmount(() => {
  * @returns {void}
  */
 function select(rows) {
-  tableSelection.value = rows
+  selected.value = rows
 }
 
 /**
@@ -177,7 +169,7 @@ defineExpose({ select, selectable: canSelectRow, busy, execute })
 
 <template>
   <div v-if="actions.length" class="batch-actions">
-    <div v-if="!selectedRows || selected.length" class="batch-toolbar" role="group" aria-label="批量操作">
+    <div class="batch-toolbar" role="group" aria-label="批量操作">
       <span class="batch-count" aria-live="polite">已选 {{ selected.length }} 条</span>
       <el-button
         v-for="action in actions"

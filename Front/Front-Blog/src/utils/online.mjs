@@ -17,7 +17,7 @@ export function validateOnlineTicket(data) {
  * @param {Location} location 页面地址
  * @returns {string} 在线连接地址
  */
-export function onlineSocketUrl(apiRoot, location) {
+function onlineSocketUrl(apiRoot, location) {
   const url = new URL(`${apiRoot}/ws/online`, location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
@@ -54,10 +54,12 @@ function getOnlineBrowserId(browser, create = false) {
     }
 
     const { hostname, protocol } = browser.location
-    const domain = (import.meta.env?.VITE_ONLINE_COOKIE_DOMAIN || 'driftingleaves.xyz')
+    // 仅在显式配置或标准 blog 子域部署下共享在线标识。
+    const parent = hostname.startsWith('blog.') ? hostname.slice(5) : ''
+    const domain = (import.meta.env?.VITE_ONLINE_COOKIE_DOMAIN ?? parent)
       .trim().toLowerCase().replace(/^\./, '')
     const secure = protocol === 'https:'
-    const shareDomain = secure && (hostname === domain || hostname.endsWith(`.${domain}`))
+    const shareDomain = secure && domain.includes('.') && (hostname === domain || hostname.endsWith(`.${domain}`))
     const bytes = browser.crypto.getRandomValues(new Uint8Array(16))
     const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
     browser.document.cookie = `dl-online-browser=${id}; Path=/; Max-Age=31536000; SameSite=Lax`

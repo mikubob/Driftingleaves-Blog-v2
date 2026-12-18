@@ -2,10 +2,11 @@ import { request } from '../utils/request.js'
 
 /**
  * 查询站长资料。
+ * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function getProfile() {
-  return request('/admin/home/profile')
+export function getProfile(signal) {
+  return request('/admin/home/profile', { signal })
 }
 
 /**

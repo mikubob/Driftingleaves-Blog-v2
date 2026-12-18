@@ -70,12 +70,10 @@ export function ResourceErrorCard({ message, onRetry, retryLabel = '重试' }: E
 type EmptyCardProps = {
   icon: SymbolViewProps['name'];
   title: string;
-  actionLabel?: string;
-  onAction?: () => void;
 };
 
 /** 列表成功加载零条时的空态卡片。 */
-export function ResourceEmptyCard({ icon, title, actionLabel, onAction }: EmptyCardProps) {
+export function ResourceEmptyCard({ icon, title }: EmptyCardProps) {
   const colors = useTheme();
   return (
     <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.hairline }]}>
@@ -85,9 +83,6 @@ export function ResourceEmptyCard({ icon, title, actionLabel, onAction }: EmptyC
       <ThemedText type="small" themeColor="textSecondary">
         {title}
       </ThemedText>
-      {actionLabel && onAction && (
-        <ActionButton label={actionLabel} variant="secondary" onPress={onAction} style={styles.emptyAction} />
-      )}
     </View>
   );
 }
@@ -128,9 +123,5 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  emptyAction: {
-    marginTop: 4,
-    minWidth: 120,
   },
 });

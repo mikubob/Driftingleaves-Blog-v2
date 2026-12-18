@@ -35,15 +35,11 @@ const visible = ref(false)
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * @returns {void}
  */
-async function view(row) {
-  try {
-    detail.value = { ...row }
-    visible.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+function view(row) {
+  detail.value = row
+  visible.value = true
 }
 
 /**
@@ -52,6 +48,10 @@ async function view(row) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -60,9 +60,9 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 确认后通过批量接口提交当前记录。
     await pageViewApi.deleteBatch({ ids: [row.viewId] })

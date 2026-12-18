@@ -1,4 +1,5 @@
 <script setup>
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as subscriptionApi from '@/api/subscription.js'
 import { onMounted, ref, computed } from 'vue'
 import { prepareBatch, batchStatus } from '@/utils/batch.js'
@@ -21,18 +22,21 @@ const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function view(row) {
-  try {
-    detail.value = (await subscriptionApi.getDetail(row.subscriptionId)).data
-    visible.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+function view(row) {
+  return dialogRequest.run(
+    (signal) => subscriptionApi.getDetail(row.subscriptionId, signal),
+    (result) => {
+      detail.value = result.data
+      visible.value = true
+    }
+  )
 }
 
 /**
@@ -42,6 +46,10 @@ async function view(row) {
  * @returns {Promise<void>}
  */
 async function change(row, status) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 确认要切换的目标状态。
     await ElMessageBox.confirm(
@@ -50,9 +58,9 @@ async function change(row, status) {
       { confirmButtonText: '确认', cancelButtonText: '取消' },
     )
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 重新取得版本后提交状态变更。
     const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
@@ -72,6 +80,10 @@ async function change(row, status) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`删除「${row.email}」的订阅？旧邮件链接也将失效。`, '删除订阅', {
@@ -79,9 +91,9 @@ async function remove(row) {
       cancelButtonText: '取消',
     })
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
     // 2. 确认后通过批量接口提交当前记录。

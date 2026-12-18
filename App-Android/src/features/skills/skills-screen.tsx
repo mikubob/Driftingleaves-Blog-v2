@@ -36,7 +36,7 @@ import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
 import { IconPreview } from '@/components/icon-preview';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseSkills, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -72,7 +72,7 @@ export default function SkillsScreen() {
   const [rows, setRows] = useState<SkillItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -129,7 +129,7 @@ export default function SkillsScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
 
@@ -150,7 +150,7 @@ export default function SkillsScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         if (attempt !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -184,7 +184,7 @@ export default function SkillsScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setSelectedIds([]);
   }
 
@@ -388,10 +388,14 @@ export default function SkillsScreen() {
   /** 批量更新技能展示状态，提交前先拉取各条记录最新版本号。 */
   async function runBatchStatus(ids: string[], nextStatus: SkillStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 拉取目标技能最新版本号并提交批量状态更新。
-      const items = await prepareSkillBatchItems(generation, ids);
+      const items = await prepareSkillBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchUpdateSkillStatus(generation, items, nextStatus);
 
       // 2. 清理选择态与抽屉，刷新列表。
@@ -402,6 +406,9 @@ export default function SkillsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -412,10 +419,14 @@ export default function SkillsScreen() {
   /** 批量删除选中的简历技能，提交前先获取各条记录最新版本号。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 拉取批量删除所需的版本凭证并执行删除。
-      const items = await prepareSkillBatchItems(generation, ids);
+      const items = await prepareSkillBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchDeleteSkills(generation, items);
 
       // 2. 关闭弹窗与详情抽屉，重置分页列表。
@@ -427,6 +438,9 @@ export default function SkillsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除简历技能失败'), tone: 'error' });
     } finally {
@@ -587,7 +601,7 @@ export default function SkillsScreen() {
         </View>
       ) : null}
 
-      {page < totalPages && !loading ? (
+      {hasNextPage(page, totalPages) && !loading ? (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       ) : null}
 

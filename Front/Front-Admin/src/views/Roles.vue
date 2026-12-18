@@ -1,4 +1,5 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
 import * as permissionApi from '@/api/permission.js'
 import * as roleApi from '@/api/role.js'
 import * as menuApi from '@/api/menu.js'
@@ -17,6 +18,8 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -26,6 +29,7 @@ const {
 const dialog = ref(false)
 const grantsDialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const id = ref('')
 const revision = ref('')
 const initialStatus = ref(1)
@@ -55,6 +59,10 @@ onDeactivated(cancelEditLoad)
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
@@ -104,6 +112,10 @@ async function edit(row) {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     const body = {
@@ -117,12 +129,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await roleApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(roleApi.resource, 'roleId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(roleApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -131,7 +141,7 @@ async function save() {
     ElMessage.success('角色已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -143,6 +153,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function grant(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   cancelEditLoad()
   const controller = new AbortController()
   editController = controller
@@ -177,6 +191,10 @@ async function grant(row) {
  * @returns {Promise<void>}
  */
 async function saveGrants() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     await roleApi.updateGrants(id.value, {
@@ -187,7 +205,7 @@ async function saveGrants() {
     ElMessage.success('角色授权已更新，受影响会话需重新登录')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -199,6 +217,10 @@ async function saveGrants() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -207,6 +229,7 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -217,6 +240,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 onMounted(load)
@@ -306,14 +331,14 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="roleApi.resource" id-key="roleId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
         :selectable="row => !['admin', 'author', 'member'].includes(row.roleCode)"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="roleId"
         border
@@ -370,8 +395,10 @@ const batchActions = computed(() => {
       width="580px"
       :close-on-click-modal="false"
       :show-close="!saving"
+      :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           角色编码
           <el-input
@@ -403,7 +430,7 @@ const batchActions = computed(() => {
             v-model="form.status"
             :active-value="1"
             :inactive-value="0"
-            :disabled="Boolean(id) && !can('sys:role:update')"
+            :disabled="saving || (Boolean(id) && !can('sys:role:update'))"
           />
         </label>
         <div class="dialog-actions">
@@ -418,8 +445,10 @@ const batchActions = computed(() => {
       width="800px"
       :close-on-click-modal="false"
       :show-close="!saving"
+      :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="saveGrants">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <el-alert
           title="权限与菜单分别授权。选择页面或按钮后，须同时选择其对应权限；保存会整体替换，禁用项需移除。"
           type="info"

@@ -552,10 +552,6 @@ svg {
   white-space: pre-line;
 }
 
-.resource-status:empty {
-  display: none;
-}
-
 .empty-message {
   margin: 0 0 28px;
   color: var(--cv-muted);
@@ -563,8 +559,7 @@ svg {
 }
 
 /* 骨架屏：数据返回前占住版面，并用流光提示正在加载。 */
-.skeleton,
-.contact-list .skeleton-pill {
+.skeleton {
   display: block;
   border-radius: 6px;
   background: linear-gradient(90deg, var(--cv-skeleton-base, var(--cv-hover)) 25%, var(--cv-skeleton-highlight, var(--cv-border)) 37%, var(--cv-skeleton-base, var(--cv-hover)) 63%);
@@ -597,11 +592,6 @@ svg {
 
 .skeleton-text.short {
   width: min(200px, 50%);
-}
-
-.contact-list .skeleton-pill {
-  width: 88px;
-  min-height: 32px;
 }
 
 .skeleton-heading {

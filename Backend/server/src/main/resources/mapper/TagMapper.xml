@@ -67,6 +67,13 @@
         FOR UPDATE
     </select>
 
+    <!-- 不回写锁定时读到的时间，内容变化时由数据库刷新修改时间。 -->
+    <update id="updateTag">
+        UPDATE blog_tag
+        SET tag_name = #{tagName}, slug = #{slug}
+        WHERE tag_id = #{id}
+    </update>
+
     <!-- 删除标签前移除文章使用该标签的关联 -->
     <delete id="deleteArticleTags">
         DELETE FROM blog_article_tag

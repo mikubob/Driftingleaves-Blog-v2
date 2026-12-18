@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { reportRequestFailure } from './requestFailure.mjs'
 
+/** HTTP 请求和在线连接共用同一个接口根路径。 */
 export const apiRoot = `${(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')}/api/v1`
 
 /** 公开请求不携带凭据，使用 fetch 适配器确保同源和跨域均匿名，所有 HTTP 状态交给请求入口统一处理。 */
@@ -18,13 +19,24 @@ export const http = axios.create({
  * @param {unknown} value 待校验的字段值
  * @returns {boolean} 是否通过校验
  */
-export const isText = (value) => typeof value === 'string'
+const isText = (value) => typeof value === 'string'
+
+/** 昵称、链接名称和错误提示需要可读文本，空白不能作为有效内容。 */
+const hasText = (value) => isText(value) && value.trim().length > 0
+
 /**
- * 检查字段是否为字符串或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
+ * 按协议的 Unicode 字符上限校验文本，分别处理允许空串和允许 null 的字段。
+ * @param {number} max 最大字符数
+ * @param {{nullable?: boolean, empty?: boolean}} [options] 允许的空值形式
  */
-export const isNullableText = (value) => value === null || isText(value)
+export function textField(max, { nullable = false, empty = false } = {}) {
+  return (value) => {
+    if (value === null) {
+      return nullable
+    }
+    return (empty ? isText(value) : hasText(value)) && Array.from(value).length <= max
+  }
+}
 /**
  * 检查字段是否为网页地址或 null。
  * @param {unknown} value 待校验的字段值
@@ -37,15 +49,23 @@ export const isNullableWebUrl = (value) => value === null || isWebUrl(value)
  * @returns {boolean} 是否通过校验
  */
 export const isId = (value) =>
-  isText(value) && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
+  isText(value) &&
+  /^[1-9]\d{0,18}$/.test(value) &&
+  (value.length < 19 || value <= '9223372036854775807')
 
 /**
  * 检查字段是否为不带用户名和密码的 HTTP(S) 地址。
  * @param {unknown} value 待校验的字段值
  * @returns {boolean} 是否通过校验
  */
-export function isWebUrl(value) {
-  if (!isText(value)) {
+function isWebUrl(value) {
+  if (
+    !isText(value) ||
+    Array.from(value).length > 2048 ||
+    /\p{Cc}/u.test(value) ||
+    !/^https?:\/\//i.test(value) ||
+    /[\s\\]/.test(value)
+  ) {
     return false
   }
 
@@ -65,6 +85,7 @@ export function isWebUrl(value) {
 export function isEmail(value) {
   return (
     isText(value) &&
+    value.length <= 254 &&
     /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(
       value
     )
@@ -77,10 +98,24 @@ export function isEmail(value) {
  * @returns {boolean} 是否通过校验
  */
 export function isSocialUrl(value) {
-  return (
-    isWebUrl(value) ||
-    (isText(value) && value.startsWith('mailto:') && !/[?#]/.test(value) && isEmail(value.slice(7)))
-  )
+  if (isWebUrl(value)) {
+    return true
+  }
+  if (!isText(value) || !value.startsWith('mailto:') || /[?#]/.test(value)) {
+    return false
+  }
+
+  // 邮件客户端会解码地址，编码后的换行、额外收件人和参数也必须拒绝。
+  try {
+    const address = value.slice(7)
+    if (!isEmail(address)) {
+      return false
+    }
+    const email = decodeURIComponent(address)
+    return !/[?#]/.test(email) && isEmail(email)
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -89,7 +124,10 @@ export function isSocialUrl(value) {
  * @returns {boolean} 是否通过校验
  */
 export function isIcon(value) {
-  return value === null || (isText(value) && (/^[\w-]+$/.test(value) || isWebUrl(value)))
+  return (
+    value === null ||
+    (isText(value) && ((value.length <= 2048 && /^[\w-]+$/.test(value)) || isWebUrl(value)))
+  )
 }
 
 /**
@@ -104,6 +142,16 @@ export function isDate(value) {
 
   const date = new Date(`${value}T00:00:00.000Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+/** 校验服务端毫秒精度的 UTC 时间，不对审计字段做本地化转换。 */
+export function isUtcTime(value) {
+  return (
+    isText(value) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) &&
+    new Date(value).toISOString() === value
+  )
 }
 
 /**
@@ -171,18 +219,25 @@ export async function request(path, options = {}) {
     Object.getPrototypeOf(result) !== Object.prototype ||
     Object.keys(result).length === 0
   ) {
-    const error = new Error(`服务器返回异常（HTTP ${status}），请稍后重试。`)
+    const error = Object.assign(new Error(`服务器返回异常（HTTP ${status}），请稍后重试。`), {
+      status
+    })
     throw ok || status >= 500 ? reportRequestFailure(error, path) : error
   }
 
   if (!ok || result.code !== 'OK') {
-    const message = isText(result.msg) ? result.msg : `请求失败（HTTP ${status}）。`
+    const message = hasText(result.msg) ? result.msg : `请求失败（HTTP ${status}）。`
     const error = Object.assign(new Error(message), { status, code: result.code })
     throw status >= 500 || result.code === 'ACCESS_BLOCKED'
       ? reportRequestFailure(error, path)
       : error
   }
   // 4. 允许 data 为 null，但成功响应不能缺少该字段。
-  assertResponse(Object.hasOwn(result, 'data'))
+  assertResponse(
+    isText(result.msg) &&
+      Array.isArray(result.errors) &&
+      result.errors.length === 0 &&
+      Object.hasOwn(result, 'data')
+  )
   return result.data
 }

@@ -24,10 +24,8 @@ export const Colors = {
     surface: '#ffffff',
     secondaryAction: '#ffffff',
     controlBorder: '#e4e7ed',
-    input: '#f2f4f7',
     inputBorder: '#e4e7ed',
     sheet: '#f5f7fa',
-    glass: 'rgba(245,247,250,0.86)',
     tabBar: 'rgba(255,255,255,0.88)',
     scrim: 'rgba(0,0,0,0.44)',
     border: '#e4e7ed',
@@ -49,9 +47,6 @@ export const Colors = {
     privateText: '#7c3aed',
     privateSoft: '#f3e8ff',
     privateBorder: '#d8b4fe',
-    author: '#315d89',
-    authorSoft: '#eaf2fa',
-    authorBorder: '#bfdaee',
   },
   dark: {
     isDark: true,
@@ -75,10 +70,8 @@ export const Colors = {
     surface: '#232323',
     secondaryAction: '#2a2a2a',
     controlBorder: '#767676',
-    input: '#2a2a2a',
     inputBorder: '#757575',
     sheet: '#2a2a2a',
-    glass: 'rgba(24,24,24,0.9)',
     tabBar: 'rgba(35,35,35,0.94)',
     scrim: 'rgba(0,0,0,0.55)',
     border: '#3a3a3a',
@@ -100,9 +93,6 @@ export const Colors = {
     privateText: '#c9aff0',
     privateSoft: 'rgba(201,175,240,0.12)',
     privateBorder: 'rgba(201,175,240,0.26)',
-    author: '#a1c5eb',
-    authorSoft: 'rgba(161,197,235,0.12)',
-    authorBorder: 'rgba(161,197,235,0.26)',
   },
 } as const;
 
@@ -111,21 +101,12 @@ export type ThemeColor = Exclude<keyof ThemePalette, 'isDark'>;
 
 export const Fonts = Platform.select({
   ios: {
-    sans: 'system-ui',
-    serif: 'Georgia',
-    rounded: 'ui-rounded',
     mono: 'ui-monospace',
   },
   default: {
-    sans: 'sans-serif',
-    serif: 'serif',
-    rounded: 'sans-serif',
     mono: 'monospace',
   },
   web: {
-    sans: 'var(--font-display)',
-    serif: 'Georgia, serif',
-    rounded: 'var(--font-rounded)',
     mono: 'var(--font-mono)',
   },
 });
@@ -137,16 +118,6 @@ export const Radii = {
   inner: 10,
   tag: 7,
   pill: 999,
-} as const;
-
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
 } as const;
 
 /** 轻柔卡片投影，浅色克制留白、深色维持层次分离。 */
@@ -162,5 +133,4 @@ export function cardShadow(isDark: boolean): ViewStyle {
   }) ?? {};
 }
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 680;

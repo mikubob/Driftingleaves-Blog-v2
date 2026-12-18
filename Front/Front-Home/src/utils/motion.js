@@ -3,21 +3,7 @@
  */
 
 const INTERACTIVE_SELECTOR = '.link, .theme-button, .feedback button'
-const reboundHandlers = new WeakMap()
-let installed = false
-
-/**
- * 移除上一次回弹尚未触发的结束监听。
- * @param {HTMLElement} target 触发动效的元素
- * @returns {void}
- */
-function clearReboundListener(target) {
-  const existing = reboundHandlers.get(target)
-  if (existing) {
-    target.removeEventListener('animationend', existing)
-    reboundHandlers.delete(target)
-  }
-}
+let uninstall
 
 /**
  * 在指针按下位置生成扩散波纹。
@@ -50,7 +36,6 @@ function spawnRipple(target, event) {
   }
 
   target.appendChild(ripple)
-  ripple.addEventListener('animationend', () => ripple.remove(), { once: true })
 }
 
 /**
@@ -63,38 +48,32 @@ function triggerRebound(target) {
     return
   }
   // 1. 清除上次动画并触发布局计算，让连续点击也能重新播放。
-  clearReboundListener(target)
   target.classList.remove('is-pressing')
   target.classList.remove('is-rebounding')
   void target.offsetWidth
   target.classList.add('is-rebounding')
-  /**
-   * 仅在目标自身的回弹动画结束后清理状态。
-   * @param {AnimationEvent} event 动画结束事件
-   * @returns {void}
-   */
-  const onAnimationEnd = (event) => {
-    if (event.target !== target || event.animationName !== 'dl-press-rebound') {
-      return
-    }
+}
+
+/** 动画结束事件统一委托给文档，避免为临时节点保留监听。 */
+function finishAnimation({ target, animationName }) {
+  if (animationName === 'dl-ripple-expand' && target.classList.contains('dl-ripple')) {
+    target.remove()
+  } else if (animationName === 'dl-press-rebound') {
     target.classList.remove('is-rebounding')
-    clearReboundListener(target)
   }
-  // 2. 保存回调，方便下次按压时提前移除。
-  reboundHandlers.set(target, onAnimationEnd)
-  target.addEventListener('animationend', onAnimationEnd)
 }
 
 /**
  * 为主页可交互元素安装全局指针动效。
- * @returns {void}
+ * @returns {() => void} 应用卸载时释放指针和动画监听
  */
 export function installHomeMotion() {
   // 1. 全局只注册一组监听，避免重复触发动效。
-  if (installed) {
-    return
+  if (uninstall) {
+    return uninstall
   }
-  installed = true
+  const controller = new AbortController()
+  const { signal } = controller
   let activeTarget = null
 
   /**
@@ -105,12 +84,13 @@ export function installHomeMotion() {
     if (!activeTarget) {
       return
     }
+    activeTarget.removeEventListener('pointerleave', cancelPress)
     activeTarget.classList.remove('is-pressing')
     activeTarget = null
   }
 
   // 2. 按下时清除旧动效，在当前元素上显示波纹。
-  document.addEventListener('pointerdown', (event) => {
+  function press(event) {
     if (event.button !== 0 && event.pointerType === 'mouse') {
       return
     }
@@ -120,24 +100,37 @@ export function installHomeMotion() {
     }
 
     cancelPress()
-    clearReboundListener(target)
     activeTarget = target
     target.classList.remove('is-rebounding')
     target.classList.add('is-pressing')
     target.addEventListener('pointerleave', cancelPress, { once: true })
     spawnRipple(target, event)
-  })
+  }
 
   // 3. 正常松手时回弹，指针取消或窗口失焦时直接清理。
-  document.addEventListener('pointerup', () => {
+  function release() {
     if (!activeTarget) {
       return
     }
     const target = activeTarget
+    target.removeEventListener('pointerleave', cancelPress)
     activeTarget = null
     triggerRebound(target)
-  })
+  }
 
-  document.addEventListener('pointercancel', cancelPress)
-  window.addEventListener('blur', cancelPress)
+  document.addEventListener('pointerdown', press, { signal })
+  document.addEventListener('pointerup', release, { signal })
+  document.addEventListener('pointercancel', cancelPress, { signal })
+  document.addEventListener('animationend', finishAnimation, { signal })
+  window.addEventListener('blur', cancelPress, { signal })
+
+  uninstall = () => {
+    if (controller.signal.aborted) {
+      return
+    }
+    cancelPress()
+    controller.abort()
+    uninstall = undefined
+  }
+  return uninstall
 }

@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as linkApi from '@/api/link.js'
 import * as userApi from '@/api/user.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -21,6 +23,8 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -31,12 +35,13 @@ const detailId = ref('')
 const detailUserId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const uploading = ref(false)
 const id = ref('')
 const revision = ref('')
 const initialStatus = ref(0)
 const users = ref(null)
-const loadingUsers = ref(false)
+const { run: queryUsers, loading: loadingUsers, error: usersError } = useLatestRequest()
 const currentApplicant = ref(null)
 const form = reactive({
   linkName: '',
@@ -52,19 +57,14 @@ const form = reactive({
  * 加载用户选项。
  * @returns {Promise<void>}
  */
-async function loadUsers() {
-  if (!can('sys:user:query') || loadingUsers.value) {
+function loadUsers() {
+  if (!can('sys:user:query')) {
     return
   }
-  loadingUsers.value = true
-  try {
-    users.value = await userApi.getOptionsList()
-  } catch {
-    users.value = null
-    ElMessage.warning('账号列表加载失败，可直接填写用户 ID。')
-  } finally {
-    loadingUsers.value = false
-  }
+  users.value = null
+  return queryUsers(userApi.getOptionsList, (options) => {
+    users.value = options
+  })
 }
 
 let editController
@@ -87,6 +87,10 @@ onDeactivated(cancelEditLoad)
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
@@ -147,6 +151,7 @@ async function save() {
   if (saving.value || uploading.value) {
     return
   }
+  formError.value = ''
 
   saving.value = true
   try {
@@ -163,12 +168,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await linkApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(linkApi.resource, 'linkId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(linkApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -177,7 +180,7 @@ async function save() {
     ElMessage.success('友链已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -189,6 +192,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.linkName}」？`, '删除友链', {
@@ -196,6 +203,7 @@ async function remove(row) {
       cancelButtonText: '取消',
     })
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -206,6 +214,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -337,13 +347,13 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="linkApi.resource" id-key="linkId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="linkId"
         border
@@ -469,6 +479,7 @@ const batchActions = computed(() => {
       :close-on-press-escape="!saving && !uploading"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           站点名称
           <el-input v-model="form.linkName" type="text" maxlength="100" required />
@@ -508,6 +519,7 @@ const batchActions = computed(() => {
             placeholder="填写用户 ID"
             clearable
           />
+          <span v-if="usersError" role="alert">账号列表加载失败，可填写用户 ID。{{ usersError }}</span>
           <span class="muted-text">绑定后，该用户可在博客查看和撤回这条友链。</span>
         </label>
         <DisplayImageField
@@ -532,7 +544,7 @@ const batchActions = computed(() => {
         </label>
         <label>
           审核状态
-          <el-radio-group v-model="form.status" :disabled="Boolean(id) && !can('blog:link:update')">
+          <el-radio-group v-model="form.status" :disabled="saving || (Boolean(id) && !can('blog:link:update'))">
             <el-radio :value="0">待审核</el-radio>
             <el-radio :value="1">展示中</el-radio>
             <el-radio :value="2">驳回 / 下架</el-radio>

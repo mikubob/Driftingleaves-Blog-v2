@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Locale;
 
 /**
- * 缓存后台统计报表查询结果，按是否历史区间区分 60 秒短缓存与 30 分钟长缓存。
+ * 缓存后台统计报表。缓存表达式用 begin 和 end 生成键，用 historical 选择 60 秒实时缓存或 30 分钟历史缓存。
  */
 @Component
 @RequiredArgsConstructor
@@ -150,6 +150,7 @@ public class AdminStatisticsCache {
     private enum TrendPeriod {
         DAY, MONTH, YEAR;
 
+        /** 根据含首尾两天的查询跨度选择聚合周期。 */
         static TrendPeriod forRange(LocalDate begin, LocalDate end) {
             if (ChronoUnit.DAYS.between(begin, end) <= 366) {
                 return DAY;
@@ -157,10 +158,12 @@ public class AdminStatisticsCache {
             return end.plusDays(1).isBefore(begin.plusYears(3)) ? MONTH : YEAR;
         }
 
+        /** 返回统计查询使用的周期标识。 */
         String value() {
             return name().toLowerCase(Locale.ROOT);
         }
 
+        /** 将日期对齐到所在周期的第一天。 */
         LocalDate start(LocalDate date) {
             return switch (this) {
                 case DAY -> date;
@@ -169,6 +172,7 @@ public class AdminStatisticsCache {
             };
         }
 
+        /** 推进到下一个周期，用于补齐没有访问记录的时间段。 */
         LocalDate next(LocalDate date) {
             return switch (this) {
                 case DAY -> date.plusDays(1);

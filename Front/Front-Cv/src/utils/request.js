@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { reportRequestFailure } from './requestFailure.mjs'
 
+/** HTTP 请求和在线连接共用同一个接口根路径。 */
 export const apiRoot = `${(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')}/api/v1`
 
 /** 匿名访问公开接口，使用 fetch 适配器确保同源和跨域均不带 Cookie，保留 HTTP 错误响应供下方统一处理。 */
@@ -19,12 +20,23 @@ export const http = axios.create({
  * @returns {boolean} 是否符合格式
  */
 export const isText = (value) => typeof value === 'string'
+
+/** 昵称、链接名称和错误提示需要可读文本，空白不能作为有效内容。 */
+const hasText = (value) => isText(value) && value.trim().length > 0
+
 /**
- * 检查字段是否为字符串或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
+ * 按协议的 Unicode 字符上限校验文本，分别处理允许空串和允许 null 的字段。
+ * @param {number} max 最大字符数
+ * @param {{nullable?: boolean, empty?: boolean}} [options] 允许的空值形式
  */
-export const isNullableText = (value) => value === null || isText(value)
+export function textField(max, { nullable = false, empty = false } = {}) {
+  return (value) => {
+    if (value === null) {
+      return nullable
+    }
+    return (empty ? isText(value) : hasText(value)) && Array.from(value).length <= max
+  }
+}
 /**
  * 检查字段是否为网页地址或 null。
  * @param {unknown} value 待校验的字段值
@@ -37,7 +49,9 @@ export const isNullableWebUrl = (value) => value === null || isWebUrl(value)
  * @returns {boolean} 是否符合格式
  */
 export const isId = (value) =>
-  isText(value) && /^[1-9]\d*$/.test(value) && BigInt(value) <= 9223372036854775807n
+  isText(value) &&
+  /^[1-9]\d{0,18}$/.test(value) &&
+  (value.length < 19 || value <= '9223372036854775807')
 /**
  * 检查字段是否为非负十进制整数字符串。
  * @param {unknown} value 待校验的字段值
@@ -50,8 +64,14 @@ export const isCount = (value) => isText(value) && /^(0|[1-9]\d*)$/.test(value)
  * @param {unknown} value 待校验的字段值
  * @returns {boolean} 是否符合格式
  */
-export function isWebUrl(value) {
-  if (!isText(value)) {
+function isWebUrl(value) {
+  if (
+    !isText(value) ||
+    Array.from(value).length > 2048 ||
+    /\p{Cc}/u.test(value) ||
+    !/^https?:\/\//i.test(value) ||
+    /[\s\\]/.test(value)
+  ) {
     return false
   }
 
@@ -71,6 +91,7 @@ export function isWebUrl(value) {
 export function isEmail(value) {
   return (
     isText(value) &&
+    value.length <= 254 &&
     /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(
       value
     )
@@ -83,10 +104,24 @@ export function isEmail(value) {
  * @returns {boolean} 是否符合格式
  */
 export function isSocialUrl(value) {
-  return (
-    isWebUrl(value) ||
-    (isText(value) && value.startsWith('mailto:') && !/[?#]/.test(value) && isEmail(value.slice(7)))
-  )
+  if (isWebUrl(value)) {
+    return true
+  }
+  if (!isText(value) || !value.startsWith('mailto:') || /[?#]/.test(value)) {
+    return false
+  }
+
+  // 邮件客户端会解码地址，编码后的换行、额外收件人和参数也必须拒绝。
+  try {
+    const address = value.slice(7)
+    if (!isEmail(address)) {
+      return false
+    }
+    const email = decodeURIComponent(address)
+    return !/[?#]/.test(email) && isEmail(email)
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -95,7 +130,10 @@ export function isSocialUrl(value) {
  * @returns {boolean} 是否符合格式
  */
 export function isIcon(value) {
-  return value === null || (isText(value) && (/^[\w-]+$/.test(value) || isWebUrl(value)))
+  return (
+    value === null ||
+    (isText(value) && ((value.length <= 2048 && /^[\w-]+$/.test(value)) || isWebUrl(value)))
+  )
 }
 
 /**
@@ -177,18 +215,25 @@ export async function request(path, signal, options = {}) {
     Object.getPrototypeOf(result) !== Object.prototype ||
     Object.keys(result).length === 0
   ) {
-    const error = new Error(`服务器返回异常（HTTP ${status}），请稍后重试。`)
+    const error = Object.assign(new Error(`服务器返回异常（HTTP ${status}），请稍后重试。`), {
+      status
+    })
     throw ok || status >= 500 ? reportRequestFailure(error, path) : error
   }
 
   if (!ok || result.code !== 'OK') {
-    const message = isText(result.msg) ? result.msg : `请求失败（HTTP ${status}）。`
+    const message = hasText(result.msg) ? result.msg : `请求失败（HTTP ${status}）。`
     const error = Object.assign(new Error(message), { status, code: result.code })
     throw status >= 500 || result.code === 'ACCESS_BLOCKED'
       ? reportRequestFailure(error, path)
       : error
   }
-  assertResponse(Object.hasOwn(result, 'data'))
+  assertResponse(
+    isText(result.msg) &&
+      Array.isArray(result.errors) &&
+      result.errors.length === 0 &&
+      Object.hasOwn(result, 'data')
+  )
   return result.data
 }
 
@@ -200,6 +245,9 @@ export async function request(path, signal, options = {}) {
  * @returns {Promise<object[]>} 按页码顺序合并的记录
  */
 export async function getAllPages(path, fields, signal) {
+  // 排序已由服务端完成，校验排序值后仅保留展示字段。
+  const recordFields = { ...fields, sortOrder: Number.isInteger }
+  const keys = Object.keys(fields)
   const records = []
   let page = 1
 
@@ -213,12 +261,18 @@ export async function getAllPages(path, fields, signal) {
         total: isCount,
         totalPages: isCount,
         records: (value) =>
-          Array.isArray(value) && value.every((item) => matchesFields(item, fields))
+          Array.isArray(value) &&
+          value.length <= 100 &&
+          value.every((item) => matchesFields(item, recordFields))
       })
     )
-    records.push(...data.records)
-    // 2. 用整数精确比较总页数，避免把后端的计数字符串转为浮点数。
-    if (BigInt(page) >= BigInt(data.totalPages)) {
+    for (const record of data.records) {
+      records.push(Object.fromEntries(keys.map((key) => [key, record[key]])))
+    }
+    // 2. 页码按数字递增，总页数按十进制字符串的长度和字典序比较。
+    const current = String(page)
+    const total = data.totalPages
+    if (current.length > total.length || (current.length === total.length && current >= total)) {
       return records
     }
     page += 1

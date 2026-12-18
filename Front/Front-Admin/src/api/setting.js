@@ -3,10 +3,11 @@ import { request } from '../utils/request.js'
 /**
  * 查询站点配置。
  * @param {string} key 配置键
+ * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function getSetting(key) {
-  return request(`/admin/configs/${key}`)
+export function getSetting(key, signal) {
+  return request(`/admin/configs/${key}`, { signal })
 }
 
 /**

@@ -1,9 +1,8 @@
 <script setup>
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getArticle, getArticleLike, setArticleLike } from '@/api/article.js'
 import { postComment } from '@/api/discussion.js'
-import { articleView } from '@/utils/presentation.js'
 import { session, can } from '@/stores/session.js'
 import { useResource } from '@/composables/useResource.js'
 import { useDiscussionForm } from '@/composables/useDiscussionForm.js'
@@ -29,16 +28,16 @@ const resource = useResource(() => route.params.slug, async (signal) => {
     articleDescription.value = data.summary || data.title
     recordPage(articlePath(data), data.title, data.articleId)
   }
-  return articleView(data)
+  return data
 })
 const article = computed(() => resource.data)
 const loading = computed(() => resource.loading)
 const articleUnavailable = computed(() => resource.errorStatus === 404)
-const like = useResource([() => article.value?.id, () => session.user?.userId], async (signal) => {
+const like = useResource([() => article.value?.articleId, () => session.user?.userId], async (signal) => {
   if (!article.value || !session.user) {
     return null
   }
-  return (await getArticleLike(article.value.id, signal)).data
+  return (await getArticleLike(article.value.articleId, signal)).data
 })
 const liked = computed(() => like.data?.liked || false)
 const likeReady = computed(() => !!like.data)
@@ -62,7 +61,7 @@ async function toggleLike(event) {
     return
   }
   // 1. 拦截无权限或重复点击，状态未知时只重新查询。
-  if (!can('blog:article:like') || liking.value) {
+  if (!can('blog:article:like') || liking.value || like.loading) {
     return
   }
   if (!likeReady.value) {
@@ -85,10 +84,9 @@ async function toggleLike(event) {
   const shouldLike = !liked.value
   liking.value = true
   try {
-    const { data } = await setArticleLike(article.value.id, shouldLike)
+    const { data } = await setArticleLike(article.value.articleId, shouldLike)
     showLikeBurst.value = shouldLike && data.liked
     like.data = data
-    resource.data = { ...resource.data, likeCount: data.likeCount }
   } catch (error) {
     ElMessage.error(error.message)
   } finally {
@@ -98,10 +96,15 @@ async function toggleLike(event) {
 
 const captcha = ref(null)
 const commentTextareaRef = ref(null)
-const { form: commentForm, errors, contentLength, validateField, validateForm, insertEmoji: insertCommentEmoji, resetForm } = useDiscussionForm(commentTextareaRef)
+const { form: commentForm, errors, contentLength, validateContent, insertEmoji: insertCommentEmoji, resetForm } = useDiscussionForm(commentTextareaRef)
 const replyTarget = ref(null)
 const submitting = ref(false)
 const refresh = ref(0)
+watch(() => session.user?.userId, () => {
+  resetForm()
+  replyTarget.value = null
+  showLikeBurst.value = false
+})
 function startReply(item) {
   replyTarget.value = item
   commentTextareaRef.value?.focus()
@@ -115,13 +118,13 @@ function cancelReply() {
  */
 async function handleSubmitComment() {
   // 1. 校验正文并阻止重复提交。
-  if (submitting.value || !validateForm()) {
+  if (submitting.value || !validateContent()) {
     return
   }
   submitting.value = true
   try {
     const body = { content: commentForm.value.content.trim(), parentId: replyTarget.value?.id || null }
-    const result = await postComment(article.value.id, body, captcha.value.getValue())
+    const result = await postComment(article.value.articleId, body, captcha.value.getValue())
     // 2. 提交成功后才清空输入和回复目标。
     resetForm()
     replyTarget.value = null
@@ -173,11 +176,10 @@ function updateReadingProgress() {
     readingProgress.value = Math.min(100, Math.max(0, (window.scrollY - start) / Math.max(1, end - start) * 100))
   })
 }
-watch(() => article.value?.markdownContent, async () => {
-  await nextTick()
+watch(() => article.value?.markdownContent, () => {
   onContentRendered()
   updateReadingProgress()
-})
+}, { flush: 'post' })
 onMounted(() => {
   window.addEventListener('scroll', updateReadingProgress, { passive: true })
   window.addEventListener('resize', updateReadingProgress)
@@ -250,11 +252,15 @@ onUnmounted(() => {
                   />
                 </span>
               </button>
-              <RollingNumber class="like-count" :value="article.likeCount ?? 0" />
+              <RollingNumber class="like-count" :value="like.data?.likeCount ?? article.likeCount" />
               <button type="button" class="action-icon" @click="copyLink" title="复制链接">
                 <i class="iconfont icon-zhuanfa" />
               </button>
             </div>
+            <p v-if="like.error" role="alert">
+              {{ like.error }}
+              <button type="button" @click="like.reload">重试</button>
+            </p>
             <!-- 上下篇 -->
             <div v-if="article.prevArticle || article.nextArticle" class="article-nav">
               <router-link
@@ -280,7 +286,7 @@ onUnmounted(() => {
           <div v-if="article.relatedArticles?.length" class="related-card">
             <h3 class="section-title">相关文章</h3>
             <ul class="related-list">
-              <li v-for="r in article.relatedArticles" :key="r.id">
+              <li v-for="r in article.relatedArticles" :key="r.articleId">
                 <router-link :to="`/articles/${r.slug}`">{{
                   r.title
                 }}</router-link>
@@ -317,7 +323,7 @@ onUnmounted(() => {
                     { 'form-textarea-error': errors.content }
                   ]"
                   rows="4"
-                  @blur="validateField('content')"
+                  @blur="validateContent"
                 />
                 <p v-if="errors.content" class="error-text">{{ errors.content }}</p>
                 <div class="char-counter-line" :class="{ 'over-limit': contentLength > 2000 }">
@@ -344,7 +350,7 @@ onUnmounted(() => {
             <DiscussionList
               :key="refresh"
               kind="comments"
-              :article-id="article.id"
+              :article-id="article.articleId"
               :article-author-id="article.author.userId"
               :allow-reply="article.allowComment === 1 && !submitting"
               @reply="startReply"

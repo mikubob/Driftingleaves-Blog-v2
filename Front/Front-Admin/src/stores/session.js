@@ -1,12 +1,13 @@
 import * as authApi from '../api/auth.js'
 import { reactive } from 'vue'
+import { reportRequestFailure } from '../utils/requestFailure.mjs'
 import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
 import { reloadSessionPage, syncSession } from '../utils/sessionSync.mjs'
 
 /** 当前账号、权限和菜单在服务端核验完成后一起生效。 */
 export const session = reactive({
   user: null,
-  capabilities: { roleCodes: [], permissionCodes: [], dataScopes: {} },
+  capabilities: { permissionCodes: [], dataScopes: {} },
   menus: [],
   ready: false,
 })
@@ -15,15 +16,16 @@ export const session = reactive({
  * 清除当前页面的登录信息和权限。
  * @returns {void}
  */
-export function clearSession() {
+function clearSession() {
   invalidateSessionRequests()
   session.user = null
-  session.capabilities = { roleCodes: [], permissionCodes: [], dataScopes: {} }
+  session.capabilities = { permissionCodes: [], dataScopes: {} }
   session.menus = []
   session.ready = false
 }
 
-const notifySessionChange = syncSession('admin', recheckSession)
+const { notify: notifySessionChange, close: closeSessionChannel } = syncSession('admin', recheckSession)
+export { closeSessionChannel }
 bindSessionState(() => session.ready ? session.user?.userId : null, clearSession, recheckSession)
 
 /**
@@ -61,7 +63,7 @@ export async function acceptSession(data) {
   // 2. 使旧请求失效并通知其他标签页重新核验。
   invalidateSessionRequests()
   notifySessionChange()
-  await loadSession()
+  await loadSession({ loginUserId: data.user.userId })
 }
 
 /**
@@ -71,20 +73,23 @@ export async function acceptSession(data) {
 export async function restoreSession() {
   try {
     await loadSession({ fatalFailure: true })
-  } catch {
-    // 未登录时继续启动，初始化阶段的网络和服务错误由请求层报告为全局异常。
+  } catch (error) {
+    // 只有未登录才能正常进入登录页。资料损坏或权限读取失败需明确显示原因。
+    if (error.status !== 401 || error.code !== 'UNAUTHENTICATED') {
+      reportRequestFailure(error, { fatal: true })
+    }
   }
 }
 
 /**
  * 登录和刷新共用同一套服务端核验。
- * @param {Object} [options] 初始化失败时是否显示全局错误页
+ * @param {Object} [options] 登录时核验刚取得的账号 ID
  * @returns {Promise<void>}
  */
-async function loadSession({ fatalFailure = false } = {}) {
+async function loadSession({ fatalFailure = false, loginUserId = null } = {}) {
   try {
     // 1. 先从服务端取得当前账号，避免使用浏览器遗留身份。
-    const me = await authApi.getCurrentUser({ expectedUserId: null, fatalFailure })
+    const me = await authApi.getCurrentUser({ expectedUserId: loginUserId, fatalFailure })
     const expectedUserId = me.data?.userId
     if (!isId(expectedUserId)) {
       throw new Error('服务器返回的账号资料无效。')
@@ -107,7 +112,8 @@ async function loadSession({ fatalFailure = false } = {}) {
       throw new Error('当前账号没有进入管理后台的权限。')
     }
     session.user = me.data
-    session.capabilities = capabilities.data
+    const { permissionCodes, dataScopes } = capabilities.data
+    session.capabilities = { permissionCodes, dataScopes }
     session.menus = menus.data
     session.ready = true
   } catch (error) {
@@ -130,6 +136,14 @@ export async function logout() {
  * @returns {void}
  */
 function recheckSession() {
-  invalidateSessionRequests()
+  // 跨页切号会触发重载，只保留一次性提示，不保存账号或操作内容。
+  if (session.ready) {
+    try {
+      window.sessionStorage.setItem('dl-admin-account-changed', '1')
+    } catch {
+      // 存储被禁用时仍须中止旧会话。
+    }
+  }
+  clearSession()
   reloadSessionPage()
 }

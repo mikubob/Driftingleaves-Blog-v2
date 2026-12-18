@@ -5,7 +5,7 @@ import { imagePreviewSource } from '../src/utils/imagePreviewSource.mjs'
 test('保留图片外链和站内路径，忽略图标键及不支持的协议', () => {
   assert.equal(imagePreviewSource(' https://example.test/cover.webp '), 'https://example.test/cover.webp')
   assert.equal(imagePreviewSource('/images/logo.png'), '/images/logo.png')
-  assert.equal(imagePreviewSource('/images/logo.png', false), '')
+  assert.equal(imagePreviewSource('//example.test/logo.png'), '')
   assert.equal(imagePreviewSource('github'), '')
   assert.equal(imagePreviewSource('javascript:alert(1)'), '')
   assert.equal(imagePreviewSource('   '), '')
@@ -21,7 +21,7 @@ test('文章和音乐附件使用后台鉴权地址', () => {
     '/api/v1/admin/files/123/content',
   )
   assert.equal(
-    imagePreviewSource('/api/v1/admin/files/123/content', false),
+    imagePreviewSource('/api/v1/admin/files/123/content'),
     '/api/v1/admin/files/123/content',
   )
 })

@@ -13,11 +13,7 @@ defineProps({
   },
   label: {
     type: String,
-    default: ''
-  },
-  ariaLabel: {
-    type: String,
-    default: ''
+    required: true
   }
 })
 
@@ -35,7 +31,6 @@ function onChange(event) {
       class="drawn-checkbox__input"
       :checked="modelValue"
       :disabled="disabled"
-      :aria-label="ariaLabel || label || undefined"
       @change="onChange"
     />
     <span class="drawn-checkbox__box" aria-hidden="true">
@@ -52,7 +47,7 @@ function onChange(event) {
       </svg>
     </span>
     <span class="drawn-checkbox__label">
-      <slot>{{ label }}</slot>
+      {{ label }}
     </span>
   </label>
 </template>

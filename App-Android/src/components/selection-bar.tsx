@@ -39,7 +39,6 @@ export type SelectionAction = {
 type SelectionBarProps = {
   selectedCount: number;
   allVisibleSelected: boolean;
-  maxSelection?: number;
   busy?: boolean;
   onToggleSelectAll: () => void;
   onClear: () => void;
@@ -84,7 +83,6 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
 export function SelectionBar({
   selectedCount,
   allVisibleSelected,
-  maxSelection = 100,
   busy = false,
   onToggleSelectAll,
   onClear,
@@ -93,6 +91,7 @@ export function SelectionBar({
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();
   const symbolBox = Platform.OS === 'ios' ? 20 : Math.ceil(20 * Math.max(1, fontScale));
+  const maxSelection = 100;
   const overLimit = selectedCount > maxSelection;
   const actionColors = {
     primary: { text: colors.text, border: colors.controlBorder, background: colors.surface },

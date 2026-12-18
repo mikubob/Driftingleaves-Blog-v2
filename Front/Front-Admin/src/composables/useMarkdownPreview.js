@@ -1,3 +1,4 @@
+import { apiRoot } from '../utils/request.js'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { config } from 'md-editor-v3'
 import highlighter from 'highlight.js/lib/common'
@@ -156,7 +157,7 @@ export function useMarkdownRendering(source, mapUrl, loadImage, resetKey = null)
         element.setAttribute('rel', 'nofollow noopener noreferrer')
         continue
       }
-      if (!loadImage || !value.startsWith('/api/v1/admin/')) {
+      if (!loadImage || !value.startsWith(apiRoot + '/admin/')) {
         element.setAttribute('src', value)
         continue
       }

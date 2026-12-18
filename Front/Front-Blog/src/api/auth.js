@@ -73,21 +73,23 @@ export function getOAuthProviders(signal) {
  * 获取第三方登录或绑定的授权地址。
  * @param {string} source 第三方平台标识
  * @param {string} operation 登录或绑定操作
+ * @param {AbortSignal} [signal] 关闭授权窗口时取消请求
  * @returns {Promise<object>} 业务数据和可空的版本号
  */
-export function authorizeOAuth(source, operation) {
+export function authorizeOAuth(source, operation, signal) {
   return request(`/blog/auth/oauth/${encodeURIComponent(source)}/authorize`, {
-    method: 'POST', body: { operation },
+    method: 'POST', body: { operation }, signal,
   })
 }
 
 /**
  * 兑换第三方登录或绑定票据。
  * @param {string} ticket 一次性票据
+ * @param {AbortSignal} [signal] 结束授权流程时取消请求
  * @returns {Promise<object>} 业务数据和可空的版本号
  */
-export function exchangeOAuthTicket(ticket) {
-  return request('/blog/auth/oauth/exchange', { method: 'POST', body: { ticket } })
+export function exchangeOAuthTicket(ticket, signal) {
+  return request('/blog/auth/oauth/exchange', { method: 'POST', body: { ticket }, signal })
 }
 
 /**

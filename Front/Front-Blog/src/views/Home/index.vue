@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
+import { defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isId } from '@/utils/request.js'
 import { getAuthor } from '@/api/taxonomy.js'
@@ -28,6 +28,7 @@ const { searchKeyword, listing, articles, changePage } = useArticleList(6, async
       throw new Error('作者地址无效')
     }
     const { data } = await getAuthor(route.params.userId, signal)
+    signal.throwIfAborted()
     filters.authorId = data.userId
     articleTitle.value = data.nickname + '的文章'
     articleMeta.value = data.intro || ''
@@ -43,7 +44,6 @@ const { searchKeyword, listing, articles, changePage } = useArticleList(6, async
 
   return filters
 })
-const total = computed(() => listing.data?.total || '0')
 const keyword = ref(searchKeyword.value)
 
 watch(searchKeyword, (search) => {
@@ -94,7 +94,7 @@ function clearSearch() {
             搜索:
             <strong>{{ searchKeyword }}</strong>
           </span>
-          <span class="search-count">{{ total }} 篇结果</span>
+          <span v-if="listing.data" class="search-count">{{ listing.data.total }} 篇结果</span>
           <button type="button" class="clear-search" @click="clearSearch">清除搜索</button>
         </div>
         <p v-if="listing.error" role="alert">

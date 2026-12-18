@@ -43,22 +43,20 @@ export async function prepareBatch(resource, idKey, rows, needsRevision = true, 
 }
 
 /**
- * 编辑保存后同步单条记录状态：优先复用更新响应中的最新版本，缺失时重新读取详情版本。
+ * 只使用资料保存响应中的版本更新状态，避免重新取版本后覆盖他人的修改。
  * @param {string} resource 资源接口路径
- * @param {string} idKey 主键字段名
- * @param {string} id 记录ID
- * @param {string|null} savedRevision 保存后返回的版本
- * @param {string} [path] 状态接口后缀
- * @param {Object} [body] 提交字段
+ * @param {string} id 记录 ID
+ * @param {string} revision 资料保存后的版本
+ * @param {string} path 状态接口后缀
+ * @param {Object} [body] 状态字段
  * @returns {Promise<Object>} 状态更新响应
  */
-export async function syncRowStatus(resource, idKey, id, savedRevision, path = 'batch-status', body = {}) {
-  const hasRevision = typeof savedRevision === 'string' && /^"[0-9a-f]{64}"$/.test(savedRevision)
-  const payload = hasRevision
-    ? { items: [{ id, revision: savedRevision }] }
-    : await prepareBatch(resource, idKey, [{ [idKey]: id }])
+export async function syncRowStatus(resource, id, revision, path, body = {}) {
+  if (!isId(id) || typeof revision !== 'string' || !/^"[0-9a-f]{64}"$/.test(revision)) {
+    throw new Error('资料已保存，但未取得有效版本。请重新加载详情，确认后再修改状态。')
+  }
   return request(`${resource}/${path}`, {
     method: 'PUT',
-    body: { ...payload, ...body },
+    body: { ...body, items: [{ id, revision }] }
   })
 }

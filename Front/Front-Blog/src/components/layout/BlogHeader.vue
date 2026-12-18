@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { logout, session } from '@/stores/session.js'
 import { useBlogStore, useThemeStore } from '@/stores'
@@ -60,6 +60,7 @@ const lyricLoading = ref(false)
 const lyricError = ref('')
 const playbackTime = ref(0)
 let lyricController
+let playVersion = 0
 
 const currentTrack = computed(() => blogStore.musics[musicIndex.value] || null)
 const currentLyric = computed(() => {
@@ -70,7 +71,7 @@ const currentLyric = computed(() => {
 })
 
 function trackDetails(track) {
-  return [track.artist, track.album].filter(Boolean).join(' · ')
+  return [track.artist, track.album?.trim()].filter(Boolean).join(' · ')
 }
 
 function onAudioTimeUpdate(event) {
@@ -113,14 +114,14 @@ async function loadCurrentLyrics() {
   }
 }
 
-watch([() => currentTrack.value?.id, musicListVisible], ([, visible], [, prevVisible]) => {
+watch([() => currentTrack.value?.musicId, musicListVisible], ([, visible], [, prevVisible]) => {
   // 仅在展开面板时同步当前播放进度，避免切歌时读到上一首歌尚未重置的 currentTime。
   if (visible && !prevVisible && audioRef.value) {
     playbackTime.value = audioRef.value.currentTime
   }
   loadCurrentLyrics()
 })
-onUnmounted(() => lyricController?.abort())
+
 let headerResizeObserver = null
 let headerLayoutFrame = 0
 
@@ -155,7 +156,7 @@ const syncHeaderLayout = () => {
 
 /** 合并同帧多次尺寸变化通知，避免重复触发布局重算。 */
 const scheduleHeaderLayout = () => {
-  if (headerLayoutFrame) {
+  if (headerLayoutFrame || !headerInnerRef.value) {
     return
   }
   headerLayoutFrame = requestAnimationFrame(() => {
@@ -174,6 +175,7 @@ const togglePlay = async () => {
     return
   }
   if (!audio.paused && !audio.error) {
+    playVersion += 1
     audio.pause()
     return
   }
@@ -182,17 +184,21 @@ const togglePlay = async () => {
 
 /** 播放当前音频，媒体加载错误由 error 事件统一提示。 */
 async function playAudio(audio) {
+  if (audio !== audioRef.value) {
+    return
+  }
+  const version = ++playVersion
   if (audio.error) {
     audio.load()
   }
   playbackState.value = 'buffering'
   try {
     await audio.play()
-    if (!audio.paused) {
+    if (version === playVersion && !audio.paused) {
       playbackState.value = 'playing'
     }
   } catch (failure) {
-    if (failure.name === 'AbortError' || audio.error || audio !== audioRef.value) {
+    if (version !== playVersion || failure.name === 'AbortError' || audio.error || audio !== audioRef.value) {
       return
     }
     playbackState.value = 'paused'
@@ -243,7 +249,12 @@ const playTrack = (index) => {
 
   // Vue 更新 src 后浏览器会自动加载新曲目。
   musicIndex.value = index
-  nextTick(() => playAudio(audio))
+  const version = ++playVersion
+  nextTick(() => {
+    if (version === playVersion) {
+      void playAudio(audio)
+    }
+  })
 }
 
 const nextTrack = () => {
@@ -267,7 +278,7 @@ const readingLinks = [
   { label: '关于', to: '/about', icon: 'icon-guanyu' },
 ]
 const exploreLinks = computed(() => [
-  { label: '主页', href: 'https://driftingleaves.xyz/', icon: 'icon-zhuye' },
+  { label: '主页', href: blogStore.personalInfo.website, icon: 'icon-zhuye' },
   { label: '友链', to: '/links', icon: 'icon-lianjie' },
   { label: '留言', to: '/message', icon: 'icon-liuyan' },
   { label: '开往', href: 'https://www.travellings.cn/go.html', icon: 'icon-subway' },
@@ -356,6 +367,9 @@ function closePopoverOnOutsideClick(event) {
  * @returns {Promise<void>}
  */
 async function signOut() {
+  if (signingOut.value) {
+    return
+  }
   signingOut.value = true
   try {
     await logout()
@@ -390,7 +404,7 @@ watch(compactNav, (compact) => {
   }
 })
 
-watch(currentTrack, () => nextTick(scheduleHeaderLayout))
+watch(currentTrack, scheduleHeaderLayout, { flush: 'post' })
 
 onMounted(() => {
   document.addEventListener('keydown', closeHoveredExplore)
@@ -409,7 +423,16 @@ onMounted(() => {
   }
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  // 在模板引用清空前停止播放、释放媒体连接，并使切歌和播放回调失效。
+  playVersion += 1
+  lyricController?.abort()
+  const audio = audioRef.value
+  if (audio) {
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+  }
   window.removeEventListener('scroll', handleScroll)
   window.removeEventListener('resize', scheduleHeaderLayout)
   cancelExploreClose()
@@ -524,7 +547,7 @@ onUnmounted(() => {
           </button>
           <audio
             ref="audioRef"
-            :src="currentTrack.musicUrl"
+            :src="currentTrack.audioUrl"
             :preload="audioPreload"
             @loadstart="syncPlaybackState"
             @waiting="syncPlaybackState"
@@ -576,7 +599,7 @@ onUnmounted(() => {
               <ul class="music-panel-list">
                 <li
                   v-for="(m, idx) in blogStore.musics"
-                  :key="m.id"
+                  :key="m.musicId"
                 >
                   <button
                     type="button"
@@ -587,11 +610,11 @@ onUnmounted(() => {
                     @click="playTrack(idx)"
                   >
                     <img
-                      v-if="m.coverImage && !failedCovers.has(m.coverImage)"
-                      :src="m.coverImage"
+                      v-if="m.coverUrl && !failedCovers.has(m.coverUrl)"
+                      :src="m.coverUrl"
                       alt=""
                       class="music-panel-cover"
-                      @error="failedCovers.add(m.coverImage)"
+                      @error="failedCovers.add(m.coverUrl)"
                     />
                     <i v-else class="music-panel-cover iconfont icon-yinle" aria-hidden="true" />
                     <span class="music-panel-info">

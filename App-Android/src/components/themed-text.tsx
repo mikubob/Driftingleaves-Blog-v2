@@ -4,7 +4,7 @@ import { Fonts, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 export type ThemedTextProps = TextProps & {
-  type?: 'default' | 'title' | 'heading' | 'small' | 'smallBold' | 'caption' | 'subtitle' | 'link' | 'linkPrimary' | 'code';
+  type?: 'default' | 'title' | 'heading' | 'small' | 'smallBold' | 'caption' | 'subtitle' | 'code';
   themeColor?: ThemeColor;
 };
 
@@ -53,15 +53,6 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: '700',
     letterSpacing: -0.4,
-  },
-  link: {
-    lineHeight: 24,
-    fontSize: 14,
-  },
-  linkPrimary: {
-    lineHeight: 24,
-    fontSize: 14,
-    fontWeight: '600',
   },
   code: {
     fontFamily: Fonts.mono,

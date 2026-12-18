@@ -17,7 +17,9 @@ const RIPPLE_EXCLUDE_SELECTOR = '.action-icon, .el-switch, .hot-item, a.article-
  * @returns {void}
  */
 function spawnRipple(target, event) {
-  if (target.matches(RIPPLE_EXCLUDE_SELECTOR)) return
+  if (target.matches(RIPPLE_EXCLUDE_SELECTOR)) {
+    return
+  }
 
   const style = window.getComputedStyle(target)
   if (style.position === 'static') {
@@ -25,7 +27,9 @@ function spawnRipple(target, event) {
   }
 
   const rect = target.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
+  if (!rect.width || !rect.height) {
+    return
+  }
 
   let layer = target.querySelector(':scope > .dl-ripple-layer')
   if (!layer) {
@@ -70,7 +74,9 @@ function spawnRipple(target, event) {
  * @returns {void}
  */
 function triggerRebound(target) {
-  if (!target.classList.contains('is-pressing')) return
+  if (!target.classList.contains('is-pressing')) {
+    return
+  }
   target.classList.remove('is-pressing')
   target.classList.remove('is-rebounding')
   void target.offsetWidth
@@ -89,7 +95,9 @@ function triggerRebound(target) {
  */
 function triggerSwitchStretch(switchEl) {
   const action = switchEl.querySelector('.el-switch__action')
-  if (!action) return
+  if (!action) {
+    return
+  }
   action.classList.remove('is-stretching')
   void action.offsetWidth
   action.classList.add('is-stretching')
@@ -102,21 +110,30 @@ function triggerSwitchStretch(switchEl) {
 
 /**
  * 安装博客端全局交互动效监听器。
- * @returns {void}
+ * @returns {Function} 应用卸载时取消按压并移除全局监听
  */
 export function installBlogMotion() {
+  const controller = new AbortController()
+  const { signal } = controller
   let activeTarget = null
 
   const cancelPress = () => {
-    if (!activeTarget) return
+    if (!activeTarget) {
+      return
+    }
+    activeTarget.removeEventListener('pointerleave', cancelPress)
     activeTarget.classList.remove('is-pressing')
     activeTarget = null
   }
 
   document.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.pointerType === 'mouse') return
+    if (event.button !== 0 && event.pointerType === 'mouse') {
+      return
+    }
     const target = event.target?.closest?.(PRESS_SELECTOR)
-    if (!target) return
+    if (!target) {
+      return
+    }
 
     cancelPress()
     activeTarget = target
@@ -124,22 +141,30 @@ export function installBlogMotion() {
     target.classList.add('is-pressing')
     target.addEventListener('pointerleave', cancelPress, { once: true })
     spawnRipple(target, event)
-  })
+  }, { signal })
 
   document.addEventListener('pointerup', () => {
-    if (!activeTarget) return
+    if (!activeTarget) {
+      return
+    }
     const target = activeTarget
+    target.removeEventListener('pointerleave', cancelPress)
     activeTarget = null
     triggerRebound(target)
-  })
+  }, { signal })
 
-  document.addEventListener('pointercancel', cancelPress)
-  window.addEventListener('blur', cancelPress)
+  document.addEventListener('pointercancel', cancelPress, { signal })
+  window.addEventListener('blur', cancelPress, { signal })
 
   document.addEventListener('click', (event) => {
     const switchEl = event.target?.closest?.('.el-switch:not(.is-disabled)')
     if (switchEl) {
       triggerSwitchStretch(switchEl)
     }
-  })
+  }, { signal })
+
+  return () => {
+    cancelPress()
+    controller.abort()
+  }
 }

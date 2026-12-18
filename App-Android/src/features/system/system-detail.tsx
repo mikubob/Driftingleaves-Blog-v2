@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 
 
 import {
-  readSystemDetail, readSystemDictionary, submitSystemBatch, systemRequest,
+  readSystemDetail, readSystemDictionary, submitSystemStatus, systemRequest,
   type OperationLogType, type SystemMenu, type SystemRecord, type SystemResource,
 } from '@/api/system';
 import { AdminBadge } from '@/components/admin-badge';
@@ -184,9 +184,9 @@ export function SystemEditor({
         setCurrentRevision(saved.revision);
       }
 
-      // 2. 编辑模式下若启用/禁用状态发生变化，按最新版本号同步提交状态变更。
+      // 2. 编辑模式下若启用/禁用状态发生变化，沿用本次保存返回的版本。
       if (!creating && id && values.status && values.status !== savedStatus) {
-        await submitSystemBatch(generation, resource, [id], values.status === '1' ? 'enable' : 'disable');
+        await submitSystemStatus(generation, resource, [{ id, revision: saved.revision }], values.status === '1');
         setSavedStatus(values.status);
       }
 
@@ -225,7 +225,7 @@ export function SystemEditor({
       )}
       <Actions>
         <ActionButton label="保存" onPress={save} loading={action.busy} />
-        {action.feedback?.failed && reload && (
+        {action.failed && reload && (
           <ActionButton label="重新读取详情" variant="secondary" onPress={reload} disabled={action.busy} />
         )}
       </Actions>

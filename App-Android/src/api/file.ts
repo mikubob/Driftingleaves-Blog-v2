@@ -15,7 +15,6 @@ export type AudioMetadata = {
 };
 
 export type FileItem = {
-  audioMetadata?: AudioMetadata | null;
   fileId: string;
   uploaderId: string;
   originalName: string;
@@ -40,8 +39,6 @@ export type FilePage = {
 export type PickedAdminFile = {
   uri: string;
   name: string;
-  mimeType: string | null;
-  sizeBytes: string | null;
 };
 
 export type DownloadedAdminFile = {
@@ -105,10 +102,9 @@ function isValidFile(value: unknown): value is FileItem {
   const row = value as Partial<FileItem>;
   return (
     isValidId(row.fileId) &&
-    (row.audioMetadata == null || isAudioMetadata(row.audioMetadata, row.fileId)) &&
     typeof row.originalName === 'string' &&
     typeof row.mimeType === 'string' &&
-    typeof row.sizeBytes === 'string'
+    typeof row.sizeBytes === 'string' && /^\d+$/.test(row.sizeBytes)
   );
 }
 
@@ -199,7 +195,8 @@ export async function downloadAdminFile(generation: string, fileId: string): Pro
   }
   const raw = await nativeSession().downloadAdminFile(apiBaseUrl, generation, fileId);
   const { data } = parseReply<DownloadedAdminFile>(raw);
-  if (!data || typeof data.localUri !== 'string' || typeof data.mimeType !== 'string') {
+  if (!data || typeof data.localUri !== 'string' || typeof data.mimeType !== 'string' ||
+      typeof data.sizeBytes !== 'string' || !/^\d+$/.test(data.sizeBytes)) {
     throw new SessionError('INVALID_RESPONSE');
   }
   return data;
@@ -229,13 +226,21 @@ export async function batchDeleteFiles(
   return data.results;
 }
 
-/** 格式化文件字节数，便于界面展示。 */
-export function formatFileSize(bytesText: string | number | null | undefined): string {
-  const value = typeof bytesText === 'number' ? bytesText : Number(bytesText ?? 0);
-  if (!Number.isFinite(value) || value < 0) return '0 B';
-  if (value < 1024) return `${Math.round(value)} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+/** 以整数计算四舍五入后的 KB 或 MB，避免大字节数丢失精度。 */
+export function formatFileSize(bytesText: string): string {
+  if (typeof bytesText !== 'string' || !/^\d+$/.test(bytesText)) {
+    return '—';
+  }
+  const bytes = BigInt(bytesText);
+  if (bytes < 1024n) {
+    return bytes + ' B';
+  }
+  const useKB = bytes < 1024n * 1024n;
+  const unit = useKB ? 1024n : 1024n * 1024n;
+  const scale = useKB ? 10n : 100n;
+  const rounded = (bytes * scale + unit / 2n) / unit;
+  const fraction = String(rounded % scale).padStart(useKB ? 1 : 2, '0');
+  return String(rounded / scale) + '.' + fraction + (useKB ? ' KB' : ' MB');
 }
 
 /** 将图片保存到系统相册（Pictures/DriftingLeaves）。 */

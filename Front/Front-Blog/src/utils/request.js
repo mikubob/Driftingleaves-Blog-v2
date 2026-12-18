@@ -54,7 +54,8 @@ export function isId(value) {
  * @returns {boolean} 是否允许访问
  */
 export function isWebUrl(value) {
-  if (typeof value !== 'string') {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)
+    || /\p{Cc}/u.test(value) || [...value].length > 2048) {
     return false
   }
   try {
@@ -75,9 +76,13 @@ const musicAttachment = /^\/api\/v1\/blog\/music\/files\/[1-9]\d*\/content$/
  * @returns {void}
  */
 function validateFields(value, key = '') {
-  if (key === 'fileUrls' && (!value || typeof value !== 'object' || Array.isArray(value)
-    || !Object.values(value).every(url => isWebUrl(url) && url.startsWith('https://')))) {
-    throw new Error('文章附件地址无效。')
+  if (key === 'fileUrls') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || !Object.values(value).every(url => isWebUrl(url) && url.startsWith('https://'))) {
+      throw new Error('文章附件地址无效。')
+    }
+    // 映射的键是原始链接，不作为模型字段递归检查。
+    return
   }
   if (key === 'captchaId' && isCaptchaId(value)) {
     return
@@ -102,10 +107,6 @@ function validateFields(value, key = '') {
   if (typeof value === 'object') {
     for (const [field, child] of Object.entries(value)) {
       validateFields(child, field)
-      if (typeof child === 'string' && ((field === 'coverUrl' && publicAttachment.test(child))
-        || (['coverUrl', 'audioUrl', 'lyricUrl'].includes(field) && musicAttachment.test(child)))) {
-        value[field] = `${apiRoot}${child.slice('/api/v1'.length)}`
-      }
     }
   }
 }
@@ -113,7 +114,10 @@ function validateFields(value, key = '') {
 const text = (value) => typeof value === 'string'
 const nullableText = (value) => value === null || text(value)
 const count = (value) => text(value) && /^\d+$/.test(value)
-const time = (value) => text(value) && /Z$/.test(value) && !Number.isNaN(Date.parse(value))
+const time = (value) => text(value) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+  && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value
+const startDate = (value) => value === null || (text(value) && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
+  && time(value + 'T00:00:00.000Z'))
 const flag = (value) => value === 0 || value === 1
 const slug = (value) => text(value) && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(value)
 
@@ -131,7 +135,9 @@ function model(value, fields) {
 const author = (value) => model(value, { userId: isId, nickname: text, avatar: nullableText })
 const category = (value) => model(value, { categoryId: isId, categoryName: text, slug })
 const tag = (value) => model(value, { tagId: isId, tagName: text, slug })
-const categoryWithCount = (value) => category(value) && count(value.articleCount)
+const authorProfile = (value) => author(value) && count(value.articleCount)
+  && nullableText(value.intro) && time(value.lastPublishTime)
+const categoryWithCount = (value) => category(value) && count(value.articleCount) && nullableText(value.description)
 const tagWithCount = (value) => tag(value) && count(value.articleCount)
 const navigation = (value) => model(value, { articleId: isId, title: text, slug })
 const article = (value) => model(value, {
@@ -167,9 +173,14 @@ const comment = (value) => model(value, {
   location: nullableText, userAgentOs: nullableText, userAgentBrowser: nullableText,
   status: (item) => [0, 1, 2].includes(item),
 })
+const activityTarget = (value) => model(value, {
+  parentId: (id) => id === null || isId(id),
+  rootParentId: (id) => id === null || isId(id),
+  page: (page) => page === null || (Number.isInteger(page) && page > 0),
+})
 const discussionDetails = (value) => model(value, {
-  siteAuthor: (item) => item === undefined || typeof item === 'boolean',
-  siteAdmin: (item) => item === undefined || typeof item === 'boolean',
+  siteAuthor: (item) => typeof item === 'boolean',
+  siteAdmin: (item) => typeof item === 'boolean',
   replyable: (item) => typeof item === 'boolean',
   replyTarget: (item) => item === null || model(item, { nickname: nullableText, content: text }),
 })
@@ -192,23 +203,28 @@ function validateData(path, data, method) {
     '/blog/articles': article,
     '/blog/categories': categoryWithCount,
     '/blog/tags': tagWithCount,
-    '/blog/authors': (item) => author(item) && count(item.articleCount),
+    '/blog/authors': authorProfile,
     '/blog/archives': (item) => model(item, { month: (month) => /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month), articleCount: count }),
     '/blog/links': (item) => model(item, { linkId: isId, linkName: text, url: isWebUrl, avatar: nullableText, description: nullableText }),
     '/blog/music': (item) => model(item, {
-      musicId: isId, title: text, artist: nullableText, audioUrl: text, lyricUrl: nullableText,
+      musicId: isId, title: text, artist: nullableText,
+      album: nullableText, coverUrl: nullableText, audioUrl: text, lyricUrl: nullableText,
       lyricType: (type) => type === null || ['lrc', 'txt', 'json'].includes(type),
     }) && (item.lyricUrl === null) === (item.lyricType === null),
     '/blog/messages': (item) => message(item) && count(item.replyCount) && discussionDetails(item),
-    '/blog/me/messages': message,
-    '/blog/me/comments': comment,
+    '/blog/me/messages': (item) => message(item) && activityTarget(item) && flag(item.notifyReply)
+      && (item.editedAt === null || time(item.editedAt)),
+    '/blog/me/comments': (item) => comment(item) && activityTarget(item)
+      && nullableText(item.articleTitle) && (item.articleSlug === null || slug(item.articleSlug)),
     '/blog/me/liked-articles': (item) => model(item, { article, likedAt: time }),
   }
   if (read && (pageModels[route] || /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route))) {
     const itemCheck = pageModels[route] || ((item) => comment(item)
       && count(item.replyCount) && (item.author === null || author(item.author)) && discussionDetails(item))
     check = (value) => model(value, {
-      page: Number.isInteger, pageSize: Number.isInteger, total: count, totalPages: count,
+      page: (page) => Number.isInteger(page) && page >= 1 && page <= 100000,
+      pageSize: (size) => Number.isInteger(size) && size >= 1 && size <= 100,
+      total: count, totalPages: count,
       records: (items) => Array.isArray(items) && items.every(itemCheck),
     })
   } else if (read && /^\/blog\/articles\/[^/]+$/.test(route)) {
@@ -226,7 +242,7 @@ function validateData(path, data, method) {
   } else if (read && route.startsWith('/blog/tags/')) {
     check = tagWithCount
   } else if (read && route.startsWith('/blog/authors/')) {
-    check = (value) => author(value) && count(value.articleCount)
+    check = authorProfile
   } else if (route === '/blog/me' || route === '/blog/me/profile' || route === '/blog/auth/register') {
     check = me
   } else if (route === '/blog/auth/login' || route === '/blog/auth/email-login') {
@@ -234,24 +250,27 @@ function validateData(path, data, method) {
   } else if (read && route === '/blog/auth/oauth/providers') {
     check = (value) => Array.isArray(value) && value.every((item) => model(item, { source: text, displayName: text }))
   } else if (read && route === '/blog/me/oauth-bindings') {
-    check = (value) => Array.isArray(value) && value.every((item) => model(item, { source: text, createTime: text }))
+    check = (value) => Array.isArray(value) && value.every((item) => model(item, { source: text, createTime: time }))
   } else if (route === '/blog/auth/oauth/exchange') {
     check = (value) => model(value, { operation: (item) => item === 'LOGIN', session })
-      || model(value, { operation: (item) => item === 'BIND', binding: (item) => model(item, { source: text, createTime: text }) })
+      || model(value, { operation: (item) => item === 'BIND', binding: (item) => model(item, { source: text, createTime: time }) })
   } else if (route.endsWith('/authorize')) {
-    check = (value) => model(value, { authorizationUrl: text })
+    check = (value) => model(value, {
+      authorizationUrl: text, expiresIn: (seconds) => Number.isInteger(seconds) && seconds > 0,
+    })
   } else if (route === '/blog/me/capabilities') {
     check = (value) => model(value, { permissionCodes: (items) => Array.isArray(items) && items.every(text) })
   } else if (route === '/blog/me/rss-subscription' || route === '/blog/me/rss-subscription/confirm') {
-    check = (value) => value === null || subscription(value)
+    // 只有查询允许尚无订阅，提交与确认必须拿到实际订阅记录。
+    if (method === 'DELETE') {
+      check = (value) => value === null
+    } else {
+      check = (value) => (read && value === null) || subscription(value)
+    }
   } else if (route === '/blog/me/link-application' && (read || method === 'POST')) {
     check = read ? (value) => value === null || linkApplication(value) : linkApplication
   } else if (method === 'DELETE' && /^\/blog\/me\/link-application\/[1-9]\d*$/.test(route)) {
     check = (value) => value === null
-  } else if (read && /^\/blog\/me\/messages\/[1-9]\d*$/.test(route)) {
-    check = message
-  } else if (read && /^\/blog\/me\/comments\/[1-9]\d*$/.test(route)) {
-    check = comment
   } else if (route === '/blog/messages' && method === 'POST') {
     check = message
   } else if (method === 'POST' && /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route)) {
@@ -267,14 +286,20 @@ function validateData(path, data, method) {
       pageViewCount: count, visitorCount: count, todayPageViewCount: count,
     })
   } else if (read && route === '/blog/article-rankings') {
-    check = (items) => Array.isArray(items) && items.every((item) => navigation(item) && count(item.hotValue))
+    check = (items) => Array.isArray(items) && items.every((item) => navigation(item) && model(item, {
+      summary: text, coverUrl: nullableText, viewCount: count, likeCount: count,
+      hotValue: count, publishTime: time,
+    }))
   } else if (read && route === '/blog/configs') {
     check = (items) => Array.isArray(items) && items.every((item) => model(item, {
       configKey: (key) => key === 'site', isPublic: (flag) => flag === 1,
-      configValue: (value) => model(value, { title: text, description: text, icp: text, publicSecurityRecord: text }),
+      configValue: (value) => model(value, { title: text, description: text, icp: text, publicSecurityRecord: text, startDate }),
     }))
   } else if (read && route === '/blog/social-links') {
-    check = (items) => Array.isArray(items) && items.every((item) => model(item, { socialId: isId, name: text, url: text }))
+    check = (items) => Array.isArray(items) && items.every((item) => model(item, {
+      socialId: isId, name: text, url: text,
+      icon: (icon) => icon === null || (text(icon) && (/^[\w-]+$/.test(icon) || isWebUrl(icon))),
+    }))
   }
   if (check && !check(data)) {
     throw new Error('数据加载异常，请重新加载或联系站点管理员。')
@@ -296,9 +321,15 @@ class ApiError extends Error {
  * @returns {Promise<object>} 业务数据和可空的版本号
  */
 export async function request(path, {
-  body, revision, captcha, expectedUserId = sessionUserId(), rateLimitInForm = false, ...options
+  body, revision, captcha, expectedUserId, rateLimitInForm = false, method = 'GET', signal
 } = {}) {
   // 1. 校验验证码和版本，记录发起请求时的会话。
+  // 纯公开内容不依赖会话。讨论、统计和受保护入口才按当前账号核验。
+  const route = path.split('?')[0]
+  const accountBound = /^\/blog\/(?:me(?:\/|$)|messages$|articles\/[1-9]\d*\/(?:comments|like)$|analytics\/|auth\/(?:logout|oauth\/))/.test(route)
+  if (expectedUserId === undefined && accountBound) {
+    expectedUserId = sessionUserId()
+  }
   const headers = new AxiosHeaders()
   setCaptchaHeaders(headers, captcha)
   if (expectedUserId) {
@@ -314,12 +345,11 @@ export async function request(path, {
     headers.set('If-Revision', revision)
   }
   const requestSessionVersion = sessionVersion
-  const method = options.method || 'GET'
 
   // 2. 只将连接失败上报为网络错误，取消请求交给组件处理。
   let response
   try {
-    response = await http.request({ ...options, url: path, method, headers, data: body })
+    response = await http.request({ signal, url: path, method, headers, data: body })
   } catch (error) {
     if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
       throw new DOMException(error.message, 'AbortError')
@@ -340,7 +370,8 @@ export async function request(path, {
     const error = new ApiError(/^\d+$/.test(seconds || '')
       ? `${prefix}，请等待 ${seconds} 秒后重试。`
       : `${prefix}，请稍后重试。`, 429, 'RATE_LIMITED')
-    error.retryAfter = Number(seconds) || 60
+    const delay = Number(seconds)
+    error.retryAfter = Number.isSafeInteger(delay) && delay > 0 ? delay : 60
     throw rateLimitInForm ? error : reportRequestFailure(error, path, method)
   }
   const ok = response.status >= 200 && response.status < 300
@@ -357,14 +388,22 @@ export async function request(path, {
       && requestSessionVersion === sessionVersion) {
       onAccountChanged()
     }
-    let message = typeof result?.msg === 'string' ? result.msg : `请求失败（HTTP ${response.status}）。`
+    let message = typeof result?.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
     if (response.status === 412) {
       message = '内容已更新，请保留当前输入，重新加载详情后合并修改。'
     } else if (response.status === 428) {
       message = '缺少编辑版本，请重新加载详情后操作。'
     }
     const error = new ApiError(message, response.status, result?.code)
+    if (Array.isArray(result.errors)) {
+      error.fields = result.errors.filter(item => text(item?.field) && text(item.message))
+    }
     throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED' ? reportRequestFailure(error, path, method) : error
+  }
+
+  // 账号切换后，旧请求即使成功也不能更新新账号的数据或触发后续操作。
+  if (expectedUserId && requestSessionVersion !== sessionVersion) {
+    throw new ApiError('登录账号已变化，请核对当前账号后重新确认。', 409, 'SESSION_ACCOUNT_CHANGED')
   }
 
   // 4. 校验响应字段和各接口的数据格式。
@@ -406,12 +445,6 @@ export function queryString(params = {}) {
  */
 export async function getPage(path, params = {}, signal) {
   const { data } = await request(`${path}${queryString(params)}`, { signal })
-  if (!data || !Array.isArray(data.records) || !Number.isInteger(data.page)
-    || !Number.isInteger(data.pageSize) || data.page < 1 || data.pageSize < 1
-    || typeof data.total !== 'string' || !/^\d+$/.test(data.total)
-    || typeof data.totalPages !== 'string' || !/^\d+$/.test(data.totalPages)) {
-    throw new Error('列表数据加载异常，请刷新列表后重试。')
-  }
   return data
 }
 

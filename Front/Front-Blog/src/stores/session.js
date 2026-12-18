@@ -1,8 +1,8 @@
 import { reactive } from 'vue'
-import { bindSessionState, invalidateSessionRequests, isId } from '@/utils/request.js'
-import { getCurrentUser, getCapabilities } from '@/api/account.js'
-import { logoutAccount } from '@/api/auth.js'
-import { reloadSessionPage, syncSession } from '@/utils/sessionSync.mjs'
+import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
+import { getCurrentUser, getCapabilities } from '../api/account.js'
+import { logoutAccount } from '../api/auth.js'
+import { reloadSessionPage, syncSession } from '../utils/sessionSync.mjs'
 
 const listeners = new Set()
 
@@ -16,7 +16,7 @@ export function onSessionChange(listener) {
   return () => listeners.delete(listener)
 }
 
-export const session = reactive({ user: null, permissions: [] })
+export const session = reactive({ user: null, permissions: [], restoreError: '' })
 
 /**
  * 清除博客登录信息，并在从登录变为匿名时通知在线连接。
@@ -24,6 +24,7 @@ export const session = reactive({ user: null, permissions: [] })
  */
 export function clearSession() {
   const hadSession = session.user !== null
+  verification?.abort()
   invalidateSessionRequests()
   session.user = null
   session.permissions = []
@@ -33,7 +34,14 @@ export function clearSession() {
   }
 }
 
-const notifySessionChange = syncSession('blog', recheckSession)
+const channel = syncSession('blog', recheckSession)
+
+/** 应用卸载后停止身份核验和跨窗口通知。 */
+export function disposeSession() {
+  verification?.abort()
+  channel.close()
+  listeners.clear()
+}
 bindSessionState(() => session.user?.userId, clearSession, recheckSession)
 
 /**
@@ -42,7 +50,7 @@ bindSessionState(() => session.user?.userId, clearSession, recheckSession)
  */
 export function sessionRevoked() {
   clearSession()
-  notifySessionChange()
+  channel.notify()
 }
 
 /**
@@ -64,11 +72,13 @@ export async function acceptSession(data) {
     throw new Error('登录响应缺少有效会话。')
   }
   invalidateSessionRequests()
-  notifySessionChange()
-  await loadSession()
+  channel.notify()
+  restorePromise = null
+  await loadSession(data.user.userId)
   sessionRestored = true
 }
 
+let verification
 let restorePromise = null
 let sessionRestored = false
 
@@ -80,15 +90,23 @@ export function restoreSession() {
   if (restorePromise) {
     return restorePromise
   }
-  restorePromise = loadSession()
-    .catch(() => {
-      // 未登录时继续启动，网络和服务错误由请求层报告。
+  const pending = loadSession()
+    .catch((failure) => {
+      // 匿名访问是正常结果。网络或协议错误保留在页面上，允许手动重试。
+      if (restorePromise !== pending || failure.name === 'AbortError'
+        || (failure.status === 401 && failure.code === 'UNAUTHENTICATED')) {
+        return
+      }
+      session.restoreError = failure.message
     })
     .finally(() => {
-      sessionRestored = true
-      restorePromise = null
+      if (restorePromise === pending) {
+        sessionRestored = !session.restoreError
+        restorePromise = null
+      }
     })
-  return restorePromise
+  restorePromise = pending
+  return pending
 }
 
 /**
@@ -104,28 +122,37 @@ export function ensureSessionRestored() {
 
 /**
  * 登录和刷新共用同一套服务端核验。
+ * @param {string|null} loginUserId 刚登录的账号，刷新时从服务端读取
  * @returns {Promise<void>}
  */
-async function loadSession() {
+async function loadSession(loginUserId = null) {
+  verification?.abort()
+  const current = new AbortController()
+  verification = current
+  const { signal } = current
+  session.restoreError = ''
   try {
-    // 1. 不预设账号，先从服务端读取当前身份。
-    const me = await getCurrentUser({ expectedUserId: null })
-    const expectedUserId = me.data?.userId
-    if (!isId(expectedUserId)) {
-      throw new Error('服务器返回的账号资料无效。')
+    // 登录时须核对刚签发的账号，普通刷新才允许从 Cookie 识别身份。
+    const me = await getCurrentUser({ expectedUserId: loginUserId, signal })
+    signal.throwIfAborted()
+    if (loginUserId && me.data.userId !== loginUserId) {
+      throw new Error('登录账号已变化，请重新确认。')
     }
-    // 2. 用刚读到的账号核对权限，防止切换账号后混用数据。
-    const capabilities = await getCapabilities(expectedUserId)
-    if (!Array.isArray(capabilities.data?.permissionCodes)) {
-      throw new Error('用户资料或权限加载异常，请重新登录后重试。')
-    }
-    // 3. 两次核验都通过后再更新页面并通知在线连接。
+    const capabilities = await getCapabilities(me.data.userId, signal)
+    signal.throwIfAborted()
     session.user = me.data
     session.permissions = capabilities.data.permissionCodes
     listeners.forEach((listener) => listener())
   } catch (error) {
-    clearSession()
+    // 被新一轮核验取代的请求不能清空新会话。
+    if (!signal.aborted) {
+      clearSession()
+    }
     throw error
+  } finally {
+    if (verification === current) {
+      verification = null
+    }
   }
 }
 
@@ -143,7 +170,8 @@ export async function logout() {
  * @returns {void}
  */
 function recheckSession() {
-  invalidateSessionRequests()
+  restorePromise = null
+  clearSession()
   // 邮件页已从地址栏清除票据，重新核验身份时保留当前页的票据。
   if (globalThis.window?.location.pathname.startsWith('/subscription/')) {
     void restoreSession()

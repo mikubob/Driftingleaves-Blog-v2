@@ -244,11 +244,9 @@ public interface IUserService extends IService<SysUser> {
      *
      * @param source 服务端确认的平台标识
      * @param uuid 已由平台验证的身份标识，原样保留
-     * @param nickname 平台展示昵称，不用于创建或合并账号
-     * @param avatar 平台头像，不用于创建或合并账号
      * @return 平台身份对应的启用用户 ID
      */
-    long resolveOAuth(String source, String uuid, String nickname, String avatar);
+    long resolveOAuth(String source, String uuid);
 
     /**
      * 绑定第三方账号，在原用户锁内重新检查会话，不创建或切换其他账号。

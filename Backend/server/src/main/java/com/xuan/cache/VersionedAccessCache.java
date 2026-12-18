@@ -73,25 +73,24 @@ public class VersionedAccessCache {
         // 2. 原子读取当前版本号与缓存值；Redis 异常时降级直查数据库且跳过回填。
         String versionKey = versionKey(domain, key);
         String valueKey = valueKey(domain, key);
-        String versionBeforeLoad;
+        String versionBeforeLoad = null;
         try {
             List<?> result = stringRedisTemplate.execute(READ, List.of(versionKey, valueKey));
-            if (result == null || result.size() < 2) {
-                return loader.get();
-            }
-            versionBeforeLoad = String.valueOf(result.get(0));
-            String raw = result.get(1) == null ? "" : result.get(1).toString();
-            if (!raw.isEmpty()) {
-                return json.readValue(raw, type);
+            if (result != null && result.size() >= 2) {
+                versionBeforeLoad = String.valueOf(result.get(0));
+                String raw = result.get(1) == null ? "" : result.get(1).toString();
+                if (!raw.isEmpty()) {
+                    return json.readValue(raw, type);
+                }
             }
         } catch (RuntimeException exception) {
-            log.warn("访问控制缓存读取失败，已降级直查数据库: domain={}, key={}", domain, key, exception);
+            log.warn("访问控制缓存读取失败，改查数据库，缓存域={}，异常类型={}", domain, exception.getClass().getName());
             return loader.get();
         }
 
-        // 3. 缓存未命中时回源查询，回填前复核兜底状态与 Redis 版本号，版本已推进则放弃回填。
+        // 3. 在缓存异常处理范围外查库，数据库失败直接上抛。没有读取到版本号时不回填。
         T loaded = loader.get();
-        if (loaded == null || isBypassActive(slot)) {
+        if (versionBeforeLoad == null || loaded == null || isBypassActive(slot)) {
             return loaded;
         }
         try {
@@ -99,7 +98,7 @@ public class VersionedAccessCache {
             stringRedisTemplate.execute(PUT_IF_VERSION, List.of(versionKey, valueKey),
                     versionBeforeLoad, serialized, Long.toString(ttl.toMillis()));
         } catch (RuntimeException exception) {
-            log.warn("访问控制缓存回填失败，已返回数据库结果: domain={}, key={}", domain, key, exception);
+            log.warn("访问控制缓存回填失败，返回数据库结果，缓存域={}，异常类型={}", domain, exception.getClass().getName());
         }
         return loaded;
     }
@@ -139,7 +138,7 @@ public class VersionedAccessCache {
             return;
         }
         markBypass(slot, ttl);
-        log.error("访问控制缓存失效重试仍失败，已在本地启用绕过窗口直至旧缓存过期: domain={}, key={}", domain, key);
+        log.error("访问控制缓存失效重试仍失败，旧缓存到期前改查数据库，缓存域={}", domain);
     }
 
     /**
@@ -214,7 +213,7 @@ public class VersionedAccessCache {
                     Long.toString(versionTtlMs));
             return result != null && result > 0L;
         } catch (RuntimeException exception) {
-            log.warn("访问控制缓存失效执行失败: domain={}, key={}", domain, key, exception);
+            log.warn("访问控制缓存失效失败，缓存域={}，异常类型={}", domain, exception.getClass().getName());
             return false;
         }
     }

@@ -73,11 +73,14 @@ export async function readReviewDetail(generation: string, queue: ReviewQueue, i
     if (!data?.root || !Array.isArray(data.records)) {
       throw new SessionError('INVALID_RESPONSE');
     }
+    if (BigInt(data.totalPages) > 100000n) {
+      throw new SessionError('PAGE_LIMIT_EXCEEDED');
+    }
     nodes.set(reviewNodeId(data.root), data.root);
     for (const node of data.records) {
       nodes.set(reviewNodeId(node), node);
     }
-    if (page >= Number(data.totalPages)) {
+    if (BigInt(page) >= BigInt(data.totalPages)) {
       break;
     }
   }

@@ -1,9 +1,4 @@
 /**
- * 元素进入视口时触发平滑弹出，避免页面下方区块在滚动前就已播完入场动画。
- */
-const observers = new WeakMap()
-
-/**
  * 标记元素可见以触发入场动画。
  * @param {Element} el 待显示的元素
  * @returns {void}
@@ -49,7 +44,6 @@ export const vReveal = {
       revealElement(el)
       return
     }
-    observers.set(el, sharedObserver)
     sharedObserver.observe(el)
   },
   /**
@@ -58,7 +52,6 @@ export const vReveal = {
    * @returns {void}
    */
   unmounted(el) {
-    observers.get(el)?.unobserve(el)
-    observers.delete(el)
+    sharedObserver?.unobserve(el)
   }
 }

@@ -1,23 +1,30 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as authApi from '@/api/auth.js'
 import AccountEmailField from '@/components/form/AccountEmailField.vue'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { session, sessionRevoked } from '@/stores/session.js'
-import { nullable, validatePassword } from '@/utils/form.js'
+import { profileChanges, validatePassword } from '@/utils/form.js'
 import { useOAuthBinding } from '@/composables/useOAuthBinding.js'
 import RequestError from '@/components/common/RequestError.vue'
 
-const loading = ref(false)
+const { formError, reportFormError } = useFormError()
+const { formError: passwordError, reportFormError: reportPasswordError } = useFormError()
+
+const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
-const error = ref('')
 const revision = ref('')
 const bindings = ref([])
 const providers = ref([])
-const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async () => {
+const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async (signal) => {
   ElMessage.success('第三方账号已绑定')
-  bindings.value = (await authApi.getBindings()).data
+  const result = await authApi.getBindings({ signal })
+  if (!signal.aborted) {
+    bindings.value = result.data
+  }
 })
 const form = reactive({ nickname: '', email: '', emailCode: '', avatar: '', intro: '' })
 const password = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
@@ -26,33 +33,30 @@ const password = reactive({ currentPassword: '', newPassword: '', confirmPasswor
  * 加载账号资料、绑定信息和可用平台。
  * @returns {Promise<void>}
  */
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    // 1. 并行获取资料、已有绑定和可选平台。
-    const [me, bindingResult, providerResult] = await Promise.all([
-      authApi.getCurrentUser(),
-      authApi.getBindings(),
-      authApi.getProviders(),
-    ])
-    session.user = me.data
-    // 2. 保留资料版本供编辑时校验并回填账号信息。
-    revision.value = me.revision
-    Object.assign(form, {
-      nickname: me.data.nickname,
-      email: me.data.email || '',
-      emailCode: '',
-      avatar: me.data.avatar || '',
-      intro: me.data.intro || '',
-    })
-    bindings.value = bindingResult.data
-    providers.value = providerResult.data
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    loading.value = false
-  }
+function load() {
+  formError.value = ''
+  return run(
+    (signal) =>
+      Promise.all([
+        authApi.getCurrentUser({ signal }),
+        authApi.getBindings({ signal }),
+        authApi.getProviders({ signal })
+      ]),
+    ([me, bindingResult, providerResult]) => {
+      session.user = me.data
+      // 保留资料版本供编辑时校验并回填账号信息。
+      revision.value = me.revision
+      Object.assign(form, {
+        nickname: me.data.nickname,
+        email: me.data.email || '',
+        emailCode: '',
+        avatar: me.data.avatar || '',
+        intro: me.data.intro || '',
+      })
+      bindings.value = bindingResult.data
+      providers.value = providerResult.data
+    }
+  )
 }
 
 /**
@@ -60,27 +64,26 @@ async function load() {
  * @returns {Promise<void>}
  */
 async function saveProfile() {
-  if (saving.value || uploading.value) {
+  if (loading.value || error.value || saving.value || uploading.value) {
+    return
+  }
+  formError.value = ''
+  const changes = profileChanges(form, session.user)
+  if (!Object.keys(changes).length) {
+    ElMessage.info('资料没有变化。')
     return
   }
   saving.value = true
   try {
-    // 1. 随编辑字段提交加载时取得的版本。
-    const result = await authApi.updateProfile({
-      nickname: form.nickname,
-      email: nullable(form.email),
-      emailCode: form.emailCode || undefined,
-      avatar: nullable(form.avatar),
-      intro: nullable(form.intro),
-    }, revision.value)
+    const result = await authApi.updateProfile(changes, revision.value)
     session.user = result.data
-    // 2. 用保存响应中的版本继续编辑。
+    // 用保存响应中的版本继续编辑。
     revision.value = result.revision
     form.email = result.data.email || ''
     form.emailCode = ''
     ElMessage.success('个人资料已保存')
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -96,9 +99,14 @@ async function changePassword(clear = false) {
     !clear &&
     (!validatePassword(password.newPassword) || password.newPassword !== password.confirmPassword)
   ) {
-    ElMessage.error('新密码须为 8–64 个字符且 UTF-8 不超过 72 字节，两次输入须一致。')
+    passwordError.value = '新密码须为 8–64 个字符且 UTF-8 不超过 72 字节，两次输入须一致。'
     return
   }
+  if (saving.value) {
+    return
+  }
+  passwordError.value = ''
+  saving.value = true
   try {
     // 1. 确认密码变更带来的登录影响。
     await ElMessageBox.confirm(
@@ -107,9 +115,9 @@ async function changePassword(clear = false) {
       { confirmButtonText: '确认', cancelButtonText: '取消' },
     )
   } catch {
+    saving.value = false
     return
   }
-  saving.value = true
   try {
     // 2. 根据是否清除密码及原密码状态组装请求。
     const body = clear
@@ -123,7 +131,7 @@ async function changePassword(clear = false) {
     sessionRevoked()
     ElMessage.success('安全设置已更新，请重新登录')
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportPasswordError(failure)
   } finally {
     saving.value = false
   }
@@ -135,6 +143,10 @@ async function changePassword(clear = false) {
  * @returns {Promise<void>}
  */
 async function unbind(source) {
+  if (saving.value) {
+    return
+  }
+  saving.value = true
   try {
     // 1. 先确认解绑对后续登录的影响。
     await ElMessageBox.confirm(
@@ -143,9 +155,9 @@ async function unbind(source) {
       { confirmButtonText: '解绑', cancelButtonText: '取消' },
     )
   } catch {
+    saving.value = false
     return
   }
-  saving.value = true
   try {
     // 2. 服务端解绑成功后再刷新页面资料。
     await authApi.unbind(source)
@@ -176,6 +188,7 @@ onBeforeUnmount(() => {
       <el-card shadow="never">
         <template #header><h2>个人资料</h2></template>
         <form class="edit-form" @submit.prevent="saveProfile">
+          <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
           <label>
             用户名
             <el-input :model-value="session.user?.username" disabled />
@@ -209,6 +222,7 @@ onBeforeUnmount(() => {
         <el-card shadow="never">
           <template #header><h2>本站密码</h2></template>
           <form class="edit-form" @submit.prevent="changePassword(false)">
+            <p v-if="passwordError" role="alert" class="error-text">{{ passwordError }}</p>
             <label v-if="session.user?.hasPassword">
               当前密码
               <el-input

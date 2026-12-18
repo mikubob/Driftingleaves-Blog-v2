@@ -29,6 +29,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+/** 验证文件引用识别、引用保护和清理失败后的重试。 */
 class FileReferencesTest {
 
     /** 同一图片只记一次，忽略不完整路径和超出范围的id。 */

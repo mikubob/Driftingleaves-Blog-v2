@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as articleApi from '@/api/article.js'
 import * as categoryApi from '@/api/category.js'
 import * as tagApi from '@/api/tag.js'
@@ -18,6 +20,8 @@ import RequestError from '@/components/common/RequestError.vue'
 import EmojiPicker from '@/components/form/EmojiPicker.vue'
 import ImageUploadField from '@/components/form/ImageUploadField.vue'
 import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
+
+const { formError, reportFormError } = useFormError()
 
 const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
@@ -73,12 +77,12 @@ const router = useRouter()
 const id = ref(route.params.id || '')
 const revision = ref('')
 const status = ref(0)
-const loading = ref(true)
+const { run, loading, error } = useLatestRequest()
+loading.value = true
 const saving = ref(false)
 const uploading = ref('')
 const uploadLabel = ref('')
 const uploadPercentage = ref(null)
-const error = ref('')
 const categories = ref([])
 const tags = ref([])
 const preview = ref('')
@@ -165,29 +169,29 @@ function applyDetail(result) {
  * 加载编辑选项和已有文章详情。
  * @returns {Promise<void>}
  */
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    // 1. 已有文章先取完整详情与版本，失败时禁止保存，避免空白覆盖。
-    if (id.value) {
-      if (!isId(id.value)) {
+function load() {
+  formError.value = ''
+  const articleId = id.value
+  return run(
+    async (signal) => {
+      if (articleId && !isId(articleId)) {
         throw new Error('文章 ID 格式不正确，请从文章列表重新进入。')
       }
-      applyDetail(await articleApi.getDetail(id.value))
+      // 按权限查询字典，同一次加载的详情、版本和选项一起生效。
+      return Promise.all([
+        articleId ? articleApi.getDetail(articleId, signal) : null,
+        can('blog:category:query') ? categoryApi.getOptionsList(signal) : [],
+        can('blog:tag:query') ? tagApi.getOptionsList(signal) : []
+      ])
+    },
+    ([article, categoryOptions, tagOptions]) => {
+      if (article) {
+        applyDetail(article)
+      }
+      categories.value = categoryOptions
+      tags.value = tagOptions
     }
-    if (can('blog:category:query')) {
-      // 2. 按查询权限加载分类和标签，避免请求未授权的字典。
-      categories.value = await categoryApi.getOptionsList()
-    }
-    if (can('blog:tag:query')) {
-      tags.value = await tagApi.getOptionsList()
-    }
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    loading.value = false
-  }
+  )
 }
 
 /**
@@ -200,24 +204,25 @@ async function save(publish = false, { navigate = true } = {}) {
   if (saving.value || uploading.value || !editable.value) {
     return false
   }
+  formError.value = ''
   if (!form.title.trim()) {
-    ElMessage.warning('请输入文章标题。')
+    formError.value = '请输入文章标题。'
     return false
   }
   if (!/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(form.slug)) {
-    ElMessage.warning('请输入有效的 URL 标识（字母、数字及单个连字符）。')
+    formError.value = '请输入有效的 URL 标识（字母、数字及单个连字符）。'
     return false
   }
   if (publish && !form.markdownContent.trim()) {
-    ElMessage.warning('发布前请输入文章正文。')
+    formError.value = '发布前请输入文章正文。'
     return false
   }
   if (markdownBytes.value > 1048576) {
-    ElMessage.warning('Markdown 正文不能超过 1 MiB。')
+    formError.value = 'Markdown 正文不能超过 1 MiB。'
     return false
   }
   if (form.articleType !== 1 && !form.originalUrl.trim()) {
-    ElMessage.warning('转载或翻译文章必须填写原文地址。')
+    formError.value = '转载或翻译文章必须填写原文地址。'
     return false
   }
 
@@ -243,7 +248,7 @@ async function save(publish = false, { navigate = true } = {}) {
     }
     ElMessage.success(publish ? '文章已保存并发布' : '文章已保存')
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
     return false
   } finally {
     saving.value = false
@@ -308,7 +313,7 @@ async function uploadImages(files, callback, cover = false) {
       const { data } = await fileApi.uploadAttachment(body, (percentage) => {
         uploadPercentage.value = percentage
       })
-      urls.push(`/api/v1/blog/articles/${id.value}/files/${data.fileId}/content`)
+      urls.push(fileApi.publicContentUrl(data.fileId, id.value))
     }
     // 2. 封面写回表单，正文图片交给编辑器插入。
     if (cover) {
@@ -322,6 +327,13 @@ async function uploadImages(files, callback, cover = false) {
   } finally {
     uploadPercentage.value = null
     uploading.value = ''
+  }
+}
+
+/** 切回原创时移除不再提交的原文地址。 */
+function changeArticleType(value) {
+  if (value === 1) {
+    form.originalUrl = ''
   }
 }
 
@@ -455,6 +467,7 @@ onBeforeUnmount(() => {
         </el-button>
       </div>
     </div>
+    <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
     <RequestError :message="error" @retry="load" />
     <el-alert
       v-if="!editable && !loading && !error"
@@ -590,7 +603,7 @@ onBeforeUnmount(() => {
             <el-radio-group
               v-model="form.articleType"
               :disabled="!editable"
-              @change="(value) => { if (value === 1) form.originalUrl = ''; }"
+              @change="changeArticleType"
             >
               <el-radio :value="1">原创</el-radio>
               <el-radio :value="2">转载</el-radio>

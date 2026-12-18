@@ -4,21 +4,22 @@ import 'element-plus/es/components/loading/style/css'
 import '@/assets/styles/element-focus.scss'
 import App from '@/App.vue'
 import router, { registerMenuRoutes } from '@/router/index.js'
-import { restoreSession, session } from '@/stores/session.js'
+import { closeSessionChannel, restoreSession, session } from '@/stores/session.js'
 import '@/assets/styles/ali-iconfont.css'
 import '@/assets/styles/main.scss'
 import '@/assets/styles/style.scss'
-import { createPinia } from 'pinia'
+import { createPinia, disposePinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { useThemeStore } from '@/stores/index.js'
 import { installAdminMotion } from '@/utils/motion.js'
 
-installAdminMotion()
-
 const app = createApp(App)
+app.onUnmount(installAdminMotion())
+app.onUnmount(closeSessionChannel)
 const pinia = createPinia()
 pinia.use(piniaPluginPersistedstate)
 app.use(pinia)
+app.onUnmount(() => disposePinia(pinia))
 useThemeStore(pinia)
 app.directive('loading', ElLoading.directive)
 /**

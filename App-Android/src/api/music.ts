@@ -14,7 +14,7 @@ export type MusicItem = {
   artist: string | null;
   album: string | null;
   overrideFields: MusicOverride[];
-  durationSeconds: number | string | null;
+  durationSeconds: number | null;
   coverUrl: string | null;
   audioUrl: string;
   lyricUrl: string | null;
@@ -68,6 +68,7 @@ function isValidMusic(value: unknown): value is MusicItem {
     (row.album === null || typeof row.album === 'string') &&
     Array.isArray(row.overrideFields) &&
     row.overrideFields.every((field) => overrideNames.includes(field)) &&
+    (row.durationSeconds === null || Number.isInteger(row.durationSeconds)) &&
     typeof row.audioUrl === 'string' &&
     typeof row.sortOrder === 'number' &&
     (row.status === 0 || row.status === 1)

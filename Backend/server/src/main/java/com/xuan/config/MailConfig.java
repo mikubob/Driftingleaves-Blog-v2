@@ -38,39 +38,21 @@ public class MailConfig {
         }
 
         // 2. 返回封装后的客户端，统一屏蔽底层异常细节。
-        return new MailClient() {
-            /**
-             * 发送纯文本邮件，保留现有调用方式。
-             */
-            @Override
-            public void send(String to, String subject, String text) {
-                send(to, subject, text, null);
+        return (to, subject, text, html) -> {
+            if (!properties.isEnabled()) {
+                throw unavailable();
             }
-
-            /**
-             * 发送 UTF-8 邮件，HTML 和纯文本作为两种正文供客户端选择。
-             */
-            @Override
-            public void send(String to, String subject, String text, String html) {
-                if (!properties.isEnabled()) {
-                    throw unavailable();
-                }
-                try {
-                    JavaMailSender sender = senders.getObject();
-                    MimeMessageHelper message = new MimeMessageHelper(
-                            sender.createMimeMessage(), html != null, StandardCharsets.UTF_8.name());
-                    message.setFrom(properties.getFrom(), properties.getFromName());
-                    message.setTo(to);
-                    message.setSubject(subject);
-                    if (html == null) {
-                        message.setText(text);
-                    } else {
-                        message.setText(text, html);
-                    }
-                    sender.send(message.getMimeMessage());
-                } catch (MailException | MessagingException | UnsupportedEncodingException error) {
-                    throw unavailable();
-                }
+            try {
+                JavaMailSender sender = senders.getObject();
+                MimeMessageHelper message = new MimeMessageHelper(
+                        sender.createMimeMessage(), true, StandardCharsets.UTF_8.name());
+                message.setFrom(properties.getFrom(), properties.getFromName());
+                message.setTo(to);
+                message.setSubject(subject);
+                message.setText(text, html);
+                sender.send(message.getMimeMessage());
+            } catch (MailException | MessagingException | UnsupportedEncodingException error) {
+                throw unavailable();
             }
         };
     }

@@ -8,17 +8,15 @@ type RollingNumberProps = {
   value: string;
   style?: StyleProp<TextStyle>;
   themeColor?: ThemeColor;
-  duration?: number;
 };
 
 /** 减速滚动数字组件：从当前显示值平滑过渡到目标值，无首帧闪跳，使用等宽数字。 */
-export function RollingNumber({ value, style, themeColor, duration = 420 }: RollingNumberProps) {
+export function RollingNumber({ value, style, themeColor }: RollingNumberProps) {
   const plain = value.replace(/,/g, '');
   const hasCommas = value.includes(',');
-  const isSafeNumeric = /^\d+$/.test(plain) && Number(plain) <= Number.MAX_SAFE_INTEGER;
-  const target = isSafeNumeric ? Number(plain) : null;
+  const target = /^\d+$/.test(plain) ? BigInt(plain) : null;
   const [displayed, setDisplayed] = useState(value);
-  const currentNumRef = useRef<number | null>(target);
+  const currentNumRef = useRef<bigint | null>(target);
   const hadNonNumericRef = useRef(target === null);
 
   useEffect(() => {
@@ -29,7 +27,7 @@ export function RollingNumber({ value, style, themeColor, duration = 420 }: Roll
       return () => cancelAnimationFrame(frame);
     }
 
-    const from = currentNumRef.current ?? (hadNonNumericRef.current ? 0 : target);
+    const from = currentNumRef.current ?? (hadNonNumericRef.current ? 0n : target);
     hadNonNumericRef.current = false;
     if (from === target) {
       currentNumRef.current = target;
@@ -38,12 +36,14 @@ export function RollingNumber({ value, style, themeColor, duration = 420 }: Roll
     }
 
     let frame = 0;
+    const duration = 420;
     const start = Date.now();
     const tick = () => {
       const ratio = Math.min(1, (Date.now() - start) / duration);
       // ease-out 减速曲线，临近目标值时逐渐放缓。
-      const eased = 1 - Math.pow(1 - ratio, 3);
-      const current = Math.round(from + (target - from) * eased);
+      const scale = 1_000_000n;
+      const eased = BigInt(Math.round((1 - Math.pow(1 - ratio, 3)) * 1_000_000));
+      const current = (from * (scale - eased) + target * eased + scale / 2n) / scale;
       currentNumRef.current = ratio >= 1 ? target : current;
       setDisplayed(ratio >= 1 ? value : hasCommas ? current.toLocaleString('en-US') : String(current));
       if (ratio < 1) {
@@ -52,7 +52,7 @@ export function RollingNumber({ value, style, themeColor, duration = 420 }: Roll
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [duration, hasCommas, target, value]);
+  }, [hasCommas, target, value]);
 
   return (
     <ThemedText

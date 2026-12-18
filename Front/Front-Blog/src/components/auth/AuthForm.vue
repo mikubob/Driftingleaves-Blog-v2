@@ -1,11 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import {
-  authorizeOAuth, exchangeOAuthTicket, getOAuthProviders,
+  authorizeOAuth, getOAuthProviders,
   loginWithEmail, loginWithPassword, registerAccount, requestEmailCode,
 } from '@/api/auth.js'
 import { validatePassword } from '@/utils/form.js'
 import { acceptSession } from '@/stores/session.js'
+import { useOAuthPopup } from '@/composables/useOAuthPopup.js'
 import { useResource } from '@/composables/useResource.js'
 import ResourceState from '@/components/common/ResourceState.vue'
 import CaptchaField from '@/components/auth/CaptchaField.vue'
@@ -23,21 +24,28 @@ const formMode = computed(() => {
 const form = reactive({ username: '', password: '', nickname: '', email: '', emailCode: '' })
 const captcha = ref(null)
 const busy = ref(false)
+const formError = ref('')
 const { secondsLeft, startCooldown } = useEmailCodeCooldown()
 
 /** 切换登录或注册模式。 */
 function switchRegister(next) {
-  if (register.value === next) {
+  if (busy.value || register.value === next) {
     return
   }
+  formError.value = ''
+  form.password = ''
+  form.emailCode = ''
   register.value = next
 }
 
 /** 切换登录方式（账号密码或邮箱验证码）。 */
 function switchEmailLogin(next) {
-  if (emailLogin.value === next) {
+  if (busy.value || emailLogin.value === next) {
     return
   }
+  formError.value = ''
+  form.password = ''
+  form.emailCode = ''
   emailLogin.value = next
 }
 const submitLabel = computed(() => {
@@ -46,45 +54,11 @@ const submitLabel = computed(() => {
   }
   return register.value ? '创建账号 →' : '登录 →'
 })
-let popupWindow
-let awaitingPopup = false
-
-/**
- * 核对登录弹窗来源并兑换一次性票据。
- * @param {MessageEvent} event 授权窗口消息
- * @returns {Promise<void>}
- */
-async function popupResult(event) {
-  if (!awaitingPopup || event.origin !== location.origin || event.source !== popupWindow
-    || event.data?.type !== 'dl-blog-oauth-login' || typeof event.data.ticket !== 'string'
-    || !event.data.ticket || event.data.ticket.length > 512) {
-    return
-  }
-  awaitingPopup = false
-  busy.value = true
-  try {
-    const { data } = await exchangeOAuthTicket(event.data.ticket)
-    if (data.operation !== 'LOGIN' || !data.session) {
-      throw new Error('授权流程不匹配，请重新登录。')
-    }
-    await acceptSession(data.session)
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  } finally {
-    busy.value = false
-    popupWindow?.close()
-  }
-}
-window.addEventListener('message', popupResult)
-onBeforeUnmount(() => {
-  window.removeEventListener('message', popupResult)
-  popupWindow?.close()
-})
+const popupFlow = useOAuthPopup()
+const page = new AbortController()
+onBeforeUnmount(() => page.abort())
 const providers = useResource(() => true, async (signal) => {
   const { data } = await getOAuthProviders(signal)
-  if (!Array.isArray(data) || !data.every((item) => typeof item.source === 'string' && typeof item.displayName === 'string')) {
-    throw new Error('登录平台列表加载异常，请刷新页面后重试，或使用邮箱登录。')
-  }
   return data
 })
 
@@ -93,19 +67,23 @@ const providers = useResource(() => true, async (signal) => {
  * @returns {Promise<void>}
  */
 async function submit() {
+  if (busy.value || !captcha.value?.ready) {
+    return
+  }
+  formError.value = ''
   // 1. 只校验当前登录或注册方式要求的字段。
   if ((!emailLogin.value || register.value)
     && (!/^[A-Za-z0-9_]{3,64}$/.test(form.username.trim()) || !validatePassword(form.password))) {
-    ElMessage.error('账号为 3–64 位字母、数字或下划线；密码为 8–64 个字符且 UTF-8 不超过 72 字节。')
+    formError.value = '账号为 3–64 位字母、数字或下划线；密码为 8–64 个字符且 UTF-8 不超过 72 字节。'
     return
   }
   if ((register.value || emailLogin.value)
     && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || !/^[0-9]{6}$/.test(form.emailCode))) {
-    ElMessage.error('请输入有效邮箱和邮件中的六位验证码。')
+    formError.value = '请输入有效邮箱和邮件中的六位验证码。'
     return
   }
   if (register.value && (!form.nickname.trim() || [...form.nickname.trim()].length > 64)) {
-    ElMessage.error('昵称需为 1–64 个字符。')
+    formError.value = '昵称需为 1–64 个字符。'
     return
   }
   busy.value = true
@@ -132,6 +110,10 @@ async function submit() {
     form.password = ''
     form.emailCode = ''
   } catch (failure) {
+    if (failure.fields?.length) {
+      formError.value = failure.fields[0].message
+      return
+    }
     ElMessage.error(failure.message)
   } finally {
     captcha.value?.refresh()
@@ -147,8 +129,9 @@ async function sendEmailCode() {
   if (busy.value || secondsLeft.value || !captcha.value?.ready) {
     return
   }
+  formError.value = ''
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || form.email.trim().length > 254) {
-    ElMessage.error('请输入有效邮箱。')
+    formError.value = '请输入有效邮箱。'
     return
   }
   busy.value = true
@@ -176,28 +159,26 @@ async function sendEmailCode() {
  * @returns {Promise<void>}
  */
 async function authorize(provider) {
-  // 1. 在点击事件中打开弹窗，避免异步请求结束后被浏览器拦截。
-  if (props.popup) {
-    popupWindow?.close()
-    popupWindow = window.open('about:blank', 'dl-blog-login', 'width=560,height=720')
-    if (!popupWindow) {
-      ElMessage.error('浏览器阻止了登录弹窗，请允许本站弹窗后重试。')
-      return
-    }
+  if (busy.value) {
+    return
   }
   busy.value = true
   try {
-    // 2. 取得授权地址，再用弹窗或当前页打开。
-    const { data } = await authorizeOAuth(provider.source, 'LOGIN')
     if (props.popup) {
-      awaitingPopup = true
-      popupWindow.location = data.authorizationUrl
-    } else {
+      const result = await popupFlow.open(provider.source, 'LOGIN')
+      if (result) {
+        await acceptSession(result.session)
+      }
+      return
+    }
+    const { data } = await authorizeOAuth(provider.source, 'LOGIN', page.signal)
+    if (!page.signal.aborted) {
       location.assign(data.authorizationUrl)
     }
   } catch (failure) {
-    ElMessage.error(failure.message)
-    popupWindow?.close()
+    if (!page.signal.aborted) {
+      ElMessage.error(failure.message)
+    }
   } finally {
     busy.value = false
   }
@@ -256,7 +237,7 @@ async function authorize(provider) {
         </div>
       </div>
     </div>
-    <form @submit.prevent="submit">
+    <form @submit.prevent="submit" @input="formError = ''">
       <fieldset :disabled="busy">
         <Transition name="auth-switch" mode="out-in">
           <div :key="formMode" class="auth-fields">
@@ -303,6 +284,7 @@ async function authorize(provider) {
             </template>
           </div>
         </Transition>
+        <p v-if="formError" class="error-text" role="alert">{{ formError }}</p>
         <CaptchaField ref="captcha" :disabled="busy" />
         <div class="auth-collapsible" :class="{ 'is-collapsed': !(register || emailLogin) }">
           <div class="auth-collapsible-inner">

@@ -49,12 +49,6 @@ const tabs = [
   },
 ] as const;
 
-/** 将待审数字字符串解析为非负整数，格式无效时返回 0。 */
-function parseCount(raw?: string) {
-  if (!raw || !/^\d+$/.test(raw)) return 0;
-  return Number.parseInt(raw, 10);
-}
-
 /** 底部毛玻璃四页签栏：仅展示当前账号有权访问的入口，并在审核图标右上角展示待审总数。 */
 export default function TabLayout() {
   const colors = useTheme();
@@ -69,9 +63,11 @@ export default function TabLayout() {
   const canMessages = canBrowseReview(account, 'messages');
   const showReviewTab = isReviewMenuVisible(account, 'comments') || isReviewMenuVisible(account, 'messages');
   const showArticlesTab = isArticlesMenuVisible(account);
-  const pendingTotal =
-    (canComments ? parseCount(summary?.pendingCommentCount) : 0) +
-    (canMessages ? parseCount(summary?.pendingMessageCount) : 0);
+  // 角标缩写只用于显示，无障碍读数保留完整总数。
+  const pendingTotal = (
+    BigInt(canComments ? summary?.pendingCommentCount ?? '0' : '0') +
+    BigInt(canMessages ? summary?.pendingMessageCount ?? '0' : '0')
+  ).toString();
 
   const visibleTabs = tabs.filter(({ name }) => {
     if (name === 'review') return showReviewTab;
@@ -112,7 +108,7 @@ export default function TabLayout() {
                 label={label}
                 icon={icon}
                 activeIcon={activeIcon}
-                badgeCount={name === 'review' ? pendingTotal : 0}
+                badgeCount={name === 'review' ? pendingTotal : '0'}
               />
             </TabTrigger>
           ))}
@@ -130,20 +126,20 @@ function TabButton({
   label,
   icon,
   activeIcon,
-  badgeCount = 0,
+  badgeCount = '0',
 }: Partial<TabTriggerSlotProps> & {
   label: string;
   icon: SymbolViewProps['name'];
   activeIcon: SymbolViewProps['name'];
-  badgeCount?: number;
+  badgeCount?: string;
 }) {
   const colors = useTheme();
   const color = isFocused ? 'text' : 'textMuted';
-  const badgeText = badgeCount > 99 ? '99+' : String(badgeCount);
+  const badgeText = badgeCount.length > 2 ? '99+' : badgeCount;
 
   return (
     <PressableScale
-      accessibilityLabel={badgeCount > 0 ? `${label}，${badgeCount} 条待审` : label}
+      accessibilityLabel={badgeCount !== '0' ? `${label}，${badgeCount} 条待审` : label}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       pressedScale={0.93}
@@ -164,7 +160,7 @@ function TabButton({
           )}
           <SymbolView name={isFocused ? activeIcon : icon} size={22}
             tintColor={colors[color]} accessible={false} />
-          {badgeCount > 0 && (
+          {badgeCount !== '0' && (
             <View style={[styles.badge, { backgroundColor: colors.badgeRed }]} accessible={false}>
               <ThemedText
                 maxFontSizeMultiplier={1.2}

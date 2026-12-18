@@ -63,7 +63,7 @@ internal object MobileSummary {
       synchronized(MobileCredentials) {
         // 3. 在锁内复核账号，保存可用快照；仅对接受的新摘要检查提醒。
         if (MobileCredentials.load(context).generation != generation) return
-        if (reply.status == 401 && reply.code == "UNAUTHENTICATED") {
+        if (reply.endsSession || (reply.status == 403 && reply.code == "FORBIDDEN")) {
           MobileCredentials.replace(context, generation, null)
           return
         }
@@ -128,7 +128,7 @@ internal object MobileSummary {
     val asOf = data.optString("asOf")
     val date = data.optString("statisticsDate")
     val validDate = asOf.startsWith(date) && date.length == 10 && isUtcTimestamp(asOf)
-    if (data.optString("userId") != session.userId || !validDate) return null
+    if (data.opt("userId") != session.userId || !validDate) return null
 
     val result = JSONObject().put("asOf", asOf).put("statisticsDate", date)
     for (field in counts) {

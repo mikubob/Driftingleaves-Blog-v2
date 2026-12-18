@@ -12,6 +12,7 @@ const weekdayMap = [
 ]
 const now = ref(new Date())
 const solarFactory = shallowRef(null)
+const lunarFailed = ref(false)
 let timer = null
 let lunarLoaderId = null
 
@@ -98,8 +99,8 @@ const almanacInfo = computed(() => {
   if (!lunar) {
     return {
       ganzhi: '--',
-      yi: '加载中',
-      ji: '加载中',
+      yi: lunarFailed.value ? '加载失败' : '加载中',
+      ji: lunarFailed.value ? '加载失败' : '加载中',
       xiu: '--',
       chongsha: '--'
     }
@@ -226,7 +227,7 @@ const loadLunarModule = async () => {
     const { Solar } = await import('lunar-javascript')
     solarFactory.value = Solar
   } catch {
-    solarFactory.value = null
+    lunarFailed.value = true
   }
 }
 

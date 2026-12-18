@@ -25,6 +25,7 @@ import type { ReviewQueue } from '@/constants/review-queues';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useAppearance, useTheme, type ThemePreference } from '@/hooks/use-theme';
 import { apiBaseUrl, isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseReview, useSession } from '@/session/session';
 
 import { getAppBuildInfo } from '../../../modules/app-build-info';
@@ -159,11 +160,7 @@ export default function MeScreen() {
   const { user } = state.account;
   const accountName = user.nickname || user.username;
   const host = apiBaseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const avatarUri = user.avatar
-    ? user.avatar.startsWith('/')
-      ? `${apiBaseUrl}${user.avatar}`
-      : user.avatar
-    : undefined;
+  const avatarUri = resolveImageUrl(user.avatar, apiBaseUrl);
   const reminderItems = (
     [
       ['comments', '待审评论提醒', '新增待审评论时通知'],

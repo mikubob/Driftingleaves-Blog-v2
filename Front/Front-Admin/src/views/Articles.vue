@@ -1,4 +1,5 @@
 <script setup>
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import { batchStatus } from '@/utils/batch.js'
 import * as articleApi from '@/api/article.js'
 import * as categoryApi from '@/api/category.js'
@@ -118,6 +119,10 @@ async function action(row, operation) {
   if (operation === 'purge') {
     prompt += '正文、评论和点赞将被彻底删除，无法恢复。'
   }
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     await ElMessageBox.confirm(prompt, titles[operation], {
       confirmButtonText: '确认',
@@ -125,9 +130,9 @@ async function action(row, operation) {
       type: 'warning',
     })
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 确认后读取最新版本，按操作分别提交状态或回收站请求。
     const current = await articleApi.getDetail(row.articleId)
@@ -147,20 +152,28 @@ async function action(row, operation) {
 }
 
 onActivated(() => load())
-onMounted(async () => {
+const { run: queryOptions, loading: optionsLoading, error: optionsError } = useLatestRequest()
+
+/** 筛选项加载失败时保留文章列表，允许单独重试。 */
+function loadOptions() {
+  return queryOptions(
+    (signal) =>
+      Promise.all([
+        can('blog:category:query') ? categoryApi.getOptionsList(signal) : [],
+        can('blog:tag:query') ? tagApi.getOptionsList(signal) : []
+      ]),
+    ([categoryOptions, tagOptions]) => {
+      categories.value = categoryOptions
+      tags.value = tagOptions
+    }
+  )
+}
+
+onMounted(() => {
   if (!route.meta.keepAlive) {
     load()
   }
-  try {
-    if (can('blog:category:query')) {
-      categories.value = await categoryApi.getOptionsList()
-    }
-    if (can('blog:tag:query')) {
-      tags.value = await tagApi.getOptionsList()
-    }
-  } catch (failure) {
-    ElMessage.error(`筛选选项加载失败：${failure.message}`)
-  }
+  loadOptions()
 })
 
 const batch = ref(null)
@@ -252,6 +265,8 @@ const batchActions = computed(() => {
         <el-select
           v-if="can('blog:category:query')"
           v-model="filters.categoryId"
+          :loading="optionsLoading"
+          :disabled="!!optionsError"
           aria-label="分类"
           placeholder="全部分类"
           filterable
@@ -267,6 +282,8 @@ const batchActions = computed(() => {
         <el-select
           v-if="can('blog:tag:query')"
           v-model="filters.tagId"
+          :loading="optionsLoading"
+          :disabled="!!optionsError"
           aria-label="标签"
           placeholder="全部标签"
           filterable
@@ -298,6 +315,10 @@ const batchActions = computed(() => {
         <el-button type="primary" native-type="submit">查询</el-button>
         <el-button @click="reset">重置</el-button>
       </form>
+      <div v-if="optionsError" role="alert">
+        筛选选项加载失败，{{ optionsError }}
+        <el-button link @click="loadOptions">重试</el-button>
+      </div>
     </el-card>
     <RequestError :message="error" @retry="load()" />
     <el-card shadow="never">

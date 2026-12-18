@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import { apiBaseUrl } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/image-preview-source';
 
 /** 预览技能和社交图标，支持外链图片和站内公开展示图。 */
 export function IconPreview({ value, compact = false, showValue = false }: {
@@ -15,12 +16,7 @@ export function IconPreview({ value, compact = false, showValue = false }: {
   const colors = useTheme();
   const [failedSource, setFailedSource] = useState('');
   const icon = value?.trim() ?? '';
-  let source = '';
-  if (/^https?:\/\//i.test(icon)) {
-    source = icon;
-  } else if (apiBaseUrl && icon.startsWith('/api/v1/blog/display-images/')) {
-    source = `${apiBaseUrl.replace(/\/$/, '')}${icon}`;
-  }
+  const source = resolveImageUrl(icon, icon.startsWith('/api/v1/blog/display-images/') ? apiBaseUrl : '');
 
   if (!source) {
     return showValue || (compact && icon)

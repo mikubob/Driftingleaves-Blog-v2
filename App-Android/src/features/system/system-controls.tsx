@@ -38,12 +38,6 @@ export function fieldsFromRecord(fields: readonly Field[], record: SystemRecord)
   return Object.fromEntries(fields.map(({ key }) => [key, recordText(record[key])]));
 }
 
-/** 从未知字段中提取字符串 ID 数组。 */
-export function listIds(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((id): id is string => typeof id === 'string');
-}
-
 /** 在已选 ID 列表中切换指定 ID 的选中状态。 */
 export function toggleId(ids: readonly string[], id: string) {
   return ids.includes(id) ? ids.filter((selected) => selected !== id) : [...ids, id];
@@ -185,25 +179,24 @@ export function useSystemAction(onToast?: ToastHandler) {
   const { restore, revalidateAccount } = useSession();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; failed?: boolean }>();
+  const [failed, setFailed] = useState(false);
   /** 串行执行写操作，并按错误类型触发会话恢复或权限重验。 */
   async function run(action: () => Promise<void>, success?: string) {
     // 1. 防止并发重复提交并清空上次提示。
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    setFeedback(undefined);
+    setFailed(false);
 
     // 2. 执行业务操作并按结果触发轻提示或同步会话状态。
     try {
       await action();
       if (success) {
-        setFeedback({ text: success });
         onToast?.(success, 'success');
       }
     } catch (error) {
       const message = errorText(error);
-      setFeedback({ text: message, failed: true });
+      setFailed(true);
       onToast?.(message, 'error');
       if (isSessionEnded(error)) await restore();
       if (error instanceof SessionError && error.code === 'FORBIDDEN') await revalidateAccount();
@@ -213,17 +206,7 @@ export function useSystemAction(onToast?: ToastHandler) {
       setBusy(false);
     }
   }
-  return { busy, feedback, run };
-}
-
-/** 展示操作成功或失败的行内状态提示文本。 */
-export function Feedback({ notice }: { notice?: { text: string; failed?: boolean } }) {
-  if (!notice) return null;
-  return (
-    <ThemedText accessibilityLiveRegion="polite" type="small" themeColor={notice.failed ? 'danger' : 'textSecondary'}>
-      {notice.text}
-    </ThemedText>
-  );
+  return { busy, failed, run };
 }
 
 /** 邮箱验证码输入与发送控件，用于修改用户邮箱时的二次验证。 */

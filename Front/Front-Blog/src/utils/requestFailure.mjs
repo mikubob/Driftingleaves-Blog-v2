@@ -1,3 +1,11 @@
+const localReads = new Set([
+  '/blog/messages', '/blog/profile', '/blog/statistics', '/blog/configs', '/blog/music',
+  '/blog/categories', '/blog/tags', '/blog/social-links', '/blog/me', '/blog/me/comments',
+  '/blog/me/messages', '/blog/me/liked-articles', '/blog/me/rss-subscription',
+  '/blog/me/oauth-bindings', '/blog/me/capabilities', '/blog/auth/captcha',
+  '/blog/auth/math-captcha', '/blog/auth/oauth/providers',
+])
+
 let onFailure = () => {}
 
 /**
@@ -21,8 +29,9 @@ export function reportRequestFailure(error, path, method) {
   if (error.status === 429 && route.startsWith('/blog/auth/')) {
     return error
   }
-  // 公开留言和回复读取失败时在列表里重试，保留表单和已读内容。
-  if (error.code !== 'ACCESS_BLOCKED' && method === 'GET' && route === '/blog/messages') {
+  // 可独立重试的区块在原位置报错，保留编辑内容和其他已成功加载的区块。
+  const localRead = localReads.has(route) || /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route)
+  if (error.code !== 'ACCESS_BLOCKED' && method === 'GET' && localRead) {
     return error
   }
   // 友链申请的查询、提交和删除在友链页内局部反馈，站点封禁仍显示全局错误页。

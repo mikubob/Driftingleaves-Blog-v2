@@ -4,21 +4,7 @@
 
 const INTERACTIVE_SELECTOR =
   '.bar-button, .contact-list li:has(a), .section-nav a, .error-message button, .batch-button'
-const reboundHandlers = new WeakMap()
-let installed = false
-
-/**
- * 移除上次回弹的结束监听。
- * @param {HTMLElement} target 交互元素
- * @returns {void}
- */
-function clearReboundListener(target) {
-  const existing = reboundHandlers.get(target)
-  if (existing) {
-    target.removeEventListener('animationend', existing)
-    reboundHandlers.delete(target)
-  }
-}
+let uninstall
 
 /**
  * 在按下位置生成扩散波纹。
@@ -52,7 +38,6 @@ function spawnRipple(target, event) {
   }
 
   target.appendChild(ripple)
-  ripple.addEventListener('animationend', () => ripple.remove(), { once: true })
 }
 
 /**
@@ -65,33 +50,32 @@ function triggerRebound(target) {
     return
   }
   // 1. 清除旧动画并触发布局计算，确保连续按压也能重新播放。
-  clearReboundListener(target)
   target.classList.remove('is-pressing')
   target.classList.remove('is-rebounding')
   void target.offsetWidth
   target.classList.add('is-rebounding')
-  // 2. 仅在目标自身的回弹结束时清理，忽略子元素波纹。
-  const onAnimationEnd = (event) => {
-    if (event.target !== target || event.animationName !== 'dl-press-rebound') {
-      return
-    }
+}
+
+/** 动画结束事件统一委托给文档，避免为临时节点保留监听。 */
+function finishAnimation({ target, animationName }) {
+  if (animationName === 'dl-ripple-expand' && target.classList.contains('dl-ripple')) {
+    target.remove()
+  } else if (animationName === 'dl-press-rebound') {
     target.classList.remove('is-rebounding')
-    clearReboundListener(target)
   }
-  reboundHandlers.set(target, onAnimationEnd)
-  target.addEventListener('animationend', onAnimationEnd)
 }
 
 /**
  * 为简历页安装一次全局指针动效。
- * @returns {void}
+ * @returns {() => void} 应用卸载时释放指针和动画监听
  */
 export function installCvMotion() {
   // 1. 避免重复绑定全局事件，同一时间只记录一个按压目标。
-  if (installed) {
-    return
+  if (uninstall) {
+    return uninstall
   }
-  installed = true
+  const controller = new AbortController()
+  const { signal } = controller
   let activeTarget = null
 
   /**
@@ -102,12 +86,13 @@ export function installCvMotion() {
     if (!activeTarget) {
       return
     }
+    activeTarget.removeEventListener('pointerleave', cancelPress)
     activeTarget.classList.remove('is-pressing')
     activeTarget = null
   }
 
   // 2. 按下时切换目标，清理之前的回弹并生成波纹。
-  document.addEventListener('pointerdown', (event) => {
+  function press(event) {
     if (event.button !== 0 && event.pointerType === 'mouse') {
       return
     }
@@ -117,25 +102,38 @@ export function installCvMotion() {
     }
 
     cancelPress()
-    clearReboundListener(target)
     activeTarget = target
     target.classList.remove('is-rebounding')
     // 交互后即锁定为已入场状态，避免回弹动画结束时重播入场动画。
     target.classList.add('is-revealed', 'is-pressing')
     target.addEventListener('pointerleave', cancelPress, { once: true })
     spawnRipple(target, event)
-  })
+  }
 
   // 3. 正常松手播放回弹，意外中断只清理按压状态。
-  document.addEventListener('pointerup', () => {
+  function release() {
     if (!activeTarget) {
       return
     }
     const target = activeTarget
+    target.removeEventListener('pointerleave', cancelPress)
     activeTarget = null
     triggerRebound(target)
-  })
+  }
 
-  document.addEventListener('pointercancel', cancelPress)
-  window.addEventListener('blur', cancelPress)
+  document.addEventListener('pointerdown', press, { signal })
+  document.addEventListener('pointerup', release, { signal })
+  document.addEventListener('pointercancel', cancelPress, { signal })
+  document.addEventListener('animationend', finishAnimation, { signal })
+  window.addEventListener('blur', cancelPress, { signal })
+
+  uninstall = () => {
+    if (controller.signal.aborted) {
+      return
+    }
+    cancelPress()
+    controller.abort()
+    uninstall = undefined
+  }
+  return uninstall
 }

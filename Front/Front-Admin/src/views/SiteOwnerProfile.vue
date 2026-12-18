@@ -1,10 +1,14 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as profileApi from '@/api/profile.js'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
 import { nullable } from '@/utils/form.js'
 import RequestError from '@/components/common/RequestError.vue'
+
+const { formError, reportFormError } = useFormError()
 
 const form = reactive({
   nickname: '',
@@ -16,24 +20,20 @@ const form = reactive({
   githubUrl: '',
   location: '',
 })
-const loading = ref(false)
+const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
-const error = ref('')
 const revision = ref('')
 
 /**
  * 加载站长资料与编辑版本。
  * @returns {Promise<void>}
  */
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    // 1. 读取站长资料并保留编辑版本。
-    const result = await profileApi.getProfile()
+function load() {
+  formError.value = ''
+  return run(profileApi.getProfile, (result) => {
     revision.value = result.revision
-    // 2. 已有资料时回填字段，否则保留初始值。
+    // 未配置时接口返回 null，但仍须保留空资源的版本。
     if (result.data) {
       const data = result.data
       Object.assign(form, {
@@ -47,11 +47,7 @@ async function load() {
         location: data.location || '',
       })
     }
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    loading.value = false
-  }
+  })
 }
 
 /**
@@ -59,9 +55,10 @@ async function load() {
  * @returns {Promise<void>}
  */
 async function save() {
-  if (saving.value || uploading.value) {
+  if (loading.value || error.value || saving.value || uploading.value) {
     return
   }
+  formError.value = ''
   saving.value = true
   try {
     // 1. 随编辑字段提交加载时取得的版本。
@@ -79,7 +76,7 @@ async function save() {
     revision.value = result.revision
     ElMessage.success('站长资料已保存')
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -106,6 +103,7 @@ onMounted(load)
     <RequestError :message="error" @retry="load" />
     <el-card v-if="!error" shadow="never">
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <div class="form-row">
           <label>
             公开昵称

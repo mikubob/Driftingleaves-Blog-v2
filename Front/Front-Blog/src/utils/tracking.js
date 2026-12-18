@@ -50,7 +50,7 @@ export function getFingerprint() {
  * @param {string|null} [previousUrl] 上一页地址
  * @returns {object} 浏览记录
  */
-export function trackingPayload(path, title, articleId = null, previousUrl = null) {
+function trackingPayload(path, title, articleId = null, previousUrl = null) {
   const fingerprint = getFingerprint()
   const cleanPath = path.split(/[?#]/, 1)[0]
   const currentUrl = typeof window !== 'undefined' && window.location?.origin
@@ -68,7 +68,7 @@ export function trackingPayload(path, title, articleId = null, previousUrl = nul
     fingerprint,
     siteCode: 'blog',
     pagePath: cleanPath,
-    pageTitle: title.slice(0, 200),
+    pageTitle: [...title.trim()].slice(0, 200).join('') || null,
     referer,
     articleId,
   }

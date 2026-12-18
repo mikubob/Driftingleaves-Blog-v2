@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onWatcherCleanup, ref, watch } from 'vue'
 import { getImage } from '@/utils/request.js'
 import { imagePreviewSource } from '@/utils/imagePreviewSource.mjs'
 import ImageLightbox from '@/components/media/ImageLightbox.vue'
@@ -9,7 +9,6 @@ const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '图片预览' },
   compact: { type: Boolean, default: false },
-  allowRelative: { type: Boolean, default: true },
   objectUrl: { type: String, default: '' },
   imageName: { type: String, default: '图片' },
   canReplace: Boolean,
@@ -21,9 +20,9 @@ const imageUrl = ref('')
 const error = ref('')
 const loaded = ref(false)
 const open = defineModel('open', { type: Boolean, default: false })
-const source = computed(() => props.objectUrl || imagePreviewSource(props.src, props.allowRelative))
+const source = computed(() => props.objectUrl || imagePreviewSource(props.src))
 
-watch(source, async (value, previous, onCleanup) => {
+watch(source, async (value) => {
   open.value = false
   loaded.value = false
   imageUrl.value = ''
@@ -36,10 +35,10 @@ watch(source, async (value, previous, onCleanup) => {
     return
   }
 
-  // 站内附件通过现有接口携带 Token，外链直接由浏览器加载。
+  // 站内附件通过后台会话鉴权，外链直接由浏览器加载。
   const controller = new AbortController()
   let objectUrl = ''
-  onCleanup(() => {
+  onWatcherCleanup(() => {
     controller.abort()
     if (objectUrl) {
       URL.revokeObjectURL(objectUrl)

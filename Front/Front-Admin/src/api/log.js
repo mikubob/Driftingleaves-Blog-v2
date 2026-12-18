@@ -23,8 +23,9 @@ export function deleteBatch(body) {
 
 /**
  * 查询操作日志类型。
+ * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function getTypes() {
-  return request(`${resource}/types`)
+export function getTypes(signal) {
+  return request(`${resource}/types`, { signal })
 }

@@ -101,15 +101,14 @@ public final class MarkdownUtils {
      * 按清理后能看到的正文计算字数，每个汉字算一字，连续英文字母或数字算一个词。
      *
      * @param markdown 原始 Markdown，代码块和链接 URL 目标不计数
-     * @return 安全 HTML、字数和至少一分钟的阅读时长；不保存数据库计数副本
+     * @return 正文字数、至少一分钟的阅读时长和站内候选链接
      */
     public static ArticleContent article(String markdown) {
-        String html = toHtml(markdown);
-        Document document = Jsoup.parseBodyFragment(html);
+        Document document = Jsoup.parseBodyFragment(toHtml(markdown));
         Set<String> links = blogLinks(document);
         document.select("pre").remove();
         long count = WORD.matcher(document.body().text()).results().count();
-        return new ArticleContent(html, count, (int) Math.max(1, (count + 299) / 300), links);
+        return new ArticleContent(count, (int) Math.max(1, (count + 299) / 300), links);
     }
 
     /**
@@ -130,14 +129,13 @@ public final class MarkdownUtils {
     }
 
     /**
-     * 文章正文处理结果，id和计数的字符串转换由应用负责。
+     * 公开文章详情使用的阅读统计和候选链接。
      *
-     * @param htmlContent 清理后的正文 HTML
      * @param wordCount 正文字数
      * @param readingMinutes 预计阅读分钟数
      * @param blogLinks 正文中的候选链接
      */
-    public record ArticleContent(String htmlContent, long wordCount, int readingMinutes, Set<String> blogLinks) {
+    public record ArticleContent(long wordCount, int readingMinutes, Set<String> blogLinks) {
 
     }
 }

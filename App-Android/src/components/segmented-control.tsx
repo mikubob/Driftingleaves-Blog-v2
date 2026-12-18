@@ -18,7 +18,7 @@ const TRACK_PADDING = 3;
 const SEGMENT_GAP = 4;
 
 function formatBadgeCount(raw: string) {
-  if (/^\d+$/.test(raw) && (raw.length > 3 || Number(raw) > 999)) {
+  if (/^\d{4,}$/.test(raw)) {
     return '999+';
   }
   return raw;

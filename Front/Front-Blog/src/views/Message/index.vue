@@ -15,7 +15,7 @@ articleTitle.value = '留言板'
 articleMeta.value = '说点什么吧'
 const captcha = ref(null)
 const msgTextareaRef = ref(null)
-const { form, errors, contentLength, validateField, validateForm, insertEmoji: insertMsgEmoji, resetForm: clearForm } = useDiscussionForm(msgTextareaRef)
+const { form, errors, contentLength, validateContent, insertEmoji: insertMsgEmoji, resetForm: clearForm } = useDiscussionForm(msgTextareaRef, { isMarkdown: false, isSecret: false, isNotice: false })
 const replyTarget = ref(null)
 const submitting = ref(false)
 const messageTotal = ref(null)
@@ -39,7 +39,7 @@ function startReply(item) {
  * @returns {Promise<void>}
  */
 async function handleSubmit() {
-  if (submitting.value || !validateForm()) {
+  if (submitting.value || !validateContent()) {
     return
   }
   submitting.value = true
@@ -94,7 +94,7 @@ async function handleSubmit() {
               ]"
               placeholder="写点什么..."
               rows="4"
-              @blur="validateField('content')"
+              @blur="validateContent"
             />
             <p v-if="errors.content" class="error-text">{{ errors.content }}</p>
             <div class="char-counter-line" :class="{ 'over-limit': contentLength > 2000 }">

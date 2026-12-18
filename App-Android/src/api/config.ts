@@ -16,15 +16,15 @@ export type DiscussionConfigValue = {
 };
 
 export type ConfigItem = {
-  configKey: ConfigKey;
-  configValue: Record<string, unknown>;
   description: string | null;
-  isPublic: 0 | 1;
-  updateTime?: string;
-};
+  updateTime: string;
+} & (
+  | { configKey: 'site'; configValue: SiteConfigValue; isPublic: 0 | 1 }
+  | { configKey: 'comment' | 'message'; configValue: DiscussionConfigValue; isPublic: 0 }
+);
 
 export type SiteOwnerProfile = {
-  ownerId?: string;
+  profileId: '1';
   nickname: string;
   tagline: string;
   description: string | null;
@@ -56,20 +56,26 @@ function isValidConfigKey(value: unknown): value is ConfigKey {
 
 function isValidConfigItem(value: unknown): value is ConfigItem {
   if (!value || typeof value !== 'object') return false;
-  const row = value as Partial<ConfigItem>;
-  return (
-    isValidConfigKey(row.configKey) &&
-    !!row.configValue &&
-    typeof row.configValue === 'object' &&
-    !Array.isArray(row.configValue) &&
-    (row.isPublic === 0 || row.isPublic === 1)
-  );
+  const row = value as Record<string, unknown>;
+  const fields = row.configValue;
+  if (!isValidConfigKey(row.configKey) || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
+      typeof row.updateTime !== 'string' || (row.description !== null && typeof row.description !== 'string')) {
+    return false;
+  }
+  const config = fields as Record<string, unknown>;
+  if (row.configKey === 'site') {
+    return (row.isPublic === 0 || row.isPublic === 1) &&
+      typeof config.title === 'string' && typeof config.description === 'string' &&
+      typeof config.icp === 'string' && typeof config.publicSecurityRecord === 'string' &&
+      (config.startDate === null || typeof config.startDate === 'string');
+  }
+  return row.isPublic === 0 && typeof config.enabled === 'boolean' && typeof config.reviewRequired === 'boolean';
 }
 
 function isValidOwnerProfile(value: unknown): value is SiteOwnerProfile {
   if (!value || typeof value !== 'object') return false;
   const row = value as Partial<SiteOwnerProfile>;
-  return typeof row.nickname === 'string' && typeof row.tagline === 'string';
+  return row.profileId === '1' && typeof row.nickname === 'string' && typeof row.tagline === 'string';
 }
 
 /** 读取后台站点配置列表。 */
@@ -92,7 +98,7 @@ export async function readConfigDetail(
   }
   const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/configs/${configKey}`, null, null);
   const { data, revision } = parseReply<ConfigItem>(raw);
-  if (!isValidConfigItem(data) || !revision) {
+  if (!isValidConfigItem(data) || data.configKey !== configKey || !revision) {
     throw new SessionError('INVALID_RESPONSE');
   }
   return { config: data, revision };
@@ -125,7 +131,7 @@ export async function updateConfig(
     revision,
   );
   const { data, revision: nextRevision } = parseReply<ConfigItem>(raw);
-  if (!isValidConfigItem(data) || !nextRevision) {
+  if (!isValidConfigItem(data) || data.configKey !== configKey || !nextRevision) {
     throw new SessionError('INVALID_RESPONSE');
   }
   return { config: data, revision: nextRevision };
@@ -140,10 +146,10 @@ export async function readSiteOwnerProfile(
   if (!revision) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  if (data !== null && data !== undefined && !isValidOwnerProfile(data)) {
+  if (data !== null && !isValidOwnerProfile(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { profile: data ?? null, revision };
+  return { profile: data, revision };
 }
 
 /** 保存站长名片资料，携带 If-Revision。 */

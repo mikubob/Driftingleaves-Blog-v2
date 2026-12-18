@@ -86,7 +86,6 @@ export const profileFields: Field[] = [
 ];
 
 type ResourceSpec = {
-  title: string;
   permission: string;
   id: string;
   name: string;
@@ -98,26 +97,26 @@ type ResourceSpec = {
 
 export const resources: Record<SystemResource, ResourceSpec> = {
   users: {
-    title: '用户管理', permission: 'sys:user', id: 'userId', name: 'nickname', caption: 'username',
+    permission: 'sys:user', id: 'userId', name: 'nickname', caption: 'username',
     fields: profileFields,
     createFields: [{ key: 'username', label: '用户名' }, { key: 'password', label: '初始密码', secure: true }],
     filters: [keyword, statusFilter],
   },
   roles: {
-    title: '角色管理', permission: 'sys:role', id: 'roleId', name: 'roleName', caption: 'roleCode',
+    permission: 'sys:role', id: 'roleId', name: 'roleName', caption: 'roleCode',
     fields: [{ key: 'roleName', label: '角色名称' }, { key: 'description', label: '说明', multiline: true }, roleScope],
     createFields: [{ key: 'roleCode', label: '角色编码' }],
     filters: [keyword, statusFilter],
   },
   permissions: {
-    title: '权限字典', permission: 'sys:permission', id: 'permissionId', name: 'permissionName', caption: 'permissionCode',
+    permission: 'sys:permission', id: 'permissionId', name: 'permissionName', caption: 'permissionCode',
     fields: [{ key: 'permissionName', label: '权限名称' }, { key: 'module', label: '模块' },
       { key: 'description', label: '说明', multiline: true }],
     createFields: [{ key: 'permissionCode', label: '权限编码' }],
     filters: [keyword, { key: 'module', label: '模块' }, statusFilter],
   },
   menus: {
-    title: '菜单管理', permission: 'sys:menu', id: 'menuId', name: 'menuName', caption: 'menuCode',
+    permission: 'sys:menu', id: 'menuId', name: 'menuName', caption: 'menuCode',
     createFields: [{ key: 'menuCode', label: '菜单编码' }],
     fields: [
       { key: 'menuName', label: '菜单名称' },
@@ -135,7 +134,7 @@ export const resources: Record<SystemResource, ResourceSpec> = {
     filters: [],
   },
   'operation-logs': {
-    title: '操作日志', permission: 'sys:log', id: 'logId', name: 'operationType', caption: 'operationTarget',
+    permission: 'sys:log', id: 'logId', name: 'operationType', caption: 'operationTarget',
     fields: [], createFields: [],
     filters: [
       { key: 'userId', label: '操作人 ID' }, { key: 'targetId', label: '目标 ID' },

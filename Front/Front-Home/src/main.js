@@ -5,8 +5,8 @@ import App from './App.vue'
 import './assets/styles/main.scss'
 import { installHomeMotion } from './utils/motion.js'
 
-installHomeMotion()
 const app = createApp(App)
+app.onUnmount(installHomeMotion())
 const pinia = createPinia()
 pinia.use(piniaPluginPersistedstate)
 app.use(pinia)

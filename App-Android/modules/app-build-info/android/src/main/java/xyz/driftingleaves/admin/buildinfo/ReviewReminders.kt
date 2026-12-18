@@ -73,9 +73,8 @@ internal object ReviewReminders {
   fun schedule(context: Context) {
     synchronized(MobileCredentials) {
       val settings = preferences(context)
-      val needed = ReviewWidget.ids(context).isNotEmpty() || Queue.entries.any {
-        settings.getBoolean(it.target, false)
-      }
+      val needed = MobileCredentials.load(context).session != null &&
+        (ReviewWidget.ids(context).isNotEmpty() || Queue.entries.any { settings.getBoolean(it.target, false) })
       val manager = WorkManager.getInstance(context)
       if (needed) {
         val request = PeriodicWorkRequestBuilder<ReviewSummaryWorker>(30, TimeUnit.MINUTES)
@@ -97,8 +96,7 @@ internal object ReviewReminders {
       val scope = data.optString(queue.scope)
       if (scope != "ALL" && scope != "SELF") {
         if (data.has(queue.scope) && data.isNull(queue.scope)) {
-          settings.edit().remove(queue.baselineKey).commit()
-          context.getSystemService(NotificationManager::class.java).cancel(queue.notificationId)
+          setEnabled(context, generation, queue.target, false)
         }
         continue
       }
@@ -106,7 +104,7 @@ internal object ReviewReminders {
       val window = data.optJSONArray(queue.window) ?: continue
       val first = window.optJSONObject(0)
       val time = first?.optString("createTime").orEmpty()
-      val id = first?.optString("id").orEmpty()
+      val id = first?.opt("id") as? String ?: ""
       if (window.length() == 0) {
         if (count != "0") continue
       } else if (count == "0" || !MobileSummary.isUtcTimestamp(time) || !idPattern.matches(id)) {
@@ -117,6 +115,7 @@ internal object ReviewReminders {
       val previous = settings.getString(queue.baselineKey, null)?.split('|').orEmpty()
       val sameScope = previous.getOrNull(0) == generation && previous.getOrNull(1) == scope
       if (!sameScope) {
+        context.getSystemService(NotificationManager::class.java).cancel(queue.notificationId)
         check(settings.edit().putString(queue.baselineKey, "$generation|$scope|$time|$id").commit())
         continue
       }

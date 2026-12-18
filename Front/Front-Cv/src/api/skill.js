@@ -1,11 +1,10 @@
-import { getAllPages, isIcon, isId, isNullableText, isText } from '../utils/request.js'
+import { getAllPages, isIcon, isId, textField } from '../utils/request.js'
 
 const skillFields = {
   skillId: isId,
-  name: isText,
-  description: isNullableText,
-  icon: isIcon,
-  sortOrder: Number.isInteger
+  name: textField(64),
+  description: textField(500, { nullable: true }),
+  icon: isIcon
 }
 
 /**

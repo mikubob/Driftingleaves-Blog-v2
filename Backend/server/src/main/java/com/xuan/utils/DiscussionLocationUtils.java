@@ -15,8 +15,6 @@ import java.util.function.Function;
  */
 public final class DiscussionLocationUtils {
 
-    private static final int PAGE_SIZE = 10;
-
     private DiscussionLocationUtils() {
     }
 
@@ -82,18 +80,5 @@ public final class DiscussionLocationUtils {
      * 保存主记录id、分页统计和当前页的回复id。
      */
     public record ConversationPage(long rootId, int page, String total, String totalPages, List<Long> replyIds) {
-    }
-
-    /**
-     * 按前台根节点的顺序计算固定每页10条的页码。
-     */
-    public static Map<Long, Integer> rootPages(List<Long> orderedRoots) {
-        Map<Long, Integer> pages = new HashMap<>();
-        int position = 0;
-        for (long id : orderedRoots) {
-            pages.put(id, position / PAGE_SIZE + 1);
-            position++;
-        }
-        return pages;
     }
 }

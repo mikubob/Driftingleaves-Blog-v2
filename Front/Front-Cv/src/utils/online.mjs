@@ -1,7 +1,10 @@
+import { isCount } from './request.js'
+import { siteCode } from './tracking.js'
+
 /**
  * 校验一次性票据的字符格式和有效期。
  * @param {unknown} data 申请票据的响应数据
- * @returns {{ticket: string, expiresIn: number}} 通过校验的票据
+ * @returns {string} 用于加入连接的一次性票据
  */
 export function validateOnlineTicket(data) {
   if (
@@ -14,7 +17,7 @@ export function validateOnlineTicket(data) {
       code: 'VALIDATION_ERROR'
     })
   }
-  return data
+  return data.ticket
 }
 
 /**
@@ -23,32 +26,46 @@ export function validateOnlineTicket(data) {
  * @param {Location} location 页面位置
  * @returns {string} WebSocket 地址
  */
-export function onlineSocketUrl(apiRoot, location) {
+function onlineSocketUrl(apiRoot, location) {
   const url = new URL(`${apiRoot}/ws/online`, location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }
 
+/** 按十进制逐位核对人数，只处理单个数位和进位，完整计数始终为字符串。 */
+function matchesTotal(total, users, guests) {
+  const digits = '0123456789'
+  let carry = 0
+  const length = Math.max(users.length, guests.length)
+  for (let i = 1; i <= length; i += 1) {
+    const sum = digits.indexOf(users.at(-i) ?? '0') + digits.indexOf(guests.at(-i) ?? '0') + carry
+    if (total.at(-i) !== digits[sum % 10]) {
+      return false
+    }
+    carry = sum >= 10 ? 1 : 0
+  }
+  return total.length === length + carry && (!carry || total[0] === '1')
+}
+
 /**
  * 校验在线人数合计和服务器时间，保留十进制字符串精度。
  * @param {unknown} data 服务端推送的数据
- * @returns {{onlineCount: string, userCount: string, guestCount: string, serverTime: string}} 在线统计
+ * @returns {void} 本站只登记在线状态，不展示人数
  */
-function snapshot(data) {
-  const count = (value) => typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)
+function validateSnapshot(data) {
   if (
     !data ||
-    !count(data.onlineCount) ||
-    !count(data.userCount) ||
-    !count(data.guestCount) ||
-    BigInt(data.onlineCount) !== BigInt(data.userCount) + BigInt(data.guestCount) ||
+    !isCount(data.onlineCount) ||
+    !isCount(data.userCount) ||
+    !isCount(data.guestCount) ||
+    !matchesTotal(data.onlineCount, data.userCount, data.guestCount) ||
     typeof data.serverTime !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(data.serverTime) ||
-    Number.isNaN(Date.parse(data.serverTime))
+    Number.isNaN(Date.parse(data.serverTime)) ||
+    new Date(data.serverTime).toISOString() !== data.serverTime
   ) {
     throw new Error('在线状态加载异常，请稍后刷新页面重试。')
   }
-  return data
 }
 
 /**
@@ -68,12 +85,12 @@ function getOnlineBrowserId(browser, create = false) {
 
     // 2. 仅在配置域及其子域的 HTTPS 页面共享标识。
     const { hostname, protocol } = browser.location
-    const domain = (import.meta.env?.VITE_ONLINE_COOKIE_DOMAIN || 'driftingleaves.xyz')
+    const domain = (import.meta.env?.VITE_ONLINE_COOKIE_DOMAIN || '')
       .trim()
       .toLowerCase()
       .replace(/^\./, '')
     const secure = protocol === 'https:'
-    const shareDomain = secure && (hostname === domain || hostname.endsWith(`.${domain}`))
+    const shareDomain = secure && domain && (hostname === domain || hostname.endsWith(`.${domain}`))
     // 3. 写入随机标识后重新读取，确认浏览器接受了 Cookie。
     const bytes = browser.crypto.getRandomValues(new Uint8Array(16))
     const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -92,21 +109,12 @@ function getOnlineBrowserId(browser, create = false) {
  * 创建随页面和网络状态启停的在线统计连接。
  * @param {object} options 连接配置
  * @param {string} options.apiRoot 接口根路径
- * @param {(body: object, signal: AbortSignal) => Promise<{ticket: string}>} options.requestTicket 申请一次性票据
- * @param {() => {siteCode: string, fingerprint: string, pagePath: string}} options.payload 获取本次连接的访问信息
- * @param {(state: object) => void} [options.onState] 接收连接状态和人数
- * @param {() => void} [options.onSessionInvalid] 会话失效时通知页面
+ * @param {(body: object, signal: AbortSignal) => Promise<string>} options.requestTicket 申请一次性票据
+ * @param {() => {fingerprint: string, pagePath: string}} options.payload 获取本次连接的访问信息
  * @param {Window & typeof globalThis} [options.browser] 浏览器窗口
- * @returns {{start: () => void, restart: () => void, stop: () => void}} 连接控制方法
+ * @returns {{start: () => void, stop: () => void}} 连接控制方法
  */
-export function createOnlineConnection({
-  apiRoot,
-  requestTicket,
-  payload,
-  onState = () => {},
-  onSessionInvalid = () => {},
-  browser = window
-}) {
+export function createOnlineConnection({ apiRoot, requestTicket, payload, browser = window }) {
   let active = false
   let suspended = false
   let generation = 0
@@ -117,17 +125,6 @@ export function createOnlineConnection({
   let pongTimer
   let joinTimer
   let attempt = 0
-  let joined = false
-
-  /**
-   * 通知页面当前连接状态。
-   * @param {string} status 连接状态
-   * @param {object|null} [data=null] 最新在线统计
-   * @returns {void}
-   */
-  function state(status, data = null) {
-    onState({ status, snapshot: data })
-  }
 
   /**
    * 使旧连接的异步结果失效并释放连接资源。
@@ -155,7 +152,6 @@ export function createOnlineConnection({
       socket.close(1000)
       socket = undefined
     }
-    joined = false
   }
 
   /**
@@ -173,7 +169,6 @@ export function createOnlineConnection({
    */
   function retry(minimum = 0) {
     disconnect()
-    state('interrupted')
     if (!available()) {
       return
     }
@@ -184,15 +179,6 @@ export function createOnlineConnection({
       Math.min(30000, delays[Math.min(attempt++, 4)] + Math.random() * 250)
     )
     reconnectTimer = browser.setTimeout(connect, delay)
-  }
-
-  /**
-   * 遇到协议错误时断开连接，停止自动重试。
-   * @returns {void}
-   */
-  function protocolFailure() {
-    disconnect()
-    state('interrupted')
   }
 
   /**
@@ -208,7 +194,6 @@ export function createOnlineConnection({
     const current = generation
     const isCurrent = () => active && current === generation
     controller = new AbortController()
-    state('connecting')
     joinTimer = browser.setTimeout(() => {
       if (isCurrent()) {
         retry()
@@ -218,21 +203,47 @@ export function createOnlineConnection({
       // 2. 获取一次性票据，连接打开后只在加入消息中发送。
       const browserId = getOnlineBrowserId(browser, true)
       const body = { ...payload(), browserId }
-      const data = await requestTicket(body, controller.signal)
+      let ticket = await requestTicket(body, controller.signal)
       if (!isCurrent()) {
         return
       }
-      let ticket = data.ticket
-      socket = new browser.WebSocket(
-        onlineSocketUrl(`${apiRoot}/${body.siteCode}`, browser.location)
-      )
+      socket = new browser.WebSocket(onlineSocketUrl(`${apiRoot}/${siteCode}`, browser.location))
+      /** 同一时刻只等待一条心跳回复，跨站标识变化后重新登记。 */
+      function heartbeat() {
+        if (!isCurrent() || pongTimer !== undefined) {
+          return
+        }
+        // 三站首次同时打开时可能先后写入 Cookie，发现值变化后用最终值重连。
+        if (getOnlineBrowserId(browser) !== browserId) {
+          restart()
+          return
+        }
+        try {
+          socket.send(JSON.stringify({ type: 'ping' }))
+          pongTimer = browser.setTimeout(() => {
+            if (isCurrent()) {
+              retry()
+            }
+          }, 10000)
+        } catch {
+          retry()
+        }
+      }
+
       socket.onopen = () => {
-        if (isCurrent()) {
+        if (!isCurrent()) {
+          return
+        }
+        try {
           socket.send(JSON.stringify({ type: 'join', ticket }))
+        } catch {
+          // 握手期间连接可能已断开，重连时必须重新取票。
+          retry()
+        } finally {
           ticket = undefined
         }
       }
-      // 3. 检查消息结构和错误码，区分会话失效、限流与协议错误。
+      // 3. 检查消息结构和错误码，区分可重试错误、限流与协议错误。
       socket.onmessage = (event) => {
         if (!isCurrent()) {
           return
@@ -240,6 +251,7 @@ export function createOnlineConnection({
         try {
           const message = JSON.parse(event.data)
           if (
+            typeof message.code !== 'string' ||
             typeof message.msg !== 'string' ||
             !Array.isArray(message.errors) ||
             !Object.hasOwn(message, 'data')
@@ -247,13 +259,12 @@ export function createOnlineConnection({
             throw new Error('在线状态更新异常，请稍后刷新页面重试。')
           }
           if (message.type === 'error') {
-            if (['UNAUTHENTICATED', 'ACCOUNT_DISABLED'].includes(message.code)) {
-              onSessionInvalid()
-              if (isCurrent()) {
-                retry()
-              }
-            } else if (message.code === 'VALIDATION_ERROR') {
-              protocolFailure()
+            if (
+              message.data !== null ||
+              message.code === 'OK' ||
+              message.code === 'VALIDATION_ERROR'
+            ) {
+              disconnect()
             } else {
               retry(message.code === 'RATE_LIMITED' ? 60000 : 0)
             }
@@ -262,49 +273,24 @@ export function createOnlineConnection({
           if (message.code !== 'OK') {
             throw new Error('在线状态更新异常，请稍后刷新页面重试。')
           }
-          // 4. 首份有效人数确认已加入，后续推送只更新统计，不重复启动心跳。
+          // 4. 首份有效人数确认已加入，后续推送只校验数据，不重复启动心跳。
           if (message.type === 'online.count') {
-            const data = snapshot(message.data)
-            state('live', data)
+            validateSnapshot(message.data)
             attempt = 0
-            if (!joined) {
-              joined = true
+            if (heartbeatTimer === undefined) {
               browser.clearTimeout(joinTimer)
               joinTimer = undefined
-              heartbeatTimer = browser.setInterval(() => {
-                if (!isCurrent() || pongTimer !== undefined) {
-                  return
-                }
-                // 三站首次同时打开时可能先后写入 Cookie，发现值变化后用最终值重连。
-                if (getOnlineBrowserId(browser) !== browserId) {
-                  restart()
-                  return
-                }
-                try {
-                  socket.send(JSON.stringify({ type: 'ping' }))
-                  pongTimer = browser.setTimeout(() => {
-                    if (isCurrent()) {
-                      retry()
-                    }
-                  }, 10000)
-                } catch {
-                  retry()
-                }
-              }, 25000)
+              heartbeatTimer = browser.setInterval(heartbeat, 25000)
             }
-          } else if (
-            message.type === 'pong' &&
-            joined &&
-            pongTimer !== undefined &&
-            message.data === null
-          ) {
+          } else if (message.type === 'pong' && pongTimer !== undefined && message.data === null) {
             browser.clearTimeout(pongTimer)
             pongTimer = undefined
           } else {
             throw new Error('未知在线消息。')
           }
         } catch {
-          protocolFailure()
+          // 无效推送无法继续确认心跳，关闭连接且不自动重试。
+          disconnect()
         }
       }
       // 5. 网络故障可以重试，策略拒绝和消息过大时停止重连。
@@ -318,7 +304,7 @@ export function createOnlineConnection({
           return
         }
         if ([1008, 1009].includes(event.code)) {
-          protocolFailure()
+          disconnect()
         } else {
           retry()
         }
@@ -328,13 +314,13 @@ export function createOnlineConnection({
         return
       }
       // 6. 取票失败时按接口错误决定是否重试，限流等待时间由秒换算为毫秒。
+      // 匿名站点不维护登录会话，身份失效时也只需重新申请票据。
       if (['UNAUTHENTICATED', 'ACCOUNT_DISABLED'].includes(error.code)) {
-        onSessionInvalid()
-        if (isCurrent()) {
-          retry()
-        }
-      } else if (error.code === 'VALIDATION_ERROR' || [400, 403, 404, 415].includes(error.status)) {
-        protocolFailure()
+        retry()
+        return
+      }
+      if (error.code === 'VALIDATION_ERROR' || [400, 403, 404, 415].includes(error.status)) {
+        disconnect()
       } else {
         retry(error.status === 429 ? (error.retryAfter || 60) * 1000 : 0)
       }
@@ -347,18 +333,7 @@ export function createOnlineConnection({
    */
   function restart() {
     attempt = 0
-    disconnect()
-    if (available()) {
-      connect()
-    }
-  }
-  /**
-   * 暂停连接并通知页面已中断。
-   * @returns {void}
-   */
-  function pause() {
-    disconnect()
-    state('interrupted')
+    connect()
   }
   /**
    * 页面离开时挂起连接，避免离线恢复事件提前重连。
@@ -366,7 +341,7 @@ export function createOnlineConnection({
    */
   function hide() {
     suspended = true
-    pause()
+    disconnect()
   }
   /**
    * 页面恢复时按挂起状态决定是否重连。
@@ -390,15 +365,11 @@ export function createOnlineConnection({
       return
     }
     active = true
-    browser.addEventListener('offline', pause)
+    browser.addEventListener('offline', disconnect)
     browser.addEventListener('online', restart)
     browser.addEventListener('pagehide', hide)
     browser.addEventListener('pageshow', show)
-    if (available()) {
-      connect()
-    } else {
-      state('interrupted')
-    }
+    connect()
   }
   /**
    * 停止连接并移除页面和网络事件监听。
@@ -406,11 +377,12 @@ export function createOnlineConnection({
    */
   function stop() {
     active = false
+    suspended = false
     disconnect()
-    browser.removeEventListener('offline', pause)
+    browser.removeEventListener('offline', disconnect)
     browser.removeEventListener('online', restart)
     browser.removeEventListener('pagehide', hide)
     browser.removeEventListener('pageshow', show)
   }
-  return { start, restart, stop }
+  return { start, stop }
 }

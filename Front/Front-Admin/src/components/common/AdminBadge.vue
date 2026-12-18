@@ -8,7 +8,9 @@ const props = defineProps({
 })
 
 const badgeStyle = computed(() => {
-  if (!Object.hasOwn(badgeColors, props.tone)) return undefined
+  if (!Object.hasOwn(badgeColors, props.tone)) {
+    return undefined
+  }
   const [lightText, lightBackground, darkText, darkBackground] = badgeColors[props.tone]
   return {
     '--badge-light-text': lightText,

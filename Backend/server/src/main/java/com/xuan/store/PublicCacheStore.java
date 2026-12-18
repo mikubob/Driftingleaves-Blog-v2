@@ -34,7 +34,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PublicCacheStore {
     private static final Object TRANSACTION = new Object();
-    // 使用独立的 ZSET 键名保存带超时时间的写保护令牌，避免与旧版 SET 键类型冲突。
+    /** 用有序集合保存各事务的写保护令牌，分值为到期时间。 */
     private static final String WRITERS_SUFFIX = "writers:v2";
     private static final long WRITER_TTL_MS = Duration.ofMinutes(2).toMillis();
 
@@ -150,7 +150,7 @@ public class PublicCacheStore {
                     gen, new String(serializer.serialize(value), StandardCharsets.UTF_8),
                     Long.toString(ttl.toMillis()), nowMillis());
         } catch (RuntimeException cacheUnavailable) {
-            /* 回填失败直接返回已读取的数据库结果。 */
+            log.warn("公开缓存回填失败，返回数据库结果，缓存域={}，异常类型={}", domain, cacheUnavailable.getClass().getName());
         }
     }
 
@@ -186,7 +186,8 @@ public class PublicCacheStore {
                             try {
                                 stringRedisTemplate.opsForZSet().remove(writersKey(domain), owned.token());
                             } catch (RuntimeException failedCleanup) {
-                                log.error("公开缓存回滚保护清理失败，令牌将在超时后自动失效: domain={}", domain, failedCleanup);
+                                log.error("回滚后清理写保护失败，等待自动过期，缓存域={}，异常类型={}",
+                                        domain, failedCleanup.getClass().getName());
                             }
                         }
                         return;
@@ -197,7 +198,8 @@ public class PublicCacheStore {
                             try {
                                 rotateAndRemove(domain, owned.token());
                             } catch (RuntimeException failedCleanup) {
-                                log.error("公开缓存未知事务状态轮换失败，令牌将在超时后自动失效: domain={}", domain, failedCleanup);
+                                log.error("事务状态未知且轮换缓存版本失败，等待写保护过期，缓存域={}，异常类型={}",
+                                        domain, failedCleanup.getClass().getName());
                             }
                         }
                     }

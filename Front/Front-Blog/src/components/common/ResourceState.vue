@@ -9,6 +9,6 @@ defineProps({ resource: { type: Object, required: true } })
   </div>
   <div v-else-if="resource.error" class="error-state" role="alert">
     <p>{{ resource.error }}</p>
-    <button class="text-button" @click="resource.reload">重新加载 ↻</button>
+    <button type="button" class="text-button" @click="resource.reload">重新加载 ↻</button>
   </div>
 </template>

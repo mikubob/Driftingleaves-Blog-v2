@@ -37,7 +37,7 @@ export function invalidateSessionRequests() {
 }
 
 /** 保存后台请求失败的状态码、业务错误码和字段错误。 */
-export class ApiError extends Error {
+class ApiError extends Error {
   /**
    * 记录请求失败的状态和字段错误。
    * @param {string} message 错误提示
@@ -117,7 +117,13 @@ export async function request(path, {
     headers.set('Accept', '*/*')
   }
   setCaptchaHeaders(headers, captcha)
-  if (expectedUserId) {
+  const writing = options.method && !['GET', 'HEAD'].includes(options.method.toUpperCase())
+  const requiresAccount =
+    !path.startsWith('/admin/auth/') || path === '/admin/auth/logout' || body?.operation === 'BIND'
+  if ((writing && requiresAccount) || expectedUserId != null) {
+    if (!isId(expectedUserId)) {
+      throw new Error('未取得当前账号，请重新登录并确认操作。')
+    }
     headers.set('X-Expected-User-Id', expectedUserId)
   }
   if (revision !== undefined) {
@@ -159,11 +165,15 @@ export async function request(path, {
     if (error.name === 'AbortError') {
       throw error
     }
-    throw reportRequestFailure(new Error('无法连接服务器，请检查网络后重试。'), path, { fatal: fatalFailure })
+    throw reportRequestFailure(new Error('无法连接服务器，请检查网络后重试。'), { fatal: fatalFailure })
   }
 
   // 3. 先处理限流和下载成功，再按业务响应检查错误。
   const ok = response.status >= 200 && response.status < 300
+  // 换号后即使旧请求成功，也不能继续更新页面或触发下一步写入。
+  if (ok && requestSessionVersion !== sessionVersion) {
+    throw new ApiError('登录账号已变化，请重新确认操作。', 409, 'SESSION_ACCOUNT_CHANGED')
+  }
   if (response.status === 429) {
     const seconds = response.headers.get('Retry-After')
     const message = /^\d+$/.test(seconds || '')
@@ -171,7 +181,7 @@ export async function request(path, {
       : '请求过于频繁，请稍后重试。'
     const error = new ApiError(message, 429, 'RATE_LIMITED')
     error.retryAfter = Number(seconds) || 60
-    throw rateLimitInForm ? error : reportRequestFailure(error, path, { fatal: fatalFailure })
+    throw rateLimitInForm ? error : reportRequestFailure(error, { fatal: fatalFailure })
   }
   if (blob && ok) {
     const file = response.data
@@ -194,13 +204,13 @@ export async function request(path, {
   if (!result || Object.getPrototypeOf(result) !== Object.prototype || !Object.keys(result).length) {
     const error = new Error(`服务器返回异常（HTTP ${response.status}）。`)
     throw ok || response.status >= 500
-      ? reportRequestFailure(error, path, { fatal: fatalFailure })
+      ? reportRequestFailure(error, { fatal: fatalFailure })
       : error
   }
   // 4. 仅让同一会话的失败响应清理登录状态，版本冲突交给用户处理。
   if (!ok || result.code !== 'OK') {
     let message =
-      typeof result.msg === 'string' ? result.msg : `请求失败（HTTP ${response.status}）。`
+      typeof result.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
     const errors = Array.isArray(result.errors)
       ? result.errors.filter(
           (item) => typeof item?.field === 'string' && typeof item.message === 'string',
@@ -210,9 +220,11 @@ export async function request(path, {
       && requestSessionVersion === sessionVersion) {
       onExpired()
     }
-    if (response.status === 409 && result.code === 'SESSION_ACCOUNT_CHANGED'
-      && requestSessionVersion === sessionVersion) {
-      onAccountChanged()
+    if (response.status === 409 && result.code === 'SESSION_ACCOUNT_CHANGED') {
+      message = '登录账号已变化，请重新确认操作。'
+      if (requestSessionVersion === sessionVersion) {
+        onAccountChanged()
+      }
     }
     if (response.status === 412) {
       message = '内容已被其他人修改。请保留当前输入，重新获取详情后合并修改。'
@@ -222,12 +234,20 @@ export async function request(path, {
     }
     const error = new ApiError(message, response.status, result.code, errors)
     throw response.status >= 500 || result.code === 'ACCESS_BLOCKED'
-      ? reportRequestFailure(error, path, { fatal: fatalFailure })
+      ? reportRequestFailure(error, { fatal: fatalFailure })
       : error
   }
   // 5. 校验成功响应的字段和计数，再把原始版本交给编辑页。
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
+  }
+  if (
+    expectedUserId &&
+    (path === '/admin/me' || path === '/admin/me/profile') &&
+    result.data?.userId !== expectedUserId
+  ) {
+    onAccountChanged()
+    throw new ApiError('登录账号已变化，请重新确认操作。', 409, 'SESSION_ACCOUNT_CHANGED')
   }
   if (path === '/admin/auth/captcha') {
     validateCaptcha(result.data)
@@ -268,8 +288,12 @@ export async function getPage(path, params, signal) {
   if (
     !data ||
     !Array.isArray(data.records) ||
-    !Number.isInteger(data.page) ||
-    !Number.isInteger(data.pageSize) ||
+    !Number.isSafeInteger(data.page) ||
+    data.page < 1 ||
+    data.page > 100000 ||
+    !Number.isSafeInteger(data.pageSize) ||
+    data.pageSize < 1 ||
+    data.pageSize > 100 ||
     !/^\d+$/.test(data.total) ||
     typeof data.total !== 'string' ||
     typeof data.totalPages !== 'string' ||
@@ -307,7 +331,6 @@ export async function getOptions(path, params = {}, signal) {
  * @returns {Promise<Blob>} 文件内容
  */
 export async function getFile(path, signal) {
-  const prefix = '/api/v1'
   if (
     !/^\/api\/v1\/admin\/(?:files\/[1-9]\d*|articles\/[1-9]\d*\/files\/[1-9]\d*)\/content$/.test(
       path,
@@ -315,7 +338,7 @@ export async function getFile(path, signal) {
   ) {
     throw new Error('文件地址无效，请从文件列表重新选择。')
   }
-  const { data } = await request(path.slice(prefix.length), { blob: true, signal })
+  const { data } = await request(path.slice(apiRoot.length), { blob: true, signal })
   return data
 }
 
@@ -331,4 +354,13 @@ export async function getImage(path, signal) {
     throw new Error('文件响应不是可预览的 PNG/JPEG/WebP 图片。')
   }
   return URL.createObjectURL(data)
+}
+
+/** 下载已预览的外链图片或临时地址，禁止把后台账号和版本头带到外站。 */
+export async function downloadImage(url, signal) {
+  const { data } = await axios.get(url, { responseType: 'blob', signal })
+  if (!data.type.startsWith('image/')) {
+    throw new Error('下载结果不是图片。')
+  }
+  return data
 }

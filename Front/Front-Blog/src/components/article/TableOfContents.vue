@@ -18,6 +18,7 @@ let mediaQueryListener = null
 let contentObserver = null
 let headingObserver = null
 let extractFrame = 0
+let disposed = false
 
 const readingPercent = computed(() => {
   return Math.round(Math.min(100, Math.max(0, props.progress || 0)))
@@ -75,6 +76,9 @@ const setupHeadingObserver = () => {
  */
 const extractHeadings = () => {
   nextTick(() => {
+    if (disposed) {
+      return
+    }
     const el = document.querySelector('.article-content')
     if (!el) {
       headingObserver?.disconnect()
@@ -107,7 +111,7 @@ const extractHeadings = () => {
 }
 
 const scheduleExtractHeadings = () => {
-  if (extractFrame) {
+  if (disposed || extractFrame) {
     return
   }
   extractFrame = requestAnimationFrame(() => {
@@ -184,6 +188,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  disposed = true
   if (extractFrame) {
     cancelAnimationFrame(extractFrame)
     extractFrame = 0

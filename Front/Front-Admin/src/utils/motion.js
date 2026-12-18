@@ -15,7 +15,9 @@ const PRESS_SELECTOR = '.el-button:not(.is-disabled), button:not(:disabled):not(
  */
 function spawnRipple(target, event) {
   // 1. 排除开关并测量按钮可见区域。
-  if (target.classList.contains('el-switch')) return
+  if (target.classList.contains('el-switch')) {
+    return
+  }
 
   const style = window.getComputedStyle(target)
   if (style.position === 'static') {
@@ -23,7 +25,9 @@ function spawnRipple(target, event) {
   }
 
   const rect = target.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
+  if (!rect.width || !rect.height) {
+    return
+  }
 
   // 2. 独立裁切波纹，避免裁掉按钮外部的焦点环。
   let layer = target.querySelector(':scope > .dl-ripple-layer')
@@ -70,7 +74,9 @@ function spawnRipple(target, event) {
  * @returns {void}
  */
 function triggerRebound(target) {
-  if (!target.classList.contains('is-pressing')) return
+  if (!target.classList.contains('is-pressing')) {
+    return
+  }
   target.classList.remove('is-pressing')
   target.classList.remove('is-rebounding')
   void target.offsetWidth
@@ -89,7 +95,9 @@ function triggerRebound(target) {
  */
 function triggerSwitchStretch(switchEl) {
   const action = switchEl.querySelector('.el-switch__action')
-  if (!action) return
+  if (!action) {
+    return
+  }
   action.classList.remove('is-stretching')
   void action.offsetWidth
   action.classList.add('is-stretching')
@@ -102,9 +110,11 @@ function triggerSwitchStretch(switchEl) {
 
 /**
  * 安装管理端全局交互动效监听器。
- * @returns {void}
+ * @returns {Function} 卸载应用时移除全局监听和残留按压状态
  */
 export function installAdminMotion() {
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
   let activeTarget = null
 
   /**
@@ -112,16 +122,23 @@ export function installAdminMotion() {
    * @returns {void}
    */
   const cancelPress = () => {
-    if (!activeTarget) return
+    if (!activeTarget) {
+      return
+    }
+    activeTarget.removeEventListener('pointerleave', cancelPress)
     activeTarget.classList.remove('is-pressing')
     activeTarget = null
   }
 
   // 1. 按下时只保留一个活动按钮。
   document.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.pointerType === 'mouse') return
+    if (event.button !== 0 && event.pointerType === 'mouse') {
+      return
+    }
     const target = event.target?.closest?.(PRESS_SELECTOR)
-    if (!target) return
+    if (!target) {
+      return
+    }
 
     cancelPress()
     activeTarget = target
@@ -129,18 +146,21 @@ export function installAdminMotion() {
     target.classList.add('is-pressing')
     target.addEventListener('pointerleave', cancelPress, { once: true })
     spawnRipple(target, event)
-  })
+  }, options)
 
   // 2. 正常松手才回弹，取消和失焦只清理按压样式。
   document.addEventListener('pointerup', () => {
-    if (!activeTarget) return
+    if (!activeTarget) {
+      return
+    }
     const target = activeTarget
+    target.removeEventListener('pointerleave', cancelPress)
     activeTarget = null
     triggerRebound(target)
-  })
+  }, options)
 
-  document.addEventListener('pointercancel', cancelPress)
-  window.addEventListener('blur', cancelPress)
+  document.addEventListener('pointercancel', cancelPress, options)
+  window.addEventListener('blur', cancelPress, options)
 
   // 3. 开关通过点击触发独立动画，兼容键盘操作。
   document.addEventListener('click', (event) => {
@@ -148,5 +168,10 @@ export function installAdminMotion() {
     if (switchEl) {
       triggerSwitchStretch(switchEl)
     }
-  })
+  }, options)
+
+  return () => {
+    cancelPress()
+    controller.abort()
+  }
 }

@@ -42,8 +42,6 @@ class MobileSessionModule : Module() {
   private val audioHandler = Handler(Looper.getMainLooper())
   private var preview: AudioPreview? = null
   @Volatile
-  private var activeAudioSource: String? = null
-  @Volatile
   private var destroyed = false
 
   override fun definition() = ModuleDefinition {
@@ -153,20 +151,6 @@ class MobileSessionModule : Module() {
       }
     }
 
-    AsyncFunction("readArticles") Coroutine {
-      baseUrl: String, generation: String, page: Int, status: Int?, keyword: String, trash: Boolean ->
-      withContext(Dispatchers.IO) {
-        require(page in 1..100000 && (status == null || status in 0..2))
-        val path = buildString {
-          val trashFilter = if (trash) 1 else 0
-          append("/articles?page=$page&pageSize=20&trash=$trashFilter")
-          if (status != null) append("&status=$status")
-          if (keyword.isNotBlank()) append("&keyword=${android.net.Uri.encode(keyword)}")
-        }
-        authenticated(baseUrl, generation, path, "GET", null, namespace = ApiNamespace.ADMIN)
-      }
-    }
-
     AsyncFunction("saveArticle") Coroutine {
       baseUrl: String, generation: String, id: String?, revision: String?, json: String ->
       withContext(Dispatchers.IO) {
@@ -186,6 +170,7 @@ class MobileSessionModule : Module() {
       baseUrl: String, generation: String, queue: String, id: String, revision: String, status: Int ->
       withContext(Dispatchers.IO) {
         require(queue == "comments" || queue == "messages")
+        require(id.matches(articleIdPattern) && revision.isNotBlank() && status in 1..2)
         val item = JSONObject().put("id", id).put("revision", revision)
         val body = JSONObject().put("items", org.json.JSONArray().put(item)).put("status", status)
         authenticated(baseUrl, generation, "/$queue/batch-review", "PUT", body, namespace = ApiNamespace.ADMIN)
@@ -205,7 +190,10 @@ class MobileSessionModule : Module() {
     AsyncFunction("pickArticleImage") Coroutine { generation: String ->
       val current = withContext(Dispatchers.IO) { MobileCredentials.load(context()).generation }
       if (current != generation) return@Coroutine null
-      withContext(Dispatchers.Main) { articleImagePicker.launch("image/*")?.toString() }
+      val uri = withContext(Dispatchers.Main) { articleImagePicker.launch("image/*") } ?: return@Coroutine null
+      withContext(Dispatchers.IO) {
+        uri.takeIf { MobileCredentials.load(context()).generation == generation }?.toString()
+      }
     }
 
     AsyncFunction("uploadArticleImage") Coroutine {
@@ -270,21 +258,16 @@ class MobileSessionModule : Module() {
       withContext(Dispatchers.IO) {
         val resolver = context().contentResolver
         var displayName: String? = null
-        var sizeBytes: Long? = null
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
           if (cursor.moveToFirst()) {
             val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (nameIdx >= 0 && !cursor.isNull(nameIdx)) displayName = cursor.getString(nameIdx)
-            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) sizeBytes = cursor.getLong(sizeIdx)
           }
         }
-        val mime = resolver.getType(uri)
+        if (MobileCredentials.load(context()).generation != generation) return@withContext null
         JSONObject()
           .put("uri", uri.toString())
           .put("name", displayName ?: uri.lastPathSegment ?: "file")
-          .put("mimeType", mime ?: JSONObject.NULL)
-          .put("sizeBytes", sizeBytes?.toString() ?: JSONObject.NULL)
           .toString()
       }
     }
@@ -299,9 +282,9 @@ class MobileSessionModule : Module() {
         }
         val context = context()
         val origin = origin(context, baseUrl)
-        val state = MobileCredentials.load(context, origin)
+        val state = MobileCredentials.load(context)
         val session = state.session
-        if (state.generation != generation || session == null) {
+        if (state.generation != generation || session?.origin != origin) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
 
@@ -347,7 +330,7 @@ class MobileSessionModule : Module() {
         if (MobileCredentials.load(context).generation != generation) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
-        if (reply.status == 401 && reply.code == "UNAUTHENTICATED") {
+        if (reply.endsSession) {
           MobileCredentials.replace(context, generation, null)
         }
         reply.publicResult()
@@ -359,9 +342,9 @@ class MobileSessionModule : Module() {
         require(fileId.matches(articleIdPattern)) { "文件 ID 无效" }
         val context = context()
         val origin = origin(context, baseUrl)
-        val state = MobileCredentials.load(context, origin)
+        val state = MobileCredentials.load(context)
         val session = state.session
-        if (state.generation != generation || session == null) {
+        if (state.generation != generation || session?.origin != origin) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
 
@@ -377,7 +360,7 @@ class MobileSessionModule : Module() {
           targetDir.deleteRecursively()
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
-        if (reply.status == 401 && reply.code == "UNAUTHENTICATED") {
+        if (reply.endsSession) {
           MobileCredentials.replace(context, generation, null)
         }
         reply.publicResult()
@@ -419,11 +402,6 @@ class MobileSessionModule : Module() {
       JSONObject().put("playing", false).toString()
     }.runOnQueue(Queues.MAIN)
 
-    Function("audioState") {
-      val source = activeAudioSource
-      JSONObject().put("playing", source != null).put("source", source ?: JSONObject.NULL).toString()
-    }
-
     AsyncFunction("summaryState") Coroutine { generation: String ->
       withContext(Dispatchers.IO) {
         MobileSummary.state(context(), generation).toString()
@@ -453,16 +431,14 @@ class MobileSessionModule : Module() {
 
     AsyncFunction("logout") Coroutine { baseUrl: String, generation: String ->
       withContext(Dispatchers.IO) {
-        withContext(Dispatchers.Main) { preview?.finish() }
         val context = context()
-        File(context.cacheDir, "admin-files").deleteRecursively()
         val origin = origin(context, baseUrl)
-        val current = MobileCredentials.load(context, origin)
-        if (current.generation != generation ||
+        val current = MobileCredentials.load(context)
+        if (current.generation != generation || current.session?.origin != origin ||
           MobileCredentials.replace(context, generation, null) == null) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
-        val session = current.session ?: return@withContext ApiReply(200, "OK").publicResult()
+        val session = current.session
         request(origin, ApiNamespace.MOBILE_ADMIN, "/auth/logout", "POST", credential = session)
           .publicResult(includeData = false)
       }
@@ -473,7 +449,7 @@ class MobileSessionModule : Module() {
   private fun login(context: Context, origin: String, generation: String, path: String,
     credentials: JSONObject, captchaId: String, code: String): ApiReply {
     // 1. 核对当前代次且未登录，防止覆盖已有会话。
-    val state = MobileCredentials.load(context, origin)
+    val state = MobileCredentials.load(context)
     if (state.generation != generation || state.session != null) {
       return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
     }
@@ -485,9 +461,9 @@ class MobileSessionModule : Module() {
       return reply.copy(data = null)
     }
     val payload = reply.data as? JSONObject
-    val token = payload?.optString("token").orEmpty()
-    val userId = payload?.optJSONObject("user")?.optString("userId").orEmpty()
-    if (token.isBlank() || !userId.matches(Regex("[1-9][0-9]*"))) {
+    val token = payload?.opt("token") as? String
+    val userId = payload?.optJSONObject("user")?.opt("userId") as? String
+    if (token.isNullOrBlank() || userId == null || !userId.matches(articleIdPattern) || userId.toLongOrNull() == null) {
       return ApiReply(502, "INVALID_RESPONSE")
     }
 
@@ -573,7 +549,6 @@ class MobileSessionModule : Module() {
             player.start()
           }
           started = true
-          activeAudioSource = uri.toString()
           promise.resolve(JSONObject().put("playing", true).toString())
         } catch (_: Exception) {
           finish("AUDIO_PLAY_FAILED")
@@ -601,7 +576,6 @@ class MobileSessionModule : Module() {
     fun finish(error: String? = null) {
       if (preview !== this) return
       preview = null
-      activeAudioSource = null
       audioHandler.removeCallbacks(timeout)
       synchronized(MobileCredentials) {
         if (MobileCredentials.cancelAudio === cancel) MobileCredentials.cancelAudio = null
@@ -691,9 +665,9 @@ internal fun authenticatedRequest(
 ): ApiReply {
   val origin = origin(context, baseUrl)
   // 1. 发请求前核对站点和账号代次，取出当前凭据。
-  val state = MobileCredentials.load(context, origin)
+  val state = MobileCredentials.load(context)
   val session = state.session
-  if (state.generation != generation || session == null) {
+  if (state.generation != generation || session?.origin != origin) {
     return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
   }
 
@@ -702,8 +676,12 @@ internal fun authenticatedRequest(
   if (MobileCredentials.load(context).generation != generation) {
     return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
   }
-  // 3. 服务端明确确认会话失效时，清除本机凭据和此账号的摘要。
-  if (reply.status == 401 && reply.code == "UNAUTHENTICATED") {
+  // 本人密码或绑定变更会撤销全部会话，不等下次联网再清理本机。
+  val revoked = reply.status == 200 && reply.code == "OK" &&
+    ((path == "/me/password" && method in listOf("PUT", "DELETE")) ||
+      (path.startsWith("/me/oauth-bindings/") && method == "DELETE"))
+  val lostAccess = path == "/me" && reply.status == 403 && reply.code == "FORBIDDEN"
+  if (reply.endsSession || revoked || lostAccess) {
     MobileCredentials.replace(context, generation, null)
   }
   return reply

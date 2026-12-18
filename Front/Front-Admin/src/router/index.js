@@ -56,8 +56,6 @@ export function registerMenuRoutes() {
         component: page.load,
         meta: {
           title: node.menuName,
-          permission: page.permission,
-          all: page.all,
           componentKey: node.component,
           keepAlive: node.keepAlive === 1,
         },
@@ -72,7 +70,6 @@ export function registerMenuRoutes() {
           component: () => import('@/views/ArticleEditor.vue'),
           meta: {
             title: '文章编辑',
-            permission: page.permission,
             componentKey: node.component,
             articleListRoute: `menu-${node.menuId}`,
           },
@@ -108,7 +105,7 @@ router.beforeEach((to) => {
     return firstPage()
   }
   // 3. 进入动态页面前重新检查当前账号的菜单范围。
-  if (to.meta.permission) {
+  if (to.meta.componentKey) {
     const permitted = allowedPages(session.menus, session.capabilities).some(
       (node) => node.component === to.meta.componentKey,
     )
@@ -120,7 +117,9 @@ router.beforeEach((to) => {
   return true
 })
 
-router.afterEach((to, from, failure) => {
+// Vue Router 的第三个参数才是导航失败信息。
+router.afterEach((...args) => {
+  const [to, , failure] = args
   if (!failure && to.name === 'not-found') {
     void reportNotFound(apiRoot, 'admin')
   }

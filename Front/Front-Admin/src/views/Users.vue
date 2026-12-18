@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as userApi from '@/api/user.js'
 import * as roleApi from '@/api/role.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -17,6 +19,8 @@ import RowStatusActions from '@/components/table/RowStatusActions.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
+
+const { formError, reportFormError } = useFormError()
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -90,6 +94,10 @@ onDeactivated(cancelEditLoad)
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   form.password = ''
@@ -149,8 +157,9 @@ async function save() {
   if (saving.value || uploading.value) {
     return
   }
+  formError.value = ''
   if (!id.value && !validatePassword(form.password)) {
-    ElMessage.error('密码须为 8–64 个字符且 UTF-8 不超过 72 字节。')
+    formError.value = '密码须为 8–64 个字符且 UTF-8 不超过 72 字节。'
     return
   }
   saving.value = true
@@ -170,19 +179,16 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await userApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     initialEmail.value = saved.data.email || ''
     form.email = initialEmail.value
     form.emailCode = ''
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
       await syncRowStatus(
         userApi.resource,
-        'userId',
         id.value,
-        saved?.revision,
+        saved.revision,
         form.status === 1 ? 'batch-enable' : 'batch-disable',
       )
       initialStatus.value = form.status
@@ -192,7 +198,7 @@ async function save() {
     ElMessage.success('用户资料已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -204,6 +210,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function assignRoles(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   cancelEditLoad()
   const controller = new AbortController()
   editController = controller
@@ -219,6 +229,8 @@ async function assignRoles(row) {
     }
     id.value = row.userId
     revision.value = current.revision
+    cancelRoles()
+    rolesError.value = ''
     roles.value = options
     roleIds.value = [...current.data.roleIds]
     roleDialog.value = true
@@ -235,6 +247,10 @@ async function assignRoles(row) {
  * @returns {Promise<void>}
  */
 async function saveRoles() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   saving.value = true
   try {
     await userApi.updateRoles(id.value, { roleIds: [...roleIds.value] }, revision.value)
@@ -242,7 +258,7 @@ async function saveRoles() {
     ElMessage.success('用户角色已更新，受影响会话需重新登录')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -281,15 +297,20 @@ async function remove(row) {
   }
 }
 
-onMounted(async () => {
-  load()
+const { run: queryRoles, loading: rolesLoading, error: rolesError, cancel: cancelRoles } = useLatestRequest()
+
+/** 筛选项与角色授权共用字典，打开授权时以最新的授权查询为准。 */
+function loadRoles() {
   if (can('sys:role:query')) {
-    try {
-      roles.value = await roleApi.getOptionsList()
-    } catch (failure) {
-      ElMessage.error(`角色选项加载失败：${failure.message}`)
-    }
+    return queryRoles(roleApi.getOptionsList, (options) => {
+      roles.value = options
+    })
   }
+}
+
+onMounted(() => {
+  load()
+  loadRoles()
 })
 
 /**
@@ -341,6 +362,8 @@ function switchStatus(status) {
           v-if="can('sys:role:query')"
           v-model="filters.roleId"
           aria-label="角色"
+          :loading="rolesLoading"
+          :disabled="!!rolesError"
           placeholder="全部角色"
           clearable
           filterable
@@ -355,6 +378,10 @@ function switchStatus(status) {
         <el-button type="primary" native-type="submit">查询</el-button>
         <el-button @click="reset">重置</el-button>
       </form>
+      <div v-if="rolesError" role="alert">
+        筛选选项加载失败，{{ rolesError }}
+        <el-button link @click="loadRoles">重试</el-button>
+      </div>
     </el-card>
     <RequestError :message="error" @retry="load()" />
     <el-card shadow="never">
@@ -481,6 +508,7 @@ function switchStatus(status) {
       @closed="form.password = ''"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           用户名
           <el-input
@@ -537,7 +565,7 @@ function switchStatus(status) {
             v-model="form.status"
             :active-value="1"
             :inactive-value="0"
-            :disabled="Boolean(id) && !can('sys:user:update')"
+            :disabled="saving || (Boolean(id) && !can('sys:user:update'))"
           />
         </label>
         <div class="dialog-actions">
@@ -552,8 +580,10 @@ function switchStatus(status) {
       width="600px"
       :close-on-click-modal="false"
       :show-close="!saving"
+      :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="saveRoles">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <p class="muted-text">
           整体替换当前角色，清空选择将移除全部角色。禁用角色需取消后才能保存。
         </p>

@@ -33,7 +33,7 @@ function resolveSocialIconPath(name) {
  * @returns {void}
  */
 function loadSocialLinks() {
-  void blogStore.ensureSocialLinks().catch(() => {})
+  void blogStore.ensureSocialLinks()
 }
 
 onMounted(() => {
@@ -188,11 +188,11 @@ onMounted(() => {
                 <span class="contact-label">QQ</span>
                 <span class="contact-value">2386782347</span>
               </div>
-              <div v-if="info.email" class="contact-item">
+              <div v-if="info.publicEmail" class="contact-item">
                 <span class="contact-label">邮箱</span>
-                <a :href="`mailto:${info.email}`" class="contact-link">
+                <a :href="`mailto:${info.publicEmail}`" class="contact-link">
                   {{
-                  info.email
+                  info.publicEmail
                 }}
                 </a>
               </div>
@@ -240,9 +240,9 @@ onMounted(() => {
                 <h4 class="tech-label">后端 Spring Boot 4.1.2（Java 21）</h4>
                 <h4 class="tech-label">移动端 Expo 58.1.3 / React Native 0.88.2</h4>
               </div>
-              <p v-if="info.github" class="github-hint">
+              <p v-if="info.githubUrl" class="github-hint">
                 如果你喜欢这样的风格或对部分功能感兴趣，欢迎去
-                <a :href="safeLink(info.github)" target="_blank" rel="noopener noreferrer" class="inline-link">
+                <a :href="safeLink(info.githubUrl)" target="_blank" rel="noopener noreferrer" class="inline-link">
                   <svg
                     viewBox="0 0 24 24"
                     width="14"

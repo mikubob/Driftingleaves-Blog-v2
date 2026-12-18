@@ -17,7 +17,6 @@ import com.xuan.utils.FileUtils;
 import com.xuan.utils.TokenUtils;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URL;
@@ -60,21 +59,6 @@ public class AliOssClient {
         String host = URI.create(properties.getEndpoint()).getHost().toLowerCase(Locale.ROOT);
         this.publicEndpoint = host.matches("oss-[a-z0-9-]+\\.aliyuncs\\.com")
                 && !host.endsWith("-internal.aliyuncs.com");
-    }
-
-    /**
-     * 上传字节数组到 OSS，委托流式上传接口完成，文件类型、归属和数据库失败后的清理由业务层负责。
-     *
-     * @param bytes 非空且已按类型限长的文件内容
-     * @param extension 已与内容识别一致的受支持扩展名，不使用原文件名
-     * @param publicImage 是否通过公开图片接口读取，OSS 对象仍设为私有
-     * @return 专属前缀/分类目录/随机文件名，只有确认上传成功才返回
-     */
-    public String upload(byte[] bytes, String extension, boolean publicImage) {
-        if (bytes == null) {
-            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OSS_UPLOAD);
-        }
-        return upload(new ByteArrayInputStream(bytes), bytes.length, extension, publicImage);
     }
 
     /**
@@ -142,12 +126,10 @@ public class AliOssClient {
      * 生成已公开音频的读取地址，签名失败时让调用方继续使用原有文件流。
      *
      * @param key 对象存储键
-     * @param mimeType 文件媒体类型
-     * @param fileName 响应使用的文件名
      * @param ttl 签名有效期
      * @return 公开读取地址，无法生成时返回 null
      */
-    public String publicReadUrl(String key, String mimeType, String fileName, Duration ttl) {
+    public String publicReadUrl(String key, Duration ttl) {
         requireKey(key);
         if (cdnDomain != null && !cdnDomain.isEmpty()) {
             return "https://" + cdnDomain + "/" + key;

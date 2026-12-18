@@ -27,7 +27,9 @@ let observer
  * @returns {void}
  */
 function updateOption() {
-  if (!chart) return
+  if (!chart) {
+    return
+  }
   // 1. 读取当前主题的颜色变量。
   const styles = getComputedStyle(document.documentElement)
   /**
@@ -56,7 +58,9 @@ onMounted(() => {
   // 选项函数可能复用同一引用，直接追踪它读取的图表数据和主题。
   watchPostEffect(updateOption)
   observer = new ResizeObserver(() => {
-    if (!chart) return
+    if (!chart) {
+      return
+    }
     // 首次观察也会回调，尺寸未变时重绘会中断 ECharts 的入场动画。
     if (
       chart.getWidth() !== element.value.clientWidth ||

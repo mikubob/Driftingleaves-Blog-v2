@@ -66,7 +66,7 @@ router.beforeEach(async (to) => {
 })
 
 // 2. 仅在成功进入未匹配页面后上报，忽略取消的导航。
-router.afterEach((to, from, failure) => {
+router.afterEach((to, _from, failure) => {
   if (!failure && to.name === 'not-found') {
     void reportNotFound(apiRoot, 'blog')
   }

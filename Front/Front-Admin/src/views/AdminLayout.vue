@@ -49,6 +49,10 @@ const groups = computed(() => {
  * @returns {Promise<void>}
  */
 async function signOut() {
+  if (loggingOut.value) {
+    return
+  }
+  loggingOut.value = true
   try {
     // 1. 确认退出，取消时保留当前页面。
     await ElMessageBox.confirm('确认退出当前管理会话？', '退出登录', {
@@ -56,9 +60,9 @@ async function signOut() {
       cancelButtonText: '取消',
     })
   } catch {
+    loggingOut.value = false
     return
   }
-  loggingOut.value = true
   try {
     // 2. 服务端撤销成功后再跳转登录页。
     await logout()

@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import * as permissionApi from '@/api/permission.js'
 import * as menuApi from '@/api/menu.js'
 import * as authApi from '@/api/auth.js'
@@ -15,11 +17,13 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const rows = ref([])
 const permissions = ref([])
-const loading = ref(false)
+const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
-const error = ref('')
+const deleting = ref(false)
 const dialog = ref(false)
 const id = ref('')
 const revision = ref('')
@@ -68,23 +72,21 @@ const parentOptions = computed(() =>
  * 刷新菜单树。
  * @returns {Promise<void>}
  */
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await menuApi.getMenus()
-    if (!Array.isArray(result.data)) {
-      throw new Error('菜单加载异常，请刷新页面后重试；仍失败时请联系管理员。')
+function load() {
+  return run(
+    (signal) =>
+      Promise.all([
+        menuApi.getMenus(signal),
+        can('sys:permission:query') ? permissionApi.getOptionsList(signal) : []
+      ]),
+    ([result, options]) => {
+      if (!Array.isArray(result.data)) {
+        throw new Error('菜单加载异常，请刷新页面后重试。')
+      }
+      rows.value = result.data
+      permissions.value = options
     }
-    rows.value = result.data
-    if (can('sys:permission:query')) {
-      permissions.value = await permissionApi.getOptionsList()
-    }
-  } catch (failure) {
-    error.value = failure.message
-  } finally {
-    loading.value = false
-  }
+  )
 }
 
 let editController
@@ -107,6 +109,10 @@ onDeactivated(cancelEditLoad)
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
@@ -193,12 +199,16 @@ function changeType() {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (saving.value) {
+    return
+  }
+  formError.value = ''
   if (form.menuType !== 'D' && !form.permissionId) {
-    ElMessage.error('页面或按钮必须选择对应权限。')
+    formError.value = '页面或按钮必须选择对应权限。'
     return
   }
   if (form.menuType === 'B' && !form.parentId) {
-    ElMessage.error('按钮必须归属于一个页面。')
+    formError.value = '按钮必须归属于一个页面。'
     return
   }
   saving.value = true
@@ -222,12 +232,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await menuApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(menuApi.resource, 'menuId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(menuApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -236,7 +244,7 @@ async function save() {
     ElMessage.success('菜单已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -248,6 +256,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(
@@ -256,6 +268,7 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -266,6 +279,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 onMounted(load)
@@ -284,18 +299,21 @@ function sortSiblings(row) {
   manualOrder.value?.open(row.parentId, parent?.menuName)
 }
 
-/**
- * 保存后同步后台菜单树和当前账号的侧栏顺序。
- * @returns {Promise<void>}
- */
-async function reloadSortedMenus() {
-  await Promise.all([
+const sidebarRequest = useLatestRequest((failure) => ElMessage.error(failure.message))
+
+/** 保存后同步后台菜单树和当前账号的侧栏顺序。 */
+function reloadSortedMenus() {
+  return Promise.all([
     load(),
-    authApi.getMenus().then(({ data }) => {
-      if (Array.isArray(data)) {
+    sidebarRequest.run(
+      (signal) => authApi.getMenus({ signal }),
+      ({ data }) => {
+        if (!Array.isArray(data)) {
+          throw new Error('侧栏菜单加载异常，请刷新页面后重试。')
+        }
         session.menus = data
       }
-    }).catch((failure) => ElMessage.error(failure.message)),
+    )
   ])
 }
 const batchActions = computed(() => {
@@ -350,13 +368,13 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="menuApi.resource" id-key="menuId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="menuId"
         border
@@ -414,8 +432,10 @@ const batchActions = computed(() => {
       width="680px"
       :close-on-click-modal="false"
       :show-close="!saving"
+      :close-on-press-escape="!saving"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <div class="form-row">
           <label>
             菜单编码
@@ -539,7 +559,7 @@ const batchActions = computed(() => {
               v-model="form.status"
               :active-value="1"
               :inactive-value="0"
-              :disabled="Boolean(id) && !can('sys:menu:update')"
+              :disabled="saving || (Boolean(id) && !can('sys:menu:update'))"
             />
           </label>
         </div>

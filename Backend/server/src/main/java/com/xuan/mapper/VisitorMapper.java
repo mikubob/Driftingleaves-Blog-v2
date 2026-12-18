@@ -59,15 +59,6 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     int restriction(@Param("row") BlogVisitor row);
 
     /**
-     * 检查指定 IP 是否存在生效中的手动封禁记录。
-     *
-     * @param ip 客户端 IP
-     * @param now 当前 UTC 时间
-     * @return 是否已被封禁
-     */
-    boolean hasActiveIpBlock(@Param("ip") String ip, @Param("now") LocalDateTime now);
-
-    /**
      * 汇总指定 IP 当前生效中的手动封禁状态及最晚到期时间，供 IP 封禁缓存使用。
      *
      * @param ip 客户端 IP

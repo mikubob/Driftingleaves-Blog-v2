@@ -8,8 +8,12 @@ const countFormatter = new Intl.NumberFormat('zh-CN')
  * @returns {string} 周期标签
  */
 export function formatTrendDate(row) {
-  if (row.granularity === 'year') return row.date.slice(0, 4)
-  if (row.granularity === 'month') return row.date.slice(0, 7)
+  if (row.granularity === 'year') {
+    return row.date.slice(0, 4)
+  }
+  if (row.granularity === 'month') {
+    return row.date.slice(0, 7)
+  }
   return row.date
 }
 
@@ -46,4 +50,12 @@ export function formatCount(value) {
 export function ratio(value, maximum) {
   const max = BigInt(maximum || '0')
   return max === 0n ? 0 : Number((BigInt(value) * 10000n) / max) / 100
+}
+
+/** 用整数比例计算滚动中的计数，只有动画进度参与浮点运算。 */
+export function interpolateCount(start, end, progress) {
+  const scale = 1000000n
+  const weight = BigInt(Math.round(progress * 1000000))
+  const value = BigInt(start) * (scale - weight) + BigInt(end) * weight
+  return ((value + scale / 2n) / scale).toString()
 }

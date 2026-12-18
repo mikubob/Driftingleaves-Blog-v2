@@ -20,6 +20,7 @@ import com.xuan.model.SitemapRow;
 import com.xuan.policy.ArticleAttachmentPolicy;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.service.IFeedService;
+import com.xuan.utils.MarkdownUtils;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -197,7 +198,7 @@ public class FeedServiceImpl implements IFeedService {
     }
 
     /**
-     * 优先复用已渲染清理的 HTML 缓存，缺失时回退重新解析正文，并将站内与相对链接补全为绝对地址。
+     * 按白名单清理缓存的 HTML，缺失时从 Markdown 生成安全正文，再补全站内和相对链接。
      *
      * @param row 公开文章资料
      * @param content 文章正文及已渲染的 HTML
@@ -210,7 +211,7 @@ public class FeedServiceImpl implements IFeedService {
                     ArticleMessages.BODY_UNAVAILABLE);
         }
         String html = StrUtil.isNotBlank(content.getHtmlContent())
-                ? content.getHtmlContent()
+                ? MarkdownUtils.sanitize(content.getHtmlContent())
                 : articleAttachmentPolicy.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
         Document document = Jsoup.parseBodyFragment(html, link);
         for (Element element : document.select("a[href], img[src]")) {

@@ -22,7 +22,9 @@ public enum WebSession {
     ADMIN("admin", "__Host-dl-admin-session", SessionManager.ADMIN_TIMEOUT_SECONDS),
     BLOG("blog", "__Host-dl-blog-session", SessionManager.BLOG_TIMEOUT_SECONDS);
 
+    /** 页面发起操作时使用的账号，仅供与当前会话比对。 */
     public static final String EXPECTED_USER = HttpConstants.HEADER_X_EXPECTED_USER_ID;
+    /** 保存服务端已核对的请求来源，供后续授权流程使用。 */
     public static final String VERIFIED_ORIGIN = "com.xuan.security.WebSession.origin";
 
     private final String site;
@@ -35,6 +37,7 @@ public enum WebSession {
         this.timeoutSeconds = timeoutSeconds;
     }
 
+    /** 根据接口路径确定网页端，其他端返回 null。 */
     public static WebSession forPath(String path) {
         for (WebSession side : values()) {
             if (path.startsWith("/" + side.site + "/")) {
@@ -53,10 +56,12 @@ public enum WebSession {
         }
     }
 
+    /** 返回读取本站来源配置时使用的站点标识。 */
     public String site() {
         return site;
     }
 
+    /** 返回本端令牌与登录 Cookie 共用的有效期（秒）。 */
     public int timeoutSeconds() {
         return timeoutSeconds;
     }
@@ -75,6 +80,7 @@ public enum WebSession {
         return false;
     }
 
+    /** 只读取本端登录 Cookie，遇到重名或格式不符的值时不建立登录身份。 */
     public String readToken(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
@@ -92,17 +98,14 @@ public enum WebSession {
         return token;
     }
 
+    /** 返回登录结果，令牌只通过本端 Cookie 传递。 */
     public ResponseEntity<Result<SessionVO>> login(LoginSession login) {
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, issue(login)).body(Result.ok(login.getResponse()));
     }
 
+    /** 生成本端登录响应的 Set-Cookie 头。 */
     public String issue(LoginSession login) {
         return cookie(login.getToken(), timeoutSeconds);
-    }
-
-    public ResponseEntity<Result<Void>> logout(SessionManager sessions) {
-        sessions.logout();
-        return clearLoginCookie();
     }
 
     /**
@@ -112,6 +115,7 @@ public enum WebSession {
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie("", 0)).body(Result.ok(null));
     }
 
+    /** 签发和清除时使用相同的路径与安全属性。 */
     private String cookie(String value, int maxAge) {
         return ResponseCookie.from(cookieName, value).secure(true).httpOnly(true)
                 .sameSite("Strict").path("/").maxAge(maxAge).build().toString();

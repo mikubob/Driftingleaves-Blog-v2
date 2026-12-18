@@ -1,3 +1,6 @@
+/** 取票、握手和浏览上报必须属于本站。 */
+export const siteCode = 'home'
+
 const fingerprints = new WeakMap()
 
 /**
@@ -34,30 +37,53 @@ export function getFingerprint(browser) {
 }
 
 /**
- * 整理主页浏览记录，去除路径和来源中的查询参数与片段。
- * @param {string} fingerprint 访客标识
- * @param {string} pagePath 站内路径
- * @param {string} pageTitle 页面标题
- * @param {string} referer 浏览器提供的来源地址
- * @returns {{fingerprint: string, siteCode: string, pagePath: string, pageTitle: string|null, referer: string|null, articleId: null}} 主页浏览记录
+ * 生成浏览和取票共用的匿名访问字段，不携带查询参数、片段或账号信息。
+ * @param {{fingerprint: string, pagePath: string}} visit 本次访问
  */
-export function createPageView(fingerprint, pagePath, pageTitle, referer) {
-  let cleanReferer = null
+export function createVisit({ fingerprint, pagePath }) {
+  const path = pagePath.split(/[?#]/, 1)[0]
+  let decoded
   try {
-    const url = new URL(referer)
-    if (['http:', 'https:'].includes(url.protocol)) {
-      cleanReferer = `${url.origin}${url.pathname}`
-    }
+    decoded = decodeURIComponent(path)
   } catch {
-    // 无来源或非 HTTP(S) 来源按 null 上报。
+    throw Object.assign(new Error('访问路径编码无效。'), { code: 'VALIDATION_ERROR' })
+  }
+  if (
+    typeof fingerprint !== 'string' ||
+    !/^[A-Za-z0-9-]{16,150}$/.test(fingerprint) ||
+    !path.startsWith('/') ||
+    decoded.includes('//') ||
+    /[\\%?#\p{Cc}]/u.test(decoded) ||
+    decoded.split('/').some((part) => part === '.' || part === '..') ||
+    Array.from(path).length > 2048
+  ) {
+    throw Object.assign(new Error('访问统计参数无效。'), { code: 'VALIDATION_ERROR' })
+  }
+  return { fingerprint, siteCode, pagePath: path }
+}
+
+/**
+ * 仅提交浏览记录协议规定的六个字段，本站没有关联文章。
+ * @param {{fingerprint: string, pagePath: string, pageTitle: string, referer: string}} visit 本次访问
+ */
+export function createPageView(visit) {
+  let referer = null
+  if (visit.referer) {
+    try {
+      const url = new URL(visit.referer)
+      const source = url.origin + url.pathname
+      if (['http:', 'https:'].includes(url.protocol) && Array.from(source).length <= 2048) {
+        referer = source
+      }
+    } catch {
+      // 无法解析的来源按协议传 null，保留本次浏览。
+    }
   }
 
   return {
-    fingerprint,
-    siteCode: 'home',
-    pagePath: pagePath.split(/[?#]/, 1)[0],
-    pageTitle: Array.from(pageTitle).slice(0, 200).join('') || null,
-    referer: cleanReferer,
+    ...createVisit(visit),
+    pageTitle: Array.from(visit.pageTitle.trim()).slice(0, 200).join('') || null,
+    referer,
     articleId: null
   }
 }

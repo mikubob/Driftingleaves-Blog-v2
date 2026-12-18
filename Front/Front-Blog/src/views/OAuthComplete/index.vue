@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { exchangeOAuthTicket } from '@/api/auth.js'
 import { acceptSession } from '@/stores/session.js'
@@ -9,6 +9,8 @@ let ticket = result.get('ticket')
 history.replaceState(history.state, '', location.pathname)
 const message = ref('正在完成登录，请稍候…')
 const failed = ref(false)
+const controller = new AbortController()
+onBeforeUnmount(() => controller.abort())
 
 onMounted(async () => {
   // 1. 兑换前检查票据长度，缺失时展示授权失败原因。
@@ -29,12 +31,14 @@ onMounted(async () => {
   }
   try {
     // 3. 独立页面自行兑换，只接受登录结果。
-    const { data } = await exchangeOAuthTicket(ticket)
+    const { data } = await exchangeOAuthTicket(ticket, controller.signal)
     if (data.operation !== 'LOGIN' || !data.session) {
       throw new Error('授权流程不匹配，请重新登录。')
     }
     await acceptSession(data.session)
-    await router.replace('/account')
+    if (!controller.signal.aborted) {
+      await router.replace('/account')
+    }
   } catch (error) {
     failed.value = true
     message.value = error.message

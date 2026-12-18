@@ -1,4 +1,5 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
 import * as experienceApi from '@/api/experience.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
@@ -19,6 +20,8 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+const { formError, reportFormError } = useFormError()
+
 const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
 
@@ -37,6 +40,7 @@ const listTypeMeta = computed(() => experienceTypeMeta[filters.experienceType])
 const detailId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 const uploading = ref(false)
 const id = ref('')
 const revision = ref('')
@@ -86,6 +90,10 @@ onDeactivated(cancelEditLoad)
  * @returns {Promise<void>}
  */
 async function edit(row) {
+  formError.value = ''
+  if (saving.value) {
+    return
+  }
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
   if (!row) {
@@ -146,12 +154,13 @@ async function save() {
   if (saving.value || uploading.value) {
     return
   }
+  formError.value = ''
   if (textEncoder.encode(form.content).length > 65535 || !form.content.trim()) {
-    ElMessage.error('经历内容不能为空，UTF-8 不能超过 65,535 字节。')
+    formError.value = '经历内容不能为空，UTF-8 不能超过 65,535 字节。'
     return
   }
   if (form.endDate && form.endDate < form.startDate) {
-    ElMessage.error('结束日期不能早于开始日期。')
+    formError.value = '结束日期不能早于开始日期。'
     return
   }
   saving.value = true
@@ -171,12 +180,10 @@ async function save() {
     }
     // 1. 先保存资料，编辑时用详情版本检查并发修改。
     const saved = await experienceApi.save(id.value, body, revision.value)
-    if (saved?.revision) {
-      revision.value = saved.revision
-    }
+    revision.value = saved.revision
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
-      await syncRowStatus(experienceApi.resource, 'experienceId', id.value, saved?.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      await syncRowStatus(experienceApi.resource, id.value, saved.revision, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -185,7 +192,7 @@ async function save() {
     ElMessage.success('简历经历已保存')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     saving.value = false
   }
@@ -197,6 +204,10 @@ async function save() {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (deleting.value || batch.value?.busy) {
+    return
+  }
+  deleting.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除简历经历', {
@@ -204,6 +215,7 @@ async function remove(row) {
       cancelButtonText: '取消',
     })
   } catch {
+    deleting.value = false
     return
   }
   try {
@@ -214,6 +226,8 @@ async function remove(row) {
     load()
   } catch (failure) {
     ElMessage.error(failure.message)
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -312,13 +326,13 @@ const batchActions = computed(() => {
             <BatchActions
         ref="batch" :resource="experienceApi.resource" id-key="experienceId"
         :rows="rows" :table="batchTable" :actions="batchActions"
-        :disabled="loading || !!error" @completed="load()"
+        :disabled="loading || !!error || deleting" @completed="load()"
       />
       <el-table
         ref="batchTable"
         @selection-change="batch?.select"
         v-if="!error"
-        v-loading="loading || batch?.busy"
+        v-loading="loading || deleting || batch?.busy"
         :data="rows"
         row-key="experienceId"
         border
@@ -435,6 +449,7 @@ const batchActions = computed(() => {
       :close-on-press-escape="!saving && !uploading"
     >
       <form class="edit-form" @submit.prevent="save">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <label>
           经历类型
           <el-radio-group v-model="form.experienceType">
@@ -487,7 +502,7 @@ const batchActions = computed(() => {
             v-model="form.status"
             :active-value="1"
             :inactive-value="0"
-            :disabled="Boolean(id) && !can('cv:experience:update', true)"
+            :disabled="saving || (Boolean(id) && !can('cv:experience:update', true))"
           />
         </label>
         <div class="dialog-actions">

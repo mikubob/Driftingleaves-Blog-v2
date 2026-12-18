@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { useFormError } from '@/composables/useFormError.js'
+import { computed, ref, watch } from 'vue'
 import { request } from '@/utils/request.js'
 import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
 
@@ -11,10 +12,16 @@ const props = defineProps({
 const email = defineModel({ type: String, required: true })
 const code = defineModel('code', { type: String, required: true })
 const sending = ref(false)
+const { formError, reportFormError } = useFormError()
 const { secondsLeft, startCooldown } = useEmailCodeCooldown()
 const normalizedEmail = computed(() => email.value.trim().toLowerCase())
 const needsCode = computed(() => normalizedEmail.value !== ''
   && normalizedEmail.value !== props.currentEmail.toLowerCase())
+
+watch(email, () => {
+  formError.value = ''
+  code.value = ''
+})
 
 /**
  * 向当前填写的新邮箱发送换绑验证码。
@@ -24,13 +31,14 @@ async function sendCode() {
   if (props.disabled || sending.value || secondsLeft.value || !needsCode.value) {
     return
   }
+  formError.value = ''
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail.value)) {
-    ElMessage.error('请输入有效的新邮箱。')
+    formError.value = '请输入有效的新邮箱。'
     return
   }
   sending.value = true
   try {
-    // 1. 使用本次图形验证码发送邮件。
+    // 1. 换绑验证码只发送到本次输入的新邮箱。
     await request(props.codePath, {
       method: 'POST',
       body: { email: normalizedEmail.value },
@@ -44,7 +52,7 @@ async function sendCode() {
     if (failure.status === 429) {
       startCooldown(failure.retryAfter)
     }
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     sending.value = false
   }
@@ -60,9 +68,9 @@ async function sendCode() {
       maxlength="254"
       :required="Boolean(currentEmail)"
       :disabled="disabled || sending"
-      @update:model-value="code = ''"
     />
   </label>
+  <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
   <label v-if="needsCode">
     新邮箱验证码
     <el-input

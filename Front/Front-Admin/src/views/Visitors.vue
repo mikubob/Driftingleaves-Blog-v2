@@ -1,4 +1,6 @@
 <script setup>
+import { useFormError } from '@/composables/useFormError.js'
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as visitorApi from '@/api/visitor.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, ref, computed } from 'vue'
@@ -11,6 +13,8 @@ import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
+
+const { formError, reportFormError } = useFormError()
 
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
@@ -42,7 +46,9 @@ function isBlocked(row) {
  * @returns {Object} 状态名称和颜色
  */
 function blockStatus(row) {
-  if (!isBlocked(row)) return { label: '正常', tone: 'green' }
+  if (!isBlocked(row)) {
+    return { label: '正常', tone: 'green' }
+  }
   return { label: 'IP 已封禁', tone: 'red' }
 }
 
@@ -64,26 +70,29 @@ function blockTarget(row) {
   return isBlocked(row) ? row.blockedIpAddress : row.ipAddress
 }
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
  * @param {boolean} [block] 是否打开封禁表单
  * @returns {Promise<void>}
  */
-async function view(row, block = false) {
-  try {
-    const result = await visitorApi.getDetail(row.visitorId)
-    detail.value = result.data
-    revision.value = result.revision
-    if (block) {
-      blockedUntil.value = null
-      blockVisible.value = true
-    } else {
-      detailVisible.value = true
+function view(row, block = false) {
+  formError.value = ''
+  return dialogRequest.run(
+    (signal) => visitorApi.getDetail(row.visitorId, signal),
+    (result) => {
+      detail.value = result.data
+      revision.value = result.revision
+      if (block) {
+        blockedUntil.value = null
+        blockVisible.value = true
+      } else {
+        detailVisible.value = true
+      }
     }
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+  )
 }
 
 /**
@@ -91,9 +100,13 @@ async function view(row, block = false) {
  * @returns {Promise<void>}
  */
 async function block() {
+  if (busy.value) {
+    return
+  }
+  formError.value = ''
   // 1. 填写截止时间时必须晚于当前时间。
-  if (blockedUntil.value && new Date(blockedUntil.value).getTime() <= Date.now()) {
-    ElMessage.warning('封禁结束时间必须晚于当前时间。')
+  if (blockedUntil.value && !(new Date(blockedUntil.value).getTime() > Date.now())) {
+    formError.value = '封禁结束时间必须晚于当前时间。'
     return
   }
   busy.value = true
@@ -107,7 +120,7 @@ async function block() {
     ElMessage.success('已封禁该 IP')
     load()
   } catch (failure) {
-    ElMessage.error(failure.message)
+    reportFormError(failure)
   } finally {
     busy.value = false
   }
@@ -130,13 +143,17 @@ async function action(row, operation) {
   } else {
     confirmation = `解除本条记录对 ${row.blockedIpAddress} 的封禁？同 IP 的其他封禁仍然有效。`
   }
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 确认目标访客和本次操作。
     await ElMessageBox.confirm(confirmation, '管理访客', { confirmButtonText: '确认', cancelButtonText: '取消' })
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 重新核对详情后再提交，避免操作已变化的记录。
     const result = await visitorApi.getDetail(row.visitorId)
@@ -380,8 +397,10 @@ const batchActions = computed(() => {
       width="500px"
       :close-on-click-modal="false"
       :show-close="!busy"
+      :close-on-press-escape="!busy"
     >
       <form class="edit-form" @submit.prevent="block">
+        <p v-if="formError" role="alert" class="error-text">{{ formError }}</p>
         <p v-if="detail" class="muted-text">
           {{ blockTarget(detail) }} 下的访客将无法读取公开内容、发表评论或留言。
         </p>

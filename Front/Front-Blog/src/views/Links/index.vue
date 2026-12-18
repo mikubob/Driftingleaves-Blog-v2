@@ -66,16 +66,8 @@ const application = useResource(
   }
 )
 
-const links = computed(() =>
-  listing.data?.records.map((item) => ({
-    ...item,
-    id: item.linkId,
-    name: item.linkName,
-    avatarUrl: item.avatar,
-  })) || []
-)
+const links = computed(() => listing.data?.records || [])
 
-const totalFriends = computed(() => listing.data?.total ?? String(links.value.length))
 const loading = computed(() => listing.loading)
 const ownLink = computed(() => application.data)
 const nameCount = computed(() => [...form.linkName.trim()].length)
@@ -87,7 +79,7 @@ const siteCard = computed(() => {
   const name = blogStore.site?.title || blogStore.personalInfo?.nickname || 'DriftingLeaves'
   const url = blogStore.personalInfo?.website || origin
   const avatar = blogStore.personalInfo?.avatar || (origin ? `${origin}/favicon.svg` : '')
-  const description = blogStore.site?.description || blogStore.personalInfo?.description || blogStore.personalInfo?.tag || ''
+  const description = blogStore.site?.description || blogStore.personalInfo?.description || blogStore.personalInfo?.tagline || ''
   return { name, url, avatar, description }
 })
 
@@ -289,11 +281,10 @@ async function submitApplication() {
     ElMessage.success('友链申请已提交，正在等待审核。')
   } catch (failure) {
     // 3. 处理会话失效、状态冲突、限流与网络结果未决场景
+    ElMessage.error(failure.message)
     if (!sheetOpen.value) {
-      ElMessage.error(failure.message)
       return
     }
-    ElMessage.error(failure.message)
     if (failure.status === 409 && failure.code === 'STATE_CONFLICT') {
       await application.reload()
       if (application.data) {
@@ -406,7 +397,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="card-header">
             <div class="header-left">
               <i class="iconfont icon-lianjie" />
-              <span>共 {{ totalFriends }} 位朋友</span>
+              <span v-if="listing.data">共 {{ listing.data.total }} 位朋友</span>
               <span
                 class="info-tip"
                 tabindex="0"
@@ -550,25 +541,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div v-else-if="links.length" class="link-grid">
             <a
               v-for="link in links"
-              :key="link.id"
+              :key="link.linkId"
               :href="safeLink(link.url)"
               target="_blank"
               rel="noopener noreferrer"
               class="link-card"
             >
               <img
-                v-if="link.avatarUrl && !brokenLinkAvatars[link.id]"
-                :src="link.avatarUrl"
-                :alt="link.name"
+                v-if="link.avatar && !brokenLinkAvatars[link.linkId]"
+                :src="link.avatar"
+                :alt="link.linkName"
                 class="link-avatar"
                 loading="lazy"
-                @error="brokenLinkAvatars[link.id] = true"
+                @error="brokenLinkAvatars[link.linkId] = true"
               />
               <span v-else class="link-avatar-letter">
-                {{ link.name ? [...link.name][0] : '?' }}
+                {{ link.linkName ? [...link.linkName][0] : '?' }}
               </span>
               <div class="link-body">
-                <p class="link-name">{{ link.name }}</p>
+                <p class="link-name">{{ link.linkName }}</p>
                 <p class="link-desc">{{ link.description || link.url }}</p>
               </div>
             </a>

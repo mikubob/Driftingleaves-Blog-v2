@@ -1,4 +1,5 @@
 <script setup>
+import { useDialogRequest } from '@/composables/useLatestRequest.js'
 import * as commentApi from '@/api/comment.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
@@ -51,18 +52,21 @@ const detail = ref(null)
 const detailVisible = ref(false)
 const busy = ref(false)
 
+const dialogRequest = useDialogRequest()
+
 /**
  * 打开记录详情。
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function view(row) {
-  try {
-    detail.value = (await commentApi.getDetail(row.commentId)).data
-    detailVisible.value = true
-  } catch (failure) {
-    ElMessage.error(failure.message)
-  }
+function view(row) {
+  return dialogRequest.run(
+    (signal) => commentApi.getDetail(row.commentId, signal),
+    (result) => {
+      detail.value = result.data
+      detailVisible.value = true
+    }
+  )
 }
 
 /**
@@ -72,6 +76,9 @@ async function view(row) {
  * @returns {Promise<void>}
  */
 async function review(row, status) {
+  if (busy.value) {
+    return
+  }
   busy.value = true
   try {
     const payload = await prepareBatch(commentApi.resource, 'commentId', [row])
@@ -91,6 +98,10 @@ async function review(row, status) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm('删除这条评论及其全部子回复？删除后无法恢复。', '删除评论', {
@@ -98,9 +109,9 @@ async function remove(row) {
       cancelButtonText: '取消',
     })
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 确认后通过批量接口提交当前记录。
     await commentApi.deleteBatch({ ids: [row.commentId] })

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { afterEach, test } from 'node:test'
+import { afterEach, beforeEach, test } from 'node:test'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
+import { syncRowStatus } from '../src/utils/batch.js'
+import { publicContentUrl } from '../src/api/file.js'
 import * as articleApi from '../src/api/article.js'
 import * as authApi from '../src/api/auth.js'
 import { getAudioMetadata, reparseAudioMetadata, uploadFile } from '../src/api/file.js'
@@ -8,6 +10,10 @@ import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
 
 const adapter = http.defaults.adapter
 const success = { code: 'OK', data: { id: '9223372036854775807' }, errors: [] }
+
+beforeEach(() => {
+  bindSessionState(() => '42', () => {}, () => {})
+})
 
 afterEach(() => {
   http.defaults.adapter = adapter
@@ -219,4 +225,54 @@ test('重新解析只使用音频缓存版本，保留字符串 ID 和最新版�
   assert.equal(calls[1].headers.get('If-Revision'), versions[0])
   assert.equal(updated.revision, versions[1])
   assert.equal(updated.data.audioFileId, audioFileId)
+})
+
+test('受保护写入没有有效账号不发送，切号后丢弃成功响应且不重放', async () => {
+  let calls = 0
+  http.defaults.adapter = async (config) => {
+    calls += 1
+    return { config, status: 200, data: success, headers: {} }
+  }
+  await assert.rejects(request('/admin/articles', { method: 'PUT', expectedUserId: null }), /账号/)
+  await assert.rejects(authApi.authorize('GITHUB', 'BIND', ''), /账号/)
+  assert.equal(calls, 0)
+  const pending = request('/admin/articles', { method: 'PUT' })
+  invalidateSessionRequests()
+  await assert.rejects(pending, { code: 'SESSION_ACCOUNT_CHANGED' })
+  assert.equal(calls, 1)
+})
+
+test('修改状态仅用本次保存版本，缺失或冲突时不读取新版本重试', async () => {
+  const revision = '"' + 'a'.repeat(64) + '"'
+  const id = success.data.id
+  const calls = []
+  http.defaults.adapter = async (config) => {
+    calls.push(config)
+    return { config, status: 412, data: { code: 'CONFLICT' }, headers: {} }
+  }
+  await assert.rejects(syncRowStatus('/admin/roles', id, null, 'batch-status'), /重新加载/)
+  assert.equal(calls.length, 0)
+  await assert.rejects(syncRowStatus('/admin/roles', id, revision, 'batch-status', { status: 0 }), /合并/)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].method, 'put')
+  assert.equal(calls[0].url, '/admin/roles/batch-status')
+  assert.deepEqual(JSON.parse(calls[0].data), { items: [{ id, revision }], status: 0 })
+  assert.equal(calls[0].headers.get('X-Expected-User-Id'), '42')
+  assert.equal(calls[0].headers.has('If-Revision'), false)
+})
+
+test('第三方登录方式区分空列表、错误响应和无效字段', async () => {
+  respond(200, { ...success, data: [] })
+  assert.deepEqual((await authApi.getProviders()).data, [])
+  respond(200, { ...success, data: [{ source: 'GITHUB' }] })
+  await assert.rejects(authApi.getProviders(), /数据异常/)
+  respond(503, { code: 'SERVICE_UNAVAILABLE', msg: '服务异常' })
+  await assert.rejects(authApi.getProviders(), /服务异常/)
+})
+
+test('管理端拒绝算术验证码，附件路径只拼接一次版本并保留原始 ID', async () => {
+  const captchaId = 'a'.repeat(43)
+  await assert.rejects(authApi.login(false, {}, { captchaId, code: '12' }), /六位数字/)
+  assert.equal(publicContentUrl('8', success.data.id), '/api/v1/blog/articles/9223372036854775807/files/8/content')
+  assert.equal(publicContentUrl('8'), '/api/v1/blog/music/files/8/content')
 })

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
+import type { DimensionValue } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,11 +16,10 @@ type SkeletonBoxProps = {
   width: DimensionValue;
   height: number;
   radius?: number;
-  style?: StyleProp<ViewStyle>;
 };
 
 /** 骨架屏占位条：加载期间原地占位并循环柔和呼吸，避免数据到达时版面跳动。 */
-export function SkeletonBox({ width, height, radius = 8, style }: SkeletonBoxProps) {
+export function SkeletonBox({ width, height, radius = 8 }: SkeletonBoxProps) {
   const colors = useTheme();
   const opacity = useSharedValue(0.45);
 
@@ -51,7 +50,6 @@ export function SkeletonBox({ width, height, radius = 8, style }: SkeletonBoxPro
           backgroundColor: colors.isDark ? '#565656' : colors.backgroundElement,
         },
         animatedStyle,
-        style,
       ]}
     />
   );

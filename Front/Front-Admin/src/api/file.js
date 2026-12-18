@@ -116,3 +116,9 @@ export async function uploadDisplayImage(file, usage, onUploadProgress) {
 export function contentUrl(id) {
   return `${apiRoot}${resource}/${id}/content`
 }
+
+/** 生成保存到文章或音乐资料的公开附件路径，预览时再按权限转换。 */
+export function publicContentUrl(fileId, articleId) {
+  const owner = articleId ? `articles/${articleId}` : 'music'
+  return `${apiRoot}/blog/${owner}/files/${fileId}/content`
+}

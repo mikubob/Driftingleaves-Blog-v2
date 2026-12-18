@@ -10,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 const NAVIGATION_HEIGHT = 52;
 
-type HeaderPrimaryAction = Pick<ToolbarAction, 'onPress' | 'disabled' | 'loading'> & {
+type HeaderPrimaryAction = Pick<ToolbarAction, 'onPress' | 'disabled'> & {
   label: '新建' | '上传';
 };
 

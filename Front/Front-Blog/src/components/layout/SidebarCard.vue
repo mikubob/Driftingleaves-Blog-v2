@@ -5,6 +5,8 @@ import { useBlogStore } from '@/stores'
 import { getSubscription, subscribe, cancelSubscription } from '@/api/subscription.js'
 import { can, session } from '@/stores/session.js'
 import { safeLink } from '@/utils/links.mjs'
+import { useResource } from '@/composables/useResource.js'
+import ResourceState from '@/components/common/ResourceState.vue'
 import RollingNumber from '@/components/common/RollingNumber.vue'
 const router = useRouter()
 const route = useRoute()
@@ -19,38 +21,29 @@ const showTagModal = ref(false)
 const showRssModal = ref(false)
 const rssEmail = computed(() => session.user?.email?.trim().toLowerCase() || '')
 const rssSubmitting = ref(false)
-const subscription = ref(null)
-const isSubscribed = computed(() => subscription.value?.status === 1)
+// 弹窗关闭或身份改变时取消读取，写入只使用已核实的订阅状态。
+const subscription = useResource([showRssModal, () => session.user?.userId, rssEmail], async (signal) => {
+  if (!showRssModal.value || !session.user) {
+    return null
+  }
+  return (await getSubscription(signal)).data
+})
+const isSubscribed = computed(() => subscription.data?.status === 1)
 const runDays = computed(() => {
   const start = blogStore.site.startDate
   return start ? Math.max(0, Math.floor((Date.now() - new Date(start).getTime()) / 86400000)) : null
 })
 watch([() => session.user?.userId, rssEmail], () => {
-  subscription.value = null
   showRssModal.value = false
 })
-/**
- * 打开订阅面板并读取现有订阅。
- * @returns {Promise<void>}
- */
-async function openRssModal() {
+/** 打开订阅面板，由资源监听器读取现有订阅。 */
+function openRssModal() {
   if (!session.user) {
     router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }
-  const userId = session.user.userId
-  const requestedEmail = rssEmail.value
-  showRssModal.value = true
-  rssSubmitting.value = true
-  try {
-    const { data } = await getSubscription()
-    if (session.user?.userId === userId && rssEmail.value === requestedEmail) {
-      subscription.value = data
-    }
-  } catch (error) {
-    ElMessage.error(error.message)
-  } finally {
-    rssSubmitting.value = false
+  if (!rssSubmitting.value) {
+    showRssModal.value = true
   }
 }
 /**
@@ -58,7 +51,7 @@ async function openRssModal() {
  * @returns {Promise<void>}
  */
 async function handleRssSubscribe() {
-  if (!can('blog:rss:subscribe') || rssSubmitting.value) {
+  if (!can('blog:rss:subscribe') || rssSubmitting.value || subscription.loading || subscription.error) {
     return
   }
   if (!rssEmail.value) {
@@ -73,8 +66,8 @@ async function handleRssSubscribe() {
     if (session.user?.userId !== userId || rssEmail.value !== requestedEmail) {
       return
     }
-    subscription.value = data
-    ElMessage.success(subscription.value.status === 1 ? '当前邮箱已订阅' : '确认邮件已发送，请查收邮件完成邮箱验证')
+    subscription.data = data
+    ElMessage.success(data.status === 1 ? '当前邮箱已订阅' : '确认邮件已发送，请查收邮件完成邮箱验证')
   } catch (error) {
     ElMessage.error(error.message)
   } finally {
@@ -86,10 +79,13 @@ async function handleRssSubscribe() {
  * @returns {Promise<void>}
  */
 async function handleRssUnsubscribe() {
+  if (rssSubmitting.value || !isSubscribed.value || !can('blog:rss:unsubscribe')) {
+    return
+  }
   rssSubmitting.value = true
   try {
     await cancelSubscription()
-    subscription.value = null
+    subscription.data = null
     showRssModal.value = false
     ElMessage.success('已取消订阅')
   } catch (error) {
@@ -101,11 +97,11 @@ async function handleRssUnsubscribe() {
 const goArchive = () => router.push('/archive')
 function openCatModal() {
   showCatModal.value = true
-  void blogStore.ensureCategories().catch((error) => ElMessage.error(error.message))
+  void blogStore.ensureCategories()
 }
 function openTagModal() {
   showTagModal.value = true
-  void blogStore.ensureTags().catch((error) => ElMessage.error(error.message))
+  void blogStore.ensureTags()
 }
 function goCategory(slug) {
   showCatModal.value = false
@@ -122,10 +118,10 @@ function goTag(slug) {
     <!-- 个人信息卡片 -->
     <div class="side-card info-card">
       <div class="info-avatar-wrap">
-        <img v-if="info.avatar" :src="info.avatar" class="info-avatar" loading="lazy" />
+        <img v-if="info.avatar" :src="info.avatar" class="info-avatar" alt="" loading="lazy" />
       </div>
       <h3 class="info-name">{{ info.nickname || blogStore.site.title || 'DriftingLeaves' }}</h3>
-      <p v-if="info.tag" class="info-tag">{{ info.tag }}</p>
+      <p v-if="info.tagline" class="info-tag">{{ info.tagline }}</p>
       <p v-if="info.location" class="info-location">
         <i class="iconfont icon-position" />
         {{ info.location }}
@@ -133,7 +129,7 @@ function goTag(slug) {
       <!-- 数据统计栏 -->
       <div class="info-stats">
         <div class="info-stat" role="link" tabindex="0" @keydown.enter="goArchive" @click="goArchive">
-          <span class="stat-num"><RollingNumber :value="report.articleTotalCount ?? 0" /></span>
+          <span class="stat-num"><RollingNumber v-if="report.articleCount" :value="report.articleCount" /><span v-else>—</span></span>
           <span class="stat-label">文章</span>
         </div>
         <div
@@ -141,9 +137,10 @@ function goTag(slug) {
           role="button"
           tabindex="0"
           @keydown.enter="openCatModal"
+          @keydown.space.prevent="openCatModal"
           @click="openCatModal"
         >
-          <span class="stat-num"><RollingNumber :value="report.categoryTotalCount ?? 0" /></span>
+          <span class="stat-num"><RollingNumber v-if="report.categoryCount" :value="report.categoryCount" /><span v-else>—</span></span>
           <span class="stat-label">分类</span>
         </div>
         <div
@@ -151,17 +148,18 @@ function goTag(slug) {
           role="button"
           tabindex="0"
           @keydown.enter="openTagModal"
+          @keydown.space.prevent="openTagModal"
           @click="openTagModal"
         >
-          <span class="stat-num"><RollingNumber :value="report.tagTotalCount ?? 0" /></span>
+          <span class="stat-num"><RollingNumber v-if="report.tagCount" :value="report.tagCount" /><span v-else>—</span></span>
           <span class="stat-label">标签</span>
         </div>
       </div>
       <!-- 社交链接 -->
       <div class="info-social">
         <a
-          v-if="info.github"
-          :href="safeLink(info.github)"
+          v-if="info.githubUrl"
+          :href="safeLink(info.githubUrl)"
           target="_blank"
           rel="noopener noreferrer"
           class="social-link"
@@ -173,7 +171,7 @@ function goTag(slug) {
             />
           </svg>
         </a>
-        <a v-if="info.email" :href="`mailto:${info.email}`" class="social-link" title="Email">
+        <a v-if="info.publicEmail" :href="`mailto:${info.publicEmail}`" class="social-link" title="Email">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <rect width="20" height="16" x="2" y="4" rx="2" />
             <path d="m22 7-8.97 5.7a1.94 1.94 0 01-2.06 0L2 7" />
@@ -199,15 +197,15 @@ function goTag(slug) {
       <div class="stats-grid">
         <div class="sg-item">
           <span class="sg-label">今日浏览</span>
-          <span class="sg-val"><RollingNumber :value="report.viewTodayCount ?? 0" /></span>
+          <span class="sg-val"><RollingNumber v-if="report.todayPageViewCount" :value="report.todayPageViewCount" /><span v-else>—</span></span>
         </div>
         <div class="sg-item">
           <span class="sg-label">总浏览量</span>
-          <span class="sg-val"><RollingNumber :value="report.viewTotalCount ?? 0" /></span>
+          <span class="sg-val"><RollingNumber v-if="report.pageViewCount" :value="report.pageViewCount" /><span v-else>—</span></span>
         </div>
         <div class="sg-item">
           <span class="sg-label">总访客量</span>
-          <span class="sg-val"><RollingNumber :value="report.visitorTotalCount ?? 0" /></span>
+          <span class="sg-val"><RollingNumber v-if="report.visitorCount" :value="report.visitorCount" /><span v-else>—</span></span>
         </div>
         <div class="sg-item">
           <span class="sg-label">稳定运行</span>
@@ -243,16 +241,17 @@ function goTag(slug) {
           <button type="button" class="modal-retry" @click="openCatModal">重试</button>
         </div>
         <template v-else>
-          <div
+          <button
+            type="button"
             v-for="cat in blogStore.categories"
-            :key="cat.id"
+            :key="cat.categoryId"
             class="modal-item"
             @click="goCategory(cat.slug)"
           >
             <i class="iconfont icon-folder" />
-            <span class="modal-name">{{ cat.name }}</span>
+            <span class="modal-name">{{ cat.categoryName }}</span>
             <span class="modal-count">{{ cat.articleCount }} 篇</span>
-          </div>
+          </button>
           <div v-if="!blogStore.categories.length" class="modal-empty">暂无分类</div>
         </template>
       </div>
@@ -266,11 +265,11 @@ function goTag(slug) {
           <button type="button" class="modal-retry" @click="openTagModal">重试</button>
         </div>
         <template v-else>
-          <span v-for="tag in blogStore.tags" :key="tag.id" class="modal-tag" @click="goTag(tag.slug)">
+          <button type="button" v-for="tag in blogStore.tags" :key="tag.tagId" class="modal-tag" @click="goTag(tag.slug)">
             <i class="iconfont icon-biaoqian" />
-            {{ tag.name }}
+            {{ tag.tagName }}
             <span class="tag-count" :aria-label="`${tag.articleCount} 篇文章`">{{ tag.articleCount }}</span>
-          </span>
+          </button>
           <div v-if="!blogStore.tags.length" class="modal-empty">暂无标签</div>
         </template>
       </div>
@@ -282,49 +281,52 @@ function goTag(slug) {
       width="380px"
       :append-to-body="true"
     >
-      <p v-if="subscription?.status === 0" role="status">等待邮箱验证，请查收邮件；可重新提交以重发确认邮件。</p>
-      <p v-if="rssEmail && subscription?.status === 2 && subscription.email !== rssEmail" role="status">邮箱已更换，请重新订阅。</p>
-      <p v-if="!can('blog:rss:subscribe')">当前账号没有邮件订阅权限。</p>
-      <!-- 已订阅，查看状态 -->
-      <div v-if="isSubscribed" class="rss-status">
-        <div class="rss-status-row">
-          <span class="rss-label">昵称</span>
-          <span class="rss-value">{{ session.user?.nickname }}</span>
+      <ResourceState :resource="subscription" />
+      <template v-if="!subscription.loading && !subscription.error">
+        <p v-if="subscription.data?.status === 0" role="status">等待邮箱验证，请查收邮件；可重新提交以重发确认邮件。</p>
+        <p v-if="rssEmail && subscription.data?.status === 2 && subscription.data.email !== rssEmail" role="status">邮箱已更换，请重新订阅。</p>
+        <p v-if="!can('blog:rss:subscribe')">当前账号没有邮件订阅权限。</p>
+        <!-- 已订阅，查看状态 -->
+        <div v-if="isSubscribed" class="rss-status">
+          <div class="rss-status-row">
+            <span class="rss-label">昵称</span>
+            <span class="rss-value">{{ session.user?.nickname }}</span>
+          </div>
+          <div class="rss-status-row">
+            <span class="rss-label">邮箱</span>
+            <span class="rss-value">{{ subscription.data.email }}</span>
+          </div>
+          <div class="rss-actions">
+            <button v-if="can('blog:rss:unsubscribe')" class="rss-unsub-btn" :disabled="rssSubmitting" @click="handleRssUnsubscribe">
+              {{ rssSubmitting ? '处理中...' : '取消订阅' }}
+            </button>
+          </div>
         </div>
-        <div class="rss-status-row">
-          <span class="rss-label">邮箱</span>
-          <span class="rss-value">{{ subscription.email }}</span>
+        <!-- 申请邮箱始终取当前账号，历史订阅邮箱只作状态展示。 -->
+        <div class="rss-form">
+          <input
+            :disabled="rssSubmitting"
+            maxlength="254"
+            :value="rssEmail"
+            readonly
+            :aria-describedby="rssEmail ? undefined : 'rss-email-hint'"
+            aria-label="账号邮箱"
+            type="email"
+            placeholder="邮箱 *"
+            class="rss-form-input"
+          />
+          <p v-if="!rssEmail" id="rss-email-hint" class="form-hint">请先在个人资料中设置账号邮箱。</p>
+          <div class="rss-form-btns">
+            <button
+              class="rss-submit-btn"
+              :disabled="rssSubmitting || !rssEmail || !can('blog:rss:subscribe')"
+              @click="handleRssSubscribe"
+            >
+              {{ rssSubmitting ? '提交中...' : '订阅' }}
+            </button>
+          </div>
         </div>
-        <div class="rss-actions">
-          <button class="rss-unsub-btn" :disabled="rssSubmitting" @click="handleRssUnsubscribe">
-            {{ rssSubmitting ? '处理中...' : '取消订阅' }}
-          </button>
-        </div>
-      </div>
-      <!-- 申请邮箱始终取当前账号，历史订阅邮箱只作状态展示。 -->
-      <div class="rss-form">
-        <input
-          :disabled="rssSubmitting"
-          maxlength="254"
-          :value="rssEmail"
-          readonly
-          :aria-describedby="rssEmail ? undefined : 'rss-email-hint'"
-          aria-label="账号邮箱"
-          type="email"
-          placeholder="邮箱 *"
-          class="rss-form-input"
-        />
-        <p v-if="!rssEmail" id="rss-email-hint" class="form-hint">请先在个人资料中设置账号邮箱。</p>
-        <div class="rss-form-btns">
-          <button
-            class="rss-submit-btn"
-            :disabled="rssSubmitting || !rssEmail || !can('blog:rss:subscribe')"
-            @click="handleRssSubscribe"
-          >
-            {{ rssSubmitting ? '提交中...' : '订阅' }}
-          </button>
-        </div>
-      </div>
+      </template>
     </el-dialog>
   </aside>
 </template>
@@ -511,6 +513,9 @@ function goTag(slug) {
   overflow-y: auto;
 }
 .modal-item {
+  width: 100%;
+  background: transparent;
+  border: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -562,6 +567,7 @@ function goTag(slug) {
   padding: 4px 0;
 }
 .modal-tag {
+  background: transparent;
   display: inline-flex;
   align-items: center;
   gap: 4px;

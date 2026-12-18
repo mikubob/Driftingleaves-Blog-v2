@@ -180,11 +180,13 @@ export function allowedPages(menus, capabilities) {
   // 1. 展开整棵菜单树，保留已授权的隐藏页面。
   return flattenMenus(menus).filter((node) => {
     // 2. 仅接受启用的站内菜单，并按本地登记的权限及数据范围筛选。
+    if (!Object.hasOwn(pageRegistry, node.component)) {
+      return false
+    }
     const page = pageRegistry[node.component]
     return (
       node.menuType === 'M' &&
       node.status === 1 &&
-      page &&
       isInternalPath(node.path) &&
       capabilities.permissionCodes.includes(page.permission) &&
       (!page.all || capabilities.dataScopes[page.permission] === 'ALL')

@@ -3,14 +3,15 @@ import { computed, nextTick, ref } from 'vue'
 /**
  * 管理评论和留言表单的字数统计与表情插入。
  * @param {import('vue').Ref} textarea 输入框引用
+ * @param {object} [options] 仅留言表单需要的选项初始值
  * @returns {object} 表单、错误、字数及编辑方法
  */
-export function useDiscussionForm(textarea) {
-  const form = ref({ content: '', isMarkdown: false, isSecret: false, isNotice: false })
+export function useDiscussionForm(textarea, options = {}) {
+  const form = ref({ content: '', ...options })
   const errors = ref({ content: '' })
   const contentLength = computed(() => [...form.value.content].length)
 
-  function validateField() {
+  function validateContent() {
     const length = [...form.value.content.trim()].length
     errors.value.content = length >= 1 && length <= 2000 ? '' : '正文需为 1 到 2000 个字符'
     return !errors.value.content
@@ -32,9 +33,9 @@ export function useDiscussionForm(textarea) {
   }
 
   function resetForm() {
-    form.value = { content: '', isMarkdown: false, isSecret: false, isNotice: false }
+    form.value = { content: '', ...options }
     errors.value.content = ''
   }
 
-  return { form, errors, contentLength, validateField, validateForm: validateField, insertEmoji, resetForm }
+  return { form, errors, contentLength, validateContent, insertEmoji, resetForm }
 }

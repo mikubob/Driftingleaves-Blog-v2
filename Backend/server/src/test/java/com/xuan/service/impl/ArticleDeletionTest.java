@@ -55,6 +55,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+/** 验证回收、恢复和永久删除的权限范围与事务回滚。 */
 class ArticleDeletionTest {
 
     private static final long ACTOR = 12L;

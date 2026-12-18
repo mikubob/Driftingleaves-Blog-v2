@@ -60,15 +60,6 @@
           AND (blocked_until IS NULL OR blocked_until &gt; #{now})
     </sql>
 
-    <!-- 检查指定 IP 是否存在生效中的手动封禁记录 -->
-    <select id="hasActiveIpBlock" resultType="boolean">
-        SELECT EXISTS (
-            SELECT 1
-            FROM blog_visitor
-            <include refid="activeIpBlock"/>
-        )
-    </select>
-
     <!-- 汇总指定 IP 当前生效中的手动封禁记录数、永久封禁数和最晚到期时间 -->
     <select id="activeIpBlockSummary" resultType="com.xuan.mapper.VisitorMapper$IpBlockSummary">
         SELECT

@@ -165,7 +165,7 @@ public class FileStore {
             AliOssClient client = ossClient(file);
             String redirectUrl = null;
             if (allowAudioRedirect && file.getMimeType().startsWith("audio/")) {
-                redirectUrl = client.publicReadUrl(key, file.getMimeType(), displayName, Duration.ofMinutes(15));
+                redirectUrl = client.publicReadUrl(key, Duration.ofMinutes(15));
             }
             return FileContent.builder()
                     .redirectUrl(redirectUrl)

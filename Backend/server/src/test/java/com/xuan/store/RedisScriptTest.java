@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** 检查 Lua 脚本的资源路径和原子操作。 */
 class RedisScriptTest {
 
     /** 校验两个模块的全部脚本都能在运行时类路径读取。 */
@@ -47,6 +48,7 @@ class RedisScriptTest {
         assertFalse(RedisScripts.load("lua/" + path + ".lua", Long.class).getScriptAsString().isBlank());
     }
 
+    /** 使用独立 Redis 验证脚本返回值和键的生命周期。 */
     @Nested
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     @EnabledIfEnvironmentVariable(named = "DRIFTING_LEAVES_TEST_REDIS_SERVER", matches = ".+")

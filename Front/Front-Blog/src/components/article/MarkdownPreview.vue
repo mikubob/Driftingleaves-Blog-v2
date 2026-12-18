@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { MdPreview } from 'md-editor-v3'
-import { apiRoot } from '@/utils/request.js'
 import { useThemeStore } from '@/stores'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
 /** 接收文章的 Markdown，并按读者偏好渲染正文。 */
@@ -12,7 +11,7 @@ const props = defineProps({
 /** 正文处理完成后通知文章页恢复链接中的锚点。 */
 const emit = defineEmits(['rendered'])
 const themeStore = useThemeStore()
-const previewTheme = useMarkdownPreferences('reader')
+const previewTheme = useMarkdownPreferences()
 const themeLabels = {
   default: 'Default',
   github: 'GitHub',
@@ -25,16 +24,9 @@ const source = computed(() => props.markdown)
 const imageDialog = ref(null)
 const previewImage = ref(null)
 watch(source, () => imageDialog.value?.close())
-const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(source, value => {
-  // 仅在渲染图片和链接时使用直链，保留代码示例和原始 Markdown。
-  if (Object.hasOwn(props.fileUrls, value)) {
-    return props.fileUrls[value]
-  }
-  const path = value.replace(/^https?:\/\/[^/]+(?=\/api\/v1\/blog\/articles\/)/, '')
-  if (/^\/api\/v1\/blog\/articles\/[1-9]\d*\/files\/[1-9]\d*\/content$/.test(path)) {
-    return `${apiRoot}${path.slice('/api/v1'.length)}`
-  }
-  return value
+const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(value => {
+  // 仅精确替换服务端提供的资源映射，未命中时保留原始链接及其来源。
+  return Object.hasOwn(props.fileUrls, value) ? props.fileUrls[value] : value
 })
 
 /**

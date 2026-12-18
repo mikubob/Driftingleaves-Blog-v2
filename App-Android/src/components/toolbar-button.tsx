@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { PressableScale } from '@/components/pressable-scale';
 import { ThemedText } from '@/components/themed-text';
@@ -12,14 +12,9 @@ const icons = {
   done: { ios: 'checkmark', android: 'check' },
   filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   select: { ios: 'checklist', android: 'checklist' },
-  close: { ios: 'xmark', android: 'close' },
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert' },
   refresh: { ios: 'arrow.clockwise', android: 'refresh' },
   more: { ios: 'ellipsis', android: 'more_horiz' },
-  photo: { ios: 'photo', android: 'photo_camera' },
-  info: { ios: 'info.circle', android: 'info' },
-  download: { ios: 'arrow.down.circle', android: 'download' },
-  image: { ios: 'photo.on.rectangle', android: 'image' },
 } as const;
 
 /** 非通用图标默认附带简短文字，确保用户一眼理解按钮用途。 */
@@ -34,18 +29,15 @@ export type ToolbarAction = {
   label: string;
   /** 可选按钮可见简短文案；未传时对 select/sort 等非通用图标自动展示默认短文案。 */
   text?: string;
-  /** 强制仅展示纯图标。 */
-  iconOnly?: boolean;
   onPress: () => void;
   count?: number;
   active?: boolean;
   disabled?: boolean;
-  loading?: boolean;
 };
 
 /** 显示工具栏按钮，顶栏使用 40dp 控件和 48dp 触控区。 */
 export function ToolbarButton({
-  icon, label, text, iconOnly = false, onPress, count = 0, active, disabled = false, loading = false,
+  icon, label, text, onPress, count = 0, active, disabled = false,
   variant = 'default',
 }: ToolbarAction & { variant?: 'default' | 'header' | 'primary' | 'menu' }) {
   const colors = useTheme();
@@ -55,14 +47,13 @@ export function ToolbarButton({
   const menu = variant === 'menu';
   const back = icon === 'back';
   const highlighted = active || count > 0;
-  const unavailable = disabled || loading;
   let tint: string = colors.textSecondary;
   if (primary) tint = colors.actionText;
   else if (highlighted) tint = colors.info;
   else if (back || menu) tint = colors.text;
 
   const symbol = icons[icon];
-  let visibleText = iconOnly ? undefined : text ?? defaultShortLabels[icon];
+  let visibleText = text ?? defaultShortLabels[icon];
   if (menu) visibleText = label;
   const symbolSize = primary ? 16 : 20;
   // 固定顶栏限制图标放大，内容区和抽屉按系统字号预留空间。
@@ -86,12 +77,11 @@ export function ToolbarButton({
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `${label}，已应用 ${count} 项` : label}
       accessibilityState={{
-        disabled: unavailable,
-        busy: loading,
+        disabled,
         selected: count > 0 || active,
       }}
       hitSlop={menu ? undefined : 4}
-      disabled={unavailable}
+      disabled={disabled}
       onPress={onPress}
       style={[
         styles.button,
@@ -101,17 +91,13 @@ export function ToolbarButton({
         menu && styles.menuItem,
         { backgroundColor, borderColor },
       ]}>
-      {loading ? (
-        <ActivityIndicator size="small" color={tint} />
-      ) : (
-        <SymbolView
-          name={{ ...symbol, web: symbol.android }}
-          size={symbolSize}
-          tintColor={tint}
-          accessible={false}
-          style={{ width: symbolBox, height: symbolBox }}
-        />
-      )}
+      <SymbolView
+        name={{ ...symbol, web: symbol.android }}
+        size={symbolSize}
+        tintColor={tint}
+        accessible={false}
+        style={{ width: symbolBox, height: symbolBox }}
+      />
       {visibleText ? (
         <ThemedText
           type="caption"

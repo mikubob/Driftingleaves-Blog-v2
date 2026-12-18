@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
-  readSystemDetail, readSystemDictionary, readSystemList, systemRequest, type MobileDevice, type SystemMenu,
+  readGrantIds, readSystemDetail, readSystemDictionary, readSystemList, systemRequest, type MobileDevice, type SystemMenu,
   type SystemRecord,
 } from '@/api/system';
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -13,7 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { useSession } from '@/session/session';
 import { MenuTree } from './menu-tree';
 import {
-  Actions, Fields, formatLocalTime, listIds, LoadState, Panel, recordText, toggleId, useSystemAction, useSystemRead,
+  Actions, Fields, formatLocalTime, LoadState, Panel, recordText, toggleId, useSystemAction, useSystemRead,
   type ToastHandler,
 } from './system-controls';
 
@@ -46,20 +46,20 @@ export function UserRoles({ generation, id, onSaved, onToast }: AccessProps) {
       readSystemDetail(generation, 'users', id),
       readSystemDictionary(generation, 'roles'),
     ]);
-    return { ...detail, dictionary };
+    return { roleIds: readGrantIds(detail.data.roleIds), revision: detail.revision, dictionary };
   }, [generation, id]);
   const result = useSystemRead(read);
   if (!result.data) return <LoadState {...result} />;
   return <UserRolesForm key={result.data.revision ?? 'none'} {...{ generation, id, onSaved, onToast }} detail={result.data} reload={result.reload} />;
 }
 
-type RoleAssignmentDetail = { data: SystemRecord; revision?: string; dictionary: SystemRecord[] };
+type AssignmentDetail = { revision?: string; dictionary: SystemRecord[] };
 
-/** 用户角色分配表单，支持勾选举用角色并携带版本号提交。 */
+/** 用户角色分配表单，支持勾选可用角色并携带版本号提交。 */
 function UserRolesForm({
   generation, id, onSaved, onToast, detail, reload,
-}: AccessProps & { detail: RoleAssignmentDetail; reload: () => void }) {
-  const [roleIds, setRoleIds] = useState(() => listIds(detail.data.roleIds));
+}: AccessProps & { detail: AssignmentDetail & { roleIds: string[] }; reload: () => void }) {
+  const [roleIds, setRoleIds] = useState(detail.roleIds);
   const { revalidateAccount } = useSession();
   const action = useSystemAction(onToast);
   /** 提交用户角色分配，并重新校验当前账号权限。 */
@@ -85,7 +85,7 @@ function UserRolesForm({
             onPress={() => setRoleIds((current) => toggleId(current, roleId))} />
         );
       })}
-      {action.feedback?.failed && <ActionButton label="重新读取角色" variant="secondary" onPress={reload} disabled={action.busy} />}
+      {action.failed && <ActionButton label="重新读取角色" variant="secondary" onPress={reload} disabled={action.busy} />}
       <ActionButton label="保存角色" onPress={save} loading={action.busy} />
     </Panel>
   );
@@ -99,7 +99,14 @@ export function RoleGrants({ generation, id, onSaved, onToast }: AccessProps) {
       readSystemDictionary(generation, 'permissions'),
       readSystemList<SystemMenu>(generation, '/menus'),
     ]);
-    return { ...detail, dictionary, menus };
+    return {
+      revision: detail.revision,
+      permissionIds: readGrantIds(detail.data.permissionIds),
+      menuIds: readGrantIds(detail.data.menuIds),
+      dataScope: detail.data.dataScope,
+      dictionary,
+      menus,
+    };
   }, [generation, id]);
   const result = useSystemRead(read);
   if (!result.data) return <LoadState {...result} />;
@@ -109,9 +116,9 @@ export function RoleGrants({ generation, id, onSaved, onToast }: AccessProps) {
 /** 角色授权表单，支持在菜单树和权限字典之间切换勾选并保存。 */
 function RoleGrantsForm({
   generation, id, onSaved, onToast, detail, reload,
-}: AccessProps & { detail: RoleAssignmentDetail & { menus: SystemMenu[] }; reload: () => void }) {
-  const [permissionIds, setPermissionIds] = useState(() => listIds(detail.data.permissionIds));
-  const [menuIds, setMenuIds] = useState(() => listIds(detail.data.menuIds));
+}: AccessProps & { detail: AssignmentDetail & { permissionIds: string[]; menuIds: string[]; dataScope: unknown; menus: SystemMenu[] }; reload: () => void }) {
+  const [permissionIds, setPermissionIds] = useState(detail.permissionIds);
+  const [menuIds, setMenuIds] = useState(detail.menuIds);
   const [showDictionary, setShowDictionary] = useState(false);
   const [keyword, setKeyword] = useState('');
   const { revalidateAccount } = useSession();
@@ -130,7 +137,7 @@ function RoleGrantsForm({
   return (
     <Panel>
       <ThemedText type="heading">配置授权</ThemedText>
-      <ThemedText type="small">数据范围  {detail.data.dataScope === 'ALL' ? '全部（ALL）' : '本人（SELF）'}</ThemedText>
+      <ThemedText type="small">数据范围  {detail.dataScope === 'ALL' ? '全部（ALL）' : '本人（SELF）'}</ThemedText>
       <Actions>
         <ActionButton label={`菜单 · 已选 ${menuIds.length}`} variant={showDictionary ? 'secondary' : 'primary'}
           onPress={() => setShowDictionary(false)} />
@@ -138,7 +145,7 @@ function RoleGrantsForm({
           onPress={() => setShowDictionary(true)} />
         <ActionButton label="保存授权" onPress={save} loading={action.busy} />
       </Actions>
-      {action.feedback?.failed && <ActionButton label="重新读取授权" variant="secondary" onPress={reload} disabled={action.busy} />}
+      {action.failed && <ActionButton label="重新读取授权" variant="secondary" onPress={reload} disabled={action.busy} />}
       {!showDictionary && <MenuTree nodes={detail.menus} renderRow={(node, disclosure) => {
         const selected = menuIds.includes(node.menuId);
         const typeLabel = menuTypeText[node.menuType] ?? node.menuType;

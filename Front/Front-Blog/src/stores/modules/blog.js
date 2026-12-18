@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { reactive, ref } from 'vue'
+import { onScopeDispose, reactive, ref } from 'vue'
 import { getDirectoryPage } from '../../api/taxonomy.js'
 import { getMusicPage } from '../../api/music.js'
 import { getSocialLinks, getSiteProfile, getSiteStatistics, getSiteConfigs } from '../../api/site.js'
@@ -17,7 +17,10 @@ export const useBlogStore = defineStore('blog', () => {
   const tags = ref([])
   const musics = ref([])
   const socialLinks = ref([])
-  const loaded = ref(false)
+  // 公开数据为全站共享，页面切换继续加载，销毁 Store 时统一取消。
+  const controller = new AbortController()
+  const { signal } = controller
+  onScopeDispose(() => controller.abort())
   const loadError = ref('')
   const optionalState = reactive({
     categories: { loading: false, error: '' },
@@ -68,8 +71,9 @@ export const useBlogStore = defineStore('blog', () => {
         initialized.add(key)
       })
       .catch((error) => {
-        state.error = error.message || '加载失败'
-        throw error
+        if (!signal.aborted) {
+          state.error = error.message || '加载失败'
+        }
       })
       .finally(() => {
         state.loading = false
@@ -85,10 +89,7 @@ export const useBlogStore = defineStore('blog', () => {
    */
   function ensureCategories() {
     return loadOptional('categories', async () => {
-      const records = await allPages((params) => getDirectoryPage('categories', params))
-      categories.value = records.map((item) => ({
-        ...item, id: item.categoryId, name: item.categoryName,
-      }))
+      categories.value = await allPages((params) => getDirectoryPage('categories', params, signal))
     })
   }
 
@@ -98,10 +99,7 @@ export const useBlogStore = defineStore('blog', () => {
    */
   function ensureTags() {
     return loadOptional('tags', async () => {
-      const records = await allPages((params) => getDirectoryPage('tags', params))
-      tags.value = records.map((item) => ({
-        ...item, id: item.tagId, name: item.tagName,
-      }))
+      tags.value = await allPages((params) => getDirectoryPage('tags', params, signal))
     })
   }
 
@@ -111,7 +109,7 @@ export const useBlogStore = defineStore('blog', () => {
    */
   function ensureSocialLinks() {
     return loadOptional('social', async () => {
-      socialLinks.value = (await getSocialLinks()).data
+      socialLinks.value = (await getSocialLinks(signal)).data
     })
   }
 
@@ -127,37 +125,22 @@ export const useBlogStore = defineStore('blog', () => {
     // 2. 分别整理资料、统计、配置和音乐，保留字符串计数。
     const sources = [
       ['profile', async () => {
-        const { data } = await getSiteProfile()
-        personalInfo.value = {
-          ...data,
-          nickname: data?.nickname || '', tag: data?.tagline || '',
-          github: data?.githubUrl, email: data?.publicEmail,
-        }
+        const { data } = await getSiteProfile(signal)
+        personalInfo.value = data ?? {}
       }],
       ['report', async () => {
-        const { data } = await getSiteStatistics()
-        report.value = {
-          articleTotalCount: data.articleCount, categoryTotalCount: data.categoryCount,
-          tagTotalCount: data.tagCount, viewTodayCount: data.todayPageViewCount,
-          viewTotalCount: data.pageViewCount, visitorTotalCount: data.visitorCount,
-        }
+        const { data } = await getSiteStatistics(signal)
+        report.value = data
       }],
       ['site', async () => {
-        const { data } = await getSiteConfigs()
+        const { data } = await getSiteConfigs(signal)
         site.value = data.find((item) => item.configKey === 'site')?.configValue || {}
       }],
       ['music', async () => {
         // 首批歌曲拿到即可播放，后续失败时从未完成的页继续。
         while (true) {
-          const { records, totalPages } = await getMusicPage({ page: musicPage, pageSize: 100 })
-          const tracks = records.map((item) => ({
-            ...item,
-            id: item.musicId,
-            album: typeof item.album === 'string' ? item.album.trim() : '',
-            musicUrl: item.audioUrl,
-            coverImage: item.coverUrl,
-          }))
-          musics.value.push(...tracks)
+          const { records, totalPages } = await getMusicPage({ page: musicPage, pageSize: 100 }, signal)
+          musics.value.push(...records)
           if (BigInt(musicPage) >= BigInt(totalPages)) {
             return
           }
@@ -172,9 +155,11 @@ export const useBlogStore = defineStore('blog', () => {
         initialized.add(key)
       }
     })).then((results) => {
+      if (signal.aborted) {
+        return
+      }
       const failure = results.find((result) => result.status === 'rejected')
       loadError.value = failure ? failure.reason.message : ''
-      loaded.value = !failure
     }).finally(() => {
       pending = null
     })
@@ -183,6 +168,6 @@ export const useBlogStore = defineStore('blog', () => {
 
   return {
     personalInfo, report, site, categories, tags, musics, socialLinks,
-    loaded, loadError, optionalState, init, ensureCategories, ensureTags, ensureSocialLinks,
+    loadError, optionalState, init, ensureCategories, ensureTags, ensureSocialLinks,
   }
 })

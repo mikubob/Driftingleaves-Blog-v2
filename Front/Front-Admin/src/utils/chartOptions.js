@@ -28,7 +28,9 @@ export function combineTrendRows(views, visitors) {
  */
 function countTooltip(params) {
   const items = Array.isArray(params) ? params : [params]
-  if (!items.length) return ''
+  if (!items.length) {
+    return ''
+  }
   const lines = items.map((item) => {
     const count = formatCount(item.data?.value)
     const percent = item.seriesType === 'pie' ? ` (${item.percent}%)` : ''
@@ -76,7 +78,7 @@ function valueAxis(palette) {
 export function makeCategoryGrays(count, dark) {
   const start = dark ? [224, 224, 224] : [24, 24, 27]
   const end = dark ? [74, 74, 74] : [208, 212, 220]
-  return Array.from({ length: count }, (_, index) => {
+  return Array.from(Array(count).keys(), (index) => {
     const progress = index / Math.max(1, count - 1)
     const channels = start.map((value, channel) => Math.round(value + (end[channel] - value) * progress))
     return '#' + channels.map((value) => value.toString(16).padStart(2, '0')).join('')

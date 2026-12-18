@@ -3,10 +3,10 @@ import { afterEach, test } from 'node:test'
 import axios from 'axios'
 import { createPinia } from 'pinia'
 import { useBlogStore } from '../src/stores/modules/blog.js'
-import { getCurrentUser, updateProfile } from '../src/api/account.js'
+import { getCurrentUser, profileChanges, updateProfile } from '../src/api/account.js'
 import { getOnlineTicket } from '../src/api/analytics.js'
 import { getArticlePage, setArticleLike } from '../src/api/article.js'
-import { authorizeOAuth, getCaptcha } from '../src/api/auth.js'
+import { authorizeOAuth, getCaptcha, requestEmailCode } from '../src/api/auth.js'
 import { getLinkApplication } from '../src/api/link.js'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
 import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
@@ -45,7 +45,7 @@ afterEach(() => {
 test('公开歌单保留 CDN 封面、音频和歌词绝对地址', async () => {
   const root = 'https://cdn.example.org/files/'
   const track = {
-    musicId: '1', title: '歌曲', artist: null, lyricType: 'lrc',
+    musicId: '1', title: '歌曲', artist: null, album: null, lyricType: 'lrc',
     audioUrl: root + 'a.mp3', coverUrl: root + 'a.jpg', lyricUrl: root + 'a.lrc',
   }
   http.defaults.adapter = async () => ({
@@ -82,8 +82,8 @@ test('歌单首批可立即播放，并发初始化复用请求，失败后只�
       data = {
         page, pageSize: 100, totalPages: '2', total: '101',
         records: [{
-          musicId: String(page), title: '歌曲', artist: null, lyricUrl: null, lyricType: null,
-          album: page === 1 ? null : '  现场版  ',
+          musicId: String(page), title: '歌曲', artist: null, coverUrl: null, lyricUrl: null, lyricType: null,
+          album: page === 1 ? null : '现场版',
           audioUrl: 'https://example.org/' + page + '.mp3',
         }],
       }
@@ -92,16 +92,15 @@ test('歌单首批可立即播放，并发初始化复用请求，失败后只�
   }
 
   await Promise.all([store.init(), store.init()])
-  assert.equal(firstTrack?.musicUrl, 'https://example.org/1.mp3')
+  assert.equal(firstTrack?.audioUrl, 'https://example.org/1.mp3')
   assert.ok(store.loadError)
-  assert.deepEqual(store.musics.map((track) => track.id), ['1'])
+  assert.deepEqual(store.musics.map((track) => track.musicId), ['1'])
 
   await store.init()
   assert.equal(store.loadError, '')
-  assert.equal(store.loaded, true)
   assert.deepEqual(pages, [1, 2, 2])
-  assert.deepEqual(store.musics.map((track) => track.id), ['1', '2'])
-  assert.deepEqual(store.musics.map((track) => track.album), ['', '现场版'])
+  assert.deepEqual(store.musics.map((track) => track.musicId), ['1', '2'])
+  assert.deepEqual(store.musics.map((track) => track.album), [null, '现场版'])
 })
 
 test('歌词兼容混合换行，保留空白间奏和 TXT 原文', () => {
@@ -120,31 +119,26 @@ test('JSON 歌词同秒取最后一句，回退时重新定位', () => {
   assert.equal(findLyricText([], 0), '')
 })
 
-test('写请求携带账号、验证码和带引号的版本，读取新版本或 null', async () => {
-  const data = { liked: true, likeCount: '1' }
+test('发码只提交邮箱和用途，验证码头保留前导零，未返回版本时为 null', async () => {
   const captcha = { captchaId: 'a'.repeat(43), code: '001234' }
+  const body = { email: 'leaf@example.org', purpose: 'LOGIN' }
   let sent
   http.defaults.adapter = async (config) => {
     sent = config
-    const headers = config.method === 'post' ? { 'x-revision': '"next"' } : {}
-    return { status: 200, headers, data: JSON.stringify({ code: 'OK', data, errors: [] }) }
+    return { status: 200, headers: {}, data: JSON.stringify({ code: 'OK', data: null, errors: [] }) }
   }
-  const result = await request(path, {
-    method: 'POST', body: { liked: true }, expectedUserId: '13', captcha, revision: '"old"',
-  })
-  assert.deepEqual(result, { data, revision: '"next"' })
+  const result = await requestEmailCode(body, captcha)
+  assert.deepEqual(result, { data: null, revision: null })
   assert.equal(sent.baseURL, '/api/v1')
-  assert.equal(sent.url, path)
+  assert.equal(sent.url, '/blog/auth/email-code')
+  assert.equal(sent.method, 'post')
   assert.equal(sent.withCredentials, true)
   assert.equal(sent.timeout, 15000)
   assert.equal(sent.headers.get('Accept'), 'application/json')
   assert.equal(sent.headers.get('Cache-Control'), 'no-cache')
-  assert.equal(sent.headers.get('If-Revision'), '"old"')
-  assert.equal(sent.headers.get('X-Expected-User-Id'), '13')
   assert.equal(sent.headers.get('X-Captcha-Id'), captcha.captchaId)
   assert.equal(sent.headers.get('X-Captcha-Code'), captcha.code)
-  assert.deepEqual(JSON.parse(sent.data), { liked: true })
-  assert.equal((await request(path)).revision, null)
+  assert.deepEqual(JSON.parse(sent.data), body)
 })
 
 test('恢复会话跳过旧账号，编辑资料携带当前账号和版本并保留显式清空字段', async () => {
@@ -172,7 +166,7 @@ test('恢复会话跳过旧账号，编辑资料携带当前账号和版本并�
   await assert.rejects(updateProfile({}, 'v1'), /缺少有效编辑版本/)
 })
 
-test('文章分页保留大整数和零值，拒绝无效记录及错误的点赞计数', async () => {
+test('文章分页保留大整数并忽略空关键词，拒绝无效记录及错误的点赞计数', async () => {
   const id = '9223372036854775807'
   const page = { page: 1, pageSize: 10, total: '0', totalPages: '0', records: [] }
   let sent
@@ -181,8 +175,8 @@ test('文章分页保留大整数和零值，拒绝无效记录及错误的点�
     const data = config.method === 'get' ? page : { liked: false, likeCount: 0 }
     return { status: 200, data: { code: 'OK', data, errors: [] } }
   }
-  assert.deepEqual(await getArticlePage({ page: 1, authorId: id, filter: 0, keyword: '' }), page)
-  assert.equal(sent.url, `/blog/articles?page=1&authorId=${id}&filter=0`)
+  assert.deepEqual(await getArticlePage({ page: 1, authorId: id, keyword: '' }), page)
+  assert.equal(sent.url, `/blog/articles?page=1&authorId=${id}`)
   page.records.push({ articleId: id })
   await assert.rejects(getArticlePage(), /数据加载异常/)
   await assert.rejects(setArticleLike(id, false), /统计数据异常/)
@@ -209,11 +203,12 @@ test('授权平台按路径段编码，认证限流由当前界面提示', async
 })
 
 test('在线票据只返回已校验的票据数据', async () => {
+  const body = { siteCode: 'blog', fingerprint: 'a'.repeat(32), pagePath: '/' }
   const data = { ticket: 'a'.repeat(43), expiresIn: 30 }
   http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data, errors: [] } })
-  assert.deepEqual(await getOnlineTicket({ siteCode: 'blog' }), data)
+  assert.deepEqual(await getOnlineTicket(body), data)
   data.expiresIn = 60
-  await assert.rejects(getOnlineTicket({ siteCode: 'blog' }), { code: 'VALIDATION_ERROR' })
+  await assert.rejects(getOnlineTicket(body), { code: 'VALIDATION_ERROR' })
 })
 
 test('取消请求返回 AbortError，不触发全局错误', async () => {
@@ -332,4 +327,82 @@ test('未知路由上报失败不影响错误页，且使用 fetch 适配器匿�
   assert.equal(sent.method, 'post')
   assert.equal(sent.timeout, 5000)
   assert.equal(sent.withCredentials, false)
+})
+
+test('PATCH 只带变更字段，区分清空和缺失，换绑时保留六位验证码', () => {
+  const original = { nickname: '叶', email: 'a@example.org', avatar: null, intro: '旧简介' }
+  const form = { ...original, avatar: '', emailCode: '001234', userId: '1', updateTime: '不应发送' }
+  assert.deepEqual(profileChanges(form, original), {})
+  form.intro = ' '
+  assert.deepEqual(profileChanges(form, original), { intro: null })
+  form.email = 'B@example.org'
+  assert.deepEqual(profileChanges(form, original), {
+    email: 'b@example.org', emailCode: '001234', intro: null,
+  })
+})
+
+test('账号变化后丢弃已完成的旧写请求，不重发，不影响公开歌单', async () => {
+  let calls = 0
+  bindSessionState(() => '17', assert.fail, assert.fail)
+  http.defaults.adapter = async ({ headers, url }) => {
+    calls += 1
+    const liked = url === path
+    assert.equal(headers.get('X-Expected-User-Id'), liked ? '17' : undefined)
+    const data = liked ? { liked, likeCount: '2' } : { page: 1, pageSize: 10, total: '0', totalPages: '0', records: [] }
+    return { status: 200, data: { code: 'OK', data, errors: [] } }
+  }
+  const pending = setArticleLike('1', true)
+  const music = request('/blog/music')
+  invalidateSessionRequests()
+  await assert.rejects(pending, { code: 'SESSION_ACCOUNT_CHANGED' })
+  assert.equal((await music).data.total, '0')
+  assert.equal(calls, 2)
+})
+
+test('查询允许未订阅，申请和确认不接受空结果，区块失败不会替换整页', async () => {
+  const reports = []
+  setRequestFailureHandler(error => reports.push(error))
+  const route = '/blog/me/rss-subscription'
+  http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data: null, errors: [] } })
+  assert.equal((await request(route)).data, null)
+  await assert.rejects(request(route, { method: 'PUT', body: { email: 'x@example.org' } }), /数据加载异常/)
+  await assert.rejects(request(route + '/confirm', { method: 'POST', body: { ticket: 'ticket' } }), /数据加载异常/)
+  http.defaults.adapter = async () => ({ status: 503, data: { code: 'SERVICE_UNAVAILABLE' } })
+  await assert.rejects(request(route), { status: 503 })
+  assert.equal(reports.length, 0)
+  http.defaults.adapter = async () => ({ status: 403, data: { code: 'ACCESS_BLOCKED' } })
+  await assert.rejects(request(route), { status: 403 })
+  assert.equal(reports.length, 1)
+})
+
+test('读取协议拒绝缺少角色标记的旧留言、非法日期和错误的页码', async () => {
+  const item = {
+    messageId: '1', content: '你好', htmlContent: '你好', contentFormat: 0, status: 1,
+    location: null, userAgentOs: null, userAgentBrowser: null, isSecret: 0, isOwn: false,
+    createTime: '2026-01-02T10:00:00.000Z', author: { userId: '1', nickname: '叶', avatar: null },
+    replyCount: '0', replyable: true, replyTarget: null, siteAuthor: false, siteAdmin: false,
+  }
+  const data = { page: 1, pageSize: 10, total: '1', totalPages: '1', records: [item] }
+  http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data, errors: [] } })
+  assert.deepEqual((await request('/blog/messages')).data, data)
+  delete item.siteAdmin
+  await assert.rejects(request('/blog/messages'), /数据加载异常/)
+  item.siteAdmin = false
+  data.page = 0
+  await assert.rejects(request('/blog/messages'), /数据加载异常/)
+  data.page = 1
+  item.createTime = '2026-02-30T10:00:00.000Z'
+  await assert.rejects(request('/blog/messages'), /数据加载异常/)
+})
+
+test('可选模块失败保留原位错误，再次打开可以重试', async () => {
+  const store = useBlogStore(createPinia())
+  http.defaults.adapter = async () => ({ status: 500, data: { code: 'ERROR', msg: '社交链接失败' } })
+  await store.ensureSocialLinks()
+  assert.equal(store.optionalState.social.error, '社交链接失败')
+  http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data: [], errors: [] } })
+  await store.ensureSocialLinks()
+  assert.equal(store.optionalState.social.error, '')
+  assert.deepEqual(store.socialLinks, [])
+  store.$dispose()
 })

@@ -28,7 +28,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseSubscriptions, hasAllScope, useSession } from '@/session/session';
 
 const statusLabels: Record<SubscriptionStatus, string> = { 0: '待验证', 1: '已订阅', 2: '已退订' };
@@ -59,7 +59,7 @@ export default function SubscriptionsScreen() {
   const [rows, setRows] = useState<SubscriptionItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -101,7 +101,7 @@ export default function SubscriptionsScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -121,7 +121,7 @@ export default function SubscriptionsScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
         if (attempt !== requestNumber.current) return;
@@ -155,7 +155,7 @@ export default function SubscriptionsScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
     setSelectedIds([]);
@@ -244,14 +244,25 @@ export default function SubscriptionsScreen() {
     [generation, restore],
   );
 
-  /** 批量更新指定订阅记录为已订阅或已退订，提交前先补齐最新版本号。 */
+  /** 详情操作使用用户看到的版本，多选列表才需要逐条查询。 */
+  function prepareTargets(generation: string, ids: string[], attempt: number) {
+    if (detailData && detailId && ids.length === 1 && ids[0] === detailId && detailData.subscription.subscriptionId === detailId) {
+      return [{ id: detailId, revision: detailData.revision }];
+    }
+    return prepareSubscriptionBatchItems(generation, ids, () => attempt !== requestNumber.current);
+  }
+
+  /** 批量更新指定订阅记录为已订阅或已退订，按已确认的版本提交。 */
   async function executeBatchStatus(ids: string[], targetStatus: 1 | 2) {
     if (!generation || ids.length === 0) return;
     const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 获取待更新记录的最新版本号并提交批量状态更新。
-      const items = await prepareSubscriptionBatchItems(generation, ids, () => op !== requestNumber.current);
+      // 1. 核对待更新记录版本并提交批量状态更新。
+      const items = await prepareTargets(generation, ids, op);
+      if (op !== requestNumber.current) {
+        return;
+      }
       await batchUpdateSubscriptionStatus(generation, items, targetStatus);
       // 2. 清理多选态，按需刷新当前详情并重载列表。
       setNotice({
@@ -265,7 +276,12 @@ export default function SubscriptionsScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
+      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
+        await openDetail(detailId);
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '更新订阅状态失败'), tone: 'error' });
     } finally {
@@ -281,8 +297,11 @@ export default function SubscriptionsScreen() {
     const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 获取待删除记录的最新版本号并执行批量删除。
-      const items = await prepareSubscriptionBatchItems(generation, ids, () => op !== requestNumber.current);
+      // 1. 核对待删除记录版本并执行批量删除。
+      const items = await prepareTargets(generation, ids, op);
+      if (op !== requestNumber.current) {
+        return;
+      }
       await batchDeleteSubscriptions(generation, items);
       // 2. 提示结果、清理多选与已删除详情，再刷新列表。
       setNotice({ text: `已删除 ${ids.length} 条邮件订阅`, tone: 'warning' });
@@ -294,7 +313,12 @@ export default function SubscriptionsScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
+      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
+        await openDetail(detailId);
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除订阅失败'), tone: 'error' });
     } finally {
@@ -413,7 +437,7 @@ export default function SubscriptionsScreen() {
 
       {!loading && rows.length > 0 && (
         <ThemedText type="caption" themeColor="textMuted">
-          共 {total} 条订阅（第 {page}/{Math.max(1, totalPages)} 页）
+          共 {total} 条订阅（第 {page}/{totalPages === '0' ? '1' : totalPages} 页）
         </ThemedText>
       )}
 
@@ -468,7 +492,7 @@ export default function SubscriptionsScreen() {
       {!loading && !error && rows.length === 0 && (
         <ResourceEmptyCard icon={{ ios: 'tray.full', android: 'mark_email_read' }} title="暂无邮件订阅" />
       )}
-      {!loading && !error && page < totalPages && (
+      {!loading && !error && hasNextPage(page, totalPages) && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
 

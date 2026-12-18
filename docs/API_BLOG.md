@@ -3872,7 +3872,7 @@ X-Revision: "<current-revision>"
 #### 补充说明
 
 - RSS 2.0 取最近20篇公开文章，publishTime DESC,articleId DESC；guid使用稳定本站文章URL，link使用规范slug，pubDate为RFC822日期。
-- description输出转义后的摘要；content:encoded输出经XML转义的正式HTML全文，优先使用数据库已保存的非空 `htmlContent`，仅当其为空时回退重新解析 Markdown 并规范化附件路径，不输出原始Markdown、私密正文或邮箱。
+- `description` 输出转义后的摘要。`content:encoded` 优先读取非空的 `htmlContent`，缺失时从 Markdown 重新生成正文并规范化附件路径。两种来源都经过 HTML 白名单清理，再补全相对链接并进行 XML 转义。订阅不输出原始 Markdown、私密正文或邮箱。
 - 标题 id 按服务端规则生成并保留代码原文；网页使用另一套解析器，支持范围与清理约定见[接口开发约定](API_CONTRACT.md)；页内锚点和相对链接补全为文章地址，受管附件使用app.sites.api-base-url（含/api/v1）补全为公开接口地址。生成 RSS 时不逐个复核附件引用，实际访问附件时由[公开文章附件接口](#api-85)校验文章公开状态与引用关系。
 - 读取 RSS 不增加文章阅读量。配置的公开博客基址由app.sites.blog-base-url提供（自动去除尾部斜杠），文章前端规范路径为/articles/{slug}，不能信任任意Host头。若 `site` 配置缺失/不公开，或公开文章正文记录缺失，返回 `503/SERVICE_UNAVAILABLE`。
 

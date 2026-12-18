@@ -70,10 +70,11 @@ public class PublicFileServiceImpl implements IPublicFileService {
                 } else {
                     music.add(Long.valueOf(match.group("file")));
                 }
-                paths.put(url, path);
-            } catch (NumberFormatException ignored) {
+            } catch (NumberFormatException invalid) {
                 // 外部文本中的超长编号不对应本站文件。
+                continue;
             }
+            paths.put(url, path);
         }
         if (paths.isEmpty()) {
             return Map.of();
@@ -140,8 +141,9 @@ public class PublicFileServiceImpl implements IPublicFileService {
                     && uri.getRawQuery() == null && uri.getRawFragment() == null && policy.siteOrigin(uri)) {
                 return uri.getRawPath();
             }
-        } catch (IllegalArgumentException ignored) {
+        } catch (IllegalArgumentException invalid) {
             // 保留非 URI 的图标名称和正文链接。
+            return "";
         }
         return "";
     }

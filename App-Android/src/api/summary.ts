@@ -14,6 +14,16 @@ export type SummaryState = {
   pageViewCount?: string;
 };
 
+/**
+ * 刷新失败只允许保留同一代次的快照，防止上个账号的数据被重新标记。
+ */
+export function failedSummary(generation: string, saved?: SummaryState): SummaryState {
+  if (saved?.generation !== generation) {
+    return { generation, status: 'failed' };
+  }
+  return { ...saved, status: 'failed' };
+}
+
 /** 读取本地摘要状态；传入 refresh=true 时触发原生端拉取最新摘要。 */
 export async function readSummary(generation: string, refresh = false): Promise<SummaryState> {
   const native = nativeSession();

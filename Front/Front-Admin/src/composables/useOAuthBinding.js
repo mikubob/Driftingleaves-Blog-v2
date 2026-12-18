@@ -11,6 +11,8 @@ import 'element-plus/es/components/message/style/css'
  */
 export function useOAuthBinding(expectedUserId, onBound) {
   const bindingBusy = ref(false)
+  const controller = new AbortController()
+  const { signal } = controller
   let popup = null
   let popupTimer
   let openerUserId
@@ -46,7 +48,10 @@ export function useOAuthBinding(expectedUserId, onBound) {
     try {
       // 2. 请求授权地址并校验协议，锁定发起时对应的后台账号。
       openerUserId = expectedUserId()
-      const { data } = await authApi.authorize(provider.source, 'BIND', openerUserId)
+      const { data } = await authApi.authorize(provider.source, 'BIND', openerUserId, signal)
+      if (signal.aborted) {
+        return
+      }
       const url = new URL(data.authorizationUrl)
       if (!['http:', 'https:'].includes(url.protocol)) {
         throw new Error('授权地址无效。')
@@ -62,7 +67,9 @@ export function useOAuthBinding(expectedUserId, onBound) {
     } catch (failure) {
       popup?.close()
       clearPopup()
-      ElMessage.error(failure.message)
+      if (!signal.aborted) {
+        ElMessage.error(failure.message)
+      }
     }
   }
 
@@ -80,8 +87,7 @@ export function useOAuthBinding(expectedUserId, onBound) {
       !bindingBusy.value ||
       event.data?.type !== 'drifting-leaves-oauth' ||
       typeof event.data.ticket !== 'string' ||
-      !event.data.ticket ||
-      event.data.ticket.length > 512
+      !/^[A-Za-z0-9_-]{43}$/.test(event.data.ticket)
     ) {
       return
     }
@@ -92,13 +98,18 @@ export function useOAuthBinding(expectedUserId, onBound) {
     clearPopup()
     bindingBusy.value = true
     try {
-      const { data } = await authApi.exchange(event.data.ticket, userId)
+      const { data } = await authApi.exchange(event.data.ticket, userId, signal)
+      if (signal.aborted) {
+        return
+      }
       if (data.operation !== 'BIND') {
         throw new Error('授权结果与绑定流程不匹配。')
       }
-      await onBound(data.binding?.source, userId)
+      await onBound(signal)
     } catch (failure) {
-      ElMessage.error(failure.message)
+      if (!signal.aborted) {
+        ElMessage.error(failure.message)
+      }
     } finally {
       bindingBusy.value = false
     }
@@ -106,6 +117,7 @@ export function useOAuthBinding(expectedUserId, onBound) {
 
   onMounted(() => window.addEventListener('message', receiveBinding))
   onBeforeUnmount(() => {
+    controller.abort()
     window.removeEventListener('message', receiveBinding)
     popup?.close()
     clearPopup()

@@ -18,6 +18,9 @@ const done = ref(false)
  * @returns {Promise<void>}
  */
 async function submit() {
+  if (busy.value || done.value || !valid.value) {
+    return
+  }
   busy.value = true
   try {
     const submit = confirm ? confirmSubscription : unsubscribeByTicket

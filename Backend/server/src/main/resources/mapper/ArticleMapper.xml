@@ -254,23 +254,16 @@
         </foreach>
     </select>
 
-    <!-- 文章正文及更新时间 -->
-    <sql id="contentColumns">
-        article_id, markdown_content, html_content, update_time
-    </sql>
-
-    <!-- 根据文章 ID 查询文章正文 -->
+    <!-- 详情和版本校验只使用 Markdown，避免同时加载整篇 HTML。 -->
     <select id="content" resultType="com.xuan.entity.BlogArticleContent">
-        SELECT
-            <include refid="contentColumns"/>
+        SELECT markdown_content
         FROM blog_article_content
         WHERE article_id = #{id}
     </select>
 
-    <!-- 批量查询多篇文章的正文内容 -->
+    <!-- RSS 按文章 ID 匹配正文，缺少渲染缓存时使用 Markdown。 -->
     <select id="contentsByIds" resultType="com.xuan.entity.BlogArticleContent">
-        SELECT
-            <include refid="contentColumns"/>
+        SELECT article_id, markdown_content, html_content
         FROM blog_article_content
         WHERE article_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">

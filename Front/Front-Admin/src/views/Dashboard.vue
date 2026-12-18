@@ -32,7 +32,9 @@ let controller
 
 const trend = computed(() => combineTrendRows(views.value, visitors.value))
 const pendingCount = computed(() => {
-  if (!overview.value) return undefined
+  if (!overview.value) {
+    return undefined
+  }
   return reviewQueues.reduce((total, queue) => total + BigInt(overview.value[queue.key]), 0n).toString()
 })
 const reviewPaths = computed(() => {
@@ -109,7 +111,9 @@ async function load() {
   try {
     // 2. 并行读取同一组筛选条件下的统计数据，丢弃旧请求结果。
     const results = await analyticsApi.getDashboard(filters, current.signal)
-    if (controller !== current) return
+    if (controller !== current) {
+      return
+    }
     // 3. 全部报表通过检查后再更新页面，避免混合不同查询的数据。
     if (!results[0].data || !results.slice(1).every((result) => Array.isArray(result.data))) {
       throw new Error('统计数据加载异常，请刷新页面后重试。')

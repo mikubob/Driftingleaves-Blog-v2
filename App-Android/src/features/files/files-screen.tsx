@@ -39,7 +39,7 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseFiles, hasPermission, useSession } from '@/session/session';
 
 const storageTones = new Map<string, BadgeTone>([['local', 'cyan'], ['oss', 'indigo']]);
@@ -88,7 +88,7 @@ export default function FilesScreen() {
   const [rows, setRows] = useState<FileItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -142,7 +142,7 @@ export default function FilesScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -162,7 +162,7 @@ export default function FilesScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
         if (attempt !== requestNumber.current) return;
@@ -199,7 +199,7 @@ export default function FilesScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
     setSelectedIds([]);
@@ -575,7 +575,7 @@ export default function FilesScreen() {
       {!loading && !error && rows.length === 0 && (
         <ResourceEmptyCard icon={{ ios: 'photo', android: 'image' }} title="暂无文件" />
       )}
-      {!loading && !error && page < totalPages && (
+      {!loading && !error && hasNextPage(page, totalPages) && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
 

@@ -1,10 +1,22 @@
-/** 补全站内图片地址，外链直接使用。 */
+/** 只预览站内路径和无内嵌凭据的 HTTP(S) 图片。 */
 export function resolveImageUrl(value: string | null | undefined, baseUrl: string): string | undefined {
   const url = value?.trim();
-  if (!url) return undefined;
-  if (/^https?:\/\//i.test(url)) return url;
-  if (baseUrl && url.startsWith('/') && !url.startsWith('//')) {
-    return `${baseUrl.replace(/\/$/, '')}${url}`;
+  if (!url || /[\\\p{Cc}]/u.test(url) || url.startsWith('//')) {
+    return undefined;
+  }
+  const local = url.startsWith('/');
+  if (local ? !baseUrl : !/^https?:\/\//i.test(url)) {
+    return undefined;
+  }
+  const candidate = local ? baseUrl.replace(/\/$/, '') + url : url;
+  try {
+    const parsed = new URL(candidate);
+    if (['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password) {
+      return candidate;
+    }
+  } catch {
+    // 地址无效时交给图片组件显示占位，不交给系统解析。
+    return undefined;
   }
 }
 

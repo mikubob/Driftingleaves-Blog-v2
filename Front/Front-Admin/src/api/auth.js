@@ -32,8 +32,12 @@ export function getMenus(options) {
  * @param {Object} [options] 请求选项
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function getBindings(options) {
-  return request('/admin/me/oauth-bindings', options)
+export async function getBindings(options) {
+  const result = await request('/admin/me/oauth-bindings', options)
+  if (!Array.isArray(result.data) || !result.data.every((item) => typeof item?.source === 'string')) {
+    throw new Error('第三方绑定数据异常，请重新加载。')
+  }
+  return result
 }
 
 /**
@@ -41,8 +45,17 @@ export function getBindings(options) {
  * @param {Object} [options] 请求选项
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function getProviders(options) {
-  return request('/admin/auth/oauth/providers', options)
+export async function getProviders(options) {
+  const result = await request('/admin/auth/oauth/providers', options)
+  if (
+    !Array.isArray(result.data) ||
+    !result.data.every(
+      (item) => typeof item?.source === 'string' && item.source && typeof item.displayName === 'string'
+    )
+  ) {
+    throw new Error('第三方平台数据异常，请重新加载。')
+  }
+  return result
 }
 
 /**
@@ -85,28 +98,35 @@ export function unbind(source) {
 /**
  * 兑换第三方授权结果。
  * @param {string} ticket 一次性授权票据
- * @param {string} expectedUserId 发起操作时的账号ID
+ * @param {string} [expectedUserId] 发起绑定时的账号 ID
+ * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function exchange(ticket, expectedUserId) {
-  return request('/admin/auth/oauth/exchange', { method: 'POST', body: { ticket }, expectedUserId })
+export function exchange(ticket, expectedUserId, signal) {
+  return request('/admin/auth/oauth/exchange', { method: 'POST', body: { ticket }, expectedUserId, signal })
 }
 
-export const captchaPath = '/admin/auth/captcha'
+/** 获取后台图形验证码，限流提示留在验证码区域。 */
+export function getCaptcha(signal) {
+  return request('/admin/auth/captcha', { signal, rateLimitInForm: true })
+}
+
 export const emailCodePath = '/admin/me/email-change-code'
 
 /**
  * 发起第三方登录或绑定。
  * @param {string} source 第三方平台标识
  * @param {string} operation 操作类型
- * @param {string} expectedUserId 发起操作时的账号ID
+ * @param {string} [expectedUserId] 发起绑定时的账号 ID
+ * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<Object>} 响应数据和编辑版本
  */
-export function authorize(source, operation, expectedUserId) {
+export function authorize(source, operation, expectedUserId, signal) {
   return request(`/admin/auth/oauth/${encodeURIComponent(source)}/authorize`, {
     method: 'POST',
     body: { operation },
     expectedUserId,
+    signal
   })
 }
 

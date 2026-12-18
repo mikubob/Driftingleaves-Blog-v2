@@ -1,6 +1,6 @@
 import type { Menu } from '@/api/auth';
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
-import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
+import { apiBaseUrl, isResourceId, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type SystemResource = 'users' | 'roles' | 'permissions' | 'menus' | 'operation-logs';
 export type SystemRecord = Record<string, unknown>;
@@ -64,6 +64,16 @@ export async function readSystemDetail(generation: string, resource: SystemResou
   return { data, revision };
 }
 
+/**
+ * 授权提交会整体替换原集合。缺失或格式错误时终止读取，只有明确的空数组才表示无授权。
+ */
+export function readGrantIds(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every(isResourceId)) {
+    throw new SessionError('INVALID_RESPONSE');
+  }
+  return value;
+}
+
 /** 批量操作前回读每条目标的版本，日志清理只提交 ID。 */
 export async function submitSystemBatch(
   generation: string, resource: SystemResource, ids: readonly string[], action: 'delete' | 'enable' | 'disable',
@@ -83,18 +93,38 @@ export async function submitSystemBatch(
   }
   if (action === 'delete') {
     await systemRequest(generation, 'POST', path + action, { items });
-  } else if (resource === 'users') {
-    await systemRequest(generation, 'PUT', path + action, { items });
-  } else {
-    await systemRequest(generation, 'PUT', path + 'status', { items, status: action === 'enable' ? 1 : 0 });
+    return;
   }
+  await submitSystemStatus(generation, resource, items, action === 'enable');
+}
+
+/** 按调用方已确认的版本更新状态，避免连续写入之间覆盖他人的修改。 */
+export async function submitSystemStatus(
+  generation: string,
+  resource: SystemResource,
+  items: readonly { id: string; revision?: string }[],
+  enabled: boolean,
+) {
+  if (!items.length || items.some((item) => !isResourceId(item.id) || !item.revision)) {
+    throw new SessionError('INVALID_RESPONSE');
+  }
+  const path = '/' + resource + '/batch-';
+  if (resource === 'users') {
+    await systemRequest(generation, 'PUT', path + (enabled ? 'enable' : 'disable'), { items });
+    return;
+  }
+  await systemRequest(generation, 'PUT', path + 'status', { items, status: enabled ? 1 : 0 });
 }
 
 /** 分页读取系统选项，供筛选、关联和授权使用。 */
 export async function readSystemDictionary(generation: string, resource: 'roles' | 'permissions' | 'users') {
   const first = await readSystemPage(generation, resource, 1, {}, 100);
+  const totalPages = BigInt(first.totalPages);
+  if (totalPages > 100000n) {
+    throw new SessionError('PAGE_LIMIT_EXCEEDED');
+  }
   const records = [...first.records];
-  for (let page = 2; page <= Number(first.totalPages); page += 1) {
+  for (let page = 2; BigInt(page) <= totalPages; page += 1) {
     const result = await readSystemPage(generation, resource, page, {}, 100);
     records.push(...result.records);
   }

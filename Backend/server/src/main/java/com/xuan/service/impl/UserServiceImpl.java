@@ -728,13 +728,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      *
      * @param source 服务端确认的平台标识
      * @param uuid 已由平台验证的身份标识，原样保留
-     * @param nickname 平台展示昵称，不用于创建或合并账号
-     * @param avatar 平台头像，不用于创建或合并账号
      * @return 平台身份对应的启用用户 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public long resolveOAuth(String source, String uuid, String nickname, String avatar) {
+    public long resolveOAuth(String source, String uuid) {
         // 1. 仅按平台和已验证的身份标识查找绑定。
         SysUserOauth existing = oauthBindingMapper.findIdentity(source, uuid);
         if (existing == null) {

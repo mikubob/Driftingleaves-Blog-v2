@@ -46,7 +46,7 @@ export type ArticleRow = Pick<ArticleFields, 'title' | 'slug' | 'articleType' | 
 export type ArticleDetail = ArticleRow & ArticleFields & { deletedAt: string | null };
 export type ArticleRevisionTarget = { id: string; revision: string };
 
-type Page<T> = { page: number; pageSize?: number; total?: string; totalPages: string; records: T[] };
+type Page<T> = { page: number; pageSize: number; total: string; totalPages: string; records: T[] };
 
 /** 分页查询文章列表，按状态、可见性、分类、标签、作者与关键词筛选。 */
 export async function readArticles(
@@ -88,8 +88,11 @@ export async function readArticleOptions<K extends 'categories' | 'tags'>(genera
     if (data?.page !== page || !Array.isArray(data.records)) {
       throw new SessionError('INVALID_RESPONSE');
     }
+    if (BigInt(data.totalPages) > 100000n) {
+      throw new SessionError('PAGE_LIMIT_EXCEEDED');
+    }
     records.push(...data.records);
-    if (page >= Number(data.totalPages)) {
+    if (BigInt(page) >= BigInt(data.totalPages)) {
       break;
     }
   }

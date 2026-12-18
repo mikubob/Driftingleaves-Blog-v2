@@ -13,7 +13,6 @@ type FilterDrawerProps = {
   onReset: () => void;
   onApply: () => void;
   error?: string;
-  compact?: boolean;
   children: ReactNode;
 };
 
@@ -24,11 +23,10 @@ export function FilterDrawer({
   onReset,
   onApply,
   error,
-  compact = false,
   children,
 }: FilterDrawerProps) {
   return (
-    <BottomSheet title={title} close={close} compact={compact} footer={
+    <BottomSheet title={title} close={close} footer={
       <View style={styles.footer}>
         {!!error && <ThemedText type="small" themeColor="danger" accessibilityLiveRegion="polite">{error}</ThemedText>}
         <View style={styles.actions}>

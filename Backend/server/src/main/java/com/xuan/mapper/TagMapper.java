@@ -51,6 +51,9 @@ public interface TagMapper extends BaseMapper<BlogTag> {
      */
     BlogTag lockById(@Param("id") long id);
 
+    /** 只修改已锁定标签的名称和别名，时间由数据库维护。 */
+    int updateTag(@Param("id") long id, @Param("tagName") String tagName, @Param("slug") String slug);
+
     /**
      * 在文章写事务内按 ID 升序加共享锁，防止标签在保存关联时被删除。
      *

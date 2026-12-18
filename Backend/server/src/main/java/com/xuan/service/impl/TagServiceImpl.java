@@ -172,9 +172,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
         checkRevision(row, revision);
 
         // 2. 只更新名称和 slug，保留文章关联。
-        row.setTagName(request.getTagName());
-        row.setSlug(request.getSlug());
-        tagMapper.updateById(row);
+        tagMapper.updateTag(id, request.getTagName(), request.getSlug());
 
         // 3. 回查保存结果并生成新版本。
         BlogTag updated = tagMapper.selectById(id);

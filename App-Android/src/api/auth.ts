@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 
-import { apiBaseUrl, nativeSession, parseReply, SessionError, type Identity, type SessionResource } from '@/lib/api-client';
+import { apiBaseUrl, isResourceId, nativeSession, parseReply, SessionError, type Identity, type SessionResource } from '@/lib/api-client';
 
 export type Captcha = { captchaId: string; imageBase64: string; expiresIn: number };
 export type User = {
@@ -63,16 +63,27 @@ export async function login(generation: string, credentials: LoginCredentials, c
     ? await native.emailLogin(apiBaseUrl, generation, credentials.email, credentials.emailCode, captchaId, code)
     : await native.login(apiBaseUrl, generation, credentials.username, credentials.password, captchaId, code);
   const { data } = parseReply<Identity>(response);
-  if (!data?.userId) {
+  if (!isResourceId(data?.userId) || !data?.generation) {
     throw new SessionError('INVALID_RESPONSE');
   }
   return data;
 }
 
+function isCapabilities(data: Capabilities) {
+  const { roleCodes, permissionCodes, dataScopes } = data;
+  return Array.isArray(roleCodes) && roleCodes.every((code) => typeof code === 'string') &&
+    Array.isArray(permissionCodes) && permissionCodes.every((code) => typeof code === 'string') &&
+    !!dataScopes && typeof dataScopes === 'object' && !Array.isArray(dataScopes) &&
+    Object.values(dataScopes).every((scope) => scope === 'ALL' || scope === 'SELF');
+}
+
 /** 按当前账号代次读取本人资料、权限或菜单资源。 */
 export async function readResource<K extends SessionResource>(generation: string, resource: K) {
   const { data, revision } = parseReply<Resources[K]>(await nativeSession().read(apiBaseUrl, generation, resource));
-  if (!data) {
+  if (!data ||
+      (resource === 'me' && !isResourceId((data as User).userId)) ||
+      (resource === 'menus' && !Array.isArray(data)) ||
+      (resource === 'capabilities' && !isCapabilities(data as Capabilities))) {
     throw new SessionError('INVALID_RESPONSE');
   }
   return { data, revision };

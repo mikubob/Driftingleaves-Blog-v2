@@ -24,6 +24,7 @@ internal data class CredentialState(val generation: String, val session: Credent
 /** 管理加密保存的手机端登录凭据；前台和后台共用同一份状态，换号时先落盘再更新代次。 */
 internal object MobileCredentials {
   private const val keyAlias = "mobile-admin.session"
+  private val generationPattern = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
   private var state: CredentialState? = null
 
   // 播放期间在会话锁内登记清理操作，后台请求导致登录失效时也要停止试听。
@@ -56,13 +57,17 @@ internal object MobileCredentials {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, encrypted.copyOfRange(0, 12)))
     val payload = JSONObject(String(cipher.doFinal(encrypted, 12, encrypted.size - 12), Charsets.UTF_8))
-    val session = Credential(payload.getString("origin"), payload.getString("userId"), payload.getString("token"))
-    val generation = payload.optString("generation").ifBlank { UUID.randomUUID().toString() }
-    val restored = CredentialState(generation, session)
-    if (!payload.has("generation")) {
-      save(context, restored, session)
+    // 只接受完整的加密凭据。无效记录不参与认证，也不补写或迁移。
+    val generation = payload.opt("generation") as? String
+    val userId = payload.opt("userId") as? String
+    val token = payload.opt("token") as? String
+    val origin = payload.opt("origin") as? String
+    if (generation == null || !generation.matches(generationPattern) ||
+      userId == null || !userId.matches(articleIdPattern) || userId.toLongOrNull() == null ||
+      token.isNullOrBlank() || origin.isNullOrBlank()) {
+      return CredentialState(UUID.randomUUID().toString(), null).also { state = it }
     }
-    return restored.also { state = it }
+    return CredentialState(generation, Credential(origin, userId, token)).also { state = it }
   }
 
   /** 按预期代次原子替换或清空登录凭据，同时清理旧账号的授权与摘要状态。 */
@@ -83,7 +88,14 @@ internal object MobileCredentials {
     state = next
     cancelAudio?.invoke()
     cancelAudio = null
-    MobileSummary.accountChanged(context)
+    try {
+      MobileSummary.accountChanged(context)
+    } finally {
+      // 只清除已核对过的旧代次，过期的退出请求不能干扰新账号。
+      check(File(context.cacheDir, "admin-files/$expectedGeneration").deleteRecursively()) {
+        "无法清理旧会话的文件缓存"
+      }
+    }
     return next
   }
 

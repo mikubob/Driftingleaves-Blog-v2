@@ -1,30 +1,29 @@
 import {
   assertResponse,
+  textField,
   isEmail,
   isIcon,
   isId,
-  isNullableText,
   isNullableWebUrl,
   isSocialUrl,
-  isText,
   matchesFields,
   request
 } from '../utils/request.js'
 
 const profileFields = {
-  nickname: isText,
-  tagline: isText,
-  description: isNullableText,
+  nickname: textField(64),
+  tagline: textField(100, { empty: true }),
+  description: textField(500, { nullable: true }),
   avatar: isNullableWebUrl,
   website: isNullableWebUrl,
   publicEmail: (value) => value === null || isEmail(value),
   githubUrl: isNullableWebUrl,
-  location: isNullableText
+  location: textField(100, { nullable: true })
 }
 
 const socialFields = {
   socialId: isId,
-  name: isText,
+  name: textField(64),
   icon: isIcon,
   url: isSocialUrl,
   sortOrder: Number.isInteger
@@ -37,8 +36,13 @@ const socialFields = {
  */
 export async function getProfile(signal) {
   const data = await request('/cv/profile', signal)
-  assertResponse(data === null || matchesFields(data, profileFields))
-  return data
+  if (data === null) {
+    return null
+  }
+  assertResponse(matchesFields(data, profileFields))
+  // 保留完整协议校验，只将本页使用的资料放入响应式状态。
+  const { nickname, tagline, avatar, website, publicEmail, githubUrl } = data
+  return { nickname, tagline, avatar, website, publicEmail, githubUrl }
 }
 
 /**
@@ -49,5 +53,5 @@ export async function getProfile(signal) {
 export async function getSocialLinks(signal) {
   const data = await request('/cv/social-links', signal)
   assertResponse(Array.isArray(data) && data.every((item) => matchesFields(item, socialFields)))
-  return data
+  return data.map(({ socialId, name, icon, url }) => ({ socialId, name, icon, url }))
 }

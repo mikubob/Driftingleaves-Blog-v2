@@ -10,7 +10,6 @@ public final class FileMessages {
     public static final String INVALID_ATTACHMENT_URL = "附件地址无效，请从本站文件列表重新选择，不要填写存储直链或修改附件地址。";
     public static final String INVALID_FILE_PUBLIC_ORIGINS = "文件来源地址须以 http:// 或 https:// 开头，只填写主机和可选端口。";
     public static final String INVALID_IMAGE_OUTPUT_FORMAT = "图片输出格式仅支持 webp、png 或 jpeg";
-    public static final String INVALID_MOBILE_IMAGE_USAGE = "请选择正文插图或文章封面用途。";
     public static final String UPLOAD_TOO_LARGE = "上传内容过大：图片限 10 MiB、音频限 128 MiB、歌词限 1 MiB。请缩小文件后重试。";
     public static final String UNREADABLE_UPLOAD = "未能读取上传文件，请重新选择文件后上传。";
     public static final String FILE_STORAGE_CONFLICT = "文件存储记录已存在，请重新选择文件上传。";

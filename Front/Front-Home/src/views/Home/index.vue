@@ -9,6 +9,7 @@ import RequestFailure from '../../components/RequestFailure.vue'
 import { setRequestFailureHandler } from '../../utils/requestFailure.mjs'
 import {
   computed,
+  onBeforeMount,
   onBeforeUnmount,
   onMounted,
   reactive,
@@ -16,28 +17,28 @@ import {
   watchEffect,
   watchSyncEffect
 } from 'vue'
-import { createPageView, getFingerprint } from '../../utils/tracking.js'
+import { getFingerprint } from '../../utils/tracking.js'
 import { useThemeStore } from '../../stores/index.js'
 
 const requestFailure = ref(null)
 // 1. 创建连接时只注册取票参数，每次重连再读取当前访客信息。
+function currentVisit() {
+  return { fingerprint: getFingerprint(window), pagePath: window.location.pathname }
+}
+
 const connection = createOnlineConnection({
   apiRoot,
   requestTicket: getOnlineTicket,
-  payload: () => ({
-    fingerprint: getFingerprint(window),
-    siteCode: 'home',
-    pagePath: window.location.pathname
-  })
+  payload: currentVisit
 })
 // 2. 挂载后开始连接，卸载时停止心跳和重连。
 onMounted(connection.start)
 onBeforeUnmount(connection.stop)
 
 const resources = reactive({
-  profile: { data: null, loading: true, error: '' },
-  socials: { data: [], loading: true, error: '' },
-  config: { data: null, loading: true, error: '' }
+  profile: { data: null, loading: false, error: '' },
+  socials: { data: [], loading: false, error: '' },
+  config: { data: null, loading: false, error: '' }
 })
 const loaders = { profile: getProfile, socials: getSocialLinks, config: getSiteConfig }
 const controller = new AbortController()
@@ -88,20 +89,29 @@ watchEffect(() => {
  * @returns {Promise<void>} 完成该区域的数据和错误状态更新
  */
 async function loadResource(name) {
-  // 1. 只重置本区域的加载和错误状态。
   const resource = resources[name]
+  // 1. 首次渲染前与手动重试共用入口，连续触发时只允许一个在途请求。
+  if (resource.loading || controller.signal.aborted) {
+    return
+  }
   resource.loading = true
   resource.error = ''
 
   try {
     // 2. 使用页面共用的取消信号，卸载导致的取消无需提示。
-    resource.data = await loaders[name](controller.signal)
+    const data = await loaders[name](controller.signal)
+    if (controller.signal.aborted) {
+      return
+    }
+    resource.data = data
   } catch (error) {
-    if (error.name !== 'AbortError') {
+    if (!controller.signal.aborted) {
       resource.error = error.message
     }
   } finally {
-    resource.loading = false
+    if (!controller.signal.aborted) {
+      resource.loading = false
+    }
   }
 }
 
@@ -120,21 +130,18 @@ async function loadHome() {
 
   // 3. 使用更新后的标题上报一次，单独重试某个区域不会重复计数。
   try {
-    const payload = createPageView(
-      getFingerprint(window),
-      window.location.pathname,
-      document.title,
-      document.referrer
+    await recordPageView(
+      { ...currentVisit(), pageTitle: document.title, referer: document.referrer },
+      controller.signal
     )
-    await recordPageView(payload, controller.signal)
   } catch (error) {
     if (error.name !== 'AbortError') {
-      console.warn('主页浏览统计未完成：', error.message)
+      console.warn('主页浏览统计未完成', error.status ?? error.name)
     }
   }
 }
 
-onMounted(loadHome)
+onBeforeMount(loadHome)
 onBeforeUnmount(() => {
   controller.abort()
   themeStore.stopSync()
@@ -147,6 +154,8 @@ onBeforeUnmount(() => {
  */
 function handleRequestFailure(error) {
   requestFailure.value ??= error
+  // 进入全屏错误页后不再更新区块或上报本次浏览。
+  controller.abort()
   connection.stop()
 }
 
@@ -160,17 +169,29 @@ onBeforeUnmount(() => setRequestFailureHandler())
     <a class="skip-link" href="#home">跳至主页内容</a>
     <div class="home-container">
       <main id="home" class="card" tabindex="-1" aria-label="个人主页">
-        <button type="button" class="theme-button"
+        <button
+          type="button"
+          class="theme-button"
           :aria-label="themeStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
-          :title="themeStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="themeStore.toggleTheme">
+          :title="themeStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+          @click="themeStore.toggleTheme"
+        >
           <HomeIcon :name="themeStore.theme === 'dark' ? 'sun' : 'moon'" />
         </button>
         <section class="profile" aria-label="个人介绍" :aria-busy="resources.profile.loading">
           <div class="avatar-container" :class="{ skeleton: resources.profile.loading }">
-            <img v-if="profile?.avatar && failedAvatar !== profile.avatar"
-              :src="profile.avatar" :alt="`${profile.nickname}的头像`" referrerpolicy="strict-origin-when-cross-origin"
-              @error="failedAvatar = profile.avatar" />
-            <span v-else-if="!resources.profile.loading" class="avatar-placeholder" aria-hidden="true">
+            <img
+              v-if="profile?.avatar && failedAvatar !== profile.avatar"
+              :src="profile.avatar"
+              :alt="`${profile.nickname}的头像`"
+              referrerpolicy="strict-origin-when-cross-origin"
+              @error="failedAvatar = profile.avatar"
+            />
+            <span
+              v-else-if="!resources.profile.loading"
+              class="avatar-placeholder"
+              aria-hidden="true"
+            >
               {{ Array.from(displayName)[0] }}
             </span>
           </div>
@@ -201,7 +222,11 @@ onBeforeUnmount(() => setRequestFailureHandler())
           </template>
         </section>
 
-        <section class="social-section" aria-label="社交链接" :aria-busy="resources.socials.loading">
+        <section
+          class="social-section"
+          aria-label="社交链接"
+          :aria-busy="resources.socials.loading"
+        >
           <template v-if="resources.socials.loading">
             <p class="sr-only" role="status">正在加载社交链接…</p>
             <div class="links" aria-hidden="true">
@@ -213,14 +238,24 @@ onBeforeUnmount(() => setRequestFailureHandler())
             <button type="button" @click="loadResource('socials')">重新加载社交链接</button>
           </div>
           <nav v-else-if="resources.socials.data.length" class="links" aria-label="站点与社交导航">
-            <a v-for="(item, index) in resources.socials.data" :key="item.socialId"
-              class="link" :href="item.url"
+            <a
+              v-for="(item, index) in resources.socials.data"
+              :key="item.socialId"
+              class="link"
+              :href="item.url"
               :target="isMailto(item.url) ? undefined : '_blank'"
               :rel="isMailto(item.url) ? undefined : 'noopener noreferrer'"
-              :style="{ '--link-index': Math.min(index, 10) }">
-              <img v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
-                class="social-icon" :src="item.icon" alt="" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
-                @error="failedIcons.add(item.icon)" />
+              :style="{ '--link-index': Math.min(index, 10) }"
+            >
+              <img
+                v-if="/^https?:\/\//i.test(item.icon || '') && !failedIcons.has(item.icon)"
+                class="social-icon"
+                :src="item.icon"
+                alt=""
+                loading="lazy"
+                referrerpolicy="strict-origin-when-cross-origin"
+                @error="failedIcons.add(item.icon)"
+              />
               <HomeIcon v-else :name="item.icon || 'link'" />
               <span>{{ item.name }}</span>
             </a>

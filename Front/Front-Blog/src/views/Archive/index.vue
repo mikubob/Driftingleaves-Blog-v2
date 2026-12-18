@@ -36,7 +36,7 @@ const changePage = (page) => router.push({ query: { page: String(page) } })
         <div class="content-card">
           <div class="card-header">
             <i class="iconfont icon-guidang" />
-            <span>本页归档共 {{ totalCount }} 篇文章</span>
+            <span v-if="listing.data">本页归档共 {{ totalCount }} 篇文章</span>
           </div>
           <p v-if="listing.error" role="alert">
             {{ listing.error }}

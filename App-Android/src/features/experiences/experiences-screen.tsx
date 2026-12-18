@@ -38,7 +38,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseExperiences, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -90,7 +90,7 @@ export default function ExperiencesScreen() {
   const [rows, setRows] = useState<ExperienceItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -151,7 +151,7 @@ export default function ExperiencesScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
 
@@ -173,7 +173,7 @@ export default function ExperiencesScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         if (attempt !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -207,7 +207,7 @@ export default function ExperiencesScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setSelectedIds([]);
   }
 
@@ -451,10 +451,14 @@ export default function ExperiencesScreen() {
   /** 批量更新经历展示状态，提交前先拉取各条记录最新版本号。 */
   async function runBatchStatus(ids: string[], nextStatus: ExperienceStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 拉取目标记录的版本号并提交批量状态更新。
-      const items = await prepareExperienceBatchItems(generation, ids);
+      const items = await prepareExperienceBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchUpdateExperienceStatus(generation, items, nextStatus);
 
       // 2. 清理选择态与抽屉，刷新列表。
@@ -465,6 +469,9 @@ export default function ExperiencesScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -475,10 +482,14 @@ export default function ExperiencesScreen() {
   /** 批量删除选中的简历经历，提交前先获取各条记录最新版本号。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
+    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
       // 1. 准备批量删除所需的版本凭证并执行删除。
-      const items = await prepareExperienceBatchItems(generation, ids);
+      const items = await prepareExperienceBatchItems(generation, ids, () => attempt !== requestNumber.current);
+      if (attempt !== requestNumber.current) {
+        return;
+      }
       await batchDeleteExperiences(generation, items);
 
       // 2. 关闭确认弹窗与详情抽屉，重置列表。
@@ -490,6 +501,9 @@ export default function ExperiencesScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除简历经历失败'), tone: 'error' });
     } finally {
@@ -671,7 +685,7 @@ export default function ExperiencesScreen() {
         </View>
       ) : null}
 
-      {page < totalPages && !loading ? (
+      {hasNextPage(page, totalPages) && !loading ? (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       ) : null}
 

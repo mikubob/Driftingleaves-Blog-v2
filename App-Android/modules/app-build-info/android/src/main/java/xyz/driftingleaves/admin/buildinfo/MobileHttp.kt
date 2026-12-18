@@ -357,6 +357,12 @@ internal data class ApiReply(
   val location: String? = null,
   val message: String? = null
 ) {
+  /** 业务权限不足和版本冲突不代表会话失效。 */
+  val endsSession: Boolean
+    get() = (status == 401 && code == "UNAUTHENTICATED") ||
+      (status == 403 && code == "ACCOUNT_DISABLED") ||
+      (status == 409 && code == "SESSION_ACCOUNT_CHANGED")
+
   /** 序列化为返回给 JS 层的 JSON 字符串。 */
   fun publicResult(includeData: Boolean = true) = JSONObject()
     .put("status", status)

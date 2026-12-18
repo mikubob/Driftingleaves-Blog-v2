@@ -32,7 +32,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseVisitors, hasAllScope, useSession } from '@/session/session';
 
 type BlockedTab = 'all' | '0' | '1';
@@ -81,7 +81,7 @@ export default function VisitorsScreen() {
   const [rows, setRows] = useState<VisitorItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -135,7 +135,7 @@ export default function VisitorsScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
 
@@ -158,7 +158,7 @@ export default function VisitorsScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         if (attempt !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -192,7 +192,7 @@ export default function VisitorsScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setSelectedIds([]);
   }
 
@@ -253,6 +253,21 @@ export default function VisitorsScreen() {
     });
   }
 
+  /** 仍需核对实时封禁和 IP 状态，但不能用新版本替换详情中已确认的版本。 */
+  async function prepareTargets(generation: string, ids: string[]) {
+    const attempt = requestNumber.current;
+    const result = await prepareVisitorBatchItems(generation, ids, () => attempt !== requestNumber.current);
+    if (attempt !== requestNumber.current) {
+      throw new SessionError('ABORTED');
+    }
+    const target = result.items.find((item) => item.id === detailId);
+    if (target && detailData && detailData.visitor.visitorId === target.id && detailData.revision !== target.revision) {
+      await openDetail(target.id);
+      throw new SessionError('REVISION_CONFLICT');
+    }
+    return result;
+  }
+
   /** 校验封禁截止时间并批量封禁目标访客对应的 IP。 */
   async function executeBlock() {
     if (!generation || !blockModalIds || busy) return;
@@ -268,7 +283,7 @@ export default function VisitorsScreen() {
     setBlockFormError('');
     setBusy(true);
     try {
-      const { items, details } = await prepareVisitorBatchItems(generation, blockModalIds);
+      const { items, details } = await prepareTargets(generation, blockModalIds);
       if (!details.every((row) => !!visitorBlockTarget(row))) {
         setBlockFormError('所选记录中包含没有可封禁 IP 的访客');
         return;
@@ -295,6 +310,9 @@ export default function VisitorsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) {
         setBlockModalIds(null);
         void restore();
@@ -312,7 +330,7 @@ export default function VisitorsScreen() {
     setBusy(true);
     try {
       // 1. 获取最新详情与版本号，确认全部目标处于封禁中。
-      const { items, details } = await prepareVisitorBatchItems(generation, ids);
+      const { items, details } = await prepareTargets(generation, ids);
       if (!details.every(isVisitorBlocked)) {
         setConfirmUnblockIds(null);
         setNotice({ text: '所选记录中包含未封禁或已过期的访客', tone: 'error' });
@@ -340,6 +358,9 @@ export default function VisitorsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '解除封禁失败'), tone: 'error' });
     } finally {
@@ -353,7 +374,7 @@ export default function VisitorsScreen() {
     setBusy(true);
     try {
       // 1. 拉取最新详情与版本号，校验是否满足删除条件。
-      const { items, details } = await prepareVisitorBatchItems(generation, ids);
+      const { items, details } = await prepareTargets(generation, ids);
       if (!details.every(canDeleteVisitor)) {
         setConfirmDeleteIds(null);
         setNotice({ text: '生效中的 IP 封禁记录需先解封，才能删除统计记录', tone: 'error' });
@@ -372,6 +393,9 @@ export default function VisitorsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
+      if (failure instanceof SessionError && failure.code === 'ABORTED') {
+        return;
+      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除访客统计记录失败'), tone: 'error' });
     } finally {
@@ -543,7 +567,7 @@ export default function VisitorsScreen() {
         </View>
       ) : null}
 
-      {page < totalPages && !loading ? (
+      {hasNextPage(page, totalPages) && !loading ? (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       ) : null}
 

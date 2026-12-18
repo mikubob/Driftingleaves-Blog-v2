@@ -58,7 +58,7 @@ import { useCoverPreview } from '@/hooks/use-cover-preview';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseMusic, hasAllScope, hasPermission, useSession } from '@/session/session';
 
 /** 根据歌词文件名后缀推断歌词格式，默认回退为 lrc。 */
@@ -94,7 +94,7 @@ export default function MusicScreen() {
   const [rows, setRows] = useState<MusicItem[]>([]);
   const [total, setTotal] = useState('0');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
+  const [totalPages, setTotalPages] = useState('0');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<ResourcePageError>();
@@ -171,7 +171,7 @@ export default function MusicScreen() {
       setError(undefined);
       if (nextPage === 1 && !pullRefresh) {
         setPage(0);
-        setTotalPages(0);
+        setTotalPages('0');
         setRows([]);
       }
       try {
@@ -190,7 +190,7 @@ export default function MusicScreen() {
         }
         setTotal(result.total);
         setPage(result.page);
-        setTotalPages(Number(result.totalPages));
+        setTotalPages(result.totalPages);
       } catch (failure) {
         // 3. 会话失效时触发恢复，其余错误展示在列表错误卡片中。
         if (attempt !== requestNumber.current) return;
@@ -239,7 +239,7 @@ export default function MusicScreen() {
     paging.current = false;
     setRows([]);
     setPage(0);
-    setTotalPages(0);
+    setTotalPages('0');
     setError(undefined);
     setLoading(true);
     setSelectedIds([]);
@@ -360,16 +360,16 @@ export default function MusicScreen() {
   }
 
   /** 换音频时清掉旧的自动值，打开详情时先保留已保存的内容。 */
-  function changeAudio(url: string, opening = false, embedded?: AudioMetadata | null, filename = '') {
+  function changeAudio(url: string, opening = false, filename = '') {
     metadataRequest.current += 1;
     setAudioInput(url);
     setFilenameTitle(filename.replace(/\.[^.]+$/, ''));
-    setMetadata(embedded ?? null);
+    setMetadata(null);
     setMetadataRevision(undefined);
     setMetadataError('');
     setMetadataBusy(false);
     if (!opening) {
-      setDraft((current) => applyAudioDefaults(current, embedded ?? null));
+      setDraft((current) => applyAudioDefaults(current, null));
     }
     const id = extractMusicFileId(url);
     if (id && canQueryFiles) {
@@ -483,7 +483,7 @@ export default function MusicScreen() {
         const uploaded = await trackUpload(picked.name, (onProgress) =>
           uploadAttachmentFile(generation, picked.uri, 'SONG', onProgress),
         );
-        changeAudio(musicFilePath(uploaded.fileId), false, uploaded.audioMetadata, uploaded.originalName);
+        changeAudio(musicFilePath(uploaded.fileId), false, uploaded.originalName);
         setNotice({ text: '音频已上传并回填表单，保存曲目后才会建立引用', tone: 'success' });
       } else {
         const uploaded = await trackUpload(picked.name, (onProgress) =>
@@ -829,7 +829,7 @@ export default function MusicScreen() {
       {!loading && !error && rows.length === 0 && (
         <ResourceEmptyCard icon={{ ios: 'music.note', android: 'music_note' }} title="暂无背景音乐" />
       )}
-      {!loading && !error && page < totalPages && (
+      {!loading && !error && hasNextPage(page, totalPages) && (
         <ActionButton label="加载更多" variant="secondary" onPress={() => void load(page + 1)} />
       )}
 

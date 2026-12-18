@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 
 import { takeColdWidgetTarget } from '@/api/summary';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -66,6 +67,7 @@ const NavThemes = {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
+      <ReducedMotionConfig mode={ReduceMotion.Never} />
       <AppearanceProvider>
         <ThemedRoutes />
       </AppearanceProvider>

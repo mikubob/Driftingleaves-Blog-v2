@@ -1,6 +1,6 @@
 <script setup>
 import * as fileApi from '@/api/file.js'
-import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
+import { onBeforeUnmount, onDeactivated, onMounted, ref, computed } from 'vue'
 import { getFile } from '@/utils/request.js'
 import { can } from '@/stores/session.js'
 import { formatCount, formatTime } from '@/utils/format.js'
@@ -56,10 +56,7 @@ const usageLabels = {
  */
 function fileUsage(file) {
   const usage = file.usage
-  if (!usage) {
-    return file.publicImage ? '公开图片' : '附件'
-  }
-  return usageLabels[usage] ?? usage
+  return Object.hasOwn(usageLabels, usage) ? usageLabels[usage] : '用途异常'
 }
 
 /**
@@ -179,6 +176,10 @@ async function upload(event) {
  * @returns {Promise<void>}
  */
 async function remove(row) {
+  if (busy.value) {
+    return
+  }
+  busy.value = true
   try {
     // 1. 确认删除对象及影响范围。
     await ElMessageBox.confirm(
@@ -187,9 +188,9 @@ async function remove(row) {
       { confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
+    busy.value = false
     return
   }
-  busy.value = true
   try {
     // 2. 使用批量删除接口处理单条记录。
     const { data } = await fileApi.deleteBatch({ ids: [row.fileId] })
@@ -206,6 +207,10 @@ async function remove(row) {
 }
 onMounted(load)
 onBeforeUnmount(releasePreview)
+onDeactivated(() => {
+  detailVisible.value = false
+  releasePreview()
+})
 
 const batch = ref(null)
 const batchTable = ref(null)

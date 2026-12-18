@@ -118,7 +118,9 @@ export default function DashboardScreen() {
       canBrowseReview(account, queue) && (values[queue] !== undefined || (loading && !summary?.asOf)),
   );
   const status = updating ? '正在刷新' : failed ? '刷新失败' : summary?.lastSuccessAt ? '已同步' : '等待刷新';
-  const syncedTime = summary?.lastSuccessAt ? `${summary.lastSuccessAt.slice(11, 19)} UTC` : undefined;
+  const syncedTime = summary?.lastSuccessAt
+    ? new Date(summary.lastSuccessAt).toLocaleTimeString('zh-CN', { hour12: false })
+    : undefined;
   const canCreateArticle =
     canBrowseArticles(account) && account.capabilities.permissionCodes.includes('blog:article:create');
   const canViewStatistics = generation !== undefined;
@@ -386,17 +388,19 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
       label: 'PV',
       color: statisticsChartColor(0, 2, colors.isDark),
       dashed: false,
-      counts: rows.map((row) => Number(row.pageViewCount)),
+      counts: rows.map((row) => BigInt(row.pageViewCount)),
     },
     {
       label: 'UV',
       color: statisticsChartColor(1, 2, colors.isDark),
       dashed: colors.isDark,
-      counts: rows.map((row) => Number(row.visitorCount)),
+      counts: rows.map((row) => BigInt(row.visitorCount)),
     },
   ];
-  const max = Math.max(1, ...series.flatMap(({ counts }) => counts));
-  const step = width / (rows.length - 1);
+  const max = series.flatMap(({ counts }) => counts).reduce((a, b) => a > b ? a : b, 1n);
+  const step = width / Math.max(1, rows.length - 1);
+  // 只将屏幕坐标转为浮点数，保留千分之一像素。
+  const y = (count: bigint) => chartHeight - Number(count * BigInt(chartHeight * 1000) / max) / 1000;
 
   return (
     <View aria-hidden style={styles.trendContent}>
@@ -417,8 +421,8 @@ function TrafficTrend({ rows }: { rows: ViewTrendRow[] }) {
       </View>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={styles.chart}>
         {width > 0 && series.flatMap(({ label, color, dashed, counts }) => counts.slice(1).map((count, index) => {
-          const fromY = chartHeight - chartHeight * (counts[index] / max);
-          const toY = chartHeight - chartHeight * (count / max);
+          const fromY = y(counts[index]);
+          const toY = y(count);
           const rise = toY - fromY;
           const length = Math.hypot(step, rise);
           const angle = Math.atan2(rise, step);

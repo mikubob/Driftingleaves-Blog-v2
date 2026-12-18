@@ -1,5 +1,6 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useLatestRequest } from '@/composables/useLatestRequest.js'
 import { request } from '@/utils/request.js'
 import RequestError from '@/components/common/RequestError.vue'
 
@@ -13,34 +14,23 @@ const props = defineProps({
 })
 defineEmits(['close'])
 const detail = ref(null)
-const loading = ref(false)
-const error = ref('')
-const controller = new AbortController()
+const { run, loading, error } = useLatestRequest()
 
-/**
- * 查询最新详情，失败时清空旧资料并显示重试入口。
- * @returns {Promise<void>}
- */
-async function load() {
-  loading.value = true
-  error.value = ''
+/** 切换记录或重试时清空旧资料，只展示当前路径的响应。 */
+function load() {
   detail.value = null
-  try {
-    const result = await request(props.path, { signal: controller.signal })
-    if (!controller.signal.aborted) {
+  return run(
+    (signal) => request(props.path, { signal }),
+    (result) => {
+      if (!result.data) {
+        throw new Error('详情数据异常，请重新加载。')
+      }
       detail.value = result.data
     }
-  } catch (failure) {
-    if (!controller.signal.aborted) {
-      error.value = failure.message
-    }
-  } finally {
-    loading.value = false
-  }
+  )
 }
 
-onMounted(load)
-onBeforeUnmount(() => controller.abort())
+watch(() => props.path, load, { immediate: true })
 </script>
 
 <template>

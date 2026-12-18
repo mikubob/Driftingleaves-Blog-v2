@@ -47,6 +47,9 @@ const endpoint = computed(() => `${props.resource}/sort-order${queryString({ par
  * @returns {void}
  */
 function open(parentId = null, parentName = '') {
+  if (saving.value) {
+    return
+  }
   scope.value = parentId
   scopeLabel.value = parentName
   visible.value = true
@@ -54,6 +57,12 @@ function open(parentId = null, parentName = '') {
 }
 
 defineExpose({ open })
+
+/** 每页条数变化后从第一页查看当前排序。 */
+function changePageSize(size) {
+  pageSize.value = size
+  page.value = 1
+}
 
 /**
  * 加载同级记录的完整顺序及版本。
@@ -240,6 +249,9 @@ function rowClass({ row }) {
  * @returns {Promise<void>}
  */
 async function save() {
+  if (saving.value || loading.value || error.value || !dirty.value) {
+    return
+  }
   saving.value = true
   try {
     // 1. 携带加载时的版本提交完整顺序，避免覆盖并发调整。
@@ -384,7 +396,7 @@ async function save() {
         :total-pages="String(pageCount)"
         :loading="loading || saving"
         @change="page = $event"
-        @size-change="pageSize = $event; page = 1"
+        @size-change="changePageSize"
       />
     </div>
     <template #footer>
