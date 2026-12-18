@@ -33,6 +33,7 @@ public class RequestParamAdvice {
      * 除 GET 外不允许携带请求体的明确路由集合。
      */
     private static final Set<String> NO_BODY_ROUTES = Set.of(
+            "POST /admin/files/{fileId}/audio-metadata/reparse",
             "POST /blog/auth/logout",
             "POST /admin/auth/logout",
             "HEAD /blog/me/link-application",
@@ -116,10 +117,10 @@ public class RequestParamAdvice {
             Map.entry("GET /admin/home/social-links", Set.of("page", "pageSize", "keyword", "status")),
             Map.entry("GET /admin/cv/skills", Set.of("page", "pageSize", "keyword", "status")),
             Map.entry("GET /admin/music", Set.of("page", "pageSize", "keyword", "status")),
+            Map.entry("GET /blog/music", Set.of("page", "pageSize")),
             Map.entry("GET /admin/cv/experiences", Set.of("page", "pageSize", "keyword", "status", "experienceType")),
             Map.entry("GET /cv/experiences", Set.of("page", "pageSize", "experienceType")),
             Map.entry("GET /cv/skills", Set.of("page", "pageSize")),
-            Map.entry("GET /blog/music", Set.of("page", "pageSize")),
 
             // 访客、浏览记录、统计与审计日志
             Map.entry("GET /admin/visitors", Set.of("page", "pageSize", "country", "province", "city", "isBlocked")),

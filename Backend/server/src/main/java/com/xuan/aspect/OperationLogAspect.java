@@ -128,9 +128,9 @@ public class OperationLogAspect {
                     "startDate", "endDate", "sortOrder")),
             Map.entry(SkillCreateDTO.class, Set.of("name", "description", "icon", "sortOrder", "status")),
             Map.entry(SkillWriteDTO.class, Set.of("name", "description", "icon", "sortOrder")),
-            Map.entry(MusicCreateDTO.class, Set.of("title", "artist", "durationSeconds", "coverUrl", "audioUrl",
+            Map.entry(MusicCreateDTO.class, Set.of("title", "artist", "album", "overrideFields", "durationSeconds", "coverUrl", "audioUrl",
                     "lyricUrl", "lyricType", "sortOrder", "status")),
-            Map.entry(MusicWriteDTO.class, Set.of("title", "artist", "durationSeconds", "coverUrl", "audioUrl",
+            Map.entry(MusicWriteDTO.class, Set.of("title", "artist", "album", "overrideFields", "durationSeconds", "coverUrl", "audioUrl",
                     "lyricUrl", "lyricType", "sortOrder")),
             Map.entry(MessageEditDTO.class, Set.of("content", "contentFormat", "notifyReply")));
     private static final Set<String> SCALAR_FIELDS = Set.of("id", "userId", "roleId", "permissionId", "menuId",

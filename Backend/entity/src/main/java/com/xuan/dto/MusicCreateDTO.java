@@ -12,7 +12,7 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 创建音乐，在资料字段之外指定初始状态。
+ * 创建音乐，继承专辑和覆盖项校验，另指定初始状态。
  */
 @Data
 @SuperBuilder

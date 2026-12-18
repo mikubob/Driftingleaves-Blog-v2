@@ -2,7 +2,7 @@
 import * as musicApi from '@/api/music.js'
 import * as fileApi from '@/api/file.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
-import { Headset } from '@element-plus/icons-vue'
+import { Headset, RefreshLeft, Refresh } from '@element-plus/icons-vue'
 import ImagePreview from '@/components/media/ImagePreview.vue'
 import ImageUploadField from '@/components/form/ImageUploadField.vue'
 import FileUploadButton from '@/components/form/FileUploadButton.vue'
@@ -41,14 +41,131 @@ const initialStatus = ref(1)
 const form = reactive({
   title: '',
   artist: '',
+  album: '',
+  overrideFields: new Set(),
   durationSeconds: null,
   coverUrl: '',
   audioUrl: '',
   lyricUrl: '',
   lyricType: '',
   sortOrder: 0,
-  status: 1,
+  status: 1
 })
+
+const audioFileId = ref(null)
+const metadata = ref(null)
+const metadataBusy = ref(false)
+const filenameTitle = ref('')
+const textFields = [
+  { key: 'title', label: '曲目标题', field: 'TITLE' },
+  { key: 'artist', label: '歌手 / 作者', field: 'ARTIST' },
+  { key: 'album', label: '专辑', field: 'ALBUM' }
+]
+let metadataController
+
+/** 从站内音乐地址提取字符串 ID。 */
+function musicFileId(url) {
+  const value = url.trim()
+  const path = value.startsWith(location.origin + '/') ? value.slice(location.origin.length) : value
+  return path.match(/^\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/)?.[1] ?? null
+}
+
+/** 只回填未手动修改的字段，歌词地址和格式一起切换。 */
+function applyDefaults() {
+  const data = metadata.value?.data
+  for (const { key, field } of textFields) {
+    if (!form.overrideFields.has(field)) {
+      form[key] = data?.[key] || ''
+    }
+  }
+  if (!form.overrideFields.has('TITLE') && !form.title) {
+    form.title = filenameTitle.value
+  }
+  if (!form.overrideFields.has('DURATION')) {
+    form.durationSeconds = data?.durationSeconds ?? null
+  }
+  if (!form.overrideFields.has('COVER')) {
+    form.coverUrl = data?.coverUrl || ''
+  }
+  if (!form.overrideFields.has('LYRIC')) {
+    form.lyricUrl = data?.lyricUrl || ''
+    form.lyricType = data?.lyricType || ''
+  }
+}
+
+/** 切换音频时清掉上一首的自动值。 */
+function changeAudio(url, title = '') {
+  const fileId = musicFileId(url)
+  form.audioUrl = url
+  if (fileId === audioFileId.value) {
+    return
+  }
+  filenameTitle.value = title
+  // 同步触发读取，先清掉旧缓存，再显示新文件名。
+  audioFileId.value = fileId
+  applyDefaults()
+}
+
+/** 读取或重新解析当前音频，保留请求期间的人工修改。 */
+async function loadMetadata(reparse = false) {
+  // 1. 切换音频或关闭弹窗时取消旧请求，清除上一首的缓存版本。
+  metadataController?.abort()
+  metadataBusy.value = false
+  if (!reparse) {
+    metadata.value = null
+  }
+  const fileId = audioFileId.value
+  if (!dialog.value || !fileId || !can('blog:file:query')) {
+    return
+  }
+  const controller = new AbortController()
+  metadataController = controller
+  metadataBusy.value = true
+  try {
+    // 2. 重新解析只使用文件版本，曲目版本留给保存操作。
+    const result = reparse
+      ? await fileApi.reparseAudioMetadata(fileId, metadata.value.revision, controller.signal)
+      : await fileApi.getAudioMetadata(fileId, controller.signal)
+    if (controller.signal.aborted) {
+      return
+    }
+    metadata.value = result
+    applyDefaults()
+    if (['EMPTY', 'UNSUPPORTED', 'FAILED'].includes(result.data.parseStatus)) {
+      ElMessage.info('未读取到内嵌信息，可手动填写')
+    } else if (reparse) {
+      ElMessage.success('音频已重新解析')
+    }
+  } catch (failure) {
+    if (!controller.signal.aborted) {
+      ElMessage.error(failure.message)
+      if (failure.status === 412 || failure.status === 428) {
+        metadata.value = null
+      }
+    }
+  } finally {
+    if (!controller.signal.aborted) {
+      metadataBusy.value = false
+    }
+  }
+}
+
+watch([dialog, audioFileId], () => loadMetadata(), { flush: 'sync' })
+
+/** 已读取当前音频且手动修改过的字段才可恢复。 */
+function canRestore(field) {
+  return metadata.value && form.overrideFields.has(field)
+}
+
+/** 恢复指定字段，省略字段时恢复全部默认值。 */
+function restore(field) {
+  if (field) {
+    form.overrideFields.delete(field)
+  } else {
+    form.overrideFields.clear()
+  }
+  applyDefaults()
+}
 
 /**
  * 上传音乐附件，由文件接口检查权限并处理失败清理；成功后填写表单，保存曲目后才建立公开引用。
@@ -67,18 +184,33 @@ async function upload(file, kind) {
     const result = await fileApi.uploadFile(file, kind, usage, (percentage) => {
       uploadPercentage.value = percentage
     })
-    const field = { image: 'coverUrl', audio: 'audioUrl', lyric: 'lyricUrl' }[kind]
-    form[field] = `/api/v1/blog/music/files/${result.file.fileId}/content`
-    // 2. 根据附件类型更新表单，歌词还需区分格式。
-    if (kind === 'lyric') {
+    // 2. 封面和歌词上传属于人工覆盖，音频上传则切换默认值来源。
+    const url = `/api/v1/blog/music/files/${result.file.fileId}/content`
+    if (kind === 'audio') {
+      const title = file.name.replace(/\.[^.]+$/, '').trim()
+      changeAudio(url, [...title].slice(0, 200).join(''))
+    } else if (kind === 'lyric') {
+      form.overrideFields.add('LYRIC')
+      form.lyricUrl = url
       form.lyricType = result.extension
+    } else {
+      form.overrideFields.add('COVER')
+      form.coverUrl = url
     }
-    ElMessage.success('文件已上传，请保存音乐；未使用文件可在文件管理中清理。')
+    ElMessage.success('文件已上传')
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {
     uploadPercentage.value = null
     uploading.value = ''
+  }
+}
+
+/** 主动清空歌词时同步清空格式。 */
+function changeLyric(url) {
+  form.overrideFields.add('LYRIC')
+  if (!url.trim()) {
+    form.lyricType = ''
   }
 }
 
@@ -101,6 +233,8 @@ function cancelEditLoad() {
 async function edit(row) {
   // 1. 取消上次加载，新增时直接初始化表单。
   cancelEditLoad()
+  filenameTitle.value = ''
+  audioFileId.value = null
   if (!row) {
     id.value = ''
     revision.value = ''
@@ -108,13 +242,15 @@ async function edit(row) {
     Object.assign(form, {
       title: '',
       artist: '',
+      album: '',
+      overrideFields: new Set(),
       durationSeconds: null,
       coverUrl: '',
       audioUrl: '',
       lyricUrl: '',
       lyricType: '',
       sortOrder: 0,
-      status: 1,
+      status: 1
     })
     dialog.value = true
     return
@@ -130,17 +266,20 @@ async function edit(row) {
     id.value = row.musicId
     revision.value = result.revision
     const data = result.data
+    audioFileId.value = data.audioFileId
     initialStatus.value = data.status
     Object.assign(form, {
       title: data.title,
       artist: data.artist || '',
+      album: data.album || '',
+      overrideFields: new Set(data.overrideFields),
       durationSeconds: data.durationSeconds,
       coverUrl: data.coverUrl || '',
       audioUrl: data.audioUrl,
       lyricUrl: data.lyricUrl || '',
       lyricType: data.lyricType || '',
       sortOrder: data.sortOrder,
-      status: data.status,
+      status: data.status
     })
     dialog.value = true
   } catch (failure) {
@@ -156,7 +295,11 @@ async function edit(row) {
  * @returns {Promise<void>}
  */
 async function save() {
-  if (uploading.value || saving.value) {
+  if (uploading.value || saving.value || metadataBusy.value) {
+    return
+  }
+  if (!form.title.trim()) {
+    ElMessage.error('请填写曲目标题')
     return
   }
   if (Boolean(form.lyricUrl.trim()) !== Boolean(form.lyricType)) {
@@ -165,7 +308,14 @@ async function save() {
   }
   saving.value = true
   try {
+    // 文件名在提交时才算人工标题，以便重新解析时替换未编辑的文件名。
+    const overrideFields = new Set(form.overrideFields)
+    if (!metadata.value?.data.title && filenameTitle.value && form.title === filenameTitle.value) {
+      overrideFields.add('TITLE')
+    }
     const body = {
+      album: nullable(form.album),
+      overrideFields: musicApi.overrideFields.filter((field) => overrideFields.has(field)),
       title: form.title,
       artist: nullable(form.artist),
       durationSeconds: form.durationSeconds ?? null,
@@ -173,7 +323,7 @@ async function save() {
       audioUrl: form.audioUrl,
       lyricUrl: nullable(form.lyricUrl),
       lyricType: nullable(form.lyricType),
-      sortOrder: form.sortOrder,
+      sortOrder: form.sortOrder
     }
     if (!id.value) {
       body.status = form.status
@@ -186,7 +336,7 @@ async function save() {
     if (id.value && form.status !== initialStatus.value) {
       // 2. 状态有变化才单独更新，使用保存后的版本，缺失时再查详情。
       await syncRowStatus(musicApi.resource, 'musicId', id.value, saved?.revision, 'batch-status', {
-        status: form.status,
+        status: form.status
       })
       initialStatus.value = form.status
     }
@@ -210,7 +360,7 @@ async function remove(row) {
     // 1. 删除前确认对象及影响范围。
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除音乐', {
       confirmButtonText: '删除',
-      cancelButtonText: '取消',
+      cancelButtonText: '取消'
     })
   } catch {
     return
@@ -260,7 +410,7 @@ async function togglePlay(row) {
   stopAudio()
 
   // 站内音频用后台会话 Cookie 读取，浏览器负责缓冲和分段请求。
-  const fileId = row.audioUrl.match(/^\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/)?.[1]
+  const fileId = musicFileId(row.audioUrl)
   const source = fileId ? fileApi.contentUrl(fileId) : row.audioUrl
   // 1. 为当前曲目创建播放器。
   const audio = new Audio(source)
@@ -307,6 +457,7 @@ function formatDuration(seconds) {
 
 watch(rows, stopAudio)
 onBeforeUnmount(() => {
+  metadataController?.abort()
   cancelEditLoad()
   stopAudio()
 })
@@ -432,6 +583,9 @@ const batchActions = computed(() => {
         <el-table-column label="歌手" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.artist || '—' }}</template>
         </el-table-column>
+        <el-table-column label="专辑" min-width="130" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.album || '—' }}</template>
+        </el-table-column>
         <el-table-column label="时长" width="80" align="right">
           <template #default="{ row }">{{ formatDuration(row.durationSeconds) }}</template>
         </el-table-column>
@@ -489,23 +643,22 @@ const batchActions = computed(() => {
       v-model="dialog"
       :title="id ? '编辑音乐' : '新建音乐'"
       width="620px"
+      destroy-on-close
       :close-on-click-modal="false"
       :show-close="!saving && !uploading"
       :close-on-press-escape="!saving && !uploading"
     >
       <form class="edit-form" @submit.prevent="save" :aria-busy="saving">
-        <label>
-          曲目标题
-          <el-input v-model="form.title" type="text" maxlength="200" required />
-        </label>
-        <label>
-          歌手 / 作者
-          <el-input v-model="form.artist" type="text" maxlength="200" />
-        </label>
         <div class="file-url-row">
           <label>
             音频地址
-            <el-input v-model="form.audioUrl" maxlength="2048" required :disabled="uploading === 'audio'" />
+            <el-input
+              :model-value="form.audioUrl"
+              @update:model-value="changeAudio"
+              maxlength="2048"
+              required
+              :disabled="uploading === 'audio'"
+            />
           </label>
           <FileUploadButton
             v-if="canUpload"
@@ -513,33 +666,119 @@ const batchActions = computed(() => {
             :disabled="saving || !!uploading"
             :loading="uploading === 'audio'"
             @select="upload($event, 'audio')"
-          >上传音频</FileUploadButton>
+            >上传音频</FileUploadButton
+          >
         </div>
-        <FileUploadProgress v-if="uploading === 'audio'" label="音频" :percentage="uploadPercentage" />
-        <ImageUploadField
-          v-model="form.coverUrl"
-          label="封面地址"
-          type="text"
-          :fallback-icon="Headset"
-          :can-upload="canUpload"
-          :upload-disabled="saving || !!uploading"
-          :uploading="uploading === 'image'"
+        <FileUploadProgress
+          v-if="uploading === 'audio'"
+          label="音频"
           :percentage="uploadPercentage"
-          @select="upload($event, 'image')"
         />
-        <label>
-          时长（秒，留空为未知）
-          <el-input-number
-            v-model="form.durationSeconds"
-            :min="0"
-            :max="4294967295"
-            :precision="0"
+        <div v-if="audioFileId && can('blog:file:query')" class="metadata-actions">
+          <el-button
+            v-if="!metadata?.revision"
+            link
+            type="primary"
+            :icon="Refresh"
+            :loading="metadataBusy"
+            :disabled="saving || !!uploading"
+            @click="loadMetadata()"
+            >读取内嵌信息</el-button
+          >
+          <el-button
+            v-else-if="canUpload"
+            link
+            type="primary"
+            :icon="Refresh"
+            :loading="metadataBusy"
+            :disabled="saving || !!uploading"
+            @click="loadMetadata(true)"
+            >重新解析音频</el-button
+          >
+          <el-button
+            v-if="metadata && form.overrideFields.size"
+            link
+            type="primary"
+            :icon="RefreshLeft"
+            :disabled="saving || !!uploading || metadataBusy"
+            @click="restore()"
+            >恢复全部默认</el-button
+          >
+        </div>
+        <div v-for="{ key, label, field } in textFields" :key="key" class="file-url-row">
+          <label>
+            {{ label }}
+            <el-input
+              v-model="form[key]"
+              maxlength="200"
+              :required="key === 'title'"
+              @input="form.overrideFields.add(field)"
+            />
+          </label>
+          <el-button
+            v-if="canRestore(field)"
+            link
+            type="primary"
+            :icon="RefreshLeft"
+            :disabled="saving || !!uploading || metadataBusy"
+            @click="restore(field)"
+            >恢复默认</el-button
+          >
+        </div>
+        <div class="file-url-row">
+          <ImageUploadField
+            v-model="form.coverUrl"
+            class="music-cover"
+            @update:model-value="form.overrideFields.add('COVER')"
+            label="封面地址"
+            type="text"
+            :fallback-icon="Headset"
+            :can-upload="canUpload"
+            :upload-disabled="saving || !!uploading"
+            :uploading="uploading === 'image'"
+            :percentage="uploadPercentage"
+            @select="upload($event, 'image')"
           />
-        </label>
+          <el-button
+            v-if="canRestore('COVER')"
+            link
+            type="primary"
+            :icon="RefreshLeft"
+            :disabled="saving || !!uploading || metadataBusy"
+            @click="restore('COVER')"
+            >恢复默认</el-button
+          >
+        </div>
         <div class="file-url-row">
           <label>
+            时长（秒，留空为未知）
+            <el-input-number
+              v-model="form.durationSeconds"
+              @update:model-value="form.overrideFields.add('DURATION')"
+              :min="0"
+              :max="4294967295"
+              :precision="0"
+            />
+          </label>
+          <el-button
+            v-if="canRestore('DURATION')"
+            link
+            type="primary"
+            :icon="RefreshLeft"
+            :disabled="saving || !!uploading || metadataBusy"
+            @click="restore('DURATION')"
+            >恢复默认</el-button
+          >
+        </div>
+        <div class="file-url-row lyric-row">
+          <label>
             歌词地址
-            <el-input v-model="form.lyricUrl" maxlength="2048" :disabled="uploading === 'lyric'" />
+            <el-input
+              v-model="form.lyricUrl"
+              @input="changeLyric"
+              maxlength="2048"
+              :disabled="uploading === 'lyric'"
+            />
           </label>
           <FileUploadButton
             v-if="canUpload"
@@ -547,12 +786,30 @@ const batchActions = computed(() => {
             :disabled="saving || !!uploading"
             :loading="uploading === 'lyric'"
             @select="upload($event, 'lyric')"
-          >上传歌词</FileUploadButton>
+            >上传歌词</FileUploadButton
+          >
+          <el-button
+            v-if="canRestore('LYRIC')"
+            link
+            type="primary"
+            :icon="RefreshLeft"
+            :disabled="saving || !!uploading || metadataBusy"
+            @click="restore('LYRIC')"
+            >恢复默认</el-button
+          >
         </div>
-        <FileUploadProgress v-if="uploading === 'lyric'" label="歌词" :percentage="uploadPercentage" />
+        <FileUploadProgress
+          v-if="uploading === 'lyric'"
+          label="歌词"
+          :percentage="uploadPercentage"
+        />
         <label>
           歌词格式
-          <el-radio-group v-model="form.lyricType" :disabled="uploading === 'lyric'">
+          <el-radio-group
+            v-model="form.lyricType"
+            @change="form.overrideFields.add('LYRIC')"
+            :disabled="uploading === 'lyric'"
+          >
             <el-radio value="">无</el-radio>
             <el-radio value="lrc">LRC</el-radio>
             <el-radio value="json">JSON</el-radio>
@@ -579,8 +836,15 @@ const batchActions = computed(() => {
         </label>
         <div class="dialog-actions">
           <el-button :disabled="saving || !!uploading" @click="dialog = false">取消</el-button>
-          <el-button type="primary" native-type="submit" :loading="saving" :disabled="!!uploading">
-            <template v-if="uploading">{{ uploadPercentage === 100 ? '正在保存文件' : '正在上传文件' }}</template>
+          <el-button
+            type="primary"
+            native-type="submit"
+            :loading="saving"
+            :disabled="!!uploading || metadataBusy"
+          >
+            <template v-if="uploading">{{
+              uploadPercentage === 100 ? '正在保存文件' : '正在上传文件'
+            }}</template>
             <template v-else>保存音乐</template>
           </el-button>
         </div>
@@ -588,3 +852,24 @@ const batchActions = computed(() => {
     </el-dialog>
   </section>
 </template>
+
+<style scoped>
+.music-cover {
+  flex: 1;
+  min-width: 0;
+}
+
+.lyric-row {
+  flex-wrap: wrap;
+}
+
+.lyric-row > label {
+  flex-basis: 160px;
+}
+
+.metadata-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>

@@ -29,6 +29,7 @@ public final class FileMessages {
     public static final String FILE_STORAGE_UNAVAILABLE = "文件存储暂不可用";
     public static final String FILE_SERVICE_UNAVAILABLE = "文件服务暂不可用";
     public static final String FILE_CLEANUP_FAILED = "文件清理失败";
+    public static final String MUSIC_TITLE_REQUIRED = "音频没有可用标题，请手动填写并选择覆盖标题。";
     public static final String MUSIC_FILE_TYPE_MISMATCH = "所选文件与音频或歌词格式不符，请重新选择。";
     public static final String REFERENCED_FILE_STORAGE_UNAVAILABLE = "暂时无法读取所选文件，请稍后重试。";
 

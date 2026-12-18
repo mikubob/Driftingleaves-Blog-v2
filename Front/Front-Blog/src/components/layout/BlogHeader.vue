@@ -3,7 +3,7 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { logout, session } from '@/stores/session.js'
 import { useBlogStore, useThemeStore } from '@/stores'
-import { loadLyrics } from '@/utils/lyrics.js'
+import { findLyricText, loadLyrics } from '@/utils/lyrics.js'
 
 const props = defineProps({
   /** 顶栏下方有封面时使用覆图配色。 */
@@ -54,6 +54,7 @@ const playLabel = computed(() => {
 const audioRef = ref(null)
 const musicIndex = ref(0)
 const musicListVisible = ref(false)
+const failedCovers = ref(new Set())
 const lyrics = ref([])
 const lyricLoading = ref(false)
 const lyricError = ref('')
@@ -65,15 +66,12 @@ const currentLyric = computed(() => {
   if (!musicListVisible.value) {
     return '♪'
   }
-  let text = '♪'
-  for (const line of lyrics.value) {
-    if (line.time > playbackTime.value) {
-      break
-    }
-    text = line.text || '♪'
-  }
-  return text
+  return findLyricText(lyrics.value, playbackTime.value) || '♪'
 })
+
+function trackDetails(track) {
+  return [track.artist, track.album].filter(Boolean).join(' · ')
+}
 
 function onAudioTimeUpdate(event) {
   if (musicListVisible.value) {
@@ -552,7 +550,12 @@ onUnmounted(() => {
                 </span>
               </div>
               <div class="music-panel-controls">
-                <span class="music-panel-name">{{ currentTrack.title }}</span>
+                <span class="music-panel-info">
+                  <span class="music-panel-name">{{ currentTrack.title }}</span>
+                  <span v-if="currentTrack.artist || currentTrack.album" class="music-panel-artist">
+                    {{ trackDetails(currentTrack) }}
+                  </span>
+                </span>
                 <button type="button" class="player-btn" :aria-label="playLabel" @click="togglePlay">
                   <i aria-hidden="true" class="iconfont" :class="isPlaying ? 'icon-zanting' : 'icon-play-full'" />
                   {{ isBuffering ? '缓冲中' : playLabel }}
@@ -579,19 +582,21 @@ onUnmounted(() => {
                     type="button"
                     class="music-panel-item"
                     :class="{ active: idx === musicIndex }"
-                    :aria-label="`播放 ${m.title}`"
+                    :aria-label="`播放 ${m.title} ${trackDetails(m)}`.trim()"
                     :aria-pressed="idx === musicIndex && isPlaying"
                     @click="playTrack(idx)"
                   >
                     <img
-                      v-if="m.coverImage"
+                      v-if="m.coverImage && !failedCovers.has(m.coverImage)"
                       :src="m.coverImage"
                       alt=""
                       class="music-panel-cover"
+                      @error="failedCovers.add(m.coverImage)"
                     />
+                    <i v-else class="music-panel-cover iconfont icon-yinle" aria-hidden="true" />
                     <span class="music-panel-info">
                       <span class="music-panel-name">{{ m.title }}</span>
-                      <span class="music-panel-artist">{{ m.artist }}</span>
+                      <span v-if="m.artist || m.album" class="music-panel-artist">{{ trackDetails(m) }}</span>
                     </span>
                     <i
                       aria-hidden="true"
@@ -762,11 +767,16 @@ onUnmounted(() => {
           @focus="audioPreload = 'metadata'"
           class="drawer-track"
           :class="{ buffering: isBuffering }"
-          :aria-label="`${playLabel} ${currentTrack.title}`"
+          :aria-label="`${playLabel} ${currentTrack.title} ${trackDetails(currentTrack)}`.trim()"
           @click="togglePlay"
         >
           <i aria-hidden="true" class="iconfont" :class="isPlaying ? 'icon-zanting' : 'icon-play-full'" />
-          <span>{{ currentTrack.title }}</span>
+          <span class="music-panel-info">
+            <span class="music-panel-name">{{ currentTrack.title }}</span>
+            <span v-if="currentTrack.artist || currentTrack.album" class="music-panel-artist">
+              {{ trackDetails(currentTrack) }}
+            </span>
+          </span>
         </button>
         <button type="button" aria-label="下一首" @click="nextTrack">
           <i aria-hidden="true" class="iconfont icon-next" />
@@ -1109,9 +1119,6 @@ button.account-trigger .iconfont {
   padding: 8px 12px;
   border-bottom: 1px solid var(--blog-border);
 }
-.music-panel-controls .music-panel-name {
-  flex: 1;
-}
 .player-btn {
   display: inline-flex;
   flex-shrink: 0;
@@ -1189,6 +1196,12 @@ button.account-trigger .iconfont {
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--blog-border);
+}
+.music-panel-cover.iconfont {
+  display: grid;
+  place-items: center;
+  background: var(--blog-hover);
+  color: var(--blog-text3);
 }
 .music-panel-info {
   flex: 1;
@@ -1623,11 +1636,8 @@ button.account-trigger .iconfont {
 }
 .drawer-tools .drawer-track {
   flex-shrink: 1;
-}
-.drawer-track span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  text-align: left;
 }
 
 @supports (corner-shape: squircle) {

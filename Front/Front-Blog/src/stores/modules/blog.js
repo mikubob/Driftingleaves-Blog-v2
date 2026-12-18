@@ -151,7 +151,11 @@ export const useBlogStore = defineStore('blog', () => {
         while (true) {
           const { records, totalPages } = await getMusicPage({ page: musicPage, pageSize: 100 })
           const tracks = records.map((item) => ({
-            ...item, id: item.musicId, musicUrl: item.audioUrl, coverImage: item.coverUrl,
+            ...item,
+            id: item.musicId,
+            album: typeof item.album === 'string' ? item.album.trim() : '',
+            musicUrl: item.audioUrl,
+            coverImage: item.coverUrl,
           }))
           musics.value.push(...tracks)
           if (BigInt(musicPage) >= BigInt(totalPages)) {

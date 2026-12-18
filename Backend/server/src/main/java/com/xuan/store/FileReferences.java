@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class FileReferences {
 
+    /** 原音频持有封面和歌词，不授予公开读取权限。 */
+    public static final String AUDIO_METADATA = "AUDIO_METADATA";
+
     private static final Pattern DISPLAY_IMAGE = Pattern.compile(
             "/blog/display-images/([1-9][0-9]{0,18})(?![\\p{L}\\p{N}_/%-])");
 

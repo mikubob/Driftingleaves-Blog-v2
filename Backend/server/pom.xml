@@ -18,6 +18,11 @@
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-core</artifactId>
         </dependency>
+        <!-- 读取站内音频的曲目信息、内嵌封面和歌词。 -->
+        <dependency>
+            <groupId>net.jthink</groupId>
+            <artifactId>jaudiotagger</artifactId>
+        </dependency>
         <!-- 公开查询通过 Spring Cache 注解接入 Redis。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

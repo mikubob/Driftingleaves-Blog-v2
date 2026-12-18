@@ -3,6 +3,20 @@ import { apiRoot, request } from '../utils/request.js'
 export const resource = '/admin/files'
 const UPLOAD_TIMEOUT_MS = 600000
 
+/** 查询站内音频的内嵌信息和缓存版本。 */
+export function getAudioMetadata(fileId, signal) {
+  return request(`${resource}/${fileId}/audio-metadata`, { signal })
+}
+
+/** 使用音频缓存版本重新解析，返回最新信息和版本。 */
+export function reparseAudioMetadata(fileId, revision, signal) {
+  return request(`${resource}/${fileId}/audio-metadata/reparse`, {
+    method: 'POST',
+    revision,
+    signal
+  })
+}
+
 /**
  * 查询文件详情。
  * @param {string} id 记录ID

@@ -225,6 +225,8 @@
 | [上传普通附件（音频 ≤128 MiB，支持 MP3/WAV/OGG/FLAC/M4A/AAC/OPUS）](API_ADMIN.md#api-82) | `POST /api/v1/admin/files` |
 | [上传公开展示图片](API_ADMIN.md#display-image-upload) | `POST /api/v1/admin/files/display-images` |
 | [预览后台原文件](API_ADMIN.md#api-83) | `GET /api/v1/admin/files/{fileId}/content` |
+| [查询站内音频内嵌元数据缓存](API_ADMIN.md#audio-metadata) | `GET /api/v1/admin/files/{fileId}/audio-metadata` |
+| [重新解析站内音频标签](API_ADMIN.md#audio-metadata-reparse) | `POST /api/v1/admin/files/{fileId}/audio-metadata/reparse` |
 | [批量删除未被引用的文件](API_ADMIN.md#batch-file-delete) | `POST /api/v1/admin/files/batch-delete` |
 
 ### 1.14 站长资料与社交链接

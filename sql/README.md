@@ -15,6 +15,7 @@
 - [demo_data.sql](demo_data.sql) 只补充缺失的演示记录，导入前请阅读[演示数据](#演示数据)。
 - [drifting_leaves_v2.sql](drifting_leaves_v2.sql)：空库初始化基线，包含业务表、待清理文件表、基础角色、初始管理员、权限字典、后台菜单和站点配置。
 - [统一文件引用迁移](migrations/20261202_file_references.sql) 适用于已移除历史外键、已有文章关联表和待删除文件表的现网 V2 结构。执行步骤见下文。直接导入含站内文件链接的业务数据时，也须在同一事务维护引用。
+- [音频元数据迁移](migrations/20261218_audio_metadata.sql) 用于已完成统一文件引用迁移的旧库。停写、备份后在目标库执行一次，遇错即停。DDL 会隐式提交，中断后核对已建表和列，从未完成的语句继续。核查末尾列出的异常站内路径再启动新版服务。空库无需执行。
 - [cv_demo_data.sql](cv_demo_data.sql)：已有 V2 表结构上的虚构简历演示数据，目标库为 `driftingleaves`，补充个人资料、社交链接、教育、工作、项目经历和技能；可重复执行，跳过已有个人资料、相同 URL 的社交链接、同类型同标题的经历及同名技能，不覆盖这些记录。
 
 在 MySQL 客户端执行（路径可按实际位置修改）：
@@ -76,7 +77,7 @@ SOURCE D:/CodingFiles/Blog/DriftingLeavesV2/sql/cv_demo_data.sql;
 | 站点 | `blog_friend_link`、`blog_friend_link_quota`、`blog_file`、`blog_site_config` | 友链和申请额度、文件元数据、显式可公开的配置 |
 | 站长信息 | `site_owner_profile`、`home_social_link` | 首页、博客侧栏和简历共用的站长公开资料及社交链接 |
 | 简历 | `cv_experience`、`cv_skill` | 教育/工作/项目经历、技能 |
-| 留言与音乐 | `blog_message`、`blog_music` | 独立留言回复树、背景音乐 |
+| 留言与音乐 | `blog_message`、`blog_music`、`blog_audio_metadata` | 独立留言回复树、背景音乐、音频解析缓存 |
 | 邮件订阅 | `blog_rss_subscription` | 本站用户、独立确认的订阅邮箱及订阅状态 |
 | 访问统计 | `blog_visitor`、`blog_page_view` | 访客、跨站点浏览明细、时间段文章排行 |
 | 审计 | `sys_operation_log` | 管理操作、结果和脱敏摘要 |
@@ -209,6 +210,12 @@ WHERE u.user_id = ? AND u.status = 1;
 - 操作日志仅服务端写入，清理需显式 `sys:log:delete`；账号物理清理后保留日志并将用户关联置 NULL。操作摘要、错误、浏览路径与来源 URL 必须在写入前脱敏，不记录密码、Token、票据或密钥。后台用户/角色/权限/菜单及文章写事务已实际产生审计，operation_data 按允许的字段记录，error_message 仅存脱敏错误摘要；成功日志与业务一起提交，失败在回滚后以独立事务写入。访问采集、统计及日志查询/显式清理API已实现。
 
 暂未引入组织部门、租户、聊天、相册、文章版本、独立归档表和额外鉴权会话表；这些不属于当前项目的必需部分。第三方登录仅增加身份绑定，Session/Token 由 Sa-Token 及其存储管理。
+
+### 音频元数据与曲目
+
+迁移仅对能精确匹配现有文件的站内音频路径回填 ID，把已有非空曲目字段标为人工覆盖，不解析媒体、不改播放值。缓存按原音频 ID 保存一份，应用以 UTC 写入解析时间。曲目保存最终生效值，重新解析只更新缓存。
+
+应用锁定并检查文件后，在同一事务维护缓存及 `blog_file_reference`。来源为 `AUDIO_METADATA`，`source_key` 为原音频 ID 的十进制字符串，`file_id` 为非空封面或歌词 ID。覆盖曲目字段仍保留这些引用，它们仅阻止误删，不授权公开读取。替换缓存或删除未被引用的原音频时同步清理旧缓存关联，保留其他来源引用，派生文件按普通文件删除流程处理。
 
 ## 实体映射与事务
 

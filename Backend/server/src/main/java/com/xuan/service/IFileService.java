@@ -2,9 +2,12 @@ package com.xuan.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.FileQueryDTO;
+import com.xuan.entity.BlogAudioMetadata;
 import com.xuan.entity.BlogFile;
 import com.xuan.model.FileContent;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
+import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
 import com.xuan.vo.FileVO;
 import org.springframework.web.multipart.MultipartFile;
@@ -37,9 +40,21 @@ public interface IFileService extends IService<BlogFile> {
      *
      * @param file 上传文件（用于记录脱敏审计元数据）
      * @param row 已写入存储的文件元数据
+     * @param metadata 音频解析结果，其他文件为空
+     * @param derived 已保存的派生文件
      * @return 保存后的文件响应视图
      */
-    FileVO commitUpload(MultipartFile file, BlogFile row);
+    FileVO commitUpload(MultipartFile file, BlogFile row, BlogAudioMetadata metadata, List<BlogFile> derived);
+
+    /** 在文件查询范围内读取音频缓存和版本。 */
+    ResourceVersion<AudioMetadataVO> audioMetadata(long id);
+
+    /** 在事务外重新读取音频并保存新派生文件。 */
+    ResourceVersion<AudioMetadataVO> reparse(long id, String revision);
+
+    /** 通过事务代理锁定原文件，复核权限和版本后替换缓存和引用。 */
+    ResourceVersion<AudioMetadataVO> commitReparse(long id, String revision,
+            BlogAudioMetadata metadata, List<BlogFile> derived);
 
     /**
      * 上传公开展示图片并返回可直接访问的展示地址。

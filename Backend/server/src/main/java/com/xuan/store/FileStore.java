@@ -105,6 +105,8 @@ public class FileStore {
             Files.createDirectories(target.getParent());
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException exception) {
+            // 移动失败时目标不属于本次上传，补偿只能清理临时文件。
+            file.setObjectKey(null);
             throw unavailable("保存本地文件", file.getFileId(), exception);
         }
     }

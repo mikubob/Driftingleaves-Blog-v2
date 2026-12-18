@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.io.InputStream;
@@ -31,6 +32,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.UnsupportedAudioFileException;
@@ -42,7 +44,7 @@ import javax.sound.sampled.UnsupportedAudioFileException;
 @RequiredArgsConstructor
 public class FileContentPolicy {
 
-    private static final Pattern LRC_TIMESTAMP = Pattern.compile("\\[[0-9]{1,6}:[0-5][0-9](?:\\.[0-9]{1,3})?]");
+    static final Pattern LRC_TIMESTAMP = Pattern.compile("\\[[0-9]{1,6}:[0-5][0-9](?:\\.[0-9]{1,3})?]");
 
     private final JsonMapper jsonMapper;
 
@@ -51,46 +53,60 @@ public class FileContentPolicy {
      */
     public BufferedImage validateImage(Path path, String extension) {
         try (ImageInputStream input = ImageIO.createImageInputStream(path.toFile())) {
-            // 1. 通过 ImageIO 识别真实图片格式，校验与扩展名一致。
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) {
-                throw invalid();
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(input, true, true);
-                String format = reader.getFormatName().toLowerCase(Locale.ROOT);
-                boolean matched = switch (extension) {
-                    case "png" -> "png".equals(format);
-                    case "jpg", "jpeg" -> "jpeg".equals(format);
-                    case "webp" -> "webp".equals(format);
-                    default -> false;
-                };
-                if (!matched) {
-                    throw invalid();
-                }
-
-                // 2. 解码前先检查宽高与总像素上限，防止图片炸弹耗尽内存。
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > 10000 || height > 10000 || (long) width * height > 25000000) {
-                    throw invalid();
-                }
-
-                // 3. 注册警告监听并完整解码，确保图片数据无损坏或畸形块。
-                reader.addIIOReadWarningListener((source, warning) -> {
-                    throw invalid();
-                });
-                BufferedImage image = reader.read(0);
-                if (image == null) {
-                    throw invalid();
-                }
-                return image;
-            } finally {
-                reader.dispose();
-            }
+            return decodeImage(input, extension);
         } catch (IOException exception) {
             throw invalid();
+        }
+    }
+
+    /** 内嵌图片与单独上传的图片执行相同的尺寸和解码检查。 */
+    public BufferedImage validateImage(byte[] bytes, String extension) {
+        try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            return decodeImage(input, extension);
+        } catch (IOException exception) {
+            throw invalid();
+        }
+    }
+
+    /** 校验真实格式后再分配像素空间。 */
+    private BufferedImage decodeImage(ImageInputStream input, String extension) throws IOException {
+        // 1. 通过 ImageIO 识别真实图片格式，校验与扩展名一致。
+        Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+        if (!readers.hasNext()) {
+            throw invalid();
+        }
+        ImageReader reader = readers.next();
+        try {
+            reader.setInput(input, true, true);
+            String format = reader.getFormatName().toLowerCase(Locale.ROOT);
+            boolean matched = switch (extension) {
+                case "png" -> "png".equals(format);
+                case "jpg", "jpeg" -> "jpeg".equals(format);
+                case "webp" -> "webp".equals(format);
+                default -> false;
+            };
+            if (!matched) {
+                throw invalid();
+            }
+
+            // 2. 解码前先检查宽高与总像素上限，防止图片炸弹耗尽内存。
+            int width = reader.getWidth(0);
+            int height = reader.getHeight(0);
+            if (width < 1 || height < 1 || width > 10000 || height > 10000 || (long) width * height > 25000000) {
+                throw invalid();
+            }
+
+            // 3. 注册警告监听并完整解码，确保图片数据无损坏或畸形块。
+            reader.addIIOReadWarningListener((source, warning) -> {
+                throw invalid();
+            });
+            BufferedImage image = reader.read(0);
+            if (image == null) {
+                throw invalid();
+            }
+            return image;
+        } finally {
+            reader.dispose();
         }
     }
 

@@ -4,8 +4,11 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.entity.BlogMusic;
+import com.xuan.vo.MusicPublicVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
 
 /**
  * 音乐数据访问接口
@@ -13,17 +16,18 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface MusicMapper extends BaseMapper<BlogMusic> {
 
+    /** 分页查询公开音乐，只返回展示曲目的生效字段。 */
+    IPage<MusicPublicVO> publicPage(IPage<MusicPublicVO> page);
+
     /**
-     * 分页查询音乐列表，公开查询仅返回启用记录。
+     * 分页查询后台音乐。
      *
      * @param page 分页参数
      * @param query 查询条件
-     * @param publicOnly 是否仅查公开记录
      * @return 音乐分页结果
      */
     IPage<BlogMusic> resourcePage(IPage<BlogMusic> page,
-            @Param("query") DisplayQueryDTO query,
-            @Param("publicOnly") boolean publicOnly);
+            @Param("query") DisplayQueryDTO query);
 
     /**
      * 加行锁查询音乐记录，调用方须处于写事务内。

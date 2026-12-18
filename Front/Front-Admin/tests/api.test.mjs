@@ -3,7 +3,7 @@ import { afterEach, test } from 'node:test'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
 import * as articleApi from '../src/api/article.js'
 import * as authApi from '../src/api/auth.js'
-import { uploadFile } from '../src/api/file.js'
+import { getAudioMetadata, reparseAudioMetadata, uploadFile } from '../src/api/file.js'
 import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
 
 const adapter = http.defaults.adapter
@@ -191,4 +191,32 @@ test('第三方绑定使用发起账号，平台名称按路径段编码', async
   assert.equal(sent.url, '/admin/auth/oauth/a%2Fb/authorize')
   assert.equal(sent.headers.get('X-Expected-User-Id'), '1')
   assert.deepEqual(JSON.parse(sent.data), { operation: 'BIND' })
+})
+
+test('重新解析只使用音频缓存版本，保留字符串 ID 和最新版本', async () => {
+  const audioFileId = '9223372036854775807'
+  const path = `/admin/files/${audioFileId}/audio-metadata`
+  const versions = ['a', 'b'].map((value) => `"${value.repeat(64)}"`)
+  const calls = []
+  http.defaults.adapter = async (config) => {
+    const revision = versions[calls.length]
+    calls.push(config)
+    return {
+      config,
+      status: 200,
+      data: { ...success, data: { audioFileId, parseStatus: 'READY' } },
+      headers: { 'x-revision': revision }
+    }
+  }
+
+  const initial = await getAudioMetadata(audioFileId)
+  const updated = await reparseAudioMetadata(audioFileId, initial.revision)
+  assert.equal(calls[0].method, 'get')
+  assert.equal(calls[0].url, path)
+  assert.equal(calls[1].method, 'post')
+  assert.equal(calls[1].url, `${path}/reparse`)
+  assert.equal(calls[1].data, undefined)
+  assert.equal(calls[1].headers.get('If-Revision'), versions[0])
+  assert.equal(updated.revision, versions[1])
+  assert.equal(updated.data.audioFileId, audioFileId)
 })

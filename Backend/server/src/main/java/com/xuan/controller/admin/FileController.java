@@ -2,15 +2,18 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.HttpConstants;
 import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.model.FileContent;
+import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFileService;
 import com.xuan.utils.FileResponseUtils;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
 import com.xuan.vo.FileVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,6 +72,25 @@ public class FileController {
         log.info("根据 ID 查询文件详情: fileId={}", fileId);
         FileVO file = fileService.detail(IdUtils.parse(fileId));
         return Result.ok(file);
+    }
+
+    /** 在查询范围内返回音频默认值和版本，无缓存时不触发解析。 */
+    @GetMapping("/admin/files/{fileId}/audio-metadata")
+    @SaCheckPermission("blog:file:query")
+    public ResponseEntity<Result<AudioMetadataVO>> audioMetadata(@PathVariable String fileId) {
+        ResourceVersion<AudioMetadataVO> result = fileService.audioMetadata(IdUtils.parse(fileId));
+        return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
+    }
+
+    /** 同时检查查询和上传权限，按请求版本刷新音频缓存。 */
+    @PostMapping("/admin/files/{fileId}/audio-metadata/reparse")
+    @SaCheckPermission({"blog:file:query", "blog:file:upload"})
+    public ResponseEntity<Result<AudioMetadataVO>> reparse(@PathVariable String fileId,
+            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        ResourceVersion<AudioMetadataVO> result = fileService.reparse(IdUtils.parse(fileId), revision);
+        return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, result.getRevision())
+                .body(Result.ok(result.getValue()));
     }
 
     /**

@@ -79,7 +79,7 @@ public class MusicController {
     }
 
     /**
-     * 根据 ID 查询音乐详情
+     * 根据 ID 查询音乐生效值、站内音频id和覆盖项
      *
      * @param id 音乐 ID
      * @return 音乐详情及 X-Revision 响应头
@@ -101,7 +101,7 @@ public class MusicController {
     @PostMapping
     @SaCheckPermission("blog:music:create")
     public ResponseEntity<Result<BlogMusic>> create(@Valid @RequestBody MusicCreateDTO request) {
-        log.info("新增音乐: {}", request);
+        log.info("新增音乐");
         ResourceVersion<BlogMusic> result = musicService.create(request);
         URI location = URI.create("/api/v1/admin/music/" + result.getValue().getMusicId());
         return ResponseEntity.created(location)

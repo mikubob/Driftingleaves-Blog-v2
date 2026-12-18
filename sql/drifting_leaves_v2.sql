@@ -414,21 +414,46 @@ CREATE TABLE blog_message (
   CONSTRAINT ck_message_content CHECK (CHAR_LENGTH(TRIM(content)) BETWEEN 1 AND 2000)
 ) ENGINE=InnoDB COMMENT='独立留言板与回复；物理删除目标及全部子回复，管理员身份实时鉴权';
 
+CREATE TABLE blog_audio_metadata (
+  audio_file_id BIGINT NOT NULL COMMENT '原始音频文件ID，关联blog_file.file_id',
+  title VARCHAR(200) DEFAULT NULL COMMENT '内嵌曲目标题',
+  artist VARCHAR(200) DEFAULT NULL COMMENT '内嵌歌手或作者',
+  album VARCHAR(200) DEFAULT NULL COMMENT '内嵌专辑名称',
+  duration_ms BIGINT UNSIGNED DEFAULT NULL COMMENT '解析得到的音频时长，单位毫秒',
+  cover_file_id BIGINT DEFAULT NULL COMMENT '自动提取的内嵌封面文件ID，关联blog_file.file_id',
+  lyric_file_id BIGINT DEFAULT NULL COMMENT '自动提取的内嵌歌词文件ID，关联blog_file.file_id',
+  lyric_type VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '内嵌歌词格式：lrc、json或txt',
+  parse_status VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '解析状态：READY/PARTIAL/EMPTY/UNSUPPORTED/FAILED',
+  parser_version VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '解析器及规则版本',
+  error_code VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '可安全展示的解析失败分类码',
+  parsed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近解析时间（UTC）',
+  PRIMARY KEY (audio_file_id),
+  CONSTRAINT ck_audio_metadata_status CHECK (parse_status IN ('READY', 'PARTIAL', 'EMPTY', 'UNSUPPORTED', 'FAILED')),
+  CONSTRAINT ck_audio_metadata_lyric CHECK (
+    (lyric_file_id IS NULL AND lyric_type IS NULL)
+    OR (lyric_file_id IS NOT NULL AND lyric_type IS NOT NULL AND lyric_type IN ('lrc', 'json', 'txt'))
+  )
+) ENGINE=InnoDB COMMENT='站内音频最近一次内嵌元数据解析结果';
+
 CREATE TABLE blog_music (
   music_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '音乐ID',
   title VARCHAR(200) NOT NULL COMMENT '音乐标题',
   artist VARCHAR(200) DEFAULT NULL COMMENT '歌手或作者',
+  album VARCHAR(200) DEFAULT NULL COMMENT '专辑名称',
   duration_seconds INT UNSIGNED DEFAULT NULL COMMENT '时长，单位秒；未知为NULL',
   cover_url VARCHAR(2048) DEFAULT NULL COMMENT '封面URL',
   audio_url VARCHAR(2048) NOT NULL COMMENT '音频URL；应用校验协议与文件访问权限',
+  audio_file_id BIGINT DEFAULT NULL COMMENT '站内音频文件ID，外链为NULL',
   lyric_url VARCHAR(2048) DEFAULT NULL COMMENT '歌词URL；无歌词为NULL',
   lyric_type VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'lrc、json或txt；无歌词为NULL',
+  override_fields JSON DEFAULT NULL COMMENT '人工覆盖或主动清空的字段白名单数组，如["TITLE","COVER"]',
   sort_order INT NOT NULL DEFAULT 0 COMMENT '排序值，数值越小越靠前',
   status TINYINT NOT NULL DEFAULT 1 COMMENT '0隐藏 1展示',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
   PRIMARY KEY (music_id),
   KEY idx_music_status_sort (status, sort_order, music_id),
+  KEY idx_music_audio_file (audio_file_id),
   CONSTRAINT ck_music_status CHECK (status IN (0, 1)),
   CONSTRAINT ck_music_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
   CONSTRAINT ck_music_audio CHECK (CHAR_LENGTH(TRIM(audio_url)) > 0),

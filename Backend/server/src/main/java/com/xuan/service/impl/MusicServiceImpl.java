@@ -20,6 +20,7 @@ import com.xuan.entity.BlogFile;
 import com.xuan.entity.BlogMusic;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.MusicMapper;
@@ -39,6 +40,7 @@ import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.RevisionUtils;
 import com.xuan.utils.TokenUtils;
+import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.MusicPublicVO;
 import lombok.RequiredArgsConstructor;
@@ -77,28 +79,18 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private final FileStore fileStore;
     private final FileMapper fileMapper;
     private final FileReferences fileReferences;
+    private final AudioMetadataMapper metadataMapper;
 
     /**
-     * 查询公开音乐列表。
+     * 分页查询公开音乐列表。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Cacheable(cacheNames = CacheNames.MUSIC, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
     public PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query) {
-        Page<BlogMusic> pagination = new Page<>(query.getPage(), query.getPageSize());
-        IPage<BlogMusic> result = musicMapper.resourcePage(pagination, query, true);
-        IPage<MusicPublicVO> records = result.convert(row -> MusicPublicVO.builder()
-                .musicId(row.getMusicId())
-                .title(row.getTitle())
-                .artist(row.getArtist())
-                .durationSeconds(row.getDurationSeconds())
-                .coverUrl(row.getCoverUrl())
-                .audioUrl(row.getAudioUrl())
-                .lyricUrl(row.getLyricUrl())
-                .lyricType(row.getLyricType())
-                .sortOrder(row.getSortOrder())
-                .build());
-        return PageResult.from(records);
+        Page<MusicPublicVO> pagination = new Page<>(query.getPage(), query.getPageSize());
+        IPage<MusicPublicVO> result = musicMapper.publicPage(pagination);
+        return PageResult.from(result);
     }
 
     /**
@@ -109,7 +101,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     public PageResult<BlogMusic> listItems(DisplayQueryDTO query) {
         requireAdmin("query");
         Page<BlogMusic> pagination = new Page<>(query.getPage(), query.getPageSize());
-        IPage<BlogMusic> result = musicMapper.resourcePage(pagination, query, false);
+        IPage<BlogMusic> result = musicMapper.resourcePage(pagination, query);
+        result.getRecords().forEach(this::loadOverrides);
         return PageResult.from(result);
     }
 
@@ -205,7 +198,18 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
 
     /** 在锁曲目前，按文件id升序锁住媒体附件及封面中的展示图片。 */
     private MusicFiles lockFiles(MusicWriteDTO request) {
-        Set<Long> ids = new TreeSet<Long>();
+        // 1. 只收集手选文件，忽略前端展示的旧默认值。
+        List<String> overrides = request.getOverrideFields();
+        if (overrides != null) {
+            if (!overrides.contains("COVER")) {
+                request.setCoverUrl(null);
+            }
+            if (!overrides.contains("LYRIC")) {
+                request.setLyricUrl(null);
+                request.setLyricType(null);
+            }
+        }
+        Set<Long> ids = new TreeSet<>();
         for (String url : Arrays.asList(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl())) {
             Long id = musicAttachmentPolicy.fileId(url);
             if (id != null) {
@@ -213,17 +217,73 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             }
         }
         Set<Long> imageIds = FileReferences.imageIds(request.getCoverUrl());
-        Set<Long> allFiles = new TreeSet<>(ids);
-        allFiles.addAll(imageIds);
-        Map<Long, BlogFile> locked = fileReferences.lockFiles(allFiles);
-        Set<Long> images = fileReferences.displayFiles(imageIds, locked);
-        return new MusicFiles(ids, images);
+        TreeSet<Long> pending = new TreeSet<>(ids);
+        pending.addAll(imageIds);
+        Map<Long, BlogFile> locked = new HashMap<>();
+        Long audioId = musicAttachmentPolicy.fileId(request.getAudioUrl());
+        if (overrides != null) {
+            // 2. 派生文件id总大于原音频，先锁到音频为止，再把新读到的附件并入剩余文件。
+            if (audioId != null) {
+                Set<Long> first = pending.headSet(audioId, true);
+                locked.putAll(fileReferences.lockFiles(first));
+                first.clear();
+                // 预检阶段只确认权限和类型，避免在最终校验前重复访问对象存储。
+                validateFiles(null, request.getAudioUrl(), null, null, false);
+            }
+            applyDefaults(request, audioId, ids);
+            pending.addAll(ids);
+            pending.removeAll(locked.keySet());
+        }
+        locked.putAll(fileReferences.lockFiles(pending));
+        return new MusicFiles(ids, fileReferences.displayFiles(imageIds, locked));
+    }
+
+    /** 只从锁内缓存填入没有覆盖的字段，预览值和上次保存值都不能充当默认值。 */
+    private void applyDefaults(MusicWriteDTO request, Long audioId, Set<Long> ids) {
+        List<String> overrides = request.getOverrideFields();
+        AudioMetadataVO defaults = AudioMetadataVO.from(audioId,
+                audioId == null ? null : metadataMapper.selectById(audioId));
+        if (!overrides.contains("TITLE")) {
+            if (defaults.title() == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                        FileMessages.MUSIC_TITLE_REQUIRED);
+            }
+            request.setTitle(defaults.title());
+        }
+        if (!overrides.contains("ARTIST")) {
+            request.setArtist(defaults.artist());
+        }
+        if (!overrides.contains("ALBUM")) {
+            request.setAlbum(defaults.album());
+        }
+        if (!overrides.contains("DURATION")) {
+            request.setDurationSeconds(defaults.durationSeconds());
+        }
+
+        // 仅登记实际生效的附件，歌词地址和格式一起替换。
+        if (!overrides.contains("COVER") && defaults.coverFileId() != null) {
+            ids.add(defaults.coverFileId());
+            request.setCoverUrl(defaults.coverUrl());
+        }
+        if (!overrides.contains("LYRIC") && defaults.lyricFileId() != null) {
+            ids.add(defaults.lyricFileId());
+            request.setLyricUrl(defaults.lyricUrl());
+            request.setLyricType(defaults.lyricType());
+        }
     }
 
     /**
      * 检查音乐附件，加锁后重新检查文件查询范围、类型和可用性，音乐的 ALL 权限不能扩大文件权限。
      */
     private void validateFiles(String coverUrl, String audioUrl, String lyricUrl, String lyricType) {
+        validateFiles(coverUrl, audioUrl, lyricUrl, lyricType, true);
+    }
+
+    /**
+     * 按需校验音乐附件的权限、类型及存储可用性，避免同一事务内重复探测对象存储。
+     */
+    private void validateFiles(String coverUrl, String audioUrl, String lyricUrl, String lyricType,
+            boolean checkAvailability) {
         List<String> urls = Arrays.asList(coverUrl, audioUrl, lyricUrl);
         for (int index = 0; index < urls.size(); index++) {
             Long id = musicAttachmentPolicy.fileId(urls.get(index));
@@ -241,14 +301,16 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             if (index == 0) {
                 typeMatches = file.getMimeType().startsWith("image/");
             } else if (index == 1) {
-                typeMatches = file.getMimeType().startsWith("audio/");
+                typeMatches = "SONG".equals(file.getUploadUsage()) && file.getMimeType().startsWith("audio/");
             } else {
-                typeMatches = file.getObjectKey().endsWith("." + lyricType);
+                typeMatches = "LYRIC".equals(file.getUploadUsage()) && file.getObjectKey().endsWith("." + lyricType);
             }
             if (!typeMatches) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.MUSIC_FILE_TYPE_MISMATCH);
             }
-            fileStore.requireAvailable(file);
+            if (checkAvailability) {
+                fileStore.requireAvailable(file);
+            }
         }
     }
 
@@ -256,6 +318,21 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * 填入允许修改的字段，NULL 也要写入数据库。
      */
     private void assign(BlogMusic row, MusicWriteDTO request) {
+        List<String> overrides = request.getOverrideFields();
+        if (overrides == null) {
+            // 旧表单没传专辑时，保留原专辑以及是否手动填写的选择。
+            boolean keepAlbum = row.getOverrideFields() != null && row.getOverrideFields().contains("ALBUM");
+            overrides = new ArrayList<>(MusicWriteDTO.FIELDS);
+            if (!request.hasAlbum() && !keepAlbum) {
+                overrides.remove("ALBUM");
+            }
+        }
+        if (request.hasAlbum()) {
+            row.setAlbum(request.getAlbum());
+        }
+        row.setAudioFileId(musicAttachmentPolicy.fileId(request.getAudioUrl()));
+        row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(overrides::contains).toList());
+        row.setOverrideFieldsJson(jsonMapper.writeValueAsString(row.getOverrideFields()));
         row.setTitle(request.getTitle());
         row.setArtist(request.getArtist());
         row.setDurationSeconds(request.getDurationSeconds());
@@ -299,13 +376,41 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         return row;
     }
 
+    /** 历史记录仅在数据库列为空时按迁移规则推断，空数组表示全部自动。 */
+    private void loadOverrides(BlogMusic row) {
+        if (row.getOverrideFieldsJson() != null) {
+            List<String> stored = Arrays.asList(jsonMapper.readValue(row.getOverrideFieldsJson(), String[].class));
+            row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(stored::contains).toList());
+            return;
+        }
+        List<String> fields = new ArrayList<>();
+        fields.add("TITLE");
+        if (row.getArtist() != null && !row.getArtist().isBlank()) {
+            fields.add("ARTIST");
+        }
+        if (row.getAlbum() != null && !row.getAlbum().isBlank()) {
+            fields.add("ALBUM");
+        }
+        if (row.getDurationSeconds() != null) {
+            fields.add("DURATION");
+        }
+        if (row.getCoverUrl() != null && !row.getCoverUrl().isBlank()) {
+            fields.add("COVER");
+        }
+        if (row.getLyricUrl() != null) {
+            fields.add("LYRIC");
+        }
+        row.setOverrideFields(fields);
+    }
+
     /**
      * 计算资料版本，不包含审计时间和前台生成的展示内容。
      */
     private ResourceVersion<BlogMusic> profile(BlogMusic row) {
+        loadOverrides(row);
         List<Object> fields = Arrays.asList(row.getMusicId(), row.getTitle(), row.getArtist(), row.getDurationSeconds(),
                 row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl(), row.getLyricType(), row.getSortOrder(),
-                row.getStatus());
+                row.getStatus(), row.getAlbum(), row.getAudioFileId(), row.getOverrideFields());
         String value = jsonMapper.writeValueAsString(fields);
         String revision = "\"" + TokenUtils.digest(value) + "\"";
         return new ResourceVersion<>(row, revision);

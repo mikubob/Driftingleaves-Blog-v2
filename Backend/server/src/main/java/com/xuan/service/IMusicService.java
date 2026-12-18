@@ -26,7 +26,7 @@ public interface IMusicService extends IService<BlogMusic> {
     void saveManualOrder(List<String> orderedIds, String revision);
 
     /**
-     * 查询公开音乐列表，只返回展示中的记录和允许公开的字段。
+     * 分页查询公开音乐列表，只返回展示中的记录和允许公开的字段。
      */
     PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query);
 

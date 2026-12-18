@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
+import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.store.FileReferences;
@@ -44,6 +45,7 @@ record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions
         // 2. 加载应用的 Mapper，并让每次查询重新读取数据库。
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
+        configuration.addMapper(AudioMetadataMapper.class);
         configuration.setLocalCacheScope(LocalCacheScope.STATEMENT);
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
         factory.setConfiguration(configuration);

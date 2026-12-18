@@ -185,7 +185,7 @@ class PublicMusicFileTest {
         FileMapper files = mock(FileMapper.class);
         when(files.scopedFile(1L, null)).thenReturn(file);
         FileServiceImpl service = new FileServiceImpl(null, files, null, music, null, null, null, null,
-                null, store, null, null, mock(PlatformTransactionManager.class));
+                null, store, null, null, mock(PlatformTransactionManager.class), null, null, null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/blog/music/files/1/content");
         request.addHeader("Range", "bytes=1-");
         MockHttpServletResponse response = new MockHttpServletResponse();

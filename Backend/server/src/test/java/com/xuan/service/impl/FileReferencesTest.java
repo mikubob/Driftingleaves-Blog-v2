@@ -115,7 +115,7 @@ class FileReferencesTest {
         FileStore store = mock(FileStore.class);
         FileServiceImpl service = new FileServiceImpl(null, files, null, null, database.sessions().getMapper(UserMapper.class),
                 users, session, mock(AuthorizationProvider.class), null, store, null, null,
-                transaction.getTransactionManager());
+                transaction.getTransactionManager(), null, null, null, null);
         TransactionTemplate writer = new TransactionTemplate(transaction.getTransactionManager());
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         writer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);

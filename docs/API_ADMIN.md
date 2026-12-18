@@ -4505,6 +4505,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 单文件非空。
 - PNG/JPEG/WebP 图片≤10MiB，MP3/WAV/OGG/FLAC/M4A/AAC/OPUS 音频≤128MiB，UTF-8 LRC/TXT/JSON 歌词≤1MiB，单次 multipart≤129MiB。
+- 上传 SONG 音频时同步解析内嵌标签，上传响应仍为文件信息。用返回的文件 ID [查询音频缓存](#audio-metadata)。
 - OGG 支持 Vorbis 和 Opus，OPUS 仅支持 Opus。FLAC 可带前置 ID3v2，AAC 需包含至少两个连续 ADTS 帧，M4A 须含音频轨且不含视频轨。
 - 扩展名须与服务端识别的真实内容一致。图片先校验尺寸和像素数（宽高各≤10000、总像素≤2500万），再解码校验。
 - 默认开启 app.image.compress，输出 WebP，目标 500KiB，最长边 2560px，起始质量 0.9，WebP/JPEG 最低质量 0.3。
@@ -4615,6 +4616,105 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 上传成功即可匿名读取。后台用返回地址填入头像、Logo 或图标字段，保存表单后应用到对应页面。文件管理显示上传时保存的用途。
 - 部署时 `app.sites.api-base-url` 对应的反代须转发 `/api/v1/blog/display-images/`，使公开站点能加载图片。OSS 对象仍为私有。
+
+<a id="audio-metadata"></a>
+
+### 1.13.6 查询站内音频内嵌元数据缓存
+
+#### 基本信息
+
+> 请求路径：`/api/v1/admin/files/{fileId}/audio-metadata`
+>
+> 请求方式：`GET`
+>
+> 接口描述：读取最近一次解析结果，不触发解析
+>
+> 访问权限：后台（`blog:file:query`，ALL 可查全部，SELF 只查本人上传的原音频）
+>
+> 版本校验：响应返回 `X-Revision`
+
+#### 请求参数
+
+路径参数 `fileId` 为原音频 ID，十进制正整数字符串。无查询参数和请求体。文件不存在或超出范围返回 `404/NOT_FOUND`，非 `SONG` 用途或非音频返回 `400/VALIDATION_ERROR`。
+
+#### 响应数据
+
+参数格式：`application/json`
+
+返回 200。所有字段均保留，缺失值为 null。没有缓存时只有 `audioFileId` 有值，仍返回版本。
+
+| 参数名 | 类型 | 备注 |
+| --- | --- | --- |
+| `audioFileId` | string | 原音频 ID |
+| `parseStatus` | string | READY 解析成功，PARTIAL 部分提取失败但有可用值，EMPTY 无可用标签，UNSUPPORTED 格式不支持，FAILED 解析失败。后三种不提供自动值 |
+| `parserVersion` | string | 解析器版本，最多 32 个 ASCII 字符 |
+| `errorCode` | string | 预定义错误码，如 INVALID_TAG、UNSUPPORTED_FORMAT、PARSE_FAILED，最多 50 个 ASCII 字符，无错误为 null |
+| `parsedAt` | string | 解析时间，UTC，精确到毫秒 |
+| `title`、`artist`、`album` | string | 标题、歌手、专辑，去掉首尾空白后为空或超过 200 字的值不采用 |
+| `durationMs`、`durationSeconds` | 整数 | 非负毫秒数和向下取整的秒数，超过 4294967295 秒时两项均为 null |
+| `coverFileId`、`coverUrl` | string | 封面文件 ID 和规范音乐路径，同时有值或同时为 null |
+| `lyricFileId`、`lyricUrl`、`lyricType` | string | 歌词文件 ID、规范音乐路径和格式（lrc/json/txt），三项同时有值或同时为 null |
+
+响应数据样例：
+
+```json
+{
+  "code": "OK",
+  "msg": "成功",
+  "data": {
+    "audioFileId": "601",
+    "parseStatus": "READY",
+    "parserVersion": "1.0",
+    "errorCode": null,
+    "parsedAt": "2026-12-18T08:30:00.123Z",
+    "title": "秋日",
+    "artist": "林间",
+    "album": "四季",
+    "durationSeconds": 180,
+    "durationMs": 180456,
+    "coverFileId": "603",
+    "coverUrl": "/api/v1/blog/music/files/603/content",
+    "lyricFileId": "602",
+    "lyricUrl": "/api/v1/blog/music/files/602/content",
+    "lyricType": "lrc"
+  },
+  "errors": []
+}
+```
+
+#### 补充说明
+
+- 版本依次按原音频 ID、缓存有无、解析状态、解析器版本、错误码、标题、歌手、专辑、毫秒时长、封面 ID、歌词 ID 和歌词格式计算，不含解析时间和 URL。
+- 封面和歌词归原音频上传者。后台按各自文件 ID [预览原文件](#api-83)，分别检查文件查询范围。响应不含 OSS Key、本地路径或原始异常。
+
+<a id="audio-metadata-reparse"></a>
+
+### 1.13.7 重新解析站内音频标签
+
+#### 基本信息
+
+> 请求路径：`/api/v1/admin/files/{fileId}/audio-metadata/reparse`
+>
+> 请求方式：`POST`
+>
+> 接口描述：同步读取站内原音频并更新解析缓存，不抓取外链
+>
+> 访问权限：后台（`blog:file:query` 和 `blog:file:upload`，分别检查原文件范围，任一为 SELF 时只允许本人上传的音频）
+>
+> 版本校验：请求携带 `If-Revision`，响应返回最新 `X-Revision`
+
+#### 请求参数
+
+路径参数和文件限制同[查询音频缓存](#audio-metadata)。无查询参数和请求体。请求头 `If-Revision` 原样携带查询缓存返回的版本，缺失返回 428，格式错误、多个值或通配符返回 400，版本过期返回 412，须重新查询并确认。
+
+#### 响应数据
+
+返回 200，响应结构同[查询音频缓存](#audio-metadata)。解析器判定的失败也会写入缓存，客户端按 `parseStatus` 提示结果。
+
+#### 补充说明
+
+- 封面和歌词分别按 `MUSIC_COVER`、`LYRIC` 校验并保存。锁定原音频和相关文件后复核权限、范围和版本，在同一事务中替换缓存及其 `AUDIO_METADATA` 引用。存储不可用返回 503。存储或事务失败时保留原缓存和引用，清理本次新增对象。
+- 无需音乐修改权限。重新解析不改曲目、曲目版本或公开歌单。要应用新结果，须另行[修改音乐](#api-124)，保存时使用加锁后读到的最新缓存。
 
 <a id="admin-group-14"></a>
 
@@ -5503,9 +5603,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `musicId` | string | 是 | 音乐ID |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是 | 作者或歌手，1~200 字，可为 null |
+| `album` | string | 是 | 专辑，1~200 字，可为 null |
 | `durationSeconds` | 整数 | 是 | 0~4294967295秒，未知为 null |
 | `coverUrl` | string | 是 | 外部HTTP(S)封面或规范音乐文件路径，可为 null |
 | `audioUrl` | string | 是 | 外部HTTP(S)音频或规范音乐文件路径；外链保存不触发下载 |
+| `audioFileId` | string | 是 | 站内音频 ID，外链为 null |
+| `overrideFields` | string[] | 是 | 按[覆盖规则](#music-overrides)中的顺序返回人工覆盖项 |
 | `lyricUrl` | string | 是 | 外部HTTP(S)歌词或规范音乐文件路径；无歌词时为 null |
 | `lyricType` | string | 是 | lrc/json/txt；必须与lyricUrl同时为空或同时非空，可为 null |
 | `sortOrder` | 整数 | 是 | 越小越靠前（32 位整数） |
@@ -5518,16 +5621,18 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"musicId":"51",
-    "title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,"audioUrl":"https://example.test/audio.mp3",
-    "status":1}]},
+  "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"musicId":"51","title":"秋日","artist":"林间","album":"现场版","durationSeconds":180,
+    "coverUrl":null,"audioUrl":"/api/v1/blog/music/files/601/content","audioFileId":"601",
+    "lyricUrl":"/api/v1/blog/music/files/602/content","lyricType":"lrc","overrideFields":["ALBUM","COVER"],
+    "sortOrder":0,"status":1,"createTime":"2026-12-18T09:00:00.000Z","updateTime":"2026-12-18T09:00:00.000Z"}]},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- keyword匹配title或artist，筛选AND组合；sortOrder ASC,musicId ASC。全站资源，需ALL。
+- 筛选条件取交集，按 sortOrder、musicId 升序。列表返回已保存的生效值，不返回逐项版本。
+- 用 audioFileId 单独[查询音频缓存](#audio-metadata)。音乐查询权限不包含文件查询权限。
 
 <a id="api-122"></a>
 
@@ -5568,11 +5673,17 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"musicId":"51","title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,
-    "audioUrl":"https://example.test/audio.mp3","status":1},
+  "data": {"musicId":"51","title":"秋日","artist":"林间","album":"现场版","durationSeconds":180,
+    "coverUrl":null,"audioUrl":"/api/v1/blog/music/files/601/content","audioFileId":"601",
+    "lyricUrl":"/api/v1/blog/music/files/602/content","lyricType":"lrc","overrideFields":["ALBUM","COVER"],
+    "sortOrder":0,"status":1,"createTime":"2026-12-18T09:00:00.000Z","updateTime":"2026-12-18T09:00:00.000Z"},
   "errors": []
 }
 ```
+
+#### 补充说明
+
+- 详情、写入和批量操作使用同一曲目版本。原摘要增加 `album`、`audioFileId` 和按固定顺序排列的 `overrideFields`，不含缓存、临时地址、创建和更新时间。即使显示内容相同，改变覆盖项也会改变版本。
 
 <a id="api-123"></a>
 
@@ -5602,6 +5713,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
+| `album` | string | 条件必填 | 传 overrideFields 时必须提供，1~200 字或 null |
+| `overrideFields` | string[] | 否 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
 | `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
 | `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
@@ -5613,8 +5726,19 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 ```json
-{"title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,"audioUrl":"https://example.test/audio.mp3",
-  "lyricUrl":null,"lyricType":null,"sortOrder":0,"status":1}
+{
+  "title": "秋日",
+  "artist": null,
+  "album": "现场版",
+  "durationSeconds": null,
+  "coverUrl": null,
+  "audioUrl": "/api/v1/blog/music/files/601/content",
+  "lyricUrl": null,
+  "lyricType": null,
+  "sortOrder": 0,
+  "status": 1,
+  "overrideFields": ["ALBUM", "COVER"]
+}
 ```
 
 #### 响应数据
@@ -5630,8 +5754,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"musicId":"51","title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,
-    "audioUrl":"https://example.test/audio.mp3","status":1},
+  "data": {"musicId":"51","title":"秋日","artist":"林间","album":"现场版","durationSeconds":180,
+    "coverUrl":null,"audioUrl":"/api/v1/blog/music/files/601/content","audioFileId":"601",
+    "lyricUrl":"/api/v1/blog/music/files/602/content","lyricType":"lrc","overrideFields":["ALBUM","COVER"],
+    "sortOrder":0,"status":1,"createTime":"2026-12-18T09:00:00.000Z","updateTime":"2026-12-18T09:00:00.000Z"},
   "errors": []
 }
 ```
@@ -5640,6 +5766,26 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - `lyricUrl` 与 `lyricType` 同时为空或同时非空；`durationSeconds` 可为 null。使用独立上传服务的外部资源时，运营者自行确保 URL 可公开播放，不接受本站私密附件路径。
 - 引用本站音乐文件（`/api/v1/blog/music/files/{fileId}/content`）时（无论 `status` 为隐藏还是展示），须具备 `blog:file:query` 权限并检查 ALL/SELF 文件范围；封面须为图片、音频须为音频、歌词文件扩展名须与 `lyricType` 一致，同时校验存储对象可用。文件不存在、超出文件范围或类型不匹配返回 `400/VALIDATION_ERROR`，缺少文件查询权限返回 `403/FORBIDDEN`，存储不可用返回 `503/SERVICE_UNAVAILABLE`。
+
+<a id="music-overrides"></a>
+
+#### 覆盖规则
+
+创建和修改均须提交原有八个资料字段，空值也要显式传 null。先校验字段格式和歌词配对，再按下表选择人工值或自动值。服务端归一本站等价地址后从 `audioUrl` 确定音频 ID，不接受客户端提交 `audioFileId`、解析结果或其他只读字段。
+
+| 覆盖项 | 请求字段 | 人工值规则 |
+| --- | --- | --- |
+| TITLE | title | 始终必填，去首尾空白后 1~200 字，禁止清空 |
+| ARTIST | artist | null 或 1~200 字 |
+| ALBUM | album | null 或 1~200 字 |
+| DURATION | durationSeconds | null 或整数 0~4294967295 |
+| COVER | coverUrl | null 或图片 URL |
+| LYRIC | lyricUrl、lyricType | 同为 null 或同时有值，类型限 lrc、json、txt |
+
+- 传 `overrideFields` 时必须传 `album`。数组完整替换覆盖项，不接受 null、重复项、非字符串或表外值。选中项使用提交值，可空项传 null 表示主动清空。歌词地址和格式一起覆盖或清空。
+- 未选中项忽略表单中的展示值，取锁定音频后读取的最新缓存，缺失时为 null。移除某项即可恢复该项默认值，传 `[]` 恢复全部默认值。更换音频按新来源重算。外链或无缓存时没有自动值。自动标题不可用时返回 `400/VALIDATION_ERROR`，须选中 TITLE 并填写标题。
+- 省略 `overrideFields` 时按旧表单保存标题、歌手、时长、封面和歌词，含 null 在内均标为人工值。传入专辑也标为人工值。未传专辑时，创建置 null 且不标记，修改保留原专辑及其覆盖标记。
+- 示例使用[音频缓存](#audio-metadata)中的默认值，将专辑改为“现场版”，清空封面，歌词仍使用文件 602。曲目和最终生效的 `MUSIC` 引用在同一事务保存，展示图片仍按原规则登记。缓存的 `AUDIO_METADATA` 引用单独维护。
 
 <a id="api-124"></a>
 
@@ -5669,6 +5815,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
+| `album` | string | 条件必填 | 传 overrideFields 时必须提供，1~200 字或 null |
+| `overrideFields` | string[] | 否 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
 | `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
 | `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
@@ -5683,8 +5831,18 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `If-Revision: "<revision-from-detail>"`
 
 ```json
-{"title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,"audioUrl":"https://example.test/audio.mp3",
-  "lyricUrl":null,"lyricType":null,"sortOrder":0}
+{
+  "title": "秋日",
+  "artist": null,
+  "album": "现场版",
+  "durationSeconds": null,
+  "coverUrl": null,
+  "audioUrl": "/api/v1/blog/music/files/601/content",
+  "lyricUrl": null,
+  "lyricType": null,
+  "sortOrder": 0,
+  "overrideFields": ["ALBUM", "COVER"]
+}
 ```
 
 #### 响应数据
@@ -5698,15 +5856,17 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"musicId":"51","title":"秋日","artist":null,"durationSeconds":180,"coverUrl":null,
-    "audioUrl":"https://example.test/audio.mp3","status":1},
+  "data": {"musicId":"51","title":"秋日","artist":"林间","album":"现场版","durationSeconds":180,
+    "coverUrl":null,"audioUrl":"/api/v1/blog/music/files/601/content","audioFileId":"601",
+    "lyricUrl":"/api/v1/blog/music/files/602/content","lyricType":"lrc","overrideFields":["ALBUM","COVER"],
+    "sortOrder":0,"status":1,"createTime":"2026-12-18T09:00:00.000Z","updateTime":"2026-12-18T09:00:00.000Z"},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- 完整替换；隐藏后立即从公开列表消失，不等于删除外部存储对象。引用本站音乐文件时（即使曲目处于隐藏状态）同样执行 `blog:file:query` 权限/范围、文件类型与存储可用性校验，规则同[创建音乐](#api-123)。
+- 完整替换资料，[覆盖、清空及恢复默认值](#music-overrides)与创建相同。曲目版本不锁定预览时的缓存。引用本站音乐文件时（即使曲目处于隐藏状态）同样执行 `blog:file:query` 权限/范围、文件类型与存储可用性校验，规则同[创建音乐](#api-123)。
 
 - 本接口只修改资料，保留当前 status。状态统一使用[批量切换音乐状态](#batch-music-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
 
@@ -6836,7 +6996,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求结构和入口鉴权失败时使用普通错误 Result，尚未执行任何文件删除；开始处理后，按请求顺序逐项返回结果，不以首项错误掩盖后续状态。
 - 已完成的成功项不回滚，单项业务/存储失败后继续检查其余项；身份或权限失效后不再写入，剩余项分别记相应 401/403，仍保留每个请求 ID 的结果。
 - 逐项检查文件权限范围和站内引用。
-- 任何状态的文章、音乐或站内展示内容仍引用时返回 409/RESOURCE_IN_USE，不存在或范围外返回 404。
+- 任何状态的文章、音乐、音频缓存或站内展示内容仍引用时返回 409/RESOURCE_IN_USE，不存在或范围外返回 404。
 - 元数据和审计提交后删除存储对象，清理失败返回 503，可按同一文件 id 重试。
 - 重试时发现新引用也返回 409，解除引用后可再次重试。
 - 不要求版本。
@@ -6911,7 +7071,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`items[]`（`id`、`revision`）。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-11)，只删除曲目和歌词元数据并同步解除对应的本站文件引用关系（不直接删除文件对象），从播放列表移除曲目，不下载或删除外部音频、歌词与封面。
+按[业务规则](API_CONTRACT.md#model-12-11)，只删除曲目和对应的 MUSIC 引用，保留音频缓存及其 AUDIO_METADATA 引用。删除后曲目从播放列表移除，不直接删除文件对象，也不下载或删除外部音频、歌词与封面。
 
 <a id="api-133"></a>
 

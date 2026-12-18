@@ -30,6 +30,8 @@ public class MusicPublicVO implements Serializable {
     // 歌手
     private String artist;
 
+    private String album;
+
     // 时长（秒）
     private BigDecimal durationSeconds;
 

@@ -43,6 +43,7 @@
         <thumbnailator.version>0.4.20</thumbnailator.version>
         <imageio-webp.version>3.9.4</imageio-webp.version>
         <webp-imageio.version>0.1.6</webp-imageio.version>
+        <jaudiotagger.version>3.0.1</jaudiotagger.version>
     </properties>
 
     <!-- 这里只管理版本，不会自动给子模块加运行依赖。 -->
@@ -184,6 +185,12 @@
                 <groupId>org.sejda.imageio</groupId>
                 <artifactId>webp-imageio</artifactId>
                 <version>${webp-imageio.version}</version>
+            </dependency>
+            <!-- 统一管理 server 读取音频标签所用的 jaudiotagger 版本。 -->
+            <dependency>
+                <groupId>net.jthink</groupId>
+                <artifactId>jaudiotagger</artifactId>
+                <version>${jaudiotagger.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

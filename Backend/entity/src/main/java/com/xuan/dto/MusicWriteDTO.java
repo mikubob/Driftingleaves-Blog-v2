@@ -18,6 +18,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -30,6 +32,13 @@ public class MusicWriteDTO implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    public static final List<String> FIELDS = List.of("TITLE", "ARTIST", "ALBUM", "DURATION", "COVER", "LYRIC");
+
+    @TextLength(min = 1, max = 200)
+    private String album;
+
+    private List<String> overrideFields;
 
     // 标题
     @NotNull
@@ -70,6 +79,23 @@ public class MusicWriteDTO implements Serializable {
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
+
+    /** 记录专辑是否传入，兼容没有专辑字段的旧表单。 */
+    public void setAlbum(String value) {
+        present.add("album");
+        album = value == null ? null : value.strip();
+    }
+
+    /** 区分省略覆盖项、传空数组和非法的显式 null。 */
+    public void setOverrideFields(List<String> value) {
+        present.add("overrideFields");
+        overrideFields = value;
+    }
+
+    /** 判断旧表单是否也要替换专辑。 */
+    public boolean hasAlbum() {
+        return present.contains("album") || album != null;
+    }
 
     public void setTitle(String value) {
         present.add("title");
@@ -116,7 +142,15 @@ public class MusicWriteDTO implements Serializable {
      */
     @AssertTrue(message = "{validation.formReopen}")
     public boolean isComplete() {
-        return present.size() == 8;
+        if (!present.containsAll(List.of("title", "artist", "durationSeconds", "coverUrl",
+                "audioUrl", "lyricUrl", "lyricType", "sortOrder"))) {
+            return false;
+        }
+        if (!present.contains("overrideFields")) {
+            return true;
+        }
+        return hasAlbum() && overrideFields != null && overrideFields.stream().noneMatch(Objects::isNull)
+                && FIELDS.containsAll(overrideFields) && new HashSet<>(overrideFields).size() == overrideFields.size();
     }
 
     /**

@@ -1717,6 +1717,8 @@ Cache-Control: no-store
   - 文件管理：`GET /files`、`GET /files/{fileId}`、`POST /files/display-images`、`GET /files/{fileId}/content`、`POST /files/batch-delete`
     - 试听本站音频使用 `GET /api/v1/admin/files/{fileId}/content`，每次分段请求都携带手机 Bearer 和 `Range`。响应头包含 `Accept-Ranges: bytes`。按 206 的 `Content-Range` 定位音频，200 表示完整文件，416 表示当前范围不可读。不要向外链发送管理站凭据。
   - 背景音乐：`GET/POST /music`、`GET/PUT /music/{id}`、`PUT /music/batch-status`、`POST /music/batch-delete`、`GET/PUT /music/sort-order`
+    - 列表和详情增加可空的 `album`、`audioFileId` 和数组 `overrideFields`。音频 ID 只读。传覆盖数组时须同时传专辑，可为 null，详见[覆盖规则](API_ADMIN.md#music-overrides)。
+    - 旧表单省略覆盖数组时，标题、歌手、时长、封面和歌词按提交值保存，包括显式清空。未传专辑时创建留空，修改保留原专辑及其覆盖标记。
   - 邮件订阅：`GET /rss-subscriptions`、`GET /rss-subscriptions/{id}`、`PUT /rss-subscriptions/batch-status`、`POST /rss-subscriptions/batch-delete`
 
 第 8 步开放以下站点、简历与统计接口。

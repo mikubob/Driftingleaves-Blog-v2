@@ -43,8 +43,11 @@ export function parseLyrics(source, type) {
     throw new Error('歌词偏移量无效。')
   }
   const lines = []
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text.split(/\r\n?|\n/)) {
     const stamps = [...line.matchAll(/\[(\d{1,6}):([0-5]\d(?:\.\d{1,3})?)\]/g)]
+    if (!stamps.length) {
+      continue
+    }
     const words = line.replace(/\[[^\]]*\]/g, '').trim()
     for (const stamp of stamps) {
       lines.push({ time: Number(stamp[1]) * 60 + Number(stamp[2]) - offset, text: words })
@@ -54,6 +57,21 @@ export function parseLyrics(source, type) {
     throw new Error('LRC 歌词缺少有效时间标签。')
   }
   return lines.sort((left, right) => left.time - right.time)
+}
+
+/** 在按时间排序的歌词中查找已开始的最后一句，同一时间取最后一行。 */
+export function findLyricText(lines, seconds) {
+  let start = 0
+  let end = lines.length
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2)
+    if (lines[middle].time <= seconds) {
+      start = middle + 1
+    } else {
+      end = middle
+    }
+  }
+  return lines[start - 1]?.text ?? ''
 }
 
 /**

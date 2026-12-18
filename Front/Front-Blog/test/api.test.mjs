@@ -10,7 +10,7 @@ import { authorizeOAuth, getCaptcha } from '../src/api/auth.js'
 import { getLinkApplication } from '../src/api/link.js'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
 import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
-import { loadLyrics, lyricsHttp } from '../src/utils/lyrics.js'
+import { findLyricText, loadLyrics, lyricsHttp, parseLyrics } from '../src/utils/lyrics.js'
 import { notFoundHttp, reportNotFound } from '../src/utils/notFound.mjs'
 
 const apiAdapter = http.defaults.adapter
@@ -83,6 +83,7 @@ test('歌单首批可立即播放，并发初始化复用请求，失败后只�
         page, pageSize: 100, totalPages: '2', total: '101',
         records: [{
           musicId: String(page), title: '歌曲', artist: null, lyricUrl: null, lyricType: null,
+          album: page === 1 ? null : '  现场版  ',
           audioUrl: 'https://example.org/' + page + '.mp3',
         }],
       }
@@ -100,6 +101,23 @@ test('歌单首批可立即播放，并发初始化复用请求，失败后只�
   assert.equal(store.loaded, true)
   assert.deepEqual(pages, [1, 2, 2])
   assert.deepEqual(store.musics.map((track) => track.id), ['1', '2'])
+  assert.deepEqual(store.musics.map((track) => track.album), ['', '现场版'])
+})
+
+test('歌词兼容混合换行，保留空白间奏和 TXT 原文', () => {
+  const lines = parseLyrics('\uFEFF[00:01]开头\r\n\r\n[00:02]\r[00:03]结尾', 'lrc')
+  assert.equal(findLyricText(lines, 0), '')
+  assert.equal(findLyricText(lines, 1.9), '开头')
+  assert.equal(findLyricText(lines, 2), '')
+  assert.equal(findLyricText(lines, 4), '结尾')
+  assert.equal(parseLyrics('开头\r\n\r\n结尾', 'txt')[0].text, '开头\r\n\r\n结尾')
+})
+
+test('JSON 歌词同秒取最后一句，回退时重新定位', () => {
+  const lines = parseLyrics('[{"time":2,"text":"原文"},{"time":1,"text":"开头"},{"time":2,"text":"译文"}]', 'json')
+  assert.equal(findLyricText(lines, 2), '译文')
+  assert.equal(findLyricText(lines, 1), '开头')
+  assert.equal(findLyricText([], 0), '')
 })
 
 test('写请求携带账号、验证码和带引号的版本，读取新版本或 null', async () => {

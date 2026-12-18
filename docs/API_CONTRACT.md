@@ -423,8 +423,12 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 
 ### 5.7 音乐
 
-- 封面、音频、歌词可用外部 HTTP(S) 地址或 `/api/v1/blog/music/files/{fileId}/content`。本站等价地址归一，保存才建立引用。检查图片、音频类型及歌词扩展名。歌词地址和类型必须成对，类型限 lrc、json、txt。时长为无符号 32 位整数秒。
-- 播放列表只取 status=1，按排序值、ID 升序。至少一首展示曲目实际引用才可匿名读取，否则 404，存储故障 503。删除曲目保留文件，不抓取或删除外部媒体。
+- 封面、音频、歌词可用外部 HTTP(S) 地址或 `/api/v1/blog/music/files/{fileId}/content`。本站等价地址归一，保存曲目时才建立 MUSIC 引用。检查图片、音频类型及歌词扩展名。歌词地址和类型必须成对，类型限 lrc、json、txt。时长为无符号 32 位整数秒。
+- 上传 SONG 音频时解析内嵌标签，按原文件 ID 缓存最近一次结果。[查询缓存](API_ADMIN.md#audio-metadata)不触发解析，[重新解析](API_ADMIN.md#audio-metadata-reparse)只更新缓存和派生文件引用，不改已有曲目、曲目版本或公开歌单。
+- 多首曲目可共用音频，各自保存生效值。`overrideFields` 仅允许 TITLE、ARTIST、ALBUM、DURATION、COVER、LYRIC。选中项可手填或清空（标题不可清空），歌词地址和格式成对处理。未选中项在保存时取锁内最新缓存，空数组恢复全部默认值。详见[覆盖规则](API_ADMIN.md#music-overrides)。
+- 旧客户端省略覆盖数组时，原五组字段均按人工值保存。专辑传入时标为人工值，省略时创建留空且不标记，修改保留原值和标记。存量 `override_fields` 为 SQL NULL 时按迁移规则从非空字段推导，不能当作空数组。
+- 缓存以原音频 ID 字符串为来源键，用 `AUDIO_METADATA` 引用提取的封面和歌词。重新解析时只替换该来源的引用。删除原音频前先检查引用限制，允许删除时同事务清理缓存和对应引用。解除引用不直接删除派生文件，仍有曲目或其他来源引用时禁止回收。
+- 公开歌单只返回已保存的生效值，专辑可为 null。缓存引用不授予公开访问权限。播放列表只取 status=1，按排序值、ID 升序。至少一首展示曲目实际引用才可匿名读取，否则 404，存储故障 503。删除曲目保留文件，不抓取或删除外部媒体。
 
 <a id="model-12-12"></a>
 
@@ -483,6 +487,6 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 | 文件 | `blog_file`、`blog_file_reference`、`blog_file_deletion` |
 | 配置和展示 | `blog_site_config`、`site_owner_profile`、`home_social_link` |
 | 简历 | `cv_experience`、`cv_skill` |
-| 音乐和订阅 | `blog_music`、`blog_rss_subscription` |
+| 音乐和订阅 | `blog_music`、`blog_audio_metadata`、`blog_rss_subscription` |
 | 访问统计 | `blog_visitor`、`blog_page_view` |
 | 审计 | `sys_operation_log` |

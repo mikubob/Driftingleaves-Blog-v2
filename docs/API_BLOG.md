@@ -3680,6 +3680,7 @@ X-Revision: "<current-revision>"
 | `musicId` | string | 是 | 音乐ID，十进制字符串 |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是 | 作者或歌手，1~200 字，可为 null |
+| `album` | string | 是 | 专辑，1~200 字，可为 null |
 | `durationSeconds` | 整数 | 是 | 时长，0~4294967295 秒，未知时为 null |
 | `coverUrl` | string | 是 | 外部HTTP(S)封面或规范音乐文件路径，可为 null |
 | `audioUrl` | string | 是 | 外部HTTP(S)音频或规范音乐文件路径；外链保存不触发下载 |
@@ -3694,7 +3695,7 @@ X-Revision: "<current-revision>"
   "data": {
     "page": 1, "pageSize": 10, "total": "1", "totalPages": "1",
     "records": [{
-      "musicId": "51", "title": "秋日", "artist": null, "durationSeconds": 180, "coverUrl": null,
+      "musicId": "51", "title": "秋日", "artist": "林间", "album": "现场版", "durationSeconds": 180, "coverUrl": null,
       "audioUrl": "/api/v1/blog/music/files/601/content",
       "lyricUrl": "/api/v1/blog/music/files/602/content", "lyricType": "lrc", "sortOrder": 0
     }]
@@ -3705,7 +3706,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 仅status=1，sortOrder ASC,musicId ASC；不由服务端代理或抓取音频。是否有歌词由lyricUrl判断，不重复存储hasLyric。
+- 只返回 status=1 的曲目，按 sortOrder、musicId 升序。各字段取曲目已保存的生效值，不返回 audioFileId、overrideFields、解析状态或未生效的封面和歌词。是否有歌词由 lyricUrl 判断。服务端不抓取外链音频。
 
 歌单的 `coverUrl`、`audioUrl`、`lyricUrl` 可直接返回固定 CDN 地址。歌词以匿名 GET 读取，无需自定义请求头。
 
@@ -3762,7 +3763,7 @@ X-Revision: "<current-revision>"
 #### 补充说明
 
 - 不接受请求体或查询参数。无法满足的单区间返回 416 和空正文。格式错误或多区间返回 200 和完整文件。
-- 只存在隐藏引用或未保存到曲目时404，管理员Token不放宽公开规则。后端中转时存储不可用503；业务错误为 JSON Result。
+- 仅展示曲目的 `MUSIC` 引用允许匿名读取。只有 `AUDIO_METADATA` 缓存引用或隐藏曲目引用时返回 404，管理员 Token 不放宽公开规则。其他展示曲目仍使用同一文件时可继续读取。后端中转时存储不可用503；业务错误为 JSON Result。
 - 后台预览沿用需后台会话的 `/api/v1/admin/files/{fileId}/content`，校验文件查询权限和数据范围。保存音乐及文件删除规则见[音乐文件规则](API_CONTRACT.md#model-12-11)。
 
 <a id="blog-group-15"></a>
