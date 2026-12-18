@@ -35,8 +35,6 @@ type NativeMobileSession = {
   login(baseUrl: string, generation: string, username: string, password: string, captchaId: string, code: string): Promise<string>;
   sendLoginEmailCode(baseUrl: string, email: string, captchaId: string, code: string): Promise<string>;
   emailLogin(baseUrl: string, generation: string, email: string, emailCode: string, captchaId: string, code: string): Promise<string>;
-  beginBrowserAuthorization(baseUrl: string, generation: string, boundSources: string[]): Promise<string>;
-  finishBrowserAuthorization(baseUrl: string, url: string): Promise<string>;
   read(baseUrl: string, generation: string, resource: SessionResource | ReviewResource | ReviewDetailResource | ArticleResource): Promise<string>;
   readArticles(baseUrl: string, generation: string, page: number, status: number | null, keyword: string, trash: boolean): Promise<string>;
   saveArticle(baseUrl: string, generation: string, id: string | null, revision: string | null, body: string): Promise<string>;

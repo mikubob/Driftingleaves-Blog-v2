@@ -387,8 +387,8 @@ JOIN blog_message m ON m.user_id = u.user_id AND m.content = s.content
 WHERE s.kind = 'M' AND s.depth = 2;
 
 -- 五、友链和音乐。URL 使用保留的测试域名；音乐默认隐藏，替换为真实音频后再展示。
-INSERT INTO blog_friend_link (link_name, url, description, sort_order, status)
-SELECT CONCAT('[演示] ', s.name), CONCAT('https://', s.slug, '.example.test/'),
+INSERT INTO blog_friend_link (source, link_name, url, description, sort_order, status)
+SELECT 'ADMIN', CONCAT('[演示] ', s.name), CONCAT('https://', s.slug, '.example.test/'),
   '[V2 演示] 虚构友链，用于检查审核、排序和站点卡片。', 900 + s.n, s.status
 FROM (
   SELECT 1 AS n, '山间书屋' AS name, 'mountain' AS slug, 1 AS status
@@ -399,8 +399,8 @@ FROM (
   UNION ALL SELECT 6, '远方来信', 'letters', 0
 ) s
 WHERE NOT EXISTS (SELECT 1 FROM blog_friend_link f WHERE f.url = CONCAT('https://', s.slug, '.example.test/'));
-INSERT INTO blog_music (title, artist, duration_seconds, audio_url, sort_order, status)
-SELECT CONCAT('[演示] ', s.title), '虚构音乐人', s.seconds,
+INSERT INTO blog_music (title, artist, duration_seconds, override_fields, audio_url, sort_order, status)
+SELECT CONCAT('[演示] ', s.title), '虚构音乐人', s.seconds, JSON_ARRAY('TITLE', 'ARTIST', 'DURATION'),
   CONCAT('https://media.example.test/v2-demo/track-', s.n, '.mp3'), 900 + s.n, 0
 FROM (
   SELECT 1 AS n, '林间清晨' AS title, 186 AS seconds
@@ -445,9 +445,10 @@ INSERT INTO dl_demo_visitor_seed (seed_key, fingerprint, ip, agent, country, pro
   (17, 'v2-demo-visitor-17', '203.0.113.17', 'Mozilla/5.0 Android 14 Chrome/130.0', '中国', '广东省', '深圳市', 1, 7),
   (18, 'v2-demo-visitor-18', '203.0.113.18', 'Mozilla/5.0 iPhone Safari/604.1', '中国', '浙江省', '杭州市', 1, NULL);
 
-INSERT INTO blog_visitor (fingerprint, ip_address, user_agent, country, province, city, is_blocked, blocked_until,
+INSERT INTO blog_visitor (fingerprint, ip_address, user_agent, country, province, city, is_blocked, blocked_ip_address, blocked_until,
   first_visit_time, last_visit_time, create_time, update_time)
 SELECT s.fingerprint, s.ip, s.agent, s.country, s.province, s.city, s.is_blocked,
+  IF(s.is_blocked = 1, s.ip, NULL),
   IF(s.block_days IS NULL, NULL, DATE_ADD(@dl_demo_anchor, INTERVAL s.block_days DAY)),
   DATE_SUB(@dl_demo_anchor, INTERVAL 30 DAY), @dl_demo_anchor,
   DATE_SUB(@dl_demo_anchor, INTERVAL 30 DAY), @dl_demo_anchor

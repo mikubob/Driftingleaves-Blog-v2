@@ -54,12 +54,12 @@ export function isVisitorBlocked(row: Pick<VisitorItem, 'isBlocked' | 'blockedUn
 
 /** 存在生效中的封禁时沿用原封禁地址，否则使用最近访问 IP。 */
 export function visitorBlockTarget(row: Pick<VisitorItem, 'isBlocked' | 'blockedUntil' | 'blockedIpAddress' | 'ipAddress'>): string | null {
-  return (isVisitorBlocked(row) && row.blockedIpAddress) || row.ipAddress || null;
+  return isVisitorBlocked(row) ? row.blockedIpAddress : row.ipAddress;
 }
 
 /** 生效中的 IP 封禁记录必须先解封再删除统计记录。 */
-export function canDeleteVisitor(row: Pick<VisitorItem, 'isBlocked' | 'blockedUntil' | 'blockedIpAddress'>): boolean {
-  return !row.blockedIpAddress || !isVisitorBlocked(row);
+export function canDeleteVisitor(row: Pick<VisitorItem, 'isBlocked' | 'blockedUntil'>): boolean {
+  return !isVisitorBlocked(row);
 }
 
 /** 分页查询访客列表。 */

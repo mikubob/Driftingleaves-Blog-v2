@@ -30,7 +30,7 @@ record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions
                 new FileStore(null, new AliOssProperties(), null));
     }
 
-    /** 使用导入演示数据并完成迁移的测试库。 */
+    /** 使用已导入基线和演示数据的隔离测试库。 */
     static RelationsMySqlTestDatabase connect() throws Exception {
         // 1. 只连接测试专用命名管道，并核对当前数据库。
         String pipe = System.getProperty("relations.test.mysql.pipe", "");

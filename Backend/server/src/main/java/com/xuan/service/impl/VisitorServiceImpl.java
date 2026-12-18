@@ -121,7 +121,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
             String revision = item.getRevision();
             BlogVisitor row = lock(id, "delete");
             RevisionUtils.check(restrictionRevision(row, at), revision);
-            if (row.getBlockedIpAddress() != null && isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
+            if (isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
                 throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, TrafficMessages.UNBLOCK_IP_BEFORE_DELETE);
             }
             if (row.getBlockedIpAddress() != null) {
@@ -161,10 +161,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
             // 1.1 续封时保留原封禁 IP，否则使用最近访问的 IP。
             String ip = isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)
                     ? row.getBlockedIpAddress()
-                    : null;
-            if (ip == null) {
-                ip = IpUtils.normalize(row.getIpAddress());
-            }
+                    : IpUtils.normalize(row.getIpAddress());
             if (ip == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.VISITOR_IP_MISSING);
             }
@@ -276,7 +273,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         Integer effectiveBlocked = active ? 1 : 0;
         LocalDateTime effectiveUntil = active ? blockedUntil : null;
         String effectiveBlockedIp = active ? blockedIp : null;
-        String targetIp = effectiveBlockedIp == null ? lastIp : effectiveBlockedIp;
+        String targetIp = active ? blockedIp : lastIp;
         String canonical = jsonMapper.writeValueAsString(Arrays.asList(
                 effectiveBlocked, effectiveUntil, effectiveBlockedIp, targetIp));
         return "\"" + TokenUtils.digest(canonical) + "\"";

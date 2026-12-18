@@ -1061,7 +1061,7 @@ function AdminDiscussionCard({
           </ThemedText>
           <ThemedText type="caption" themeColor="textMuted" numberOfLines={1}>
             {new Date(node.createTime).toLocaleString()}
-            {node.parentId && node.parentId !== '0' ? ' · 回复' : ' · 根节点'}
+            {node.parentId ? ' · 回复' : ' · 根节点'}
           </ThemedText>
         </View>
         <AdminBadge label={statusText} tone={statusTone} dot />

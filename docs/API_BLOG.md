@@ -1426,7 +1426,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。直链在返回时核对引用。使用兼容路径时，引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
+- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。直链在返回时核对引用。通过本站接口读取时，引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
 - 私密、草稿、下架、回收站或未到发布时间均返回 404，携带 Token 也一样。上下篇和推荐只含公开文章，见[导航与阅读统计](API_CONTRACT.md#model-12-15)。
 - 详情必须含字符串 `markdownContent`，空串有效，缺失或类型错误应拒绝响应。列表不含正文。网页渲染原文后须清理 HTML，排版偏好只保存在浏览器。写入只接受 Markdown，拒绝 `htmlContent`，见[接口开发约定](API_CONTRACT.md)。
 
@@ -4053,7 +4053,7 @@ X-Revision: "<current-revision>"
 
 - IP、UA、viewTime 和 userId 由服务端获取，拒绝 visitorId、用户 ID、会话 ID 和 Token。记录首次和最近访问时间及一条浏览明细后返回 `recorded=true`，失败返回 503。
 - 博客文章详情路径即使提交 `articleId: null`，也会校验该文章是否公开。非公开或不存在返回 404。关联 ID 与路径不匹配返回 400。采集只记录站点浏览，文章累计阅读数由[文章详情接口](#api-38)更新。
-- 受限统计标识返回403/VISITOR_BLOCKED，只影响此采集入口；可伪造标识不能用于阻止公开阅读。重复POST可能产生多条浏览，服务端不会自动去重。
+- 重复POST可能产生多条浏览，服务端不会自动去重。
 - [采集限流](API.md#request-protection)在访客创建、地域解析与明细写入前执行；429不得写入数据或返回recorded=true。fingerprint只增加统计维度限制，不能代替独立IP限流；本POST响应不缓存。
 - `siteCode` 与端不一致返回 400/VALIDATION_ERROR。按[同源来源规则](API.md#common)核对 `Origin`，缺失时从 `Referer` 提取来源。来源或路径与站点配置不匹配返回 403/FORBIDDEN。
 

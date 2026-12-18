@@ -109,6 +109,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "GET /admin/links/sort-order", "PUT /admin/links/sort-order",
             "GET /admin/files", "GET /admin/files/{fileId}",
             "POST /admin/files", "POST /admin/files/display-images",
+            "GET /admin/files/{fileId}/audio-metadata",
+            "POST /admin/files/{fileId}/audio-metadata/reparse",
             "GET /admin/files/{fileId}/content", "POST /admin/files/batch-delete",
             "GET /admin/music", "GET /admin/music/{id}",
             "POST /admin/music", "PUT /admin/music/{id}",
@@ -162,6 +164,11 @@ public class AuthWebConfig implements WebMvcConfigurer {
     private final PublicSiteProperties publicSiteProperties;
     private final Environment environment;
     private final ObjectProvider<HttpServletRequest> requests;
+
+    /** 按请求方法和 Spring 匹配的路由判断是否支持手机凭据。 */
+    static boolean isMobileAdminRoute(String method, Object pattern) {
+        return MOBILE_ADMIN_ROUTES.contains(method + " " + pattern);
+    }
 
     /**
      * 让 Sa-Token 只使用本应用已经选好的请求会话。
@@ -227,8 +234,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             return;
         }
         if (path.startsWith("/admin/") && request.getHeader(HttpHeaders.AUTHORIZATION) != null
-                && MOBILE_ADMIN_ROUTES.contains(method + " "
-                        + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
+                && isMobileAdminRoute(method, request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
             if (WebSession.hasLoginCookie(request)) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.MIXED_CREDENTIALS);
             }

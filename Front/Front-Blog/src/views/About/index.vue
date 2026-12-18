@@ -23,19 +23,9 @@ const socialIconPaths = {
   code: 'm8 5-6 7 6 7m8-14 6 7-6 7m-3-16-2 18',
   bilibili: 'm8 2 4 4 4-4M3 6h18v15H3V6Zm4 5v3m10-3v3m-8 3h6',
 }
-const socialIconAliases = {
-  youxiang: 'mail',
-  email: 'mail',
-  jianli: 'document',
-  cv: 'document',
-  boke: 'blog',
-  'bilibili-line': 'bilibili',
-  csdn1: 'code',
-}
 
 function resolveSocialIconPath(name) {
-  const key = Object.hasOwn(socialIconAliases, name) ? socialIconAliases[name] : name
-  return Object.hasOwn(socialIconPaths, key) ? socialIconPaths[key] : socialIconPaths.link
+  return Object.hasOwn(socialIconPaths, name) ? socialIconPaths[name] : socialIconPaths.link
 }
 
 /**

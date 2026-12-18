@@ -200,14 +200,12 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private MusicFiles lockFiles(MusicWriteDTO request) {
         // 1. 只收集手选文件，忽略前端展示的旧默认值。
         List<String> overrides = request.getOverrideFields();
-        if (overrides != null) {
-            if (!overrides.contains("COVER")) {
-                request.setCoverUrl(null);
-            }
-            if (!overrides.contains("LYRIC")) {
-                request.setLyricUrl(null);
-                request.setLyricType(null);
-            }
+        if (!overrides.contains("COVER")) {
+            request.setCoverUrl(null);
+        }
+        if (!overrides.contains("LYRIC")) {
+            request.setLyricUrl(null);
+            request.setLyricType(null);
         }
         Set<Long> ids = new TreeSet<>();
         for (String url : Arrays.asList(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl())) {
@@ -221,19 +219,17 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         pending.addAll(imageIds);
         Map<Long, BlogFile> locked = new HashMap<>();
         Long audioId = musicAttachmentPolicy.fileId(request.getAudioUrl());
-        if (overrides != null) {
-            // 2. 派生文件id总大于原音频，先锁到音频为止，再把新读到的附件并入剩余文件。
-            if (audioId != null) {
-                Set<Long> first = pending.headSet(audioId, true);
-                locked.putAll(fileReferences.lockFiles(first));
-                first.clear();
-                // 预检阶段只确认权限和类型，避免在最终校验前重复访问对象存储。
-                validateFiles(null, request.getAudioUrl(), null, null, false);
-            }
-            applyDefaults(request, audioId, ids);
-            pending.addAll(ids);
-            pending.removeAll(locked.keySet());
+        // 2. 派生文件id总大于原音频，先锁到音频为止，再把新读到的附件并入剩余文件。
+        if (audioId != null) {
+            Set<Long> first = pending.headSet(audioId, true);
+            locked.putAll(fileReferences.lockFiles(first));
+            first.clear();
+            // 预检阶段只确认权限和类型，避免在最终校验前重复访问对象存储。
+            validateFiles(null, request.getAudioUrl(), null, null, false);
         }
+        applyDefaults(request, audioId, ids);
+        pending.addAll(ids);
+        pending.removeAll(locked.keySet());
         locked.putAll(fileReferences.lockFiles(pending));
         return new MusicFiles(ids, fileReferences.displayFiles(imageIds, locked));
     }
@@ -319,17 +315,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private void assign(BlogMusic row, MusicWriteDTO request) {
         List<String> overrides = request.getOverrideFields();
-        if (overrides == null) {
-            // 旧表单没传专辑时，保留原专辑以及是否手动填写的选择。
-            boolean keepAlbum = row.getOverrideFields() != null && row.getOverrideFields().contains("ALBUM");
-            overrides = new ArrayList<>(MusicWriteDTO.FIELDS);
-            if (!request.hasAlbum() && !keepAlbum) {
-                overrides.remove("ALBUM");
-            }
-        }
-        if (request.hasAlbum()) {
-            row.setAlbum(request.getAlbum());
-        }
+        row.setAlbum(request.getAlbum());
         row.setAudioFileId(musicAttachmentPolicy.fileId(request.getAudioUrl()));
         row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(overrides::contains).toList());
         row.setOverrideFieldsJson(jsonMapper.writeValueAsString(row.getOverrideFields()));
@@ -376,31 +362,11 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         return row;
     }
 
-    /** 历史记录仅在数据库列为空时按迁移规则推断，空数组表示全部自动。 */
+    /** 按固定顺序返回覆盖项，数据库空值表示全部使用默认值。 */
     private void loadOverrides(BlogMusic row) {
-        if (row.getOverrideFieldsJson() != null) {
-            List<String> stored = Arrays.asList(jsonMapper.readValue(row.getOverrideFieldsJson(), String[].class));
-            row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(stored::contains).toList());
-            return;
-        }
-        List<String> fields = new ArrayList<>();
-        fields.add("TITLE");
-        if (row.getArtist() != null && !row.getArtist().isBlank()) {
-            fields.add("ARTIST");
-        }
-        if (row.getAlbum() != null && !row.getAlbum().isBlank()) {
-            fields.add("ALBUM");
-        }
-        if (row.getDurationSeconds() != null) {
-            fields.add("DURATION");
-        }
-        if (row.getCoverUrl() != null && !row.getCoverUrl().isBlank()) {
-            fields.add("COVER");
-        }
-        if (row.getLyricUrl() != null) {
-            fields.add("LYRIC");
-        }
-        row.setOverrideFields(fields);
+        String json = row.getOverrideFieldsJson();
+        List<String> stored = json == null ? List.of() : Arrays.asList(jsonMapper.readValue(json, String[].class));
+        row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(stored::contains).toList());
     }
 
     /**

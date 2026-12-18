@@ -135,53 +135,6 @@ class MobileSessionModule : Module() {
       }
     }
 
-    AsyncFunction("beginBrowserAuthorization") Coroutine {
-        baseUrl: String, generation: String, boundSources: List<String> ->
-      withContext(Dispatchers.IO) {
-        val context = context()
-        val origin = origin(context, baseUrl)
-        val identity = MobileCredentials.load(context, origin)
-        if (identity.generation != generation || identity.session == null) {
-          return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
-        }
-        val url = BrowserAuthorization.begin(context, origin, identity, boundSources)
-        ApiReply(200, "OK", JSONObject().put("url", url)
-          .put("callbackUrl", BrowserAuthorization.callbackUrl(origin))).publicResult()
-      }
-    }
-
-    AsyncFunction("finishBrowserAuthorization") Coroutine { baseUrl: String, url: String ->
-      withContext(Dispatchers.IO) {
-        val context = context()
-        val origin = origin(context, baseUrl)
-        val (pending, params) = BrowserAuthorization.take(context, origin, url)
-          ?: return@withContext ApiReply(200, "OK").publicResult()
-        val current = MobileCredentials.load(context, origin)
-        val expected = pending.optString("userId")
-        val session = current.session
-        if (session == null || expected != session.userId || current.generation != pending.optString("generation")) {
-          return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
-        }
-        if (params.getQueryParameter("cancel") == "1") {
-          return@withContext ApiReply(200, "OK", JSONObject().put("result", "cancelled")).publicResult()
-        }
-        val source = params.getQueryParameters("source").singleOrNull()
-        val baseline = pending.getJSONArray("boundSources")
-        if (params.getQueryParameter("userId") != expected || source.isNullOrBlank() ||
-          (0 until baseline.length()).any { baseline.getString(it) == source }) {
-          return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
-        }
-        val reply = authenticatedRequest(context, origin, current.generation, ApiNamespace.ADMIN, "/me/oauth-bindings")
-        if (reply.status != 200 || reply.code != "OK") return@withContext reply.publicResult(includeData = false)
-        val bindings = reply.data as? org.json.JSONArray
-        val bound = bindings != null && (0 until bindings.length()).any {
-          bindings.getJSONObject(it).optString("source") == source
-        }
-        if (!bound) return@withContext ApiReply(404, "NOT_FOUND").publicResult()
-        ApiReply(200, "OK", JSONObject().put("result", "bound").put("generation", current.generation)).publicResult()
-      }
-    }
-
     AsyncFunction("read") Coroutine { baseUrl: String, generation: String, resource: String ->
       withContext(Dispatchers.IO) {
         if (resource.matches(reviewQueueResource)) {
@@ -774,6 +727,8 @@ private val articleReadResource = Regex("articles/[1-9][0-9]{0,18}|(categories|t
 private val resourceDetailPath = Regex(
   "/(articles|categories|tags|comments|messages|links|files|music|rss-subscriptions|home/social-links|cv/experiences|cv/skills|visitors|users|roles|permissions|menus|operation-logs)/[1-9][0-9]{0,18}"
 )
+private val audioMetadataPath = Regex("/files/[1-9][0-9]{0,18}/audio-metadata")
+private val reparseAudioPath = Regex("/files/[1-9][0-9]{0,18}/audio-metadata/reparse")
 private val configDetailPath = Regex("/configs/(site|comment|message)")
 private val discussionConversationPath = Regex("/(comments|messages)/[1-9][0-9]{0,18}/conversation")
 private val sortOrderPath = Regex("/(categories|links|music|home/social-links|cv/experiences|cv/skills)/sort-order")
@@ -838,14 +793,15 @@ private fun isAllowedAdminRequest(method: String, path: String): Boolean {
   return when (method) {
     "GET" -> routePath in listGetPaths || path == "/operation-logs/types" ||
       routePath.matches(discussionConversationPath) ||
-      path.matches(menuSortOrderPath) ||
+      path.matches(menuSortOrderPath) || path.matches(audioMetadataPath) ||
       (routePath == path && (routePath.matches(userMobileSessionsPath) || routePath == "/me/oauth-bindings")) ||
       (routePath == path && (
         routePath.matches(resourceDetailPath) ||
           routePath.matches(configDetailPath) ||
           routePath.matches(sortOrderPath)
         ))
-    "POST" -> routePath == path && (routePath in createOrBatchPostPaths || routePath.matches(emailChangeCodePath))
+    "POST" -> routePath == path && (routePath in createOrBatchPostPaths || routePath.matches(emailChangeCodePath) ||
+      path.matches(reparseAudioPath))
     "PUT" -> path.matches(menuSortOrderPath) || (routePath == path && (
       routePath.matches(updatePutDetailPath) || routePath.matches(grantsPath) ||
         routePath.matches(configDetailPath) ||

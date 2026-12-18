@@ -12,7 +12,7 @@ const hooks = registerHooks({
         export const apiBaseUrl = 'https://admin.example/'
         export const nativeSession = () => globalThis.audioTestSession
         export class SessionError extends Error {}
-        export const observeUpload = null, parseReply = null
+        export const observeUpload = null, parseReply = JSON.parse
       `
       return { url: 'data:text/javascript,' + encodeURIComponent(mock), shortCircuit: true }
     }
@@ -26,9 +26,68 @@ const hooks = registerHooks({
     return nextLoad(url, context)
   },
 })
-const { extractMusicFileId, musicFilePath } = await import('../src/api/music.ts')
-const { playAdminFileAudio, playNativeAudio, audioErrorText } = await import('../src/api/file.ts')
+const { extractMusicFileId, musicFilePath, musicPayload, musicDraft, editMusicField, applyAudioDefaults } = await import('../src/api/music.ts')
+const { playAdminFileAudio, playNativeAudio, audioErrorText, readAudioMetadata, reparseAudioMetadata } = await import('../src/api/file.ts')
 hooks.deregister()
+
+const tags = {
+  audioFileId: '601', parseStatus: 'READY', title: '秋日', artist: '林间', album: '四季',
+  durationSeconds: 0, coverUrl: musicFilePath('603'), lyricUrl: musicFilePath('602'), lyricType: 'lrc',
+}
+
+test('查询和重新解析使用文件版本，拒绝错配的文件和缺失版本', async () => {
+  const calls = []
+  globalThis.audioTestSession = {
+    adminRequest(...args) {
+      calls.push(args.slice(1))
+      return JSON.stringify({ data: tags, revision: calls.length < 4 ? 'r1' : undefined })
+    },
+  }
+  const result = await readAudioMetadata('g', '601')
+  assert.deepEqual(result.data, tags)
+  await reparseAudioMetadata('g', '601', result.revision)
+  assert.deepEqual(calls, [
+    ['g', 'GET', '/files/601/audio-metadata', null, null],
+    ['g', 'POST', '/files/601/audio-metadata/reparse', null, 'r1'],
+  ])
+  await assert.rejects(readAudioMetadata('g', '602'), /INVALID_RESPONSE/)
+  await assert.rejects(readAudioMetadata('g', '601'), /INVALID_RESPONSE/)
+  await assert.rejects(readAudioMetadata('g', '../601'), /VALIDATION_ERROR/)
+})
+
+test('自动填充保留零秒，重新解析保留自定封面和主动清空，支持逐项与全部恢复', () => {
+  const initial = applyAudioDefaults(musicDraft(), tags)
+  assert.deepEqual(initial, {
+    title: '秋日', artist: '林间', album: '四季', duration: '0', cover: tags.coverUrl,
+    lyric: tags.lyricUrl, lyricType: 'lrc', overrideFields: [],
+  })
+  let draft = editMusicField(initial, 'COVER', { cover: 'https://example.org/a.jpg' })
+  draft = editMusicField(draft, 'ALBUM', { album: ' ' })
+  draft = editMusicField(draft, 'LYRIC', { lyric: '' })
+  const updated = { ...tags, parseStatus: 'PARTIAL', title: '冬日' }
+  draft = applyAudioDefaults(draft, updated)
+  const payload = musicPayload(draft, musicFilePath('601'), 1)
+  assert.equal(payload.title, '冬日')
+  assert.equal(payload.coverUrl, 'https://example.org/a.jpg')
+  assert.equal(payload.album, null)
+  assert.equal(payload.lyricUrl, null)
+  assert.equal(payload.lyricType, null)
+  assert.deepEqual(payload.overrideFields, ['ALBUM', 'COVER', 'LYRIC'])
+  draft = applyAudioDefaults(draft, updated, 'LYRIC')
+  assert.equal(draft.lyricType, 'lrc')
+  assert.equal(draft.lyric, tags.lyricUrl)
+  assert.deepEqual(draft.overrideFields, ['ALBUM', 'COVER'])
+  assert.deepEqual(applyAudioDefaults(draft, updated, 'ALL'), { ...initial, title: '冬日' })
+})
+
+test('更换为外链或解析失败时清除自动值，已保存的人工标题仍可提交', () => {
+  const draft = musicDraft({ ...tags, overrideFields: ['TITLE'] })
+  for (const data of [null, { ...tags, parseStatus: 'FAILED' }]) {
+    const form = applyAudioDefaults(draft, data)
+    assert.deepEqual(form, { ...musicDraft(), title: '秋日', overrideFields: ['TITLE'] })
+    assert.equal(musicPayload(form, 'https://example.org/a.mp3', 0).title, '秋日')
+  }
+})
 
 test('只识别本站相对路径和本站完整地址，保留大整数 ID', () => {
   const id = '9007199254740993'

@@ -47,7 +47,7 @@ public class LinkQueryDTO implements Serializable {
     private Integer status;
 
     // 来源
-    @Pattern(regexp = "APPLICATION|ADMIN|UNKNOWN")
+    @Pattern(regexp = "APPLICATION|ADMIN")
     private String source;
 
     // 申请人ID

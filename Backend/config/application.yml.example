@@ -1,6 +1,6 @@
 # 主配置只保留公共设置；连接、站点和平台参数按 dev、test、prd 环境加载。
 server:
-  # 沿用老项目的5922端口，部署时可用SERVER_PORT覆盖。
+  # 默认监听 5922 端口，部署时可用SERVER_PORT覆盖。
   port: ${SERVER_PORT:5922}
   servlet:
     # 所有业务接口统一加/api/v1，Controller里不再重复写。
@@ -37,7 +37,7 @@ spring:
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
-      # 沿用老项目的初始/最少5个连接、最多20个连接和60秒等待，等待时间单位为毫秒。
+      # 初始和最少连接数为 5、最多20个连接和60秒等待，等待时间单位为毫秒。
       initial-size: 5
       min-idle: 5
       max-active: 20
@@ -64,9 +64,9 @@ spring:
       # 建立连接和等待Redis命令各最多2秒。
       connect-timeout: 2s
       timeout: 2s
-  # STARTTLS和超时沿用老项目，账号与授权码放在本地环境文件。
+  # 账号与授权码放在本地环境文件。
   mail:
-    # SMTP超时单位都是毫秒，沿用老项目的连接/读取/写入等待时间。
+    # SMTP 连接、读取和写入超时均以毫秒为单位。
     properties:
       mail.smtp.connectiontimeout: 5000
       mail.smtp.timeout: 3000
@@ -90,7 +90,6 @@ mybatis-plus:
     banner: false
 # 网页会话由 MVC 按接口所属端读取 Cookie，再交给 Sa-Token 校验。
 sa-token:
-  # 保留 Redis 会话键名，迁移前的 Token 随原有效期到期。
   token-name: Authorization
   # 默认固定有效3天；登录业务按端覆盖，博客3天、管理端7天。
   timeout: 259200
@@ -100,7 +99,7 @@ sa-token:
   # 同一账号允许多端登录，各端每次登录生成独立Token。
   is-concurrent: true
   is-share: false
-  # 禁用 Sa-Token 的默认读取，避免跨端 Cookie 或旧 Header 回退。
+  # 禁用 Sa-Token 的默认读取，避免跨端 Cookie 或其他请求头被误用。
   is-read-body: false
   is-read-header: false
   is-read-cookie: false
@@ -112,8 +111,10 @@ sa-token:
   # 签发Token时创建对应Session，用来保存该次登录的认证时间和方式。
   right-now-create-token-session: true
 app:
+  files:
+    public-origins: ${FILE_PUBLIC_ORIGINS:}
   oss:
-    # 旧音乐接口默认允许音频跳转。CDN 留空时使用短期签名。
+    # 公开音乐接口默认允许音频跳转。CDN 留空时使用短期签名。
     public-audio-redirect: ${OSS_PUBLIC_AUDIO_REDIRECT:true}
     # 公开资源直链，可填 cdn.example.com 或 https://cdn.example.com/，私有回源须限制可读对象。
     cdn-domain: "${OSS_CDN_DOMAIN:}"
@@ -149,7 +150,7 @@ logging:
   level:
     # 保留Web警告，关闭会展开请求内容的调试输出。
     org.springframework.web: WARN
-    # 沿用老项目的Mapper警告级别，不展开SQL调试信息。
+    # Mapper 只记录警告及以上级别，不展开SQL调试信息。
     com.xuan.mapper: WARN
     # 第三方OAuth、HTTP客户端及OSS SDK不输出平台响应、票据或存储凭据。
     me.zhyd.oauth: OFF

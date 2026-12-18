@@ -41,8 +41,6 @@ docker-compose ps
 
 ### 已有 V2 库升级
 
-2026-12-02 只读核对时，现网 `mysql_8` 容器中的 `driftingleaves` 使用 MySQL 8.0.45，已有 `blog_article_file` 与 `blog_file_deletion`，历史外键已移除。从该结构升级时，按[存量库迁移说明](../sql/README.md#存量库迁移与中断恢复)备份并暂停写入，执行[统一文件引用迁移](../sql/migrations/20261202_file_references.sql)，核对回填结果后启动新版后端。
-
 ## 配置可信代理
 
 Nginx 启动后，查询它在同一个 Docker 网络上的地址：
@@ -61,9 +59,9 @@ docker inspect --format '{{with index .NetworkSettings.Networks "driftingleaves"
 
 OSS 验收需执行一次上传、读取和删除，确认私有对象经本站接口可读，并清理本次测试文件。`InvalidAccessKeyId` 表示云端不认可当前 AccessKey，需在阿里云确认凭据有效，不能通过更改 Bucket ACL 或切换本地存储解决。
 
-公开音乐 GET `/api/v1/blog/music/files/{fileId}/content` 默认将已公开的 OSS 音频以 302 跳转到 15 分钟有效的 HTTPS 签名地址。旧 `.env` 无需修改。未配置 CDN 时，仅标准公网 `oss-*.aliyuncs.com` 地址参与签名，内网、IP 和自定义源站继续中转。签名过期后重新请求本站路径。若客户端无法访问目标站，清空 `OSS_CDN_DOMAIN`、设置 `OSS_PUBLIC_AUDIO_REDIRECT=false` 并重建后端容器即可恢复中转。
+公开音乐 GET `/api/v1/blog/music/files/{fileId}/content` 默认将已公开的 OSS 音频以 302 跳转到 15 分钟有效的 HTTPS 签名地址。未配置 CDN 时，仅标准公网 `oss-*.aliyuncs.com` 地址参与签名，内网、IP 和自定义源站继续中转。签名过期后重新请求本站路径。若客户端无法访问目标站，清空 `OSS_CDN_DOMAIN`、设置 `OSS_PUBLIC_AUDIO_REDIRECT=false` 并重建后端容器即可恢复中转。
 
-`OSS_ENABLED=true` 时可配置 `OSS_CDN_DOMAIN=cdn.example.com` 或 `https://cdn.example.com/`，不带端口、子路径、查询或片段。重建后端容器并同步 Home、Blog、Cv 的 dist。公开 JSON 中的展示图、文章封面与正文附件、音乐封面、音频和歌词使用 `https://cdn.example.com/{objectKey}`，包含原键前缀，不签名、不经过业务服务器。文章正文通过 `fileUrls` 映射。留空沿用本站接口。`OSS_PUBLIC_AUDIO_REDIRECT` 只控制旧音乐 GET 的音频跳转。
+`OSS_ENABLED=true` 时可配置 `OSS_CDN_DOMAIN=cdn.example.com` 或 `https://cdn.example.com/`，不带端口、子路径、查询或片段。重建后端容器并同步 Home、Blog、Cv 的 dist。公开 JSON 中的展示图、文章封面与正文附件、音乐封面、音频和歌词使用 `https://cdn.example.com/{objectKey}`，包含原键前缀，不签名、不经过业务服务器。文章正文通过 `fileUrls` 映射。留空沿用本站接口。`OSS_PUBLIC_AUDIO_REDIRECT` 只控制公开音乐 GET 的音频跳转。
 
 - 保持 Bucket 和对象私有，启用 CDN 私有回源、HTTPS 和 Range，正确返回 MIME。仅放行公开对象。普通附件与私密文件可能共用目录，不能按整个 Bucket 或音频、图片目录放行。Referer 可伪造，不能用于鉴权。无法限制对象访问时请留空。
 - 固定地址不会自动到期。撤回文章、隐藏音乐、删除或转私密时同步撤销对应 CDN 路径并清缓存，已签发的 OSS 地址可能持续到过期。应用只控制后续响应中是否提供直链。
@@ -73,7 +71,9 @@ OSS 验收需执行一次上传、读取和删除，确认私有对象经本站�
 
 管理端 `/api/v1/admin/files` 和 `/api/v1/admin/files/display-images` 的 Nginx 请求体上限为 129 MiB，向上游发送和读取上游响应的超时均为 180 秒。文件列表 GET 共用第一个路径。更新部署目录的 `nginx/nginx.conf` 后，检查配置并重载 Nginx，再用接近 128 MiB 的音频验证浏览器到 100% 后能收到上传成功响应。确认超出 128 MiB 的音频被拒绝，再读取并删除本次上传的文件。
 
-手机后台使用同一管理站 HTTPS 源。旧版继续调用 `/api/v1/mobile-admin/`，其专用图片上传入口向上游发送和读取响应的超时均为 180 秒。迁移后的客户端通过同一管理站的 `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id`、`If-Revision`、`X-Revision` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。
+在 `FILE_PUBLIC_ORIGINS` 中用逗号分隔提供本站附件的来源（协议、主机和可选端口），用于识别正文中的绝对附件地址。
+
+手机后台使用同一管理站 HTTPS 源。登录、退出、摘要和待审队列使用 `/api/v1/mobile-admin/`。其他操作通过  `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id`、`If-Revision`、`X-Revision` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。
 
 ```bash
 docker-compose exec nginx nginx -t && docker-compose exec nginx nginx -s reload

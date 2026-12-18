@@ -90,7 +90,7 @@ class OnlineWebSocketHandlerTest {
     }
 
     @Test
-    void fallsBackToSiteAndFingerprintForExistingClients() throws Exception {
+    void fallsBackToSiteAndFingerprintWhenBrowserCookieIsUnavailable() throws Exception {
         WebSocketSession guest = join("home", null, null);
         join("home", null, null);
         join("cv", null, null);
@@ -103,7 +103,7 @@ class OnlineWebSocketHandlerTest {
         OnlineBinding binding = OnlineBinding.builder()
                 .siteCode(site)
                 .origin(origin)
-                .fingerprint(browserId == null ? "legacy-local-fingerprint" : site + "-local-fingerprint")
+                .fingerprint(browserId == null ? "site-local-fingerprint" : site + "-local-fingerprint")
                 .browserId(browserId)
                 .userId(userId)
                 .build();

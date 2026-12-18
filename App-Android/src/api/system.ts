@@ -7,7 +7,6 @@ export type SystemRecord = Record<string, unknown>;
 export type OperationLogType = {
   code: string;
   label: string;
-  tone: 'success' | 'primary' | 'warning' | 'danger' | 'info';
 };
 type SystemPage = { records: SystemRecord[]; totalPages: string };
 export type MobileDevice = { sessionId: string; authenticatedAt: string; expiresAt: string };

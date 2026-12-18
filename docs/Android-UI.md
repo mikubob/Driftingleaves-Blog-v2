@@ -1,6 +1,6 @@
 # DriftingLeavesV2 移动端 UI 与交互规范
 
-本规范约束 `App-Android/` 全部界面、原生桌面小组件与系统通知的视觉与交互实现。开发与验收须同步对照现有 Web 管理端样式 [Front-Admin style.css](../Front/Front-Admin/src/style.css)。
+本规范约束 `App-Android/` 全部界面、原生桌面小组件与系统通知的视觉与交互实现。开发与验收须同步对照 [Web 管理端样式](../Front/Front-Admin/src/assets/styles/style.scss)。
 
 ## 1. 总体风格与红线
 

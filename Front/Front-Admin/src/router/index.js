@@ -3,7 +3,6 @@ import { apiRoot } from '@/utils/request.js'
 import { reportNotFound } from '@/utils/notFound.mjs'
 import { allowedPages, pageRegistry } from '@/router/navigation.js'
 import { session } from '@/stores/session.js'
-import { mobileAuthorizationPath, readMobileAuthorization } from '@/utils/mobile-authorization.js'
 import RequestFailure from '@/components/common/RequestFailure.vue'
 
 const router = createRouter({
@@ -11,8 +10,6 @@ const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
     { path: '/oauth/complete', component: () => import('@/views/OAuthComplete.vue') },
-    { path: mobileAuthorizationPath, component: () => import('@/views/MobileAuthorize.vue') },
-    { path: '/mobile/complete', component: () => import('@/views/MobileComplete.vue') },
     {
       path: '/',
       name: 'admin',
@@ -100,15 +97,15 @@ export function firstPage() {
 
 router.beforeEach((to) => {
   // 1. 让授权页面自行处理一次性参数。
-  if (['/oauth/complete', mobileAuthorizationPath, '/mobile/complete'].includes(to.path)) {
+  if (to.path === '/oauth/complete') {
     return true
   }
-  // 2. 根据登录状态选择入口，优先续接手机授权。
+  // 2. 根据登录状态选择入口。
   if (!session.ready && to.name !== 'login') {
     return { name: 'login' }
   }
   if (session.ready && to.name === 'login') {
-    return readMobileAuthorization() ? mobileAuthorizationPath : firstPage()
+    return firstPage()
   }
   // 3. 进入动态页面前重新检查当前账号的菜单范围。
   if (to.meta.permission) {

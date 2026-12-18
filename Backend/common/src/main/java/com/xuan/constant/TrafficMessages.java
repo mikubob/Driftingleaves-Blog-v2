@@ -19,7 +19,6 @@ public final class TrafficMessages {
     public static final String ONLINE_ORIGIN_FORBIDDEN = "请从本站页面建立在线连接。";
     public static final String ONLINE_UNAVAILABLE = "在线连接暂不可用";
     public static final String SITE_MISMATCH = "所选站点与当前页面不符，请重新选择。";
-    public static final String VISITOR_TRACKING_BLOCKED = "当前访问记录暂时无法保存。";
     public static final String ARTICLE_PATH_MISMATCH = "所选文章与访问页面不符，请重新选择。";
     public static final String NOT_FOUND_REPORT_ORIGIN_FORBIDDEN = "请从本站页面提交缺失页面报告。";
     public static final String NOT_FOUND_REPORT_INPUT_NOT_ALLOWED = "报告缺失页面时无需填写额外信息，请刷新页面后重试。";

@@ -14,8 +14,10 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -50,32 +52,42 @@ class RedisScriptTest {
     @EnabledIfEnvironmentVariable(named = "DRIFTING_LEAVES_TEST_REDIS_SERVER", matches = ".+")
     class IsolatedRedis {
 
+        @TempDir
+        static Path directory;
+
+        private Path dataDirectory;
         private Process redisProcess;
         private LettuceConnectionFactory connectionFactory;
         private StringRedisTemplate redis;
 
         /** 启动独立 Redis，使用临时目录、端口和密码。 */
         @BeforeAll
-        void startRedis(@TempDir Path directory) throws Exception {
+        void startRedis() throws Exception {
             int port;
             try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
                 port = socket.getLocalPort();
             }
             String password = UUID.randomUUID().toString();
+            dataDirectory = Files.createDirectory(directory.resolve("data"));
             Path config = Files.writeString(directory.resolve("redis.conf"), """
                     bind 127.0.0.1
                     port %d
                     requirepass %s
+                    dir "%s"
                     save ""
-                    """.formatted(port, password));
-            Path log = directory.resolve("redis.log");
+                    """.formatted(port, password, dataDirectory.toString().replace('\\', '/')));
+            // 直接读取输出，避免 Windows 在进程退出后仍占用日志文件。
             redisProcess = new ProcessBuilder(System.getenv("DRIFTING_LEAVES_TEST_REDIS_SERVER"), config.toString())
-                    .directory(directory.toFile())
+                    .directory(directory.getParent().toFile())
                     .redirectErrorStream(true)
-                    .redirectOutput(log.toFile())
                     .start();
+            var output = redisProcess.inputReader();
             for (int attempt = 0; attempt < 100 && redisProcess.isAlive(); attempt++) {
-                if (Files.readString(log).toLowerCase(Locale.ROOT).contains("ready to accept connections")) {
+                while (output.ready()) {
+                    String line = output.readLine();
+                    if (line == null || !line.toLowerCase(Locale.ROOT).contains("ready to accept connections")) {
+                        continue;
+                    }
                     RedisStandaloneConfiguration settings = new RedisStandaloneConfiguration("127.0.0.1", port);
                     settings.setPassword(password);
                     connectionFactory = new LettuceConnectionFactory(settings);
@@ -90,7 +102,7 @@ class RedisScriptTest {
 
         /** 关闭连接并停止本次测试启动的 Redis。 */
         @AfterAll
-        void stopRedis() throws InterruptedException {
+        void stopRedis() throws IOException, InterruptedException {
             try {
                 if (connectionFactory != null) {
                     connectionFactory.destroy();
@@ -99,6 +111,22 @@ class RedisScriptTest {
                 if (redisProcess != null) {
                     redisProcess.destroyForcibly();
                     assertTrue(redisProcess.waitFor(5, TimeUnit.SECONDS));
+                    deleteDataDirectory();
+                }
+            }
+        }
+
+        /** 等待 Windows 释放 Redis 的工作目录，超时保留删除异常。 */
+        private void deleteDataDirectory() throws IOException, InterruptedException {
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    Files.delete(dataDirectory);
+                    return;
+                } catch (FileSystemException exception) {
+                    if (attempt >= 50) {
+                        throw exception;
+                    }
+                    Thread.sleep(50);
                 }
             }
         }

@@ -22,7 +22,7 @@ Nginx 处理 HTTPS、HTTP 跳转和四站静态资源。各站从根路径提供
 | [Front/](Front/) | 四个独立的 Vue 3、Vite 7、pnpm 工程，各自维护源码、资源、环境配置和锁文件，可分别安装、构建和部署 |
 | [App-Android/](App-Android/) | Expo SDK 58、Expo Router、React Native 0.88、TypeScript，Kotlin 原生模块负责会话、文章预览、桌面小组件和后台提醒 |
 | [DockerForDriftingLeaves/](DockerForDriftingLeaves/) | Docker Compose、后端运行镜像定义、Nginx 和生产配置模板 |
-| [sql/](sql/) | 空库基线、增量迁移、数据库说明和可选演示数据 |
+| [sql/](sql/) | 空库基线、数据库说明和可选演示数据 |
 | [docs/](docs/) | 接口、后端开发及 Android 交互文档 |
 
 后端的 [common](Backend/common/) 提供响应、配置、会话和通用工具，[entity](Backend/entity/) 定义实体、DTO 和 VO，[server](Backend/server/) 负责 HTTP、WebSocket、鉴权和业务持久化。MySQL 8.0.16+ 保存业务数据，Redis 保存会话、缓存、限流记录和短期票据。附件支持阿里云 OSS 或本地存储。邮件通过 SMTP 发送，网页第三方登录通过 JustAuth 接入 GitHub、Gitee 和 QQ，按环境启用。
@@ -31,7 +31,7 @@ Nginx 处理 HTTPS、HTTP 跳转和四站静态资源。各站从根路径提供
 
 ### 后端
 
-1. 准备 JDK 21、Maven、隔离的 MySQL 和 Redis。空库手动导入 [SQL 基线](sql/drifting_leaves_v2.sql)，已有 V2 库按[存量库迁移说明](sql/README.md#存量库迁移与中断恢复)升级。应用配置禁用了启动时的 SQL 自动初始化。
+1. 准备 JDK 21、Maven、隔离的 MySQL 和 Redis。空库手动导入 [SQL 基线](sql/drifting_leaves_v2.sql)。应用配置禁用了启动时的 SQL 自动初始化。
 2. 将[基础配置模板](Backend/config/application.yml.example)复制到 `Backend/server/src/main/resources/application.yml`。在同目录准备本机的 `application-dev.yml`，可按[外部配置模板](DockerForDriftingLeaves/config/application-prd.yml.example)的结构填写 MySQL、Redis 和站点参数。四个站点地址按下表填写，使用模板变量时从本机环境传入。开发环境无需邮件和对象存储时，将 `MAIL_ENABLED`、`OSS_ENABLED` 设为 `false`，并配置可写的 `UPLOAD_ROOT`。
 3. 在仓库根目录构建并启动。后端默认端口为 `5922`，接口统一以 `/api/v1` 开头。
 
@@ -77,7 +77,7 @@ Android 正式包使用 [Build-ReleaseApk.ps1](App-Android/scripts/Build-Release
 
 - [接口索引](docs/API_INDEX.md)和[通用协议](docs/API.md)提供分端路由、鉴权、请求和响应说明，手机共享接口见 [Android 管理接口](docs/API_MOBILE_ADMIN.md#mobile-reuse)。
 - [接口开发约定](docs/API_CONTRACT.md)和[后端编写与接口文档同步规范](docs/后端编写与接口文档同步规范.md)记录服务编写、并发控制、资源访问与接口变更的文档要求。
-- [数据库说明](sql/README.md)和[演示数据](sql/README.md#演示数据)记录建库、初始化授权、迁移和隔离验证流程。
+- [数据库说明](sql/README.md)和[演示数据](sql/README.md#演示数据)记录建库、初始化授权和隔离验证流程。
 - [Android 界面与交互规范](docs/Android-UI.md)记录移动端页面及小组件验收要求。
 - 修改接口时，同步检查调用方、对应端文档与索引。按改动运行 Maven 验证、对应前端构建或 Android 的 `pnpm.cmd run lint` 和 `pnpm.cmd exec tsc --noEmit`。数据库验证使用隔离环境。
-- 版本库保留源码、锁文件、配置模板与迁移脚本。实际环境配置、凭据、证书、APK 签名材料和构建产物按 [Git 忽略规则](.gitignore)留在本地或部署环境。
+- 版本库保留源码、锁文件、配置模板与建库脚本。实际环境配置、凭据、证书、APK 签名材料和构建产物按 [Git 忽略规则](.gitignore)留在本地或部署环境。

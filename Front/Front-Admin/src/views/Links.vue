@@ -224,13 +224,11 @@ function switchStatus(status) {
 const sourceLabels = {
   APPLICATION: '博客申请',
   ADMIN: '后台创建',
-  UNKNOWN: '未知来源',
 }
 
 const sourceTones = {
   APPLICATION: 'blue',
   ADMIN: 'teal',
-  UNKNOWN: 'bronze',
 }
 
 /**
@@ -308,7 +306,6 @@ const batchActions = computed(() => {
         <el-select v-model="filters.source" aria-label="友链来源" placeholder="全部来源" clearable>
           <el-option label="博客申请" value="APPLICATION" />
           <el-option label="后台创建" value="ADMIN" />
-          <el-option label="未知来源" value="UNKNOWN" />
         </el-select>
         <el-input
           v-model.trim="filters.applicantId"

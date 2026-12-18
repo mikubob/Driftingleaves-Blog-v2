@@ -1,15 +1,10 @@
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import * as Linking from 'expo-linking';
 
 import { login, logout, readIdentity, readResource, type Capabilities, type LoginCredentials, type Menu, type User } from '@/api/auth';
-import { finishBrowserAuthorization, isBrowserCallback } from '@/session/browser-authorization';
 import { readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
-import { BottomSheet } from '@/components/bottom-sheet';
-import { ActionButton } from '@/components/pressable-scale';
-import { ThemedText } from '@/components/themed-text';
 import type { ReviewQueue } from '@/constants/review-queues';
-import { apiBaseUrl, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, sessionErrorText } from '@/lib/api-client';
 import {
   allowedPages,
   canAccessComponent,
@@ -49,7 +44,6 @@ type SessionContext = {
   restore: () => Promise<void>;
   revalidateAccount: (notice?: string) => Promise<void>;
   signIn: (credentials: LoginCredentials, captchaId: string, code: string) => Promise<void>;
-  browserBindingVersion: number;
   signOut: () => Promise<void>;
 };
 
@@ -59,12 +53,9 @@ const emptyReviewChanges = { comments: 0, messages: 0 };
 const signedOutReplyDrafts = new Map<string, ReviewReplyDraft>();
 const Session = createContext<SessionContext | null>(null);
 
-/** 管理手机端登录会话、权限菜单、浏览器绑定回调与摘要轮询状态的根 Provider。 */
+/** 管理手机端登录会话、权限菜单与摘要轮询状态的根 Provider。 */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ phase: 'loading' });
-  const [browserBindingVersion, setBrowserBindingVersion] = useState(0);
-  const [browserNotice, setBrowserNotice] = useState<{ title: string; message?: string }>();
-  const linkingUrl = Linking.useLinkingURL();
   const operation = useRef(0);
   const [summary, setSummary] = useState<SummaryState>();
   const [refreshingGeneration, setRefreshingGeneration] = useState<string>();
@@ -135,33 +126,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const restore = useCallback(() => verifyAccount(false), [verifyAccount]);
   const revalidateAccount = useCallback((notice?: string) => verifyAccount(true, notice), [verifyAccount]);
-
-  const browserCallback = useCallback(async (url: string) => {
-    if (!isBrowserCallback(url)) return;
-    try {
-      const result = await finishBrowserAuthorization(url);
-      if (result?.result === 'bound') {
-        setBrowserBindingVersion((version) => version + 1);
-        setBrowserNotice({ title: '第三方账号已绑定' });
-      }
-    } catch (error) {
-      const fallback = '授权未完成，请重新发起';
-      const message = error instanceof SessionError && error.code === 'AUTH_FAILED'
-        ? fallback
-        : sessionErrorText(error, fallback);
-      setBrowserNotice({ title: '第三方授权', message });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (linkingUrl && isBrowserCallback(linkingUrl)) {
-      Linking.clearInitialURL();
-      // 延后到微任务执行，避免在 effect 同步阶段直接触发回调内的状态更新。
-      queueMicrotask(() => {
-        void browserCallback(linkingUrl);
-      });
-    }
-  }, [browserCallback, linkingUrl]);
 
   useEffect(() => {
     const timer = setTimeout(() => void restore(), 0);
@@ -268,16 +232,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       restore,
       revalidateAccount,
       signIn,
-      browserBindingVersion,
       signOut,
     }}>
       {children}
-      {browserNotice && (
-        <BottomSheet compact title={browserNotice.title} close={() => setBrowserNotice(undefined)}
-          footer={<ActionButton label="知道了" onPress={() => setBrowserNotice(undefined)} />}>
-          {browserNotice.message && <ThemedText>{browserNotice.message}</ThemedText>}
-        </BottomSheet>
-      )}
     </Session.Provider>
   );
 }

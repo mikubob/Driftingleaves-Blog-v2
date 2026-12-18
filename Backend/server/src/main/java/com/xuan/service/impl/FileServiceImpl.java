@@ -606,7 +606,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private FileVO view(BlogFile row) {
         String objectKey = row.getObjectKey();
         String storedName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
-        String usage = row.getUploadUsage();
         return FileVO.builder()
                 .fileId(row.getFileId())
                 .uploaderId(row.getUploaderId())
@@ -618,8 +617,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 .createTime(row.getCreateTime())
                 .previewUrl("/api/v1/admin/files/" + row.getFileId() + "/content")
                 .publicImage(fileStore.isPublicImage(row))
-                .usage(usage)
-                .usages(List.of(usage))
+                .usage(row.getUploadUsage())
                 .build();
     }
 

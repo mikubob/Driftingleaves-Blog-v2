@@ -37,14 +37,13 @@ function isBlocked(row) {
 }
 
 /**
- * 区分已封禁的 IP、限制采集的访客和正常记录。
+ * 显示当前 IP 封禁状态。
  * @param {Object} row 当前记录
  * @returns {Object} 状态名称和颜色
  */
 function blockStatus(row) {
   if (!isBlocked(row)) return { label: '正常', tone: 'green' }
-  if (row.blockedIpAddress) return { label: 'IP 已封禁', tone: 'red' }
-  return { label: '限制采集', tone: 'amber' }
+  return { label: 'IP 已封禁', tone: 'red' }
 }
 
 /**
@@ -53,7 +52,7 @@ function blockStatus(row) {
  * @returns {boolean} 是否允许删除
  */
 function canDelete(row) {
-  return !row.blockedIpAddress || !isBlocked(row)
+  return !isBlocked(row)
 }
 
 /**
@@ -62,7 +61,7 @@ function canDelete(row) {
  * @returns {string} 目标IP地址
  */
 function blockTarget(row) {
-  return (isBlocked(row) && row.blockedIpAddress) || row.ipAddress
+  return isBlocked(row) ? row.blockedIpAddress : row.ipAddress
 }
 
 /**
@@ -121,14 +120,14 @@ async function block() {
  * @returns {Promise<void>}
  */
 async function action(row, operation) {
-  let confirmation = '解除该访客统计标识的采集限制？'
+  let confirmation
   if (operation === 'delete') {
     if (!canDelete(row)) {
       ElMessage.warning('请先解除该记录的 IP 封禁再删除。')
       return
     }
     confirmation = '删除该访客统计记录？关联浏览明细中的访客 ID 会置空。'
-  } else if (row.blockedIpAddress) {
+  } else {
     confirmation = `解除本条记录对 ${row.blockedIpAddress} 的封禁？同 IP 的其他封禁仍然有效。`
   }
   try {

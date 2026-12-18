@@ -64,7 +64,7 @@ public interface IMessageService extends IService<BlogMessage> {
     void deleteOwn(long id);
 
     /**
-     * 分页查询后台留言或一层回复，未传parentId保留平铺；查询权限须有ALL，不放宽前台私密限制。
+     * 分页查询后台留言，默认平铺全部层级，传 parentId=0 只查根留言。查询须有 ALL 权限。
      */
     PageResult<MessagePrivateVO> adminMessages(MessageAdminQueryDTO query);
 

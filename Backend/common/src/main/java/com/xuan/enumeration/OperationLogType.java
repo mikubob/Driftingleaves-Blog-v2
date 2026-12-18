@@ -6,20 +6,20 @@ import lombok.Getter;
 @Getter
 public enum OperationLogType {
 
-    CREATE("create", "新增", "success"),
-    UPDATE("update", "更新", "primary"),
-    DELETE("delete", "删除", "danger"),
-    STATUS("status", "更新状态", "primary"),
-    REVIEW("review", "审核", "warning"),
-    RESTORE("restore", "恢复", "success"),
-    PURGE("purge", "永久删除", "danger"),
-    BLOCK("block", "封禁", "warning"),
-    UNBLOCK("unblock", "解封", "success"),
-    GRANT("grant", "授权", "primary"),
-    REPLY("reply", "回复", "primary"),
-    UPLOAD("upload", "上传", "success"),
-    SORT_ORDER("sort-order", "调整排序", "primary"),
-    REVOKE_SESSIONS("revoke-sessions", "撤销会话", "warning"),
+    CREATE("create", "新增"),
+    UPDATE("update", "更新"),
+    DELETE("delete", "删除"),
+    STATUS("status", "更新状态"),
+    REVIEW("review", "审核"),
+    RESTORE("restore", "恢复"),
+    PURGE("purge", "永久删除"),
+    BLOCK("block", "封禁"),
+    UNBLOCK("unblock", "解封"),
+    GRANT("grant", "授权"),
+    REPLY("reply", "回复"),
+    UPLOAD("upload", "上传"),
+    SORT_ORDER("sort-order", "调整排序"),
+    REVOKE_SESSIONS("revoke-sessions", "撤销会话"),
     BATCH_STATUS("batch-status", "批量更新状态", STATUS),
     BATCH_REVIEW("batch-review", "批量审核", REVIEW),
     BATCH_RESTORE("batch-restore", "批量恢复", RESTORE),
@@ -30,23 +30,20 @@ public enum OperationLogType {
 
     private final String code;
     private final String label;
-    private final String tone;
     /** 批量只选一条时记为对应的单条类型，单条操作仍记为自身。 */
     private final OperationLogType singleType;
 
-    /** 定义单条操作的存储编码、名称和显示颜色。 */
-    OperationLogType(String code, String label, String tone) {
+    /** 定义单条操作的存储编码、名称。 */
+    OperationLogType(String code, String label) {
         this.code = code;
         this.label = label;
-        this.tone = tone;
         this.singleType = this;
     }
 
-    /** 定义批量操作，显示颜色与对应的单条操作一致。 */
+    /** 定义批量操作及其对应的单条操作。 */
     OperationLogType(String code, String label, OperationLogType singleType) {
         this.code = code;
         this.label = label;
-        this.tone = singleType.getTone();
         this.singleType = singleType;
     }
 }

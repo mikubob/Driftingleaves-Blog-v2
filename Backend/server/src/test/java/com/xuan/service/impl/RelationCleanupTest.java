@@ -67,7 +67,7 @@ class RelationCleanupTest {
                     INSERT INTO blog_friend_link_quota (user_id, submission_date, submission_count)
                     VALUES (?, CURRENT_DATE(), 1)
                     """, userId);
-            jdbc.update("INSERT INTO blog_friend_link (applicant_id, link_name, url) VALUES (?, ?, 'https://example.test')",
+            jdbc.update("INSERT INTO blog_friend_link (source, applicant_id, link_name, url) VALUES ('APPLICATION', ?, ?, 'https://example.test')",
                     userId, "relations-link-" + userId);
             jdbc.update("INSERT INTO blog_page_view (user_id, article_id, site_code, page_path) VALUES (?, ?, 'blog', ?)",
                     userId, articleId, "/relations/user-" + userId);

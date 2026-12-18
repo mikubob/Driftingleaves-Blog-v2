@@ -100,7 +100,7 @@ export async function readAdminComments(
     status?: 0 | 1 | 2 | null;
     articleId?: string;
     userId?: string;
-    parentId?: string;
+    parentId?: '0';
   },
 ): Promise<AdminDiscussionPage> {
   const query = new URLSearchParams({
@@ -112,7 +112,7 @@ export async function readAdminComments(
   }
   if (params.articleId?.trim()) query.set('articleId', params.articleId.trim());
   if (params.userId?.trim()) query.set('userId', params.userId.trim());
-  if (params.parentId?.trim()) query.set('parentId', params.parentId.trim());
+  if (params.parentId) query.set('parentId', params.parentId);
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
@@ -137,7 +137,7 @@ export async function readAdminMessages(
     status?: 0 | 1 | 2 | null;
     isSecret?: 0 | 1 | null;
     userId?: string;
-    parentId?: string;
+    parentId?: '0';
     begin?: string;
     end?: string;
   },
@@ -153,7 +153,7 @@ export async function readAdminMessages(
     query.set('isSecret', String(params.isSecret));
   }
   if (params.userId?.trim()) query.set('userId', params.userId.trim());
-  if (params.parentId?.trim()) query.set('parentId', params.parentId.trim());
+  if (params.parentId) query.set('parentId', params.parentId);
   if (params.begin) query.set('begin', params.begin);
   if (params.end) query.set('end', params.end);
   const raw = await nativeSession().adminRequest(

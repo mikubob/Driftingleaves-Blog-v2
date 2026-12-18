@@ -2,7 +2,7 @@ import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type LinkStatus = 0 | 1 | 2;
-export type LinkSource = 'APPLICATION' | 'ADMIN' | 'UNKNOWN';
+export type LinkSource = 'APPLICATION' | 'ADMIN';
 
 export type LinkApplicant = {
   userId: string;

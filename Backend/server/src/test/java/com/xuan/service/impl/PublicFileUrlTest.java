@@ -14,7 +14,6 @@ import com.xuan.mapper.FileMapper.PublicFile;
 import com.xuan.model.ArticleRow;
 import com.xuan.policy.FileUrlPolicy;
 import com.xuan.properties.AliOssProperties;
-import com.xuan.properties.AuthProperties;
 import com.xuan.properties.FileProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.PageResult;
@@ -257,7 +256,7 @@ class PublicFileUrlTest {
         PublicSiteProperties sites = new PublicSiteProperties();
         sites.setApiBaseUrl("https://blog.example.com/api/v1");
         return new PublicFileServiceImpl(mapper, oss, sites,
-                new FileUrlPolicy(new AuthProperties(), new FileProperties(), oss), Clock.systemUTC());
+                new FileUrlPolicy(new FileProperties(), oss), Clock.systemUTC());
     }
 
     /** 读取真实序列化的响应数据。 */

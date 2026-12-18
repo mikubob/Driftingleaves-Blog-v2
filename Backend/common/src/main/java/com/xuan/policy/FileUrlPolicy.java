@@ -5,7 +5,6 @@ import com.xuan.constant.ErrorCode;
 import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AliOssProperties;
-import com.xuan.properties.AuthProperties;
 import com.xuan.properties.FileProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -14,9 +13,7 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * 文件地址校验，文章和音乐共用本站来源、附件路径和存储直链规则。
@@ -25,7 +22,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class FileUrlPolicy {
 
-    private final AuthProperties authProperties;
     private final FileProperties fileProperties;
     private final AliOssProperties aliOssProperties;
 
@@ -90,9 +86,7 @@ public class FileUrlPolicy {
      * 判断是否为本站地址，只使用部署配置，不相信请求 Host 或转发头。
      */
     public boolean siteOrigin(URI uri) {
-        Set<String> origins = new HashSet<>(authProperties.getAllowedOrigins());
-        origins.addAll(fileProperties.getPublicOrigins());
-        return origins.stream().map(URI::create).anyMatch(origin -> origin.getHost() != null
+        return fileProperties.getPublicOrigins().stream().map(URI::create).anyMatch(origin -> origin.getHost() != null
                 && origin.getHost().equalsIgnoreCase(uri.getHost())
                 && origin.getScheme().equalsIgnoreCase(uri.getScheme() == null ? origin.getScheme() : uri.getScheme())
                 && port(origin) == port(uri));

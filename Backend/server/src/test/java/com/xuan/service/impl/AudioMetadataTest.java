@@ -56,7 +56,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 检查表单兼容性和音频、曲目、文件引用的共同生命周期。 */
+/** 检查表单校验和音频、曲目、文件引用的共同生命周期。 */
 class AudioMetadataTest {
 
     @TempDir
@@ -72,7 +72,7 @@ class AudioMetadataTest {
                 {"title":"歌","artist":null,"durationSeconds":null,"coverUrl":null,
                 "audioUrl":"https://example.org/a.mp3","lyricUrl":null,"lyricType":null,"sortOrder":0
                 """;
-        assertTrue(json.readValue(form + "}", MusicWriteDTO.class).isComplete());
+        assertFalse(json.readValue(form + ",\"album\":null}", MusicWriteDTO.class).isComplete());
         assertFalse(json.readValue(form + ",\"overrideFields\":[]}", MusicWriteDTO.class).isComplete());
         String prefix = form + ",\"album\":null,\"overrideFields\":";
         assertTrue(json.readValue(prefix + "[]}", MusicWriteDTO.class).isComplete());
@@ -191,6 +191,8 @@ class AudioMetadataTest {
             assertEquals("四季", created.getValue().getAlbum());
             assertEquals(id, created.getValue().getAudioFileId());
             assertEquals(List.of(), created.getValue().getOverrideFields());
+            db.jdbc().update("UPDATE blog_music SET override_fields = NULL WHERE music_id = ?", track);
+            assertEquals(List.of(), music.detail(track).getValue().getOverrideFields());
             assertTrue(tracks.hasPublicFileReference(lyric));
             assertTrue(music.publicItems(new com.xuan.dto.DisplayQueryDTO()).records().stream()
                     .anyMatch(item -> item.getMusicId() == track && "四季".equals(item.getAlbum())));
@@ -203,12 +205,8 @@ class AudioMetadataTest {
             assertEquals(412, assertThrows(BusinessException.class,
                     () -> music.update(track, manual, created.getRevision())).getStatus());
 
-            // 3. 旧表单保留专辑及覆盖标志；恢复默认后重新解析只更换缓存引用。
-            MusicWriteDTO legacy = MusicWriteDTO.builder().title("旧表单").audioUrl(url).sortOrder(1).build();
-            var old = music.update(track, legacy, changed.getRevision());
-            assertEquals("现场", old.getValue().getAlbum());
-            assertEquals(MusicWriteDTO.FIELDS, old.getValue().getOverrideFields());
-            var restored = music.update(track, request, old.getRevision());
+            // 3. 恢复默认后重新解析只更换缓存引用。
+            var restored = music.update(track, request, changed.getRevision());
             assertEquals(created.getRevision(), restored.getRevision());
             var refreshed = service.reparse(id, initial.getRevision());
             assertNotEquals(initial.getRevision(), refreshed.getRevision());

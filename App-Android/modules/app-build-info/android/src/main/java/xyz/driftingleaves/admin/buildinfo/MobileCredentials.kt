@@ -83,7 +83,6 @@ internal object MobileCredentials {
     state = next
     cancelAudio?.invoke()
     cancelAudio = null
-    BrowserAuthorization.clear(context)
     MobileSummary.accountChanged(context)
     return next
   }

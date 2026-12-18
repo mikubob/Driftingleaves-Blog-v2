@@ -32,7 +32,7 @@ app:
     local-root: ${UPLOAD_ROOT:/app/uploads}
     public-origins: ${FILE_PUBLIC_ORIGINS:}
   oss:
-    # 旧音乐接口默认允许音频跳转。CDN 留空时使用短期签名。
+    # 公开音乐接口默认允许音频跳转。CDN 留空时使用短期签名。
     public-audio-redirect: ${OSS_PUBLIC_AUDIO_REDIRECT:true}
     # 公开资源直链，可填 cdn.example.com 或 https://cdn.example.com/，私有回源须限制可读对象。
     cdn-domain: "${OSS_CDN_DOMAIN:}"
@@ -45,7 +45,6 @@ app:
     security-token: ${OSS_SECURITY_TOKEN:}
     key-prefix: ${OSS_KEY_PREFIX:}
   auth:
-    allowed-origins: "${FRONTEND_ORIGINS:}"
     redis-prefix: ${REDIS_KEY_PREFIX:dl:v2:}
     trusted-proxies: ${TRUSTED_PROXIES:}
     providers:

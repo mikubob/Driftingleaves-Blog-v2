@@ -18,23 +18,13 @@ const paths = {
   sun: 'M12 4V2m0 20v-2M4 12H2m20 0h-2M6.3 6.3 4.9 4.9m14.2 14.2-1.4-1.4m0-11.4 1.4-1.4M4.9 19.1l1.4-1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   moon: 'M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z'
 }
-const aliases = {
-  youxiang: 'mail',
-  email: 'mail',
-  jianli: 'document',
-  cv: 'document',
-  boke: 'blog',
-  'bilibili-line': 'bilibili',
-  csdn1: 'code'
-}
 
 /**
- * 解析图标别名，未知名称回退到链接图标。
+ * 按名称查找图标，未知名称回退到链接图标。
  * @returns {import('vue').ComputedRef<string>} SVG 路径
  */
 const iconPath = computed(() => {
-  const key = Object.hasOwn(aliases, props.name) ? aliases[props.name] : props.name
-  return Object.hasOwn(paths, key) ? paths[key] : paths.link
+  return Object.hasOwn(paths, props.name) ? paths[props.name] : paths.link
 })
 </script>
 

@@ -41,7 +41,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OperationLogTypeTest {
 
     private static final String TYPES_PATH = "/admin/operation-logs/types";
-    private static final Set<String> TONES = Set.of("success", "primary", "warning", "danger", "info");
     private final AuthorizationProvider authorization = mock(AuthorizationProvider.class);
     private final JsonMapper json = JsonMapper.builder().build();
     private OperationLogServiceImpl service;
@@ -71,27 +70,27 @@ class OperationLogTypeTest {
         assertTrue(response.path("errors").isEmpty());
         assertEquals(json.readTree("""
                 [
-                  {"code": "create", "label": "新增", "tone": "success"},
-                  {"code": "update", "label": "更新", "tone": "primary"},
-                  {"code": "delete", "label": "删除", "tone": "danger"},
-                  {"code": "status", "label": "更新状态", "tone": "primary"},
-                  {"code": "review", "label": "审核", "tone": "warning"},
-                  {"code": "restore", "label": "恢复", "tone": "success"},
-                  {"code": "purge", "label": "永久删除", "tone": "danger"},
-                  {"code": "block", "label": "封禁", "tone": "warning"},
-                  {"code": "unblock", "label": "解封", "tone": "success"},
-                  {"code": "grant", "label": "授权", "tone": "primary"},
-                  {"code": "reply", "label": "回复", "tone": "primary"},
-                  {"code": "upload", "label": "上传", "tone": "success"},
-                  {"code": "sort-order", "label": "调整排序", "tone": "primary"},
-                  {"code": "revoke-sessions", "label": "撤销会话", "tone": "warning"},
-                  {"code": "batch-status", "label": "批量更新状态", "tone": "primary"},
-                  {"code": "batch-review", "label": "批量审核", "tone": "warning"},
-                  {"code": "batch-restore", "label": "批量恢复", "tone": "success"},
-                  {"code": "batch-delete", "label": "批量删除", "tone": "danger"},
-                  {"code": "batch-purge", "label": "批量永久删除", "tone": "danger"},
-                  {"code": "batch-block", "label": "批量封禁", "tone": "warning"},
-                  {"code": "batch-unblock", "label": "批量解封", "tone": "success"}
+                  {"code": "create", "label": "新增"},
+                  {"code": "update", "label": "更新"},
+                  {"code": "delete", "label": "删除"},
+                  {"code": "status", "label": "更新状态"},
+                  {"code": "review", "label": "审核"},
+                  {"code": "restore", "label": "恢复"},
+                  {"code": "purge", "label": "永久删除"},
+                  {"code": "block", "label": "封禁"},
+                  {"code": "unblock", "label": "解封"},
+                  {"code": "grant", "label": "授权"},
+                  {"code": "reply", "label": "回复"},
+                  {"code": "upload", "label": "上传"},
+                  {"code": "sort-order", "label": "调整排序"},
+                  {"code": "revoke-sessions", "label": "撤销会话"},
+                  {"code": "batch-status", "label": "批量更新状态"},
+                  {"code": "batch-review", "label": "批量审核"},
+                  {"code": "batch-restore", "label": "批量恢复"},
+                  {"code": "batch-delete", "label": "批量删除"},
+                  {"code": "batch-purge", "label": "批量永久删除"},
+                  {"code": "batch-block", "label": "批量封禁"},
+                  {"code": "batch-unblock", "label": "批量解封"}
                 ]
                 """), response.path("data"));
     }
@@ -146,7 +145,6 @@ class OperationLogTypeTest {
             assertTrue(entry.code().matches("[A-Za-z0-9:_-]{1,32}"), entry.code());
             assertTrue(entry.label().codePoints().anyMatch(point -> Character.UnicodeScript.of(point)
                     == Character.UnicodeScript.HAN), entry.code());
-            assertTrue(TONES.contains(entry.tone()), entry.code());
         }
         assertEquals(expected, actual);
     }

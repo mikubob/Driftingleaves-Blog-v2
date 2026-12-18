@@ -78,11 +78,11 @@ adb -s $device shell dumpsys package xyz.driftingleaves.admin.dev | Select-Strin
 ## 开发包
 
 - 显示名为「漂流叶后台（开发）」，Android applicationId 为 `xyz.driftingleaves.admin.dev`，链接 scheme 为 `driftingleaves-admin-dev`。
-- 公开配置的 `extra.environment` 为 `development`。启动 Metro 前用 `EXPO_PUBLIC_API_BASE_URL` 设置站点源地址，例如 `https://api.example.test`。Android 原生层按受控业务入口分别请求 `/api/v1/admin`（共享业务接口）与 `/api/v1/mobile-admin`（保留的 6 条手机专用接口），开发包还允许通过 adb reverse 连接 `http://127.0.0.1:<端口>`。工作台和我的在会话恢复后显示，审核和文章依据本站授权显示。审核从[待审列表](../docs/API_MOBILE_ADMIN.md#mobile-review)进入完整对话，获准账号可审核节点或回复已通过的留言。开发包需要连接支持[共享与手机接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)的后端。
+- 公开配置的 `extra.environment` 为 `development`。启动 Metro 前用 `EXPO_PUBLIC_API_BASE_URL` 设置站点源地址，例如 `https://api.example.test`。Android 原生层按受控业务入口分别请求 `/api/v1/admin`（共享业务接口）与 `/api/v1/mobile-admin`（8 条手机专用接口），开发包还允许通过 adb reverse 连接 `http://127.0.0.1:<端口>`。工作台和我的在会话恢复后显示，审核和文章依据本站授权显示。审核从[待审列表](../docs/API_MOBILE_ADMIN.md#mobile-review)进入完整对话，获准账号可审核节点或回复已通过的留言。开发包需要连接支持[共享与手机接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)的后端。
 - Android 使用 Keystore 加密本机凭据。本人、能力和菜单在每次启动时向服务器校验，短时断网可重试。验证码答案、账号密码及手机令牌不写入 JS 持久状态。
 - Android 宿主由 Expo Prebuild 生成。本地模块的 Manifest、布局和资源在 Gradle 构建时合并到宿主。正式包名、签名和发布环境的 HTTPS 检查随分发任务确认。
 
-「文章」支持状态筛选、搜索、草稿、插图、封面和发布。保存草稿后可用 Android 系统文件选择器选图，正文或封面的文件引用随文章保存。发布失败时可在同一草稿重试，编辑冲突时可核对服务器最新内容后确认合并。开发包需要连接支持[手机文章接口](../docs/API_MOBILE_ADMIN.md#mobile-articles)的后端。
+「文章」支持状态筛选、搜索、草稿、插图、封面和发布。保存草稿后可用 Android 系统文件选择器选图，正文或封面的文件引用随文章保存。发布失败时可在同一草稿重试，编辑冲突时可核对服务器最新内容后确认合并。开发包需要连接支持[手机文章接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)的后端。
 
 正文工具作用于当前选区，列表、标题和引用作用于整行。撤销与重做用于本轮工具操作，继续键入后开始新的一轮。切换到预览会渲染当前输入，返回编辑保留光标和滚动位置。文章详情的只读预览也使用同一套渲染，展示已保存的完整正文。预览排版保存在设备上。
 

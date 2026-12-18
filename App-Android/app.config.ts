@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import appJson from './app.json';
 
-/** 按构建变体（开发/内部/正式）生成 Expo Android 应用配置、App Links 与测试证书注入规则。 */
+/** 按开发、内部或正式版本生成 Expo Android 配置和测试证书注入规则。 */
 export default function configureApp({ config }: ConfigContext) {
   // 1. 解析构建变体与站点地址，内部包和正式包强制使用 HTTPS。
   const variant = process.env.DL_ANDROID_VARIANT?.trim() || 'development';
@@ -15,7 +15,6 @@ export default function configureApp({ config }: ConfigContext) {
   const release = variant === 'release';
   const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || undefined;
   const fixtureCertificate = process.env.DL_ANDROID_FIXTURE_CERT;
-  const site = apiBaseUrl ? new URL(apiBaseUrl) : undefined;
   if ((internal || release) && (!apiBaseUrl || new URL(apiBaseUrl).protocol !== 'https:')) {
     throw new Error(`${release ? '正式包' : '内部包'}需要 HTTPS 站点地址`);
   }
@@ -33,12 +32,6 @@ export default function configureApp({ config }: ConfigContext) {
     android: {
       ...config.android,
       adaptiveIcon: { ...config.android?.adaptiveIcon, backgroundColor: splashBackgroundColor },
-      intentFilters: site?.protocol === 'https:' ? [{
-        action: 'VIEW' as const,
-        autoVerify: true,
-        data: [{ scheme: 'https', host: site.hostname, path: '/mobile/complete' }],
-        category: ['BROWSABLE', 'DEFAULT'],
-      }] : config.android?.intentFilters,
     },
     extra: {
       ...config.extra,

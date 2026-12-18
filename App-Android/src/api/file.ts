@@ -2,7 +2,20 @@ import { apiBaseUrl, nativeSession, observeUpload, parseReply, SessionError } fr
 
 export const audioUploadHint = '音频支持 MP3、WAV、OGG、FLAC、M4A、AAC、Opus，最大 128 MB';
 
+export type AudioMetadata = {
+  audioFileId: string;
+  parseStatus: 'READY' | 'PARTIAL' | 'EMPTY' | 'UNSUPPORTED' | 'FAILED' | null;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  durationSeconds: number | null;
+  coverUrl: string | null;
+  lyricUrl: string | null;
+  lyricType: 'lrc' | 'json' | 'txt' | null;
+};
+
 export type FileItem = {
+  audioMetadata?: AudioMetadata | null;
   fileId: string;
   uploaderId: string;
   originalName: string;
@@ -13,8 +26,7 @@ export type FileItem = {
   createTime?: string;
   previewUrl?: string | null;
   publicImage: boolean;
-  usage: string | null;
-  usages: string[];
+  usage: string;
 };
 
 export type FilePage = {
@@ -52,11 +64,48 @@ function isValidId(value: unknown): value is string {
   return typeof value === 'string' && ID_PATTERN.test(value);
 }
 
+/** 核对音频来源与可回填的字段，避免把其他文件的标签写进表单。 */
+function isAudioMetadata(data: AudioMetadata | null | undefined, fileId: string): data is AudioMetadata {
+  return !!data && data.audioFileId === fileId &&
+    [null, 'READY', 'PARTIAL', 'EMPTY', 'UNSUPPORTED', 'FAILED'].includes(data.parseStatus) &&
+    [data.title, data.artist, data.album, data.coverUrl, data.lyricUrl].every(
+      (value) => value === null || typeof value === 'string',
+    ) &&
+    (data.durationSeconds === null || Number.isInteger(data.durationSeconds)) &&
+    (data.lyricUrl === null ? data.lyricType === null : ['lrc', 'json', 'txt'].includes(data.lyricType ?? ''));
+}
+
+/** 查询缓存，重新解析时携带上次读取的版本。 */
+async function requestMetadata(generation: string, fileId: string, revision?: string) {
+  if (!isValidId(fileId) || (revision !== undefined && !revision.trim())) {
+    throw new SessionError('VALIDATION_ERROR');
+  }
+  const path = `/files/${fileId}/audio-metadata`;
+  const raw = await nativeSession().adminRequest(
+    apiBaseUrl, generation, revision ? 'POST' : 'GET', revision ? path + '/reparse' : path, null, revision ?? null,
+  );
+  const result = parseReply<AudioMetadata>(raw);
+  if (!result.revision || !isAudioMetadata(result.data, fileId)) {
+    throw new SessionError('INVALID_RESPONSE');
+  }
+  return { data: result.data, revision: result.revision };
+}
+
+export function readAudioMetadata(generation: string, fileId: string) {
+  return requestMetadata(generation, fileId);
+}
+
+export async function reparseAudioMetadata(generation: string, fileId: string, revision?: string) {
+  const current = revision ?? (await readAudioMetadata(generation, fileId)).revision;
+  return requestMetadata(generation, fileId, current);
+}
+
 function isValidFile(value: unknown): value is FileItem {
   if (!value || typeof value !== 'object') return false;
   const row = value as Partial<FileItem>;
   return (
     isValidId(row.fileId) &&
+    (row.audioMetadata == null || isAudioMetadata(row.audioMetadata, row.fileId)) &&
     typeof row.originalName === 'string' &&
     typeof row.mimeType === 'string' &&
     typeof row.sizeBytes === 'string'

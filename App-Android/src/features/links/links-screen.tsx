@@ -45,8 +45,8 @@ import { canBrowseLinks, hasPermission, useSession } from '@/session/session';
 
 const statusLabels: Record<LinkStatus, string> = { 0: '待审核', 1: '展示中', 2: '已驳回/下架' };
 const statusTones: Record<LinkStatus, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'danger' };
-const sourceLabels: Record<LinkSource, string> = { APPLICATION: '用户申请', ADMIN: '后台创建', UNKNOWN: '历史数据' };
-const sourceTones: Record<LinkSource, BadgeTone> = { APPLICATION: 'blue', ADMIN: 'teal', UNKNOWN: 'bronze' };
+const sourceLabels: Record<LinkSource, string> = { APPLICATION: '用户申请', ADMIN: '后台创建' };
+const sourceTones: Record<LinkSource, BadgeTone> = { APPLICATION: 'blue', ADMIN: 'teal' };
 
 /** 友链管理页面，提供搜索筛选、详情查看、新建编辑、状态审核、排序及批量删除功能。 */
 export default function LinksScreen() {
@@ -708,7 +708,6 @@ export default function LinksScreen() {
               { label: '全部', value: null },
               { label: '用户申请', value: 'APPLICATION' },
               { label: '后台创建', value: 'ADMIN' },
-              { label: '历史数据', value: 'UNKNOWN' },
             ]}
           />
           <View style={styles.fieldGroup}>

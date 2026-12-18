@@ -50,11 +50,10 @@ function formatRegion(item: VisitorItem) {
   return [item.country, item.province, item.city].filter(Boolean).join(' / ') || '未知地域';
 }
 
-/** 区分已封禁的 IP、限制采集的访客和正常记录。 */
+/** 显示当前 IP 封禁状态。 */
 function visitorBlockBadge(item: VisitorItem, blocked = isVisitorBlocked(item)) {
   if (!blocked) return { label: '正常', tone: 'success' } as const;
-  if (item.blockedIpAddress) return { label: 'IP 已封禁', tone: 'danger' } as const;
-  return { label: '限制采集', tone: 'pending' } as const;
+  return { label: 'IP 已封禁', tone: 'danger' } as const;
 }
 
 /** 访客管理页面，支持按封禁状态与地域筛选、查看详情、封禁解封 IP 及删除统计记录。 */
@@ -676,11 +675,7 @@ export default function VisitorsScreen() {
                       label="解除封禁"
                       onPress={() => {
                         const targetIp = detailData.visitor.blockedIpAddress;
-                        setUnblockHint(
-                          targetIp
-                            ? `解除本条记录对 ${targetIp} 的封禁？同 IP 的其他封禁记录仍然有效。`
-                            : '解除该访客统计标识的采集限制？',
-                        );
+                        setUnblockHint(`解除本条记录对 ${targetIp} 的封禁？同 IP 的其他封禁记录仍然有效。`);
                         setConfirmUnblockIds([detailData.visitor.visitorId]);
                       }}
                       disabled={busy}

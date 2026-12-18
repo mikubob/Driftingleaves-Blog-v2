@@ -1,13 +1,19 @@
+import type { AudioMetadata } from '@/api/file';
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type MusicStatus = 0 | 1;
 export type LyricType = 'lrc' | 'json' | 'txt';
 
+const overrideNames = ['TITLE', 'ARTIST', 'ALBUM', 'DURATION', 'COVER', 'LYRIC'] as const;
+export type MusicOverride = (typeof overrideNames)[number];
+
 export type MusicItem = {
   musicId: string;
   title: string;
   artist: string | null;
+  album: string | null;
+  overrideFields: MusicOverride[];
   durationSeconds: number | string | null;
   coverUrl: string | null;
   audioUrl: string;
@@ -30,6 +36,8 @@ export type MusicPage = {
 export type MusicWritePayload = {
   title: string;
   artist: string | null;
+  album: string | null;
+  overrideFields: MusicOverride[];
   durationSeconds: number | null;
   coverUrl: string | null;
   audioUrl: string;
@@ -57,6 +65,9 @@ function isValidMusic(value: unknown): value is MusicItem {
   return (
     isValidId(row.musicId) &&
     typeof row.title === 'string' &&
+    (row.album === null || typeof row.album === 'string') &&
+    Array.isArray(row.overrideFields) &&
+    row.overrideFields.every((field) => overrideNames.includes(field)) &&
     typeof row.audioUrl === 'string' &&
     typeof row.sortOrder === 'number' &&
     (row.status === 0 || row.status === 1)
@@ -116,7 +127,66 @@ export async function readMusicDetail(
   return { music: data, revision };
 }
 
-/** 创建背景音乐（提交完整 8 个资料字段及初始状态）。 */
+/** 输入时保留原文，提交时再处理空值和数字。 */
+export function musicDraft(music?: MusicItem) {
+  return {
+    title: music?.title ?? '',
+    artist: music?.artist ?? '',
+    album: music?.album ?? '',
+    duration: String(music?.durationSeconds ?? ''),
+    cover: music?.coverUrl ?? '',
+    lyric: music?.lyricUrl ?? '',
+    lyricType: music?.lyricType ?? null,
+    overrideFields: music?.overrideFields ?? [],
+  };
+}
+
+type MusicDraft = ReturnType<typeof musicDraft>;
+
+/** 手动清空也算覆盖，歌词和格式一起处理。 */
+export function editMusicField(draft: MusicDraft, field: MusicOverride, patch: Partial<MusicDraft>) {
+  const overrideFields = overrideNames.filter((name) => name === field || draft.overrideFields.includes(name));
+  return { ...draft, ...patch, overrideFields };
+}
+
+/** 换音频或刷新缓存时只更新自动项，恢复时先移除指定覆盖项。 */
+export function applyAudioDefaults(
+  draft: MusicDraft,
+  metadata: AudioMetadata | null,
+  reset?: MusicOverride | 'ALL',
+): MusicDraft {
+  const overrideFields = draft.overrideFields.filter((name) => reset !== 'ALL' && name !== reset);
+  const data = metadata?.parseStatus === 'READY' || metadata?.parseStatus === 'PARTIAL' ? metadata : null;
+  return {
+    overrideFields,
+    title: overrideFields.includes('TITLE') ? draft.title : data?.title ?? '',
+    artist: overrideFields.includes('ARTIST') ? draft.artist : data?.artist ?? '',
+    album: overrideFields.includes('ALBUM') ? draft.album : data?.album ?? '',
+    duration: overrideFields.includes('DURATION') ? draft.duration : String(data?.durationSeconds ?? ''),
+    cover: overrideFields.includes('COVER') ? draft.cover : data?.coverUrl ?? '',
+    lyric: overrideFields.includes('LYRIC') ? draft.lyric : data?.lyricUrl ?? '',
+    lyricType: overrideFields.includes('LYRIC') ? draft.lyricType : data?.lyricType ?? null,
+  };
+}
+
+/** 保留显式清空的覆盖项，空歌词不提交格式。 */
+export function musicPayload(draft: MusicDraft, audioUrl: string, sortOrder: number): MusicWritePayload {
+  const lyricUrl = draft.lyric.trim() || null;
+  return {
+    title: draft.title.trim(),
+    artist: draft.artist.trim() || null,
+    album: draft.album.trim() || null,
+    durationSeconds: draft.duration.trim() ? Number(draft.duration) : null,
+    coverUrl: draft.cover.trim() || null,
+    audioUrl: audioUrl.trim(),
+    lyricUrl,
+    lyricType: lyricUrl ? draft.lyricType ?? 'lrc' : null,
+    sortOrder,
+    overrideFields: draft.overrideFields,
+  };
+}
+
+/** 创建背景音乐（提交完整资料及初始状态）。 */
 export async function createMusic(
   generation: string,
   payload: MusicCreatePayload,
@@ -124,6 +194,8 @@ export async function createMusic(
   const body = JSON.stringify({
     title: payload.title,
     artist: payload.artist,
+    album: payload.album,
+    overrideFields: payload.overrideFields,
     durationSeconds: payload.durationSeconds,
     coverUrl: payload.coverUrl,
     audioUrl: payload.audioUrl,
@@ -156,6 +228,8 @@ export async function updateMusic(
   const body = JSON.stringify({
     title: payload.title,
     artist: payload.artist,
+    album: payload.album,
+    overrideFields: payload.overrideFields,
     durationSeconds: payload.durationSeconds,
     coverUrl: payload.coverUrl,
     audioUrl: payload.audioUrl,

@@ -7,6 +7,9 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 
 import {
   audioUploadHint,
+  type AudioMetadata,
+  readAudioMetadata,
+  reparseAudioMetadata,
   audioErrorText,
   playAdminFileAudio,
   pickAdminFile,
@@ -21,6 +24,11 @@ import {
   createMusic,
   extractMusicFileId,
   musicFilePath,
+  musicPayload,
+  applyAudioDefaults,
+  editMusicField,
+  musicDraft,
+  type MusicOverride,
   prepareMusicBatchItems,
   readMusicDetail,
   readMusicList,
@@ -72,8 +80,8 @@ export default function MusicScreen() {
   const canCreate = !!account && hasAllScope(account, 'blog:music:create');
   const canUpdate = !!account && hasAllScope(account, 'blog:music:update');
   const canDelete = !!account && hasAllScope(account, 'blog:music:delete');
-  const canUpload =
-    !!account && hasPermission(account, 'blog:file:upload') && hasPermission(account, 'blog:file:query');
+  const canQueryFiles = !!account && hasPermission(account, 'blog:file:query');
+  const canUpload = canQueryFiles && hasPermission(account, 'blog:file:upload');
 
   const [search, setSearch] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -106,16 +114,20 @@ export default function MusicScreen() {
   const [detailData, setDetailData] = useState<{ music: MusicItem; revision: string } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
-  const [editId, setEditId] = useState<string | null>(null);
+  const [original, setOriginal] = useState<MusicItem | null>(null);
+  const editId = original?.musicId;
   const [editRevision, setEditRevision] = useState<string | null>(null);
-  const [editInitialStatus, setEditInitialStatus] = useState<MusicStatus>(1);
-  const [titleInput, setTitleInput] = useState('');
-  const [artistInput, setArtistInput] = useState('');
-  const [durationInput, setDurationInput] = useState('');
-  const [coverInput, setCoverInput] = useState('');
+  const [draft, setDraft] = useState(() => musicDraft());
   const [audioInput, setAudioInput] = useState('');
-  const [lyricInput, setLyricInput] = useState('');
-  const [lyricTypeInput, setLyricTypeInput] = useState<LyricType | null>(null);
+  const [metadata, setMetadata] = useState<AudioMetadata | null>(null);
+  const [metadataRevision, setMetadataRevision] = useState<string>();
+  const [metadataBusy, setMetadataBusy] = useState(false);
+  const [metadataError, setMetadataError] = useState('');
+  const [filenameTitle, setFilenameTitle] = useState('');
+  const metadataRequest = useRef(0);
+  const audioFileId = extractMusicFileId(audioInput);
+  const titleFallback = draft.overrideFields.includes('TITLE') ? '' : filenameTitle;
+  const metadataStatus = metadata?.parseStatus ? parseLabels[metadata.parseStatus] : '暂无解析记录';
   const [sortInput, setSortInput] = useState('0');
   const [statusInput, setStatusInput] = useState<MusicStatus>(1);
   const [uploadingField, setUploadingField] = useState<'audio' | 'lyric' | 'cover' | null>(null);
@@ -125,7 +137,7 @@ export default function MusicScreen() {
   const [saving, setSaving] = useState(false);
   const restoreCoverSession = useCallback(() => { void restore(); }, [restore]);
   const cover = useCoverPreview({
-    value: editorMode && generation ? coverInput : undefined,
+    value: editorMode && generation ? draft.cover : undefined,
     kind: 'music',
     generation: generation ?? '',
     onSessionError: restoreCoverSession,
@@ -343,21 +355,82 @@ export default function MusicScreen() {
     [generation, restore],
   );
 
+  function editField(field: MusicOverride, patch: Partial<typeof draft>) {
+    setDraft((current) => editMusicField(current, field, patch));
+  }
+
+  /** 换音频时清掉旧的自动值，打开详情时先保留已保存的内容。 */
+  function changeAudio(url: string, opening = false, embedded?: AudioMetadata | null, filename = '') {
+    metadataRequest.current += 1;
+    setAudioInput(url);
+    setFilenameTitle(filename.replace(/\.[^.]+$/, ''));
+    setMetadata(embedded ?? null);
+    setMetadataRevision(undefined);
+    setMetadataError('');
+    setMetadataBusy(false);
+    if (!opening) {
+      setDraft((current) => applyAudioDefaults(current, embedded ?? null));
+    }
+    const id = extractMusicFileId(url);
+    if (id && canQueryFiles) {
+      void loadMetadata(id);
+    }
+  }
+
+  /** 只接收当前音频的结果，等待期间手填的值也要保留。 */
+  async function loadMetadata(id: string, revision?: string) {
+    if (!generation || !canQueryFiles || (revision && !canUpload)) return;
+    const request = ++metadataRequest.current;
+    setMetadataBusy(true);
+    setMetadataError('');
+    try {
+      const result = revision
+        ? await reparseAudioMetadata(generation, id, revision)
+        : await readAudioMetadata(generation, id);
+      if (request !== metadataRequest.current) return;
+      setMetadata(result.data);
+      setMetadataRevision(result.revision);
+      setDraft((current) => applyAudioDefaults(current, result.data));
+    } catch (error) {
+      if (request !== metadataRequest.current) return;
+      if (isSessionEnded(error)) {
+        void restore();
+        return;
+      }
+      setMetadataRevision(undefined);
+      setMetadataError(error instanceof SessionError && error.status === 412
+        ? '标签已更新，请重新读取'
+        : sessionErrorText(error, '读取音频标签失败'));
+    } finally {
+      if (request === metadataRequest.current) setMetadataBusy(false);
+    }
+  }
+
+  function resetButton(field: MusicOverride | 'ALL', label: string) {
+    if (!metadata || !draft.overrideFields.length) return null;
+    if (field !== 'ALL' && !draft.overrideFields.includes(field)) return null;
+    return (
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={label + '恢复默认'}
+        disabled={saving || !!uploadingField || metadataBusy}
+        onPress={() => setDraft((current) => applyAudioDefaults(current, metadata, field))}>
+        <ThemedText type="caption" themeColor="textSecondary">
+          {field === 'ALL' ? '全部恢复默认' : '恢复默认'}
+        </ThemedText>
+      </PressableScale>
+    );
+  }
+
   /** 打开新建曲目表单并初始化默认字段。 */
   function openCreate() {
     setEditorMode('create');
-    setEditId(null);
+    setOriginal(null);
     setEditRevision(null);
-    setTitleInput('');
-    setArtistInput('');
-    setDurationInput('');
-    setCoverInput('');
-    setAudioInput('');
-    setLyricInput('');
-    setLyricTypeInput(null);
+    setDraft(musicDraft());
+    changeAudio('');
     setSortInput('0');
     setStatusInput(1);
-    setEditInitialStatus(1);
     setFormError('');
     setFormConflict(false);
   }
@@ -367,18 +440,12 @@ export default function MusicScreen() {
     stopAudition();
     setDetailId(null);
     setEditorMode('edit');
-    setEditId(music.musicId);
+    setOriginal(music);
     setEditRevision(revision);
-    setTitleInput(music.title);
-    setArtistInput(music.artist ?? '');
-    setDurationInput(music.durationSeconds != null ? String(music.durationSeconds) : '');
-    setCoverInput(music.coverUrl ?? '');
-    setAudioInput(music.audioUrl);
-    setLyricInput(music.lyricUrl ?? '');
-    setLyricTypeInput(music.lyricType);
+    setDraft(musicDraft(music));
+    changeAudio(music.audioUrl, true);
     setSortInput(String(music.sortOrder));
     setStatusInput(music.status);
-    setEditInitialStatus(music.status);
     setFormError('');
     setFormConflict(false);
   }
@@ -394,7 +461,7 @@ export default function MusicScreen() {
       const publicUrl = await trackUpload(picked.name, (onProgress) =>
         uploadDisplayImage(generation, picked.uri, 'MUSIC_COVER', onProgress),
       );
-      setCoverInput(publicUrl);
+      editField('COVER', { cover: publicUrl });
       setNotice({ text: '封面已上传并回填表单，保存曲目后生效', tone: 'success' });
     } catch (failure) {
       if (isSessionEnded(failure)) void restore();
@@ -416,17 +483,16 @@ export default function MusicScreen() {
         const uploaded = await trackUpload(picked.name, (onProgress) =>
           uploadAttachmentFile(generation, picked.uri, 'SONG', onProgress),
         );
-        setAudioInput(musicFilePath(uploaded.fileId));
-        if (!titleInput.trim()) {
-          setTitleInput(uploaded.originalName.replace(/\.[^.]+$/, ''));
-        }
+        changeAudio(musicFilePath(uploaded.fileId), false, uploaded.audioMetadata, uploaded.originalName);
         setNotice({ text: '音频已上传并回填表单，保存曲目后才会建立引用', tone: 'success' });
       } else {
         const uploaded = await trackUpload(picked.name, (onProgress) =>
           uploadAttachmentFile(generation, picked.uri, 'LYRIC', onProgress),
         );
-        setLyricInput(musicFilePath(uploaded.fileId));
-        setLyricTypeInput(inferLyricType(uploaded.originalName));
+        editField('LYRIC', {
+          lyric: musicFilePath(uploaded.fileId),
+          lyricType: inferLyricType(uploaded.originalName),
+        });
         setNotice({ text: '歌词已上传并回填表单，保存曲目后才会建立引用', tone: 'success' });
       }
     } catch (failure) {
@@ -444,7 +510,7 @@ export default function MusicScreen() {
     try {
       const latest = await readMusicDetail(generation, editId);
       setEditRevision(latest.revision);
-      setEditInitialStatus(latest.music.status);
+      setOriginal(latest.music);
       setFormConflict(false);
       setFormError('');
       setNotice({ text: `已读取最新曲目（${latest.music.title}），请核对后重新保存`, tone: 'warning' });
@@ -460,15 +526,12 @@ export default function MusicScreen() {
   async function submitForm() {
     if (!generation || !editorMode) return;
     // 1. 整理并校验曲目标题、音频地址、时长与排序权重。
-    const title = titleInput.trim();
-    const artist = artistInput.trim() || null;
-    const durationRaw = durationInput.trim();
-    const durationSeconds = durationRaw ? Number(durationRaw) : null;
-    const coverUrl = coverInput.trim() || null;
-    const audioUrl = audioInput.trim();
-    const lyricUrl = lyricInput.trim() || null;
-    const lyricType = lyricUrl ? (lyricTypeInput ?? 'lrc') : null;
-    const sortOrder = Number(sortInput.trim() || '0');
+    if (metadataBusy) return;
+    const form = !draft.title && titleFallback
+      ? editMusicField(draft, 'TITLE', { title: titleFallback })
+      : draft;
+    const payload = musicPayload(form, audioInput, Number(sortInput.trim() || '0'));
+    const { title, durationSeconds, audioUrl, sortOrder } = payload;
 
     if (!title || title.length > 200) {
       setFormError('请输入 1～200 字的曲目标题');
@@ -496,35 +559,16 @@ export default function MusicScreen() {
     setFormConflict(false);
     try {
       if (editorMode === 'create') {
-        await createMusic(generation, {
-          title,
-          artist,
-          durationSeconds,
-          coverUrl,
-          audioUrl,
-          lyricUrl,
-          lyricType,
-          sortOrder,
-          status: statusInput,
-        });
+        await createMusic(generation, { ...payload, status: statusInput });
         stopAudition();
         setEditorMode(null);
         setNotice({ text: '已添加曲目并建立文件引用', tone: 'success' });
       } else if (editId && editRevision) {
-        const updated = await updateMusic(generation, editId, editRevision, {
-          title,
-          artist,
-          durationSeconds,
-          coverUrl,
-          audioUrl,
-          lyricUrl,
-          lyricType,
-          sortOrder,
-        });
+        const updated = await updateMusic(generation, editId, editRevision, payload);
         setEditRevision(updated.revision);
-        if (statusInput !== editInitialStatus) {
+        setOriginal(updated.music);
+        if (statusInput !== original.status) {
           await batchUpdateMusicStatus(generation, [{ id: editId, revision: updated.revision }], statusInput);
-          setEditInitialStatus(statusInput);
         }
         stopAudition();
         setEditorMode(null);
@@ -773,7 +817,7 @@ export default function MusicScreen() {
               </View>
               <ThemedText style={styles.itemTitle}>{row.title}</ThemedText>
               <ThemedText type="caption" themeColor="textMuted">
-                {row.artist || '未知歌手'} · 排序 {row.sortOrder}
+                {row.artist || '未知歌手'}{row.album ? ` · ${row.album}` : ''} · 排序 {row.sortOrder}
                 {row.durationSeconds != null ? ` · ${row.durationSeconds}s` : ''}
               </ThemedText>
             </PressableScale>
@@ -825,6 +869,7 @@ export default function MusicScreen() {
             <View style={styles.detailStack}>
               <DetailCard>
                 <DetailRow label="曲目名称" value={detailData.music.title} />
+                {!!detailData.music.album && <DetailRow label="专辑" value={detailData.music.album} />}
                 <DetailRow label="歌手" value={detailData.music.artist || '未知'} />
                 <DetailRow label="展示状态">
                   <AdminBadge
@@ -901,10 +946,11 @@ export default function MusicScreen() {
                 placeholder="例如：晴天"
                 placeholderTextColor={colors.textMuted}
                 maxLength={200}
-                value={titleInput}
-                onChangeText={setTitleInput}
+                value={draft.title || titleFallback}
+                onChangeText={(text) => editField('TITLE', { title: text })}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {resetButton('TITLE', '标题')}
             </View>
             <View style={styles.fieldGroup}>
               <ThemedText type="smallBold" themeColor="textSecondary">
@@ -915,10 +961,26 @@ export default function MusicScreen() {
                 placeholder="例如：歌手名"
                 placeholderTextColor={colors.textMuted}
                 maxLength={200}
-                value={artistInput}
-                onChangeText={setArtistInput}
+                value={draft.artist}
+                onChangeText={(text) => editField('ARTIST', { artist: text })}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {resetButton('ARTIST', '歌手')}
+            </View>
+            <View style={styles.fieldGroup}>
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                专辑（可选）
+              </ThemedText>
+              <TextInput
+                accessibilityLabel="专辑"
+                placeholder="例如：专辑名"
+                placeholderTextColor={colors.textMuted}
+                maxLength={200}
+                value={draft.album}
+                onChangeText={(text) => editField('ALBUM', { album: text })}
+                style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
+              />
+              {resetButton('ALBUM', '专辑')}
             </View>
             <View style={styles.fieldGroup}>
               <View style={styles.rowBetween}>
@@ -956,9 +1018,27 @@ export default function MusicScreen() {
                 autoCapitalize="none"
                 maxLength={2048}
                 value={audioInput}
-                onChangeText={setAudioInput}
+                onChangeText={(url) => changeAudio(url)}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {audioFileId && canQueryFiles && (
+                <View style={styles.fieldGroup}>
+                  <ThemedText type="caption" themeColor="textSecondary">
+                    {metadataBusy ? '正在读取音频标签…' : metadataError || metadataStatus}
+                  </ThemedText>
+                  <View style={styles.inlineLinks}>
+                    {(!metadataRevision || canUpload) && !metadataBusy && (
+                      <PressableScale
+                        accessibilityRole="button"
+                        disabled={saving || !!uploadingField}
+                        onPress={() => void loadMetadata(audioFileId, metadataRevision)}>
+                        <ThemedText type="caption">{metadataRevision ? '重新解析' : '重新读取'}</ThemedText>
+                      </PressableScale>
+                    )}
+                    {resetButton('ALL', '全部')}
+                  </View>
+                </View>
+              )}
               {canUpload && <ThemedText type="caption" themeColor="textSecondary">{audioUploadHint}</ThemedText>}
               {uploadingField === 'audio' && <FileUploadProgress progress={progress} />}
             </View>
@@ -985,21 +1065,20 @@ export default function MusicScreen() {
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 maxLength={2048}
-                value={lyricInput}
+                value={draft.lyric}
                 onChangeText={(text) => {
-                  setLyricInput(text);
-                  if (!text.trim()) setLyricTypeInput(null);
-                  else if (!lyricTypeInput) setLyricTypeInput('lrc');
+                  editField('LYRIC', { lyric: text, lyricType: text.trim() ? draft.lyricType ?? 'lrc' : null });
                 }}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {resetButton('LYRIC', '歌词')}
               {uploadingField === 'lyric' && <FileUploadProgress progress={progress} />}
             </View>
-            {!!lyricInput.trim() && (
+            {!!draft.lyric.trim() && (
               <FilterOptionGroup
                 label="歌词格式"
-                value={lyricTypeInput ?? 'lrc'}
-                onChange={setLyricTypeInput}
+                value={draft.lyricType ?? 'lrc'}
+                onChange={(lyricType: LyricType) => editField('LYRIC', { lyricType })}
                 options={[
                   { label: 'LRC', value: 'lrc' },
                   { label: 'JSON', value: 'json' },
@@ -1025,10 +1104,11 @@ export default function MusicScreen() {
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 maxLength={2048}
-                value={coverInput}
-                onChangeText={setCoverInput}
+                value={draft.cover}
+                onChangeText={(text) => editField('COVER', { cover: text })}
                 style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
               />
+              {resetButton('COVER', '封面')}
               {uploadingField === 'cover' && <FileUploadProgress progress={progress} />}
             </View>
             <View style={styles.rowPair}>
@@ -1041,10 +1121,11 @@ export default function MusicScreen() {
                   placeholder="整数秒"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="number-pad"
-                  value={durationInput}
-                  onChangeText={setDurationInput}
+                  value={draft.duration}
+                  onChangeText={(text) => editField('DURATION', { duration: text })}
                   style={[styles.input, { color: colors.text, borderColor: colors.inputBorder, backgroundColor: colors.background }]}
                 />
+                {resetButton('DURATION', '时长')}
               </View>
               <View style={[styles.fieldGroup, styles.halfField]}>
                 <ThemedText type="smallBold" themeColor="textSecondary">
@@ -1087,7 +1168,7 @@ export default function MusicScreen() {
               <ActionButton
                 label="保存曲目"
                 loading={saving}
-                disabled={saving || !!uploadingField}
+                disabled={saving || !!uploadingField || metadataBusy}
                 onPress={() => void submitForm()}
                 style={styles.sheetBtn}
               />
@@ -1131,6 +1212,14 @@ export default function MusicScreen() {
     </>
   );
 }
+
+const parseLabels = {
+  READY: '音频标签已解析',
+  PARTIAL: '部分标签未能读取',
+  EMPTY: '未找到音频标签',
+  UNSUPPORTED: '暂不支持此音频格式',
+  FAILED: '音频标签解析失败',
+};
 
 const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' } as const;
 

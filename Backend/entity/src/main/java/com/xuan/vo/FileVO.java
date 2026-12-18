@@ -9,7 +9,6 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigInteger;
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 返回后台文件资料，存储文件名只取文件名，不返回目录或 Bucket。
@@ -55,7 +54,4 @@ public class FileVO implements Serializable {
 
     // 使用说明
     private String usage;
-
-    // 引用位置列表
-    private List<String> usages;
 }

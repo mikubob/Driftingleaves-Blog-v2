@@ -1,6 +1,9 @@
 package com.xuan.config;
 
+import com.xuan.dto.CommentAdminQueryDTO;
+import com.xuan.dto.LinkQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
+import com.xuan.dto.MessageAdminQueryDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.dto.PasswordSetDTO;
 import com.xuan.handle.GlobalExceptionHandler;
@@ -35,6 +38,23 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ValidationConfigTest {
+
+    /** 检查后台根节点筛选及友链来源，只允许当前支持的值。 */
+    @Test
+    void validatesDiscussionAndLinkFilters() {
+        try (var context = new AnnotationConfigApplicationContext(ValidationConfig.class,
+                ValidationAutoConfiguration.class)) {
+            Validator validator = context.getBean(Validator.class);
+            for (Class<?> type : List.of(CommentAdminQueryDTO.class, MessageAdminQueryDTO.class)) {
+                assertEquals(0, validator.validateValue(type, "parentId", null).size());
+                assertEquals(0, validator.validateValue(type, "parentId", "0").size());
+                assertEquals(1, validator.validateValue(type, "parentId", "12").size());
+            }
+            assertEquals(0, validator.validateValue(LinkQueryDTO.class, "source", "APPLICATION").size());
+            assertEquals(0, validator.validateValue(LinkQueryDTO.class, "source", "ADMIN").size());
+            assertEquals(1, validator.validateValue(LinkQueryDTO.class, "source", "UNKNOWN").size());
+        }
+    }
 
     /** 校验 Boot 自动装配的校验器，覆盖默认提示、插值和其他约束的回退。 */
     @Test

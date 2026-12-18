@@ -37,7 +37,6 @@ export default function AccountSettingsScreen() {
 
 /** 账号设置主体：切换本人资料、密码与第三方绑定三个分区。 */
 function AccountSettings({ account }: { account: Account }) {
-  const { browserBindingVersion } = useSession();
   const [section, setSection] = useState<'profile' | 'password' | 'bindings'>('profile');
   const [toast, setToast] = useState<{ text: string; tone: ToastTone }>();
 
@@ -67,7 +66,7 @@ function AccountSettings({ account }: { account: Account }) {
         />
         {section === 'profile' && <Profile key={account.revision} account={account} onToast={showToast} />}
         {section === 'password' && <Password account={account} onToast={showToast} />}
-        {section === 'bindings' && <Bindings key={browserBindingVersion} generation={account.generation} onToast={showToast} />}
+        {section === 'bindings' && <Bindings generation={account.generation} onToast={showToast} />}
       </AdminScreen>
       <ToastPill message={toast?.text} tone={toast?.tone} />
     </>

@@ -120,7 +120,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             throw invalid();
         }
 
-        // 3. 锁住访客记录后复核会话，清理过期封禁。入口已按 IP 检查新封禁，这里还要检查旧记录。
+        // 3. 锁住访客记录后复核会话，清理过期封禁。入口已按 IP 检查封禁。
         LocalDateTime at = now();
         visitorMapper.ensure(request.getFingerprint(), at);
         BlogVisitor visitor = visitorMapper.lockFingerprint(request.getFingerprint());
@@ -132,10 +132,6 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             visitor.setBlockedUntil(null);
             visitor.setBlockedIpAddress(null);
             visitorMapper.restriction(visitor);
-        } else if (visitor.getBlockedIpAddress() == null
-                && Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
-                && (visitor.getBlockedUntil() == null || visitor.getBlockedUntil().isAfter(at))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), "VISITOR_BLOCKED", TrafficMessages.VISITOR_TRACKING_BLOCKED);
         }
 
         // 4. 更新访客最近一次访问的地区和设备信息。

@@ -38,7 +38,7 @@ pnpm preview
 - 文章正式地址为 `/articles/:slug`，与后端 RSS、站点地图和统计一致。搜索入口为 `/?search=`。
 - 文章、分类、标签、作者、归档、友链和回复均使用 V2 分页。字典和播放列表继续读取全部页。ID、外键、BIGINT 计数及分页总数保持字符串，不用浮点数转换；原 Element Plus 数字总数分页改为保留字符串的 `ListPager`。
 - 卡片字段通过 `articleView` 映射：`articleId → id`、`coverUrl → coverImage`、分类/标签对象转为原组件属性，文章正文使用 `markdownContent`，评论和留言等内容继续使用各自的安全 HTML。不伪造缺失的地理位置、设备信息、分类计数或在线人数。
-- 密码、邮箱验证码和 OAuth 登录固定有效 3 天（259200 秒），使用 `__Host-dl-blog-session`，属性为 HttpOnly、Secure、SameSite=Strict、Path=/、无 Domain。登录 JSON 只含 `expiresIn` 和 `user`。刷新后通过 `/blog/me`、`/blog/me/capabilities` 恢复身份和权限，访问不续期。退出先撤销服务端会话再清除 Cookie。启动时删除旧 `dl-blog-session`，切换后需要重新登录一次。
+- 密码、邮箱验证码和 OAuth 登录固定有效 3 天（259200 秒），使用 `__Host-dl-blog-session`，属性为 HttpOnly、Secure、SameSite=Strict、Path=/、无 Domain。登录 JSON 只含 `expiresIn` 和 `user`。刷新后通过 `/blog/me`、`/blog/me/capabilities` 恢复身份和权限，访问不续期。退出先撤销服务端会话再清除 Cookie。
 - 点赞、评论、留言和邮件订阅按 V2 权限操作。评论为纯文本，待审和驳回评论仅本人保留可见；发表后不可再次修改，可查询和删除本人评论。评论不支持 Markdown 或悄悄话。留言发表后同样不可再次修改，保留 Markdown、悄悄话、回复通知意愿及本人查询/删除。私密范围和审核状态始终由服务端决定。
 - 文章使用 MdPreview 展示公开详情的 Markdown，缺少原文字段时回退安全 HTML，仍保留正文上方的阅读排版选择并应用六种主题；留言继续使用后端清理后的 HTML。保留目录和锚点。公开封面/附件支持文章上下文路径，跨域时指向配置的 API，不读取后台私密文件。
 - 在线人数通过本端票据与 WebSocket 接入，站点统计展示 Home/Blog/Cv 合计；今日浏览、总浏览、访客总量使用公开统计接口。不把接口失败展示成空内容；读取提供加载、错误与重试。
@@ -56,7 +56,7 @@ pnpm preview
 
 评论和留言点击“查看回复”后先预览 3 条，展开后可继续分页加载。点击回复对象的昵称可查看原文摘要。删除回复后重新查询整组，避免显示已一并删除的后代。
 
-前后端需同步更新：公开列表的 `parentId` 查询和 `replyCount` 现在涵盖全部可见后代，响应新增 `replyTarget` 和 `replyable`；发表时的 `parentId` 仍是直接回复对象。后台逐层分页保持原样，无数据库迁移。
+公开列表的 `parentId` 查询和 `replyCount` 涵盖全部可见后代，响应包含 `replyTarget` 和 `replyable`；发表时的 `parentId` 仍是直接回复对象。
 
 ## 服务器异常与限流
 

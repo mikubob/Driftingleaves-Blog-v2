@@ -57,7 +57,7 @@ Sa-Token 和 Redis 管理本站会话。关闭框架默认的请求头、Body、
 | 手机后台 | `Authorization: Bearer <手机令牌>` | 7 天 | 手机账密或邮箱认证标记、启用账号及 `admin:access` |
 
 - 网页后台和博客使用不同 HTTPS 主机，各自同源反代。Cookie 固定 `HttpOnly; Secure; SameSite=Strict; Path=/`，不设 Domain。开发环境可用回环 HTTP。网页会话值不进 JSON、URL、前端存储、日志或 WebSocket 协议。
-- 只在[手机共享路由](API_MOBILE_ADMIN.md#mobile-reuse)按方法和路由模板兼容手机凭据。出现 Authorization 就走手机校验，不回退 Cookie。混带网页登录 Cookie 返回 400。网页分支仍查写入来源。
+- 只在[手机共享路由](API_MOBILE_ADMIN.md#mobile-reuse)按方法和路由模板接受手机凭据。出现 Authorization 就走手机校验，不回退 Cookie。混带网页登录 Cookie 返回 400。网页分支仍查写入来源。
 - 登录在用户锁内重验凭据、状态及后台权限。回滚时撤销新会话，提交后网页通过 Set-Cookie 交付，手机通过 JSON 交付。认证和带身份的响应统一 `Cache-Control: no-store`。
 
 ### 2.2 防止标签页切错账号
@@ -346,7 +346,7 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 
 - 无 parentId 分页查根节点，有 parentId 合并该节点的全部可见后代，按时间和 ID 正序分页。保留真实直接父节点及最多 120 字的回复摘要。total、replyCount 只计当前读者可见项，后者包含全部层级后代。
 - 本人列表按可见根节点每页 10 条定位。未通过或父链不可见时无页码，非公开文章隐藏标题和 slug。徽标按有效角色计算，管理员兼有作者标记。
-- 后台默认全层级倒序，指定父节点查直接回复。对话单列根节点，回复正序分页，默认 20、最多 50。缺页码时定位选中回复，只取当页正文。
+- 后台评论和留言列表默认按时间倒序平铺全部层级。`parentId=0` 只查根节点，其他传入值返回 400。对话单列根节点，回复正序分页，默认 20、最多 50。缺页码时定位选中回复，只取当页正文。
 
 <a id="message-rules"></a>
 <a id="model-12-10"></a>
@@ -391,12 +391,12 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 
 #### 谁能读到文件
 
-- **文章附件**使用 `/api/v1/blog/articles/{articleId}/files/{fileId}/content`。先建草稿取得 ID，再保存引用。解析 Markdown 语法树、清理后保留的链接和图片及封面，不靠字符串包含判断。本站等价绝对地址归一成相对路径，拒绝跨文章路径、编码绕过和存储直链。
+- **文章附件**使用 `/api/v1/blog/articles/{articleId}/files/{fileId}/content`。先建草稿取得 ID，再保存引用。解析 Markdown 语法树、清理后保留的链接和图片及封面，不靠字符串包含判断。按 `app.files.public-origins` 识别本站等价绝对地址并归一成相对路径，拒绝跨文章路径、编码绕过和存储直链。
 - 写入要求文件存在且操作者具备 `blog:file:query` 和对应范围，发布再查可用性。前台必须是当前 PUBLIC 文章真实引用，否则 404。后台文章读取同时查文章和文件范围，预览替换后台内容路径，不改原文。单独原文件预览只按文件权限和上传者范围判断。
 - **公开展示图片**通过[专用上传](API_ADMIN.md#display-image-upload)写入 publicimage，上传成功即可由[公开地址](API_BLOG.md#display-image-content)读取，存储对象仍私有。头像、Logo 和图标不得用普通附件路径或等价绝对地址。音乐文件另查可见曲目。
 - **共享文件**只要仍有一个合规公开上下文就能从该处读取。需要私密隔离时另传一份。后端文件流返回实际字节、可信 MIME、正确长度、安全编码的 inline 文件名、nosniff 和 no-store。不支持分片上传。
 - **公开音乐跳转**仅适用于 GET。先校验当前公开曲目引用，无引用返回 404。仅 OSS 的 `audio/*` 在 `app.oss.public-audio-redirect=true`（默认）时可返回 302，优先使用 `app.oss.cdn-domain`，否则使用公网 OSS 的 15 分钟 HTTPS 签名。响应带 Location、no-store 和 nosniff。签名地址使用 no-referrer，固定 CDN 使用 strict-origin-when-cross-origin。禁止持久化或记录跳转地址。隐藏后不再签发，旧签名可能在到期前有效，CDN 无签名地址需另行限制访问。跳转后由目标站处理 Range 和错误。
-- **后端分段读取**返回 `Accept-Ranges: bytes`。GET 未指定范围、格式错误或请求多个区间时返回 200 和完整文件。单区间支持 `bytes=0-1023`、`bytes=1024-` 和 `bytes=-128`，末端超出文件时截到最后一个字节。返回 206、`Content-Range: bytes start-end/total` 和本段实际长度 `Content-Length`。起点越界、后缀长度为零或空文件请求有效区间时返回 416、`Content-Range: bytes */total` 和空正文。兼容文件接口中的管理端文件、歌词、封面、本地文件及关闭跳转或未取得直链的音频均由后端中转，允许代理缓冲。
+- **后端分段读取**返回 `Accept-Ranges: bytes`。GET 未指定范围、格式错误或请求多个区间时返回 200 和完整文件。单区间支持 `bytes=0-1023`、`bytes=1024-` 和 `bytes=-128`，末端超出文件时截到最后一个字节。返回 206、`Content-Range: bytes start-end/total` 和本段实际长度 `Content-Length`。起点越界、后缀长度为零或空文件请求有效区间时返回 416、`Content-Range: bytes */total` 和空正文。管理端文件、歌词、封面、本地文件及关闭跳转或未取得直链的音频均由后端中转，允许代理缓冲。
 
 #### 删除前查引用，提交后删对象
 
@@ -426,7 +426,7 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 - 封面、音频、歌词可用外部 HTTP(S) 地址或 `/api/v1/blog/music/files/{fileId}/content`。本站等价地址归一，保存曲目时才建立 MUSIC 引用。检查图片、音频类型及歌词扩展名。歌词地址和类型必须成对，类型限 lrc、json、txt。时长为无符号 32 位整数秒。
 - 上传 SONG 音频时解析内嵌标签，按原文件 ID 缓存最近一次结果。[查询缓存](API_ADMIN.md#audio-metadata)不触发解析，[重新解析](API_ADMIN.md#audio-metadata-reparse)只更新缓存和派生文件引用，不改已有曲目、曲目版本或公开歌单。
 - 多首曲目可共用音频，各自保存生效值。`overrideFields` 仅允许 TITLE、ARTIST、ALBUM、DURATION、COVER、LYRIC。选中项可手填或清空（标题不可清空），歌词地址和格式成对处理。未选中项在保存时取锁内最新缓存，空数组恢复全部默认值。详见[覆盖规则](API_ADMIN.md#music-overrides)。
-- 旧客户端省略覆盖数组时，原五组字段均按人工值保存。专辑传入时标为人工值，省略时创建留空且不标记，修改保留原值和标记。存量 `override_fields` 为 SQL NULL 时按迁移规则从非空字段推导，不能当作空数组。
+- 创建和修改都必须提交 `album`（可为 null）和 `overrideFields` 数组。读取曲目时，数据库的 `override_fields` 为 SQL NULL 时按空数组处理。
 - 缓存以原音频 ID 字符串为来源键，用 `AUDIO_METADATA` 引用提取的封面和歌词。重新解析时只替换该来源的引用。删除原音频前先检查引用限制，允许删除时同事务清理缓存和对应引用。解除引用不直接删除派生文件，仍有曲目或其他来源引用时禁止回收。
 - 公开歌单只返回已保存的生效值，专辑可为 null。缓存引用不授予公开访问权限。播放列表只取 status=1，按排序值、ID 升序。至少一首展示曲目实际引用才可匿名读取，否则 404，存储故障 503。删除曲目保留文件，不抓取或删除外部媒体。
 
@@ -450,7 +450,7 @@ AND publish_time IS NOT NULL AND publish_time <= UTC_TIMESTAMP(3)
 ### 5.9 访问统计
 
 - 校验 siteCode、Origin 和最长匹配的站点路径前缀。仅博客公开文章详情可带匹配 slug 的 articleId，省略 ID 也要查公开状态。Home、Cv 始终匿名。fingerprint 只用于统计。IP、UA、时间取自服务端，路径和来源去掉查询串与片段。完整 IP 仅向相应 ALL 查询开放。
-- PV 统计保留的浏览明细，UV 按区间内非空 visitorId 去重。删访客把明细关联置空，PV 不变，UV 可能减少。有效手动 IP 封禁先解封再删，统计标识封禁仅限采集。删明细不扣文章阅读量。
+- PV 统计保留的浏览明细，UV 按区间内非空 visitorId 去重。删访客把明细关联置空，PV 不变，UV 可能减少。有效手动 IP 封禁先解封再删。删明细不扣文章阅读量。
 - 报表按 UTC 自然日含首尾，起止同时提供或默认今天，结束日早于起始日加 10 年。末日为 9999-12-31 时避免上界溢出。明细时间用左闭右开区间。省份取访客最新资料。
 - 含首尾最多 367 天按日，超过 367 天且不足 3 年按月，3 至 10 年按年。SQL 按周期去重 UV，不累加每日 UV。日期取周期首日，两端只算选区，缺期补零。新增按首次访问时间，累计仅在选区内计算。
 - 公开统计只含 PUBLIC 内容及博客访问。后台时间范围只影响访问指标，内容和待审数量取当前值。

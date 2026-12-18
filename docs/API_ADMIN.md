@@ -14,7 +14,7 @@
 
 共用接口见[图形验证码](API.md#captcha)和[未知路由上报](API.md#not-found-protection)。
 
-本端部分业务路由支持手机 Bearer。已登记的方法、路径、预期账号校验及旧 APK 兼容见[接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
+本端部分业务路由支持手机 Bearer。已登记的方法、路径、预期账号校验见[共享接口表](API_MOBILE_ADMIN.md#mobile-reuse)。
 
 <a id="manual-order"></a>
 
@@ -3350,7 +3350,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `articleId` | string | 否 | 可选，文章筛选 |
 | `userId` | string | 否 | 可选，评论者筛选，不扩大评论管理范围 |
 | `status` | 整数 | 否 | 0 待审核、1 通过、2 驳回 |
-| `parentId` | string | 否 | 未传：保留所有层级的平铺分页；`"0"`：仅根评论；正十进制 ID：仅该评论的直接回复，父评论不存在或超出查询范围返回404 |
+| `parentId` | string | 否 | 省略时平铺所有层级，传 0 时只查根评论，其他值返回 400 |
 
 请求参数样例：`/api/v1/admin/comments?page=1&pageSize=10`
 
@@ -3405,7 +3405,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 每页最多 50；SELF 为本人文章下的评论，非“评论本人”；createTime DESC,commentId DESC。
 
 - 接口省略 `parentId` 时，对全部层级记录按 `createTime DESC,commentId DESC` 平铺分页。
-- 正 ID 的直接回复查询继续兼容，后台不套用公开审核状态或文章可见性过滤。
+- 后台不套用公开审核状态或文章可见性过滤。
 
 - **管理端交互。** 评论表格在默认和筛选时都省略 `parentId`，主评论和各层回复在同一套分页中平铺。通过顶部审核状态下拉框和“查询”提交筛选，表头复选框只选择本页记录。
 - “查看”打开详情弹窗。审核前读取详情 `X-Revision`，删除前确认将一并删除全部层级回复。操作后清空选择，保留已提交筛选和当前页。
@@ -3572,7 +3572,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `isSecret` | 整数 | 否 | 0/1 |
 | `begin` | string | 否 | createTime含下界（UTC 时间） |
 | `end` | string | 否 | createTime不含上界（UTC 时间） |
-| `parentId` | string | 否 | 未传时平铺全部层级。`"0"` 只查根留言。正十进制 ID 只查该留言的直接回复，父留言不存在返回 404 |
+| `parentId` | string | 否 | 省略时平铺所有层级，传 0 时只查根留言，其他值返回 400 |
 
 请求参数样例：`/api/v1/admin/messages?page=1&pageSize=10`
 
@@ -3629,7 +3629,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 筛选AND组合；begin<end；createTime DESC,messageId DESC。后台可读私密内容，不向前台公开后台投影。
 
-- 正 ID 的直接回复查询继续兼容。后台 query 仍须 ALL，不使用公开留言的审核和私密父链过滤。后台回复仍检查 review 的 ALL、完整父链审核及最早私密范围。
+- 后台 query 仍须 ALL，不使用公开留言的审核和私密父链过滤。后台回复仍检查 review 的 ALL、完整父链审核及最早私密范围。
 
 - **管理端交互。** 留言表格在默认和筛选时都省略 `parentId`，主留言和各层回复在同一套分页中平铺。顶部通过“查询”提交筛选，表头复选框只选择本页记录。
 - 表格保留悄悄话标记、回复对象及行内回复入口，“查看”打开详情弹窗。写入后按已提交筛选和当前页刷新。
@@ -3856,7 +3856,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `pageSize` | 整数 | 否 | 默认 10，范围 1~100 |
 | `keyword` | string | 否 | 首尾去空白后 1~100 字符，按友站名称或网址字面包含匹配 |
 | `status` | 整数 | 否 | 0 待审核、1 展示、2 驳回/下架 |
-| `source` | string | 否 | 精确匹配 `APPLICATION`、`ADMIN` 或 `UNKNOWN`，取值区分大小写 |
+| `source` | string | 否 | 精确匹配 `APPLICATION` 或 `ADMIN`，取值区分大小写 |
 | `applicantId` | string | 否 | 精确匹配当前绑定的账号 ID，使用 64 位有符号整数范围内的十进制正整数字符串 |
 
 请求参数样例：`/api/v1/admin/links?page=1&pageSize=10`
@@ -3878,7 +3878,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `status` | 整数 | 是 | 0 待审核、1 展示、2 驳回/下架 |
 | `createTime` | string | 是 | 创建 UTC 时间 |
 | `updateTime` | string | 是 | 修改 UTC 时间 |
-| `source` | string | 是 | `APPLICATION` 博客账号提交、`ADMIN` 后台直接创建、`UNKNOWN` 历史来源无法确认 |
+| `source` | string | 是 | `APPLICATION` 博客账号提交、`ADMIN` 后台直接创建 |
 | `applicant` | object | 是 | 当前绑定的申请账号。未绑定或账号已删除时为 null，账号禁用时仍返回摘要 |
 | `\|- userId` | string | 是 | 当前绑定的账号 ID，十进制正整数字符串 |
 | `\|- nickname` | string | 是 | 当前绑定账号的昵称 |
@@ -4361,7 +4361,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `previewUrl` | string | 是 | 需后台会话的后台文件内容路径 |
 | `publicImage` | boolean | 是 | 是否通过公开展示图片入口上传 |
 | `usage` | string | 是 | 上传时保存的用途代码，随列表、详情和普通上传返回 |
-| `usages` | string[] | 是 | 兼容字段，只包含 `usage` |
 
 | 用途代码 | 含义 |
 | --- | --- |
@@ -4389,8 +4388,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"fileId":"42",
     "uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"local","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER",
-    "usages":["ARTICLE_COVER"]}]},
+    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"}]},
   "errors": []
 }
 ```
@@ -4439,8 +4437,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "code": "OK", "msg": "成功",
   "data": {"fileId":"42","uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"local","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER",
-    "usages":["ARTICLE_COVER"]},
+    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"},
   "errors": []
 }
 ```
@@ -4495,8 +4492,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "code": "OK", "msg": "成功",
   "data": {"fileId":"42","uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"oss","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"IMAGE",
-    "usages":["IMAGE"]},
+    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"IMAGE"},
   "errors": []
 }
 ```
@@ -4513,7 +4509,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   关闭压缩则保留原字节，sizeBytes、MIME 和响应长度按实际存储内容计算，历史文件不重写。
    存储和失败恢复见[文件开发约定](API_CONTRACT.md#file-consistency)。
   每个请求按用户和可信 IP 共用每 60 秒 10 次窗口，仅计一次；超限 429/RATE_LIMITED 并返回 Retry-After。
-  当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，旧对象不迁移，响应不返回直链。
+  当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，已有对象按记录中的存储方式读取，响应不返回直链。
 
 <a id="api-83"></a>
 
@@ -5713,8 +5709,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
-| `album` | string | 条件必填 | 传 overrideFields 时必须提供，1~200 字或 null |
-| `overrideFields` | string[] | 否 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
+| `album` | string | 是 | 1~200 字或 null |
+| `overrideFields` | string[] | 是 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
 | `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
 | `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
@@ -5782,9 +5778,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | COVER | coverUrl | null 或图片 URL |
 | LYRIC | lyricUrl、lyricType | 同为 null 或同时有值，类型限 lrc、json、txt |
 
-- 传 `overrideFields` 时必须传 `album`。数组完整替换覆盖项，不接受 null、重复项、非字符串或表外值。选中项使用提交值，可空项传 null 表示主动清空。歌词地址和格式一起覆盖或清空。
+- 创建和修改都必须提交 `overrideFields` 和 `album`，专辑可为 null。数组完整替换覆盖项，不接受 null、重复项、非字符串或表外值。选中项使用提交值，可空项传 null 表示主动清空。歌词地址和格式一起覆盖或清空。
 - 未选中项忽略表单中的展示值，取锁定音频后读取的最新缓存，缺失时为 null。移除某项即可恢复该项默认值，传 `[]` 恢复全部默认值。更换音频按新来源重算。外链或无缓存时没有自动值。自动标题不可用时返回 `400/VALIDATION_ERROR`，须选中 TITLE 并填写标题。
-- 省略 `overrideFields` 时按旧表单保存标题、歌手、时长、封面和歌词，含 null 在内均标为人工值。传入专辑也标为人工值。未传专辑时，创建置 null 且不标记，修改保留原专辑及其覆盖标记。
 - 示例使用[音频缓存](#audio-metadata)中的默认值，将专辑改为“现场版”，清空封面，歌词仍使用文件 602。曲目和最终生效的 `MUSIC` 引用在同一事务保存，展示图片仍按原规则登记。缓存的 `AUDIO_METADATA` 引用单独维护。
 
 <a id="api-124"></a>
@@ -5815,8 +5810,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
-| `album` | string | 条件必填 | 传 overrideFields 时必须提供，1~200 字或 null |
-| `overrideFields` | string[] | 否 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
+| `album` | string | 是 | 1~200 字或 null |
+| `overrideFields` | string[] | 是 | 完整的人工覆盖项，见[覆盖规则](#music-overrides) |
 | `durationSeconds` | 整数 | 是，可为 null | 0~4294967295秒，未知为 null |
 | `coverUrl` | string | 是，可为 null | 非 null 时 1~2048 字符；外部 HTTP(S) 封面或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`） |
 | `audioUrl` | string | 是 | 1~2048 字符；外部 HTTP(S) 音频或本站规范音乐文件路径（`/api/v1/blog/music/files/{fileId}/content`）；外链保存不触发下载 |
@@ -6695,12 +6690,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `code` | string | 是 | 唯一 ASCII 类型码，用作 `operationType` 筛选值 |
 | `label` | string | 是 | 中文显示名称 |
-| `tone` | string | 是 | 兼容原有客户端的标签样式，取值为 `success`、`primary`、`warning`、`danger`、`info` |
 
 响应数据样例：
 
 ```json
-{"code":"OK","msg":"成功","data":[{"code":"sort-order","label":"调整排序","tone":"primary"}],"errors":[]}
+{"code":"OK","msg":"成功","data":[{"code":"sort-order","label":"调整排序"}],"errors":[]}
 ```
 
 #### 补充说明
@@ -7121,7 +7115,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 无可用地址返回 `400/VALIDATION_ERROR`，整批回滚。
 - 所选记录使用同一个 `blockedUntil`，明确传 `null` 表示永久。
 - 该地址的公开站点 API 返回 `403/ACCESS_BLOCKED`，包括内容读取、评论及留言。
-- 旧统计标识封禁维持原有采集限制，直到管理员解封或重新封禁。
 
 <a id="api-141"></a>
 

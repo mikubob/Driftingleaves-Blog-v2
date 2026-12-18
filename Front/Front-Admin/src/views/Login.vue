@@ -8,7 +8,6 @@ import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
 import { acceptSession } from '@/stores/session.js'
 import { firstPage, registerMenuRoutes } from '@/router/index.js'
 import { validatePassword } from '@/utils/form.js'
-import { mobileAuthorizationPath, readMobileAuthorization } from '@/utils/mobile-authorization.js'
 import { User, Lock, ArrowRight } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -81,10 +80,10 @@ async function login() {
     const { data } = await authApi.login(emailLogin.value, credentials, captcha.value.getValue())
     form.password = ''
     form.emailCode = ''
-    // 3. 重新核验会话并注册菜单，再决定是否返回手机授权页。
+    // 3. 重新核验会话并注册菜单，再进入首页。
     await acceptSession(data)
     registerMenuRoutes()
-    await router.replace(readMobileAuthorization() ? mobileAuthorizationPath : firstPage())
+    await router.replace(firstPage())
   } catch (failure) {
     ElMessage.error(failure.message)
   } finally {

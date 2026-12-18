@@ -14,7 +14,7 @@
 
 管理站 HTTPS 转发前缀为 `/api/v1/mobile-admin/`。[安卓内部包验证](../App-Android/README.md#内部签名包)
 
-共享的 `/api/v1/admin/` 方法与路径及 Bearer 规则见[Android 接口迁移表](API_MOBILE_ADMIN.md#mobile-reuse)。
+共享的 `/api/v1/admin/` 方法与路径及 Bearer 规则见[Android 共享接口表](API_MOBILE_ADMIN.md#mobile-reuse)。
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
@@ -22,28 +22,9 @@
 | [用户名密码登录](API_MOBILE_ADMIN.md#mobile-login) | `POST /api/v1/mobile-admin/auth/login` |
 | [发送邮箱登录验证码](API_MOBILE_ADMIN.md#mobile-email-login) | `POST /api/v1/mobile-admin/auth/email-code` |
 | [邮箱验证码登录](API_MOBILE_ADMIN.md#mobile-email-login) | `POST /api/v1/mobile-admin/auth/email-login` |
-| [查询本人资料](API_MOBILE_ADMIN.md#mobile-me) | `GET /api/v1/mobile-admin/me` |
-| [查询本人有效角色与权限](API_MOBILE_ADMIN.md#mobile-capabilities) | `GET /api/v1/mobile-admin/me/capabilities` |
-| [查询本人可访问菜单树](API_MOBILE_ADMIN.md#mobile-menus) | `GET /api/v1/mobile-admin/me/menus` |
 | [查询工作台摘要](API_MOBILE_ADMIN.md#mobile-summary) | `GET /api/v1/mobile-admin/summary` |
 | [分页查询待审评论](API_MOBILE_ADMIN.md#mobile-review) | `GET /api/v1/mobile-admin/review/comments` |
 | [分页查询待审留言](API_MOBILE_ADMIN.md#mobile-review) | `GET /api/v1/mobile-admin/review/messages` |
-| [查询评论详情](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/comments/{id}` |
-| [查询评论对话](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/comments/{id}/conversation` |
-| [查询留言详情](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/messages/{id}` |
-| [查询留言对话](API_MOBILE_ADMIN.md#mobile-review-detail) | `GET /api/v1/mobile-admin/review/messages/{id}/conversation` |
-| [审核评论](API_MOBILE_ADMIN.md#mobile-review-write) | `PUT /api/v1/mobile-admin/review/comments/batch-review` |
-| [审核留言](API_MOBILE_ADMIN.md#mobile-review-write) | `PUT /api/v1/mobile-admin/review/messages/batch-review` |
-| [回复留言](API_MOBILE_ADMIN.md#mobile-review-reply) | `POST /api/v1/mobile-admin/review/messages/{id}/replies` |
-| [分页查询文章](API_MOBILE_ADMIN.md#mobile-articles) | `GET /api/v1/mobile-admin/articles` |
-| [读取文章详情](API_MOBILE_ADMIN.md#mobile-articles) | `GET /api/v1/mobile-admin/articles/{articleId}` |
-| [创建草稿](API_MOBILE_ADMIN.md#mobile-article-save) | `POST /api/v1/mobile-admin/articles` |
-| [保存文章](API_MOBILE_ADMIN.md#mobile-article-save) | `PUT /api/v1/mobile-admin/articles/{articleId}` |
-| [发布或下架文章](API_MOBILE_ADMIN.md#mobile-article-publish) | `PUT /api/v1/mobile-admin/articles/batch-status` |
-| [上传文章图片](API_MOBILE_ADMIN.md#mobile-article-images) | `POST /api/v1/mobile-admin/article-images` |
-| [读取文章附件](API_MOBILE_ADMIN.md#mobile-article-images) | `GET /api/v1/mobile-admin/articles/{articleId}/files/{fileId}/content` |
-| [查询分类选项](API_MOBILE_ADMIN.md#mobile-article-options) | `GET /api/v1/mobile-admin/categories` |
-| [查询标签选项](API_MOBILE_ADMIN.md#mobile-article-options) | `GET /api/v1/mobile-admin/tags` |
 | [退出当前设备](API_MOBILE_ADMIN.md#mobile-logout) | `POST /api/v1/mobile-admin/auth/logout` |
 
 工作台摘要与待审评论、留言两类队列保持同一统计口径。

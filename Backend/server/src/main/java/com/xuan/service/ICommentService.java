@@ -72,7 +72,7 @@ public interface ICommentService extends IService<BlogComment> {
     void deleteLockedArticleComments(long articleId, List<CommentNode> lockedComments);
 
     /**
-     * 分页查询后台评论或一层回复，未传parentId保留平铺；SELF按所属文章作者限定。
+     * 分页查询后台评论，默认平铺全部层级，传 parentId=0 只查根评论。SELF 只查本人文章。
      */
     PageResult<CommentAdminVO> adminComments(CommentAdminQueryDTO query);
 

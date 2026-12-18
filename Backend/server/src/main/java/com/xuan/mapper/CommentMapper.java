@@ -128,14 +128,14 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("now") LocalDateTime now);
 
     /**
-     * 分页查询后台评论列表，parent 为 0 查根节点，为 null 保留平铺，author 限定所属文章作者范围。
+     * 分页查询后台评论列表，可只查根节点，author 限定所属文章作者范围。
      *
      * @param page 分页参数
      * @param article 文章 ID，可为空
      * @param user 评论作者用户 ID，可为空
      * @param status 审核状态，可为空
      * @param author SELF 范围文章作者 ID，ALL 范围为 null
-     * @param parent 父评论 ID，可为空
+     * @param rootOnly 是否只查根节点
      * @return 后台评论分页结果
      */
     IPage<CommentRow> adminPage(IPage<CommentRow> page,
@@ -143,7 +143,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("user") Long user,
             @Param("status") Integer status,
             @Param("author") Long author,
-            @Param("parent") Long parent);
+            @Param("rootOnly") boolean rootOnly);
 
     /**
      * 按权限范围查询单条评论，lock 为 true 时加行锁。

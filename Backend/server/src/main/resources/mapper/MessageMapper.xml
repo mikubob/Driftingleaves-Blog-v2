@@ -192,14 +192,9 @@
         LEFT JOIN sys_user ru ON ru.user_id = p.user_id
         <where>
             <include refid="pageFilters"/>
-            <choose>
-                <when test="parent != null and parent == 0">
-                    AND m.parent_id IS NULL
-                </when>
-                <when test="parent != null">
-                    AND m.parent_id = #{parent}
-                </when>
-            </choose>
+            <if test="rootOnly">
+                AND m.parent_id IS NULL
+            </if>
         </where>
         <include refid="adminOrder"/>
     </select>

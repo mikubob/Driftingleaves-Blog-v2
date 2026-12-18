@@ -48,7 +48,7 @@ import java.util.Map;
 public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, SysOperationLog> implements IOperationLogService {
 
     private static final List<OperationLogTypeVO> LOG_TYPES = Arrays.stream(OperationLogType.values())
-            .map(type -> new OperationLogTypeVO(type.getCode(), type.getLabel(), type.getTone()))
+            .map(type -> new OperationLogTypeVO(type.getCode(), type.getLabel()))
             .toList();
 
     private final OperationLogMapper operationLogMapper;

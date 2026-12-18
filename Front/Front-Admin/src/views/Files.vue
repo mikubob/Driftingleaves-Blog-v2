@@ -55,7 +55,7 @@ const usageLabels = {
  * @returns {string} 用途名称
  */
 function fileUsage(file) {
-  const usage = file.usage ?? file.usages?.[0]
+  const usage = file.usage
   if (!usage) {
     return file.publicImage ? '公开图片' : '附件'
   }

@@ -3,6 +3,7 @@ package com.xuan.dto;
 import cn.hutool.core.util.ObjectUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -46,7 +47,8 @@ public class CommentAdminQueryDTO implements Serializable {
     @Max(2)
     private Integer status;
 
-    // 父级ID
+    // 用 0 筛选根节点，省略时查询全部层级。
+    @Pattern(regexp = "0")
     private String parentId;
 
     public void setPage(Integer page) {

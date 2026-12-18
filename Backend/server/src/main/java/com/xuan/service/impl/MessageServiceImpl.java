@@ -412,26 +412,18 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     }
 
     /**
-     * 分页查询后台留言或一层回复，保留ALL及私密查询要求。
+     * 分页查询后台留言，可只查根节点。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<MessagePrivateVO> adminMessages(MessageAdminQueryDTO query) {
         long actor = requireAdmin("query");
-        Long parent;
-        if ("0".equals(query.getParentId())) {
-            parent = 0L;
-        } else {
-            parent = IdUtils.parse(query.getParentId());
-        }
-        if (parent != null && parent != 0L) {
-            required(messageMapper.scoped(parent, null));
-        }
+        boolean rootOnly = query.getParentId() != null;
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
         IPage<MessageRow> page = messageMapper.adminPage(new Page<>(query.getPage(), query.getPageSize()),
-                IdUtils.parse(query.getUserId()), query.getStatus(), query.getIsSecret(), begin, end, parent);
+                IdUtils.parse(query.getUserId()), query.getStatus(), query.getIsSecret(), begin, end, rootOnly);
         applyBadges(page.getRecords());
         IPage<MessagePrivateVO> result = page.convert(row -> privateView(row, actor));
         return PageResult.from(result);

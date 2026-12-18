@@ -287,7 +287,6 @@
 - `siteCode` 不匹配或 `pagePath` 格式非法返回 `400/VALIDATION_ERROR`（采集入口会剥离合法 `pagePath` 的 query 与 fragment）；`Origin` 不合法或合法路径与站点归属不匹配返回 `403/FORBIDDEN`。
 - 服务端读取 IP、UA、`viewTime` 和 `userId`，不接受 `visitorId`、用户 ID、会话 ID 或 Token。匿名浏览不会创建账号。
 - 访客访问时间和浏览记录都保存成功后才返回 `recorded=true`，失败返回 503。重复提交可能多记，服务端不会自动去重，不更新文章阅读数。
-- `403/VISITOR_BLOCKED` 仅限制该统计标识采集，不影响公开阅读。
 - [采集限流](API.md#request-protection)分别检查 IP 和 `fingerprint`。429 时不创建访客、不解析地域、不写明细，也不返回 `recorded=true`。响应不缓存。
 
 <a id="home-group-4"></a>

@@ -59,8 +59,7 @@ const fileUsageLabels: Record<string, string> = {
 };
 
 /** 将后端返回的上传用途枚举映射为中文名称。 */
-function formatFileUsage(usages: readonly string[] | undefined, publicImage: boolean) {
-  const usage = usages?.[0];
+function formatFileUsage(usage: string, publicImage: boolean) {
   if (!usage) return publicImage ? '公开展示图' : '普通附件';
   return fileUsageLabels[usage] ?? usage;
 }
@@ -530,7 +529,7 @@ export default function FilesScreen() {
       <View style={styles.listStack}>
         {rows.map((row) => {
           const checked = selectedIds.includes(row.fileId);
-          const usageText = formatFileUsage(row.usages, row.publicImage);
+          const usageText = formatFileUsage(row.usage, row.publicImage);
           return (
             <PressableScale
               key={row.fileId}
@@ -682,7 +681,7 @@ export default function FilesScreen() {
                 <DetailRow label="类型">
                   <AdminBadge label={detailData.publicImage ? '公开展示图' : '普通附件'} tone={detailData.publicImage ? 'teal' : 'blue'} />
                 </DetailRow>
-                <DetailRow label="用途" value={formatFileUsage(detailData.usages, detailData.publicImage)} />
+                <DetailRow label="用途" value={formatFileUsage(detailData.usage, detailData.publicImage)} />
                 <DetailRow label="文件 ID" value={detailData.fileId} mono />
                 <DetailRow label="上传者 ID" value={detailData.uploaderId} mono />
                 <DetailRow label="MIME" value={detailData.mimeType} mono />

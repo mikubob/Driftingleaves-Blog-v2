@@ -110,7 +110,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("end") LocalDateTime end);
 
     /**
-     * 分页查询后台留言及直接回复标记，parent 为 0 查根节点，为 null 保留平铺。
+     * 分页查询后台留言及直接回复标记，可只查根节点。
      *
      * @param page 分页参数
      * @param user 留言作者用户 ID，可为空
@@ -118,7 +118,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param secret 是否私密，可为空
      * @param begin 开始时间，可为空
      * @param end 结束时间，可为空
-     * @param parent 父留言 ID，可为空
+     * @param rootOnly 是否只查根节点
      * @return 后台留言分页结果
      */
     IPage<MessageRow> adminPage(IPage<MessageRow> page,
@@ -127,7 +127,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("secret") Integer secret,
             @Param("begin") LocalDateTime begin,
             @Param("end") LocalDateTime end,
-            @Param("parent") Long parent);
+            @Param("rootOnly") boolean rootOnly);
 
     /**
      * 更新留言审核状态，并在 SQL 中限制归属范围。

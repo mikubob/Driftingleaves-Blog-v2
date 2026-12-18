@@ -1,7 +1,6 @@
 import * as authApi from '../api/auth.js'
 import { reactive } from 'vue'
 import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
-import { removeStoredSession } from '../utils/sessionStorage.mjs'
 import { reloadSessionPage, syncSession } from '../utils/sessionSync.mjs'
 
 /** 当前账号、权限和菜单在服务端核验完成后一起生效。 */
@@ -35,9 +34,6 @@ export function sessionRevoked() {
   clearSession()
   notifySessionChange()
 }
-
-// 启动时清理浏览器存储中的会话数据，直接打开 OAuth 完成页时也会清理。
-removeStoredSession('dl-admin-session')
 
 /**
  * 检查后台操作权限；要求 ALL 时同时核对数据范围。

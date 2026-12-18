@@ -433,23 +433,15 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     }
 
     /**
-     * 分页查询后台评论或一层回复，先按本次查询权限检查父评论的文章范围。
+     * 分页查询后台评论，可只查根节点。
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<CommentAdminVO> adminComments(CommentAdminQueryDTO query) {
         Long author = requireAdmin("query");
-        Long parent;
-        if ("0".equals(query.getParentId())) {
-            parent = 0L;
-        } else {
-            parent = IdUtils.parse(query.getParentId());
-        }
-        if (parent != null && parent != 0L) {
-            requireComment(commentMapper.scoped(parent, author, null, false));
-        }
+        boolean rootOnly = query.getParentId() != null;
         IPage<CommentRow> page = commentMapper.adminPage(new Page<>(query.getPage(), query.getPageSize()),
-                IdUtils.parse(query.getArticleId()), IdUtils.parse(query.getUserId()), query.getStatus(), author, parent);
+                IdUtils.parse(query.getArticleId()), IdUtils.parse(query.getUserId()), query.getStatus(), author, rootOnly);
         applyBadges(page.getRecords());
         IPage<CommentAdminVO> result = page.convert(this::adminView);
         return PageResult.from(result);

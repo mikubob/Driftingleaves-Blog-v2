@@ -1,5 +1,5 @@
 -- DriftingLeavesV2 全新数据库设计，MySQL >= 8.0.16（CHECK 约束必须生效）。
--- 在此维护完整表结构和基础种子；已有库使用对应的增量迁移，见同目录 README.md。
+-- 在此维护完整表结构和基础种子。
 -- 在空库中执行；不迁移旧数据，不包含 DROP DATABASE/TABLE，包含指定的初始管理员账号。
 CREATE DATABASE IF NOT EXISTS driftingleaves
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -242,7 +242,7 @@ CREATE TABLE blog_article_like (
 CREATE TABLE blog_friend_link (
   link_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '友链ID',
   applicant_id BIGINT DEFAULT NULL COMMENT '当前绑定的申请账号ID，未绑定时为空',
-  source VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'UNKNOWN' COMMENT '来源：APPLICATION博客申请、ADMIN后台创建、UNKNOWN历史来源不明',
+  source VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '来源：APPLICATION博客申请、ADMIN后台创建',
   link_name VARCHAR(100) NOT NULL COMMENT '友情链接显示名称',
   url VARCHAR(2048) NOT NULL COMMENT '友情链接目标URL',
   avatar VARCHAR(2048) DEFAULT NULL COMMENT '友链站点头像或图标URL',
@@ -254,7 +254,7 @@ CREATE TABLE blog_friend_link (
   PRIMARY KEY (link_id),
   UNIQUE KEY uk_friend_link_applicant (applicant_id),
   KEY idx_friend_link_status_sort (status, sort_order, link_id),
-  CONSTRAINT ck_friend_link_source CHECK (source IN ('APPLICATION', 'ADMIN', 'UNKNOWN')),
+  CONSTRAINT ck_friend_link_source CHECK (source IN ('APPLICATION', 'ADMIN')),
   CONSTRAINT ck_friend_link_status CHECK (status IN (0, 1, 2))
 ) ENGINE=InnoDB COMMENT='友情链接；URL协议及长度由应用校验';
 
@@ -508,7 +508,7 @@ CREATE TABLE blog_visitor (
   CONSTRAINT ck_visitor_fingerprint CHECK (CHAR_LENGTH(TRIM(fingerprint)) > 0),
   CONSTRAINT ck_visitor_blocked CHECK (is_blocked IN (0, 1)),
   CONSTRAINT ck_visitor_block_time CHECK (is_blocked = 1 OR blocked_until IS NULL),
-  CONSTRAINT ck_visitor_block_ip CHECK (is_blocked = 1 OR blocked_ip_address IS NULL),
+  CONSTRAINT ck_visitor_block_ip CHECK ((is_blocked = 1 AND blocked_ip_address IS NOT NULL) OR (is_blocked = 0 AND blocked_ip_address IS NULL)),
   CONSTRAINT ck_visitor_times CHECK (last_visit_time >= first_visit_time)
 ) ENGINE=InnoDB COMMENT='跨主页、博客和简历的匿名访客统计；访问次数按浏览明细聚合';
 

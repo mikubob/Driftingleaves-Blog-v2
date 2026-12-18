@@ -10,7 +10,7 @@
 | [Blog 博客端](API_BLOG.md#client-blog) | `/api/v1/blog` | 阅读文章、评论、留言、订阅和账号设置 | 64 |
 | [Home 主页端](API_HOME.md#client-home) | `/api/v1/home` | 展示站长资料和社交链接，记录访问 | 5 |
 | [Cv 简历端](API_CV.md#client-cv) | `/api/v1/cv` | 展示资料、经历和技能，记录访问 | 7 |
-| [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 查看工作台、审核互动、编辑文章和上传图片 | 27 |
+| [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 登录、退出、查看工作台和待审队列 | 8 |
 
 路由按各端文档中的请求方法和路径去重统计（Admin 含 7 类资源的 GET/PUT 手动排序接口，Android 含手机图形验证码接口）。网页端通用图形验证码、未知路由上报和 WebSocket 入口另列。
 
@@ -274,7 +274,7 @@ Blog、Home、Cv 合计在线人数，Admin 不参与。下表的 `{site}` 分�
 | `PUT` 或 `DELETE /blog/articles/{articleId}/like` | IP、用户各 60 次 | 所有文章的点赞和取消点赞共用 |
 | `POST /blog/messages` | IP、用户各 10 次 | 留言和回复共用 |
 | `POST /admin/messages/{id}/replies` | IP、用户各 10 次 | 回复不同留言也累计 |
-| 上传 `/admin/files`、`/admin/files/display-images`、`/mobile-admin/article-images` | IP、用户各 10 次 | 三个上传入口共用 |
+| 上传 `/admin/files`、`/admin/files/display-images` | IP、用户各 10 次 | 两个上传入口共用 |
 | `PUT /blog/me/rss-subscription` | IP、用户各 5 次 | 申请和重发共用 |
 | `POST /blog/me/rss-subscription/confirm` | IP、用户各 10 次 | 超限不消耗确认票据 |
 | `POST /blog/rss-subscriptions/unsubscribe` | 每 IP 30 次 | 不同退订链接共用 |
@@ -336,7 +336,6 @@ HTTP 超限返回 `429/RATE_LIMITED`，读取响应头 `Retry-After`，等待指
 | 403 | `ACCOUNT_DISABLED` | 账号已被禁用 | 提示联系管理员，停止自动登录 |
 | 403 | `FORBIDDEN` | 缺少权限或请求来源不允许 | 核对权限和站点来源，隐藏无权操作的入口 |
 | 403 | `REAUTH_REQUIRED` | 安全操作需要最近 5 分钟内登录过 | 重新登录后让用户确认操作 |
-| 403 | `VISITOR_BLOCKED` | 当前访客标识不能上报访问记录 | 停止上报，允许继续阅读 |
 | 404 | `NOT_FOUND` | 目标不存在、未公开或超出本人权限范围 | 提示内容不可用，提供返回入口 |
 | 405 | `METHOD_NOT_ALLOWED` | 请求方法不支持 | 核对接口使用的 HTTP 方法 |
 | 409 | `LAST_ADMIN` | 操作会使最后一个有效管理员失去权限 | 先确保另有可用管理员 |

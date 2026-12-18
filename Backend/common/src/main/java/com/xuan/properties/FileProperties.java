@@ -23,7 +23,7 @@ public class FileProperties {
     @NotNull
     private Path localRoot = Path.of("uploads");
     /**
-     * 同源时可以复用 allowed-origins，API 独立部署时在这里补充，不能相信请求 Host。
+     * 列出提供本站附件的 API 来源，不信任请求中的 Host。
      */
     @NotNull
     private List<String> publicOrigins = new ArrayList<>();

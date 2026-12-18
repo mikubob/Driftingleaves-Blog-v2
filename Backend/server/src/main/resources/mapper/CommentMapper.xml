@@ -205,7 +205,7 @@
         </if>
     </sql>
 
-    <!-- 分页查询后台评论列表，支持按所属文章作者范围与父评论筛选 -->
+    <!-- 分页查询后台评论列表，支持按所属文章作者范围筛选或只查根评论 -->
     <select id="adminPage" resultType="com.xuan.model.CommentRow">
         SELECT
             <include refid="columns"/>,
@@ -223,14 +223,9 @@
         <where>
             <include refid="pageFilters"/>
             <include refid="adminAuthor"/>
-            <choose>
-                <when test="parent != null and parent == 0">
-                    AND c.parent_id IS NULL
-                </when>
-                <when test="parent != null">
-                    AND c.parent_id = #{parent}
-                </when>
-            </choose>
+            <if test="rootOnly">
+                AND c.parent_id IS NULL
+            </if>
         </where>
         <include refid="adminOrder"/>
     </select>
