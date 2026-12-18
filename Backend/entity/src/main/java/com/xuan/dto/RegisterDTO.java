@@ -50,14 +50,29 @@ public class RegisterDTO implements Serializable {
     @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
     private String emailCode;
 
+    /**
+     * 设置用户名，去掉首尾空白。
+     *
+     * @param username 请求传入的用户名
+     */
     public void setUsername(String username) {
         this.username = username == null ? null : username.strip();
     }
 
+    /**
+     * 设置昵称，去掉首尾空白。
+     *
+     * @param nickname 请求传入的昵称
+     */
     public void setNickname(String nickname) {
         this.nickname = nickname == null ? null : nickname.strip();
     }
 
+    /**
+     * 设置邮箱地址，去掉首尾空白并转为小写。
+     *
+     * @param email 请求传入的邮箱地址
+     */
     public void setEmail(String email) {
         this.email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }

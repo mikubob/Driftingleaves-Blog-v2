@@ -4,6 +4,7 @@ import com.xuan.exception.BusinessException;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.mapper.UserMapper;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
@@ -113,8 +114,10 @@ class FileReferencesTest {
         when(users.requireCurrent()).thenReturn(1L);
         when(session.currentUserId()).thenReturn(1L);
         FileStore store = mock(FileStore.class);
-        FileServiceImpl service = new FileServiceImpl(null, files, null, null, database.sessions().getMapper(UserMapper.class),
-                users, session, mock(AuthorizationProvider.class), null, store, null, null,
+        UserMapper userMapper = database.sessions().getMapper(UserMapper.class);
+        AdminGuard guard = new AdminGuard(userMapper, users, session, mock(AuthorizationProvider.class));
+        FileServiceImpl service = new FileServiceImpl(null, files, null, null, guard, session,
+                null, store, null, null,
                 transaction.getTransactionManager(), null, null, null, null);
         TransactionTemplate writer = new TransactionTemplate(transaction.getTransactionManager());
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

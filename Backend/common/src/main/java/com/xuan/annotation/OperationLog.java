@@ -16,21 +16,29 @@ public @interface OperationLog {
 
     /**
      * 指定要记录的操作类型。
+     *
+     * @return 操作日志类型
      */
     OperationLogType type();
 
     /**
      * 资源名称由服务端写死。
+     *
+     * @return 操作对象名称
      */
     String target();
 
     /**
      * 记录业务实际检查过的权限码，不用它来授予权限。
+     *
+     * @return 实际检查的权限码
      */
     String permission();
 
     /**
      * 这里指定目标 ID 是第几个参数；创建操作从已知返回类型里取 ID。
+     *
+     * @return 目标 ID 参数位置，默认值为 -1
      */
     int targetIdArgument() default -1;
 }

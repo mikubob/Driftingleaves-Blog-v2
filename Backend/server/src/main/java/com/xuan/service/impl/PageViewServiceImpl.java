@@ -4,23 +4,17 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.AuthMessages;
 import com.xuan.constant.CacheNames;
-import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.constant.TrafficMessages;
 import com.xuan.dto.PageViewQueryDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.PageViewMapper;
-import com.xuan.mapper.UserMapper;
 import com.xuan.result.PageResult;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.IPageViewService;
-import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.QueryTimeUtils;
@@ -45,19 +39,24 @@ import java.util.List;
 public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageView> implements IPageViewService {
 
     private final PageViewMapper pageViewMapper;
-    private final UserMapper userMapper;
-    private final IUserService userService;
-    private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
+    private final AdminGuard adminGuard;
 
-    /** 在删除访客的事务内清空访客 ID，保留浏览记录。 */
+    /**
+     * 在删除访客的事务内清空访客 ID，保留浏览记录。
+     *
+     * @param visitorId 访客 ID
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearVisitor(long visitorId) {
         pageViewMapper.clearVisitor(visitorId);
     }
 
-    /** 在永久删除文章的事务内清空文章 ID，保留浏览记录。 */
+    /**
+     * 在永久删除文章的事务内清空文章 ID，保留浏览记录。
+     *
+     * @param articleId 文章 ID
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearArticle(long articleId) {
@@ -66,12 +65,15 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
 
     /**
      * 分页查询后台浏览记录。
+     *
+     * @param query 分页与筛选条件
+     * @return 浏览记录分页结果
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogPageView> listViews(PageViewQueryDTO query) {
         // 1. 检查查询权限、时间范围和页面路径。
-        requireAdmin("query");
+        adminGuard.requireAll("blog:view:query");
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
@@ -92,6 +94,8 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
 
     /**
      * 批量删除浏览记录，先加锁并检查全部目标，任一失败则整批回滚。
+     *
+     * @param ids 浏览记录 ID 列表
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -101,32 +105,13 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
         // 1. 按 ID 升序处理，每次锁住操作者和目标记录后都要复核删除权限。
         List<Long> sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
-            userMapper.lockById(sessionManager.currentUserId());
-            requireAdmin("delete");
-            BlogPageView row = pageViewMapper.lockById(id);
-            requireAdmin("delete");
-            if (row == null) {
-                throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
-                        TrafficMessages.PAGE_VIEW_NOT_FOUND);
-            }
+            adminGuard.lockResource("blog:view:delete", true,
+                    () -> pageViewMapper.lockById(id), TrafficMessages.PAGE_VIEW_NOT_FOUND);
         }
 
         // 2. 确认所有目标都存在后再批量删除浏览记录。
         for (long id : sorted) {
             pageViewMapper.deleteById(id);
-        }
-    }
-
-    /**
-     * 检查本次操作的全站权限，查询权限不能代替删除权限。
-     */
-    private void requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:view:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
-                    AuthMessages.MANAGE_ALL_FORBIDDEN);
         }
     }
 }

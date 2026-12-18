@@ -34,7 +34,7 @@ public class AuthorController {
      */
     @GetMapping
     public Result<PageResult<AuthorPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
-        log.info("分页查询公开文章作者列表: {}", query);
+        log.info("分页查询公开文章作者列表");
         PageResult<AuthorPublicVO> pageResult = articleService.publicAuthors(query);
         return Result.ok(pageResult);
     }

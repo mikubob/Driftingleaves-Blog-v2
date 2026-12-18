@@ -1,15 +1,14 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBlockDTO;
 import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.VisitorQueryDTO;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IVisitorService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.VisitorVO;
 import jakarta.validation.Valid;
@@ -45,7 +44,7 @@ public class VisitorController {
     @GetMapping
     @SaCheckPermission("blog:visitor:query")
     public Result<PageResult<VisitorVO>> list(@Valid @ModelAttribute VisitorQueryDTO query) {
-        log.info("分页查询访客列表: {}", query);
+        log.info("分页查询访客列表");
         PageResult<VisitorVO> pageResult = visitorService.listVisitors(query);
         return Result.ok(pageResult);
     }
@@ -60,8 +59,7 @@ public class VisitorController {
     @SaCheckPermission("blog:visitor:query")
     public ResponseEntity<Result<VisitorVO>> detail(@PathVariable String id) {
         log.info("根据 ID 查询访客详情: id={}", id);
-        ResourceVersion<VisitorVO> result = visitorService.detail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(visitorService.detail(IdUtils.parse(id)));
     }
 
     /**
@@ -104,17 +102,5 @@ public class VisitorController {
         log.info("批量删除访客: count={}", body.getItems().size());
         visitorService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的访客详情响应。
-     *
-     * @param result 访客详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<VisitorVO>> versionResponse(ResourceVersion<VisitorVO> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

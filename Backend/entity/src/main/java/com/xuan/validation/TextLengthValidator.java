@@ -8,11 +8,15 @@ import jakarta.validation.ConstraintValidatorContext;
  */
 public class TextLengthValidator implements ConstraintValidator<TextLength, String> {
 
+    /** 最少允许的 Unicode 码点数。 */
     private int min;
+    /** 最多允许的 Unicode 码点数。 */
     private int max;
 
     /**
      * 保存字段声明的最小和最大字符数。
+     *
+     * @param constraint 字段声明的长度约束
      */
     @Override
     public void initialize(TextLength constraint) {
@@ -22,6 +26,10 @@ public class TextLengthValidator implements ConstraintValidator<TextLength, Stri
 
     /**
      * 按 Unicode 码点检查长度，null 留给单独的必填校验。
+     *
+     * @param value 待校验的文本
+     * @param context 约束校验上下文
+     * @return 是否满足约束，null 交由必填校验处理
      */
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {

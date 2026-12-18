@@ -11,7 +11,7 @@
         LIMIT 20
     </select>
 
-    <!-- 按资源类型与主键游标分批查询站点地图条目 -->
+    <!-- 按类型和主键取下一批地图条目，分类和标签须有关联的公开文章 -->
     <select id="sitemap" resultType="com.xuan.model.SitemapRow">
         SELECT kind, resource_id, slug, updated_at
         FROM (
@@ -56,5 +56,4 @@
         ORDER BY kind, resource_id
         LIMIT 1000
     </select>
-
 </mapper>

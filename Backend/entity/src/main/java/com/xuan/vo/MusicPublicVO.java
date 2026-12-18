@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 
 /**
- * 公开响应只保留展示字段，不返回管理状态与原始Markdown。
+ * 公开曲目及播放所需的音频、封面和歌词地址。
  */
 @Data
 @Builder
@@ -30,6 +30,7 @@ public class MusicPublicVO implements Serializable {
     // 歌手
     private String artist;
 
+    /** 专辑名称。 */
     private String album;
 
     // 时长（秒）

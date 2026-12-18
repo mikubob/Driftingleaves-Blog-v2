@@ -2,6 +2,19 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.AuthorizationMapper">
 
+    <!-- 按用户关联启用角色，供角色、权限和菜单查询使用 -->
+    <sql id="enabledRoles">
+        FROM sys_user u
+        JOIN sys_user_role ur ON ur.user_id = u.user_id
+        JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
+    </sql>
+
+    <!-- 授权查询只接受指定的启用用户 -->
+    <sql id="enabledUser">
+        WHERE u.user_id = #{userId}
+          AND u.status = 1
+    </sql>
+
     <!-- 批量查询用户的讨论区作者与管理员徽标，替代逐行关联子查询 -->
     <select id="discussionBadgesByUsers" resultType="com.xuan.mapper.AuthorizationMapper$DiscussionBadge">
         SELECT
@@ -24,11 +37,8 @@
     <!-- 查询启用用户的有效角色编码，按字典序排列 -->
     <select id="roleCodes" resultType="string">
         SELECT r.role_code
-        FROM sys_user u
-        JOIN sys_user_role ur ON ur.user_id = u.user_id
-        JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
-        WHERE u.user_id = #{userId}
-          AND u.status = 1
+        <include refid="enabledRoles"/>
+        <include refid="enabledUser"/>
         ORDER BY r.role_code
     </select>
 
@@ -43,13 +53,10 @@
     <!-- 查询用户有效角色授予的启用权限及对应数据范围明细 -->
     <select id="grants" resultType="com.xuan.mapper.AuthorizationMapper$Grant">
         SELECT p.permission_code, r.data_scope
-        FROM sys_user u
-        JOIN sys_user_role ur ON ur.user_id = u.user_id
-        JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
+        <include refid="enabledRoles"/>
         JOIN sys_role_permission rp ON rp.role_id = r.role_id
         JOIN sys_permission p ON p.permission_id = rp.permission_id AND p.status = 1
-        WHERE u.user_id = #{userId}
-          AND u.status = 1
+        <include refid="enabledUser"/>
         ORDER BY p.permission_code
     </select>
 
@@ -58,15 +65,11 @@
         SELECT DISTINCT m.menu_id, m.parent_id, m.menu_code, m.menu_name, m.menu_type, m.route_name, m.path, m.component,
                m.icon, m.permission_id, m.sort_order, m.is_visible, m.keep_alive, m.status, m.create_time,
                m.update_time, p.permission_code
-        FROM sys_user u
-        JOIN sys_user_role ur ON ur.user_id = u.user_id
-        JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
+        <include refid="enabledRoles"/>
         JOIN sys_role_menu rm ON rm.role_id = r.role_id
         JOIN sys_menu m ON m.menu_id = rm.menu_id AND m.status = 1
         LEFT JOIN sys_permission p ON p.permission_id = m.permission_id AND p.status = 1
-        WHERE u.user_id = #{userId}
-          AND u.status = 1
+        <include refid="enabledUser"/>
         ORDER BY m.sort_order, m.menu_id
     </select>
-
 </mapper>

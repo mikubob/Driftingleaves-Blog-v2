@@ -5,7 +5,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 文章点赞数据访问接口
+ * 文章点赞数据访问接口。
  */
 @Mapper
 public interface ArticleLikeMapper {
@@ -35,6 +35,10 @@ public interface ArticleLikeMapper {
      */
     void remove(@Param("article") long article, @Param("user") long user);
 
-    /** 根据文章id删除点赞。 */
+    /**
+     * 根据文章 ID 删除点赞。
+     *
+     * @param id 文章 ID
+     */
     void deleteByArticle(@Param("id") long id);
 }

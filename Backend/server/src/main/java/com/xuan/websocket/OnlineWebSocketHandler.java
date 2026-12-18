@@ -66,6 +66,12 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 初始化在线连接，专用执行器由容器在本组件停止后关闭。
+     *
+     * @param onlineTicketStore 在线票据存储
+     * @param onlineIdentityPolicy 连接身份校验策略
+     * @param jsonMapper JSON 编解码器
+     * @param clock 业务时钟
+     * @param executor 专用任务执行器
      */
     public OnlineWebSocketHandler(OnlineTicketStore onlineTicketStore, OnlineIdentityPolicy onlineIdentityPolicy,
             JsonMapper jsonMapper, Clock clock, @Qualifier("onlineExecutor") ExecutorService executor) {
@@ -86,6 +92,8 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 登记新连接并设置消息大小限制，五秒内未完成加入就关闭。
+     *
+     * @param session 当前 WebSocket 会话
      */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
@@ -107,6 +115,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 接收消息，检查字段和频率；加入查询异步执行，查询期间不接受第二次加入。
+     *
+     * @param session 当前 WebSocket 会话
+     * @param message 客户端发送的消息
      */
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
@@ -168,6 +179,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 拒绝二进制消息，在线统计只接受文本消息。
+     *
+     * @param session 当前 WebSocket 会话
+     * @param message 客户端发送的消息
      */
     @Override
     protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
@@ -184,6 +198,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 移除已关闭的连接，并更新在线人数。
+     *
+     * @param session 当前 WebSocket 会话
+     * @param status 连接关闭状态
      */
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
@@ -201,6 +218,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
     /**
      * 处理连接传输错误，尽量发送错误后关闭连接。
+     *
+     * @param session 当前 WebSocket 会话
+     * @param error 连接传输异常
      */
     @Override
     public void handleTransportError(WebSocketSession session, Throwable error) {

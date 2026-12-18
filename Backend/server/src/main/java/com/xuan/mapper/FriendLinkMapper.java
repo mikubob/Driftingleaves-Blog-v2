@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDate;
 
 /**
- * 友情链接数据访问接口
+ * 友情链接数据访问接口。
  */
 @Mapper
 public interface FriendLinkMapper extends BaseMapper<BlogFriendLink> {

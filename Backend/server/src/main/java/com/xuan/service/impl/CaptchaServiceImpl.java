@@ -7,7 +7,6 @@ import com.xuan.utils.CaptchaUtils;
 import com.xuan.vo.ArithmeticCaptchaVO;
 import com.xuan.vo.CaptchaVO;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -15,7 +14,6 @@ import java.security.SecureRandom;
 /**
  * 生成图形和算术验证码，将答案保存在 Redis 中。
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CaptchaServiceImpl implements ICaptchaService {
@@ -28,7 +26,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
      * 生成登录图形验证码，验证码答案只保存在 Redis 中。
      *
      * @param mobile 是否为手机端生成验证码
-     * @return 图形验证码结果
+     * @return 本端验证码标识、图片和有效秒数
      */
     @Override
     public CaptchaVO createCaptcha(boolean mobile) {
@@ -49,7 +47,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
     /**
      * 生成一至九的加减乘算术验证码，减法不产生负数，答案只保存在 Redis 中。
      *
-     * @return 算术验证码结果
+     * @return 算术题目、验证码标识和有效秒数
      */
     @Override
     public ArithmeticCaptchaVO createArithmeticCaptcha() {

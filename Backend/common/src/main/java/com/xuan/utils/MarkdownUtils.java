@@ -24,14 +24,21 @@ import java.util.regex.Pattern;
  */
 public final class MarkdownUtils {
 
+    /** 解析和渲染共用的 Markdown 扩展。 */
     private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create(),
             AutolinkExtension.create(), TaskListItemsExtension.create());
+    /** 可复用的 Markdown 解析器。 */
     private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
+    /** 生成待清理 HTML 的渲染器。 */
     private static final HtmlRenderer RENDERER = HtmlRenderer.builder().extensions(EXTENSIONS).build();
+    /** 生成标题标识时处理的标点。 */
     private static final Pattern PUNCTUATION = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\s-]",
             Pattern.UNICODE_CHARACTER_CLASS);
+    /** 生成标题标识时替换为连字符的空白。 */
     private static final Pattern WHITESPACE = Pattern.compile("\\s", Pattern.UNICODE_CHARACTER_CLASS);
+    /** 正文计数使用的汉字和单词匹配规则。 */
     private static final Pattern WORD = Pattern.compile("\\p{IsHan}|[A-Za-z0-9]+");
+    /** 渲染后允许保留的 HTML 标签和属性。 */
     private static final Safelist ALLOWED = Safelist.relaxed()
             .removeProtocols("a", "href", "ftp")
             .addProtocols("a", "href", "#")
@@ -105,7 +112,12 @@ public final class MarkdownUtils {
         return new ArticleContent(html, count, (int) Math.max(1, (count + 299) / 300), links);
     }
 
-    /** 只从清理后的图片和链接属性提取候选地址，忽略代码和普通文本。 */
+    /**
+     * 只从清理后的图片和链接属性提取候选地址，忽略代码和普通文本。
+     *
+     * @param document 清理后的 HTML 文档
+     * @return 去重后的候选链接
+     */
     public static Set<String> blogLinks(Document document) {
         Set<String> links = new HashSet<>();
         for (Element element : document.select("img[src], a[href]")) {
@@ -119,6 +131,11 @@ public final class MarkdownUtils {
 
     /**
      * 文章正文处理结果，id和计数的字符串转换由应用负责。
+     *
+     * @param htmlContent 清理后的正文 HTML
+     * @param wordCount 正文字数
+     * @param readingMinutes 预计阅读分钟数
+     * @param blogLinks 正文中的候选链接
      */
     public record ArticleContent(String htmlContent, long wordCount, int readingMinutes, Set<String> blogLinks) {
 

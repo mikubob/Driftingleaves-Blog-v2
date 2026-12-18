@@ -35,7 +35,7 @@ public class TagController {
      */
     @GetMapping
     public Result<PageResult<TagPublicDetailVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
-        log.info("分页查询公开标签列表: {}", query);
+        log.info("分页查询公开标签列表");
         PageResult<TagPublicDetailVO> pageResult = tagService.publicTags(query);
         return Result.ok(pageResult);
     }

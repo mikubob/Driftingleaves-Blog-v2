@@ -34,10 +34,15 @@ public class OperationLogController {
 
     private final IOperationLogService operationLogService;
 
-    /** 查询操作类型字典，需要日志查询的 ALL 范围。 */
+    /**
+     * 查询操作类型字典，需要全部日志的查询权限
+     *
+     * @return 操作类型列表
+     */
     @GetMapping("/types")
     @SaCheckPermission("sys:log:query")
     public Result<List<OperationLogTypeVO>> listTypes() {
+        log.info("查询操作类型字典");
         return Result.ok(operationLogService.listTypes());
     }
 
@@ -50,7 +55,7 @@ public class OperationLogController {
     @GetMapping
     @SaCheckPermission("sys:log:query")
     public Result<PageResult<OperationLogVO>> list(@Valid @ModelAttribute OperationLogQueryDTO query) {
-        log.info("分页查询操作日志列表: {}", query);
+        log.info("分页查询操作日志列表");
         PageResult<OperationLogVO> pageResult = operationLogService.listLogs(query);
         return Result.ok(pageResult);
     }

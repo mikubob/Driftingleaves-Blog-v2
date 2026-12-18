@@ -2,6 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.VisitorMapper">
 
+    <!-- 锁定访客时读取的访问资料和封禁状态 -->
+    <sql id="visitorColumns">
+        visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
+        blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
+    </sql>
+
     <!-- 幂等创建访客记录，并发首次访问由唯一键串行化且不覆盖封禁状态 -->
     <insert id="ensure">
         INSERT INTO blog_visitor (fingerprint, first_visit_time, last_visit_time)
@@ -12,8 +18,7 @@
 
     <!-- 按统计标识加行锁查询访客记录 -->
     <select id="lockFingerprint" resultType="com.xuan.entity.BlogVisitor">
-        SELECT visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
-               blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
+        SELECT <include refid="visitorColumns"/>
         FROM blog_visitor
         WHERE fingerprint = #{fingerprint}
         FOR UPDATE
@@ -21,8 +26,7 @@
 
     <!-- 按访客 ID 加行锁查询访客记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogVisitor">
-        SELECT visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
-               blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
+        SELECT <include refid="visitorColumns"/>
         FROM blog_visitor
         WHERE visitor_id = #{id}
         FOR UPDATE
@@ -49,14 +53,19 @@
         WHERE visitor_id = #{row.visitorId}
     </update>
 
+    <!-- 仅统计指定 IP 的永久封禁和尚未到期的限时封禁 -->
+    <sql id="activeIpBlock">
+        WHERE blocked_ip_address = #{ip}
+          AND is_blocked = 1
+          AND (blocked_until IS NULL OR blocked_until &gt; #{now})
+    </sql>
+
     <!-- 检查指定 IP 是否存在生效中的手动封禁记录 -->
     <select id="hasActiveIpBlock" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
             FROM blog_visitor
-            WHERE blocked_ip_address = #{ip}
-              AND is_blocked = 1
-              AND (blocked_until IS NULL OR blocked_until &gt; #{now})
+            <include refid="activeIpBlock"/>
         )
     </select>
 
@@ -67,9 +76,7 @@
             COALESCE(SUM(CASE WHEN blocked_until IS NULL THEN 1 ELSE 0 END), 0) AS permanent_count,
             MAX(blocked_until) AS latest_until
         FROM blog_visitor
-        WHERE blocked_ip_address = #{ip}
-          AND is_blocked = 1
-          AND (blocked_until IS NULL OR blocked_until &gt; #{now})
+        <include refid="activeIpBlock"/>
     </select>
 
     <!-- 访客资料及关联浏览次数查询公共片段 -->

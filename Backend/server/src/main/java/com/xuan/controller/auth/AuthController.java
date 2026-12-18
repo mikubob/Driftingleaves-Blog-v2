@@ -67,7 +67,7 @@ public class AuthController {
     public ResponseEntity<Result<MeVO>> register(@Valid @RequestBody RegisterDTO body,
             HttpServletRequest request,
             @CookieValue(value = BROWSER_COOKIE, required = false) String browser) {
-        log.info("用户注册: username={}", body.getUsername());
+        log.info("用户注册");
         MeVO me = authService.register(body, request, browser);
         return ResponseEntity.status(201).body(Result.ok(me));
     }
@@ -83,38 +83,64 @@ public class AuthController {
     @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<SessionVO>> login(@Valid @RequestBody LoginDTO body,
             HttpServletRequest request) {
-        log.info("用户名密码登录: username={}", body.getUsername());
+        log.info("用户名密码登录");
         WebSession side = WebSession.forPath(request.getServletPath());
         LoginSession session = authService.login(body, side, request);
         return side.login(session);
     }
 
-    /** 手机后台账密登录。 */
+    /**
+     * 手机后台账号密码登录
+     *
+     * @param body 登录参数
+     * @param request 当前 HTTP 请求
+     * @return 手机会话信息
+     */
     @PostMapping("/mobile-admin/auth/login")
     @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<MobileSessionVO>> mobileLogin(@Valid @RequestBody LoginDTO body,
             HttpServletRequest request) {
+        log.info("手机后台账号密码登录");
         return mobileSession(authService.mobileLogin(body, request));
     }
 
-    /** 向手机后台账号绑定的邮箱发送登录验证码。 */
+    /**
+     * 发送手机后台登录邮箱验证码
+     *
+     * @param body 验证码申请参数
+     * @param request 当前 HTTP 请求
+     * @return 成功结果
+     */
     @PostMapping("/mobile-admin/auth/email-code")
     @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public Result<Void> mobileEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
             HttpServletRequest request) {
+        log.info("发送手机后台登录邮箱验证码");
         authService.sendMobileEmailCode(body, request);
         return Result.ok(null);
     }
 
-    /** 校验邮箱验证码并签发手机后台会话。 */
+    /**
+     * 手机后台邮箱验证码登录
+     *
+     * @param body 邮箱登录参数
+     * @param request 当前 HTTP 请求
+     * @return 手机会话信息
+     */
     @PostMapping("/mobile-admin/auth/email-login")
     @RateLimit(value = RateLimitDefaults.LOGIN_TOTAL, limit = RateLimitDefaults.LOGIN_TOTAL_LIMIT)
     public ResponseEntity<Result<MobileSessionVO>> mobileEmailLogin(@Valid @RequestBody EmailLoginDTO body,
             HttpServletRequest request) {
+        log.info("手机后台邮箱验证码登录");
         return mobileSession(authService.mobileEmailLogin(body, request));
     }
 
-    /** 返回手机令牌并禁止缓存。 */
+    /**
+     * 组装手机会话响应并禁止缓存
+     *
+     * @param session 登录会话
+     * @return 包含手机令牌的响应
+     */
     private ResponseEntity<Result<MobileSessionVO>> mobileSession(LoginSession session) {
         SessionVO response = session.getResponse();
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, HttpConstants.CACHE_NO_STORE)

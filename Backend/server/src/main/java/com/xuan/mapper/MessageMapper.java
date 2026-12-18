@@ -13,12 +13,18 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 留言数据访问接口
+ * 留言数据访问接口。
  */
 @Mapper
 public interface MessageMapper extends BaseMapper<BlogMessage> {
 
-    /** 查询目标留言的祖先和回复分支，供公开回复分页检查可见性。 */
+    /**
+     * 查询目标留言的祖先和回复分支，供公开回复分页检查可见性。
+     *
+     * @param rootId 会话根留言 ID
+     * @param parentId 待展开的父留言 ID
+     * @return 目标留言的祖先和回复节点
+     */
     List<MessageNode> publicReplyBranch(@Param("rootId") long rootId, @Param("parentId") long parentId);
 
     /**
@@ -67,7 +73,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("messageId") long messageId);
 
     /**
-     * 根据已确认可见的留言 ID 列表查询留言详情
+     * 根据已确认可见的留言 ID 列表查询留言详情。
      *
      * @param ids 留言 ID 列表
      * @return 留言记录列表
@@ -84,7 +90,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
     MessageRow scoped(@Param("id") long id, @Param("user") Long user);
 
     /**
-     * 加行锁查询留言记录，调用方按从根到目标顺序加锁。
+     * 使用 FOR UPDATE 锁定留言记录，调用方按从根到目标顺序加锁。
      *
      * @param id 留言 ID
      * @return 锁定的留言记录，不存在时返回 null
@@ -92,7 +98,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
     BlogMessage lockById(@Param("id") long id);
 
     /**
-     * 分页查询本人或后台留言列表
+     * 分页查询本人或后台留言列表。
      *
      * @param page 分页参数
      * @param user 留言作者用户 ID，可为空

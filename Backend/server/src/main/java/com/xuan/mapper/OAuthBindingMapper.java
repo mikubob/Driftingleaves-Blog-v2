@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 第三方账号绑定数据访问接口
+ * 第三方账号绑定数据访问接口。
  */
 @Mapper
 public interface OAuthBindingMapper extends BaseMapper<SysUserOauth> {
@@ -31,7 +31,7 @@ public interface OAuthBindingMapper extends BaseMapper<SysUserOauth> {
     List<SysUserOauth> findByUser(@Param("userId") long userId);
 
     /**
-     * 按用户 ID 与平台标识删除第三方绑定记录
+     * 按用户 ID 与平台标识删除第三方绑定记录。
      *
      * @param userId 用户 ID
      * @param source 平台标识

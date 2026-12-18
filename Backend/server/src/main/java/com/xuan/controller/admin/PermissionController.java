@@ -11,6 +11,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IPermissionService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.PermissionProfileVO;
 import com.xuan.vo.PermissionVO;
@@ -27,8 +28,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.URI;
 
 /**
  * 管理端权限接口
@@ -50,7 +49,7 @@ public class PermissionController {
     @GetMapping
     @SaCheckPermission("sys:permission:query")
     public Result<PageResult<PermissionVO>> list(@Valid @ModelAttribute PermissionQueryDTO query) {
-        log.info("分页查询权限列表: {}", query);
+        log.info("分页查询权限列表");
         PageResult<PermissionVO> pageResult = permissionService.listPermissions(query);
         return Result.ok(pageResult);
     }
@@ -66,7 +65,7 @@ public class PermissionController {
     public ResponseEntity<Result<PermissionVO>> detail(@PathVariable String permissionId) {
         log.info("根据 ID 查询权限详情: permissionId={}", permissionId);
         PermissionProfileVO profile = permissionService.detail(IdUtils.parse(permissionId));
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getPermission(), profile.getRevision());
     }
 
     /**
@@ -80,8 +79,8 @@ public class PermissionController {
     public ResponseEntity<Result<PermissionVO>> create(@Valid @RequestBody PermissionCreateDTO body) {
         log.info("新增权限: permissionCode={}", body.getPermissionCode());
         PermissionVO permission = permissionService.create(body);
-        URI location = URI.create("/api/v1/admin/permissions/" + permission.getPermissionId());
-        return ResponseEntity.created(location).body(Result.ok(permission));
+        String location = "/api/v1/admin/permissions/" + permission.getPermissionId();
+        return ResponseUtils.created(location, permission);
     }
 
     /**
@@ -99,7 +98,7 @@ public class PermissionController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新权限: permissionId={}", permissionId);
         PermissionProfileVO profile = permissionService.update(IdUtils.parse(permissionId), body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getPermission(), profile.getRevision());
     }
 
     /**
@@ -128,17 +127,5 @@ public class PermissionController {
         log.info("批量删除权限: count={}", body.getItems().size());
         permissionService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装权限详情响应，版本放在 X-Revision 响应头。
-     *
-     * @param result 权限详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<PermissionVO>> profileResponse(PermissionProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getPermission()));
     }
 }

@@ -27,15 +27,19 @@ public class AuthProperties {
      */
     private List<String> trustedProxies = new ArrayList<>();
 
+    /** 当前应用的 Redis 键前缀。 */
     @NotBlank
     private String redisPrefix = "dl:v2:";
 
+    /** 密码哈希的 BCrypt 计算成本。 */
     @Min(4)
     @Max(16)
     private int bcryptStrength = 12;
 
+    /** 认证请求限流规则。 */
     @Valid
     private Rate rate = new Rate();
+    /** 按平台代码索引的第三方登录配置。 */
     private Map<String, Provider> providers = new LinkedHashMap<>();
 
     /**
@@ -44,15 +48,19 @@ public class AuthProperties {
     @Data
     public static class Rate {
 
+        /** 限流窗口时长（秒）。 */
         @Min(1)
         private int windowSeconds = RateLimitDefaults.WINDOW_SECONDS;
 
+        /** 窗口内允许的密码登录失败次数。 */
         @Min(1)
         private int loginFailures = 10;
 
+        /** 窗口内允许的注册次数。 */
         @Min(1)
         private int register = 5;
 
+        /** 窗口内允许的第三方认证请求次数。 */
         @Min(1)
         private int oauth = 20;
     }
@@ -63,9 +71,13 @@ public class AuthProperties {
     @Data
     public static class Provider {
 
+        /** 是否启用该登录平台。 */
         private boolean enabled;
+        /** 第三方平台注册的应用标识。 */
         private String clientId;
+        /** 第三方应用密钥，由外部配置提供。 */
         private String clientSecret;
+        /** 第三方平台登记的回调地址。 */
         private String redirectUri;
     }
 }

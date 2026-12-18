@@ -1,8 +1,8 @@
 package com.xuan.policy;
 
 import com.xuan.constant.AuthMessages;
-import com.xuan.constant.EnabledStatus;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.StatusConstant;
 import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.UserMapper;
@@ -23,6 +23,8 @@ public class OnlineIdentityPolicy {
 
     /**
      * 检查在线用户，重新查询原会话和账号启用状态，查询失败时不能改为访客继续。
+     *
+     * @param binding 连接绑定的原始身份
      */
     public void requireActive(OnlineBinding binding) {
         if (binding.getUserId() == null) {
@@ -33,7 +35,7 @@ public class OnlineIdentityPolicy {
         if (user == null) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
         }
-        if (user.getStatus() != EnabledStatus.ENABLED) {
+        if (user.getStatus() != StatusConstant.ENABLED) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.ACCOUNT_DISABLED, AuthMessages.ACCOUNT_DISABLED);
         }
     }

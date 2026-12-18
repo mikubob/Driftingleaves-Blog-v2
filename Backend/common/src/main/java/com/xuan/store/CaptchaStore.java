@@ -21,8 +21,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CaptchaStore {
 
+    /** 验证码有效期（秒）。 */
     public static final int EXPIRES_IN = 120;
+    /** 隔离手机端图形验证码的用途标识。 */
     private static final String MOBILE_PURPOSE = "mobile-admin:";
+    /** 原子校验或取出并删除一次性凭据的脚本。 */
     private static final DefaultRedisScript<String> CONSUME =
             RedisScripts.load("lua/ticket/captcha-consume.lua", String.class);
     private final StringRedisTemplate stringRedisTemplate;
@@ -30,6 +33,9 @@ public class CaptchaStore {
 
     /**
      * 生成验证码并短期保存答案，不把答案返回浏览器。
+     *
+     * @param code 图形验证码答案
+     * @return 验证码标识
      */
     public String issue(String code) {
         return issue(code, "");
@@ -37,23 +43,39 @@ public class CaptchaStore {
 
     /**
      * 校验图形验证码，先一次性取出并删除，再比较答案，输错或并发请求也不能重复使用。
+     *
+     * @param captchaId 验证码标识
+     * @param code 图形验证码答案
      */
     public void verify(String captchaId, String code) {
         verify(captchaId, code, "");
     }
 
-    /** 保存手机后台图形验证码，与网页验证码分开。 */
+    /**
+     * 保存手机后台图形验证码，与网页验证码分开。
+     *
+     * @param code 图形验证码答案
+     * @return 手机端验证码标识
+     */
     public String issueMobile(String code) {
         return issue(code, MOBILE_PURPOSE);
     }
 
-    /** 一次性取出并校验手机后台图形验证码。 */
+    /**
+     * 一次性取出并校验手机后台图形验证码。
+     *
+     * @param captchaId 验证码标识
+     * @param code 图形验证码答案
+     */
     public void verifyMobile(String captchaId, String code) {
         verify(captchaId, code, MOBILE_PURPOSE);
     }
 
     /**
      * 保存算术题答案，与登录图形验证码隔离，不能跨用途提交。
+     *
+     * @param answer 算术题答案
+     * @return 算术验证码标识
      */
     public String issueArithmetic(int answer) {
         return issue(Integer.toString(answer), "math:");
@@ -61,6 +83,9 @@ public class CaptchaStore {
 
     /**
      * 校验算术题答案，正确、错误和重放都不能再次使用同一题。
+     *
+     * @param captchaId 验证码标识
+     * @param answer 算术题答案
      */
     public void verifyArithmetic(String captchaId, String answer) {
         verify(captchaId, answer, "math:");

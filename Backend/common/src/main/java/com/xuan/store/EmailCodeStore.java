@@ -26,11 +26,17 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class EmailCodeStore {
 
+    /** 注册验证码用途。 */
     public static final String REGISTER = "register";
+    /** 博客登录验证码用途。 */
     public static final String LOGIN = "login";
+    /** 后台登录验证码用途。 */
     public static final String ADMIN_LOGIN = "admin-login";
+    /** 更换邮箱验证码用途。 */
     public static final String EMAIL_CHANGE = "email-change:";
+    /** 生成随机凭据的安全随机源。 */
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** 原子校验或取出并删除一次性凭据的脚本。 */
     private static final DefaultRedisScript<String> CONSUME =
             RedisScripts.load("lua/ticket/email-code-consume.lua", String.class);
     private final StringRedisTemplate stringRedisTemplate;
@@ -39,6 +45,9 @@ public class EmailCodeStore {
 
     /**
      * 发送邮件验证码，先保存摘要，发送失败时删除本次验证码并抛出错误。
+     *
+     * @param email 邮箱地址
+     * @param purpose 验证码用途
      */
     public void send(String email, String purpose) {
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
@@ -67,6 +76,10 @@ public class EmailCodeStore {
 
     /**
      * 校验邮件验证码，每次尝试后删除，拒绝错误、过期、重复或跨用途使用。
+     *
+     * @param email 邮箱地址
+     * @param purpose 验证码用途
+     * @param code 用户提交的验证码
      */
     public void verify(String email, String purpose, String code) {
         String expected = stringRedisTemplate.execute(CONSUME, List.of(key(email, purpose)));
@@ -77,6 +90,9 @@ public class EmailCodeStore {
 
     /**
      * 清除旧邮箱验证码，邮箱已解绑时也不能保留已尝试使用的验证码。
+     *
+     * @param email 邮箱地址
+     * @param purpose 验证码用途
      */
     public void discard(String email, String purpose) {
         stringRedisTemplate.delete(key(email, purpose));

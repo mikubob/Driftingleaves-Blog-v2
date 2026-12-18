@@ -33,6 +33,8 @@ public class BatchIdsDTO implements Serializable {
 
     /**
      * 逐项检查范围和唯一性，不接受数字、空值或前导零。
+     *
+     * @return 各项 ID 是否格式正确且没有重复
      */
     @AssertTrue(message = "{validation.invalidOrDuplicateRecords}")
     public boolean isValidIds() {

@@ -44,6 +44,9 @@ public class RateLimitAspect {
 
     /**
      * 检查公开 GET 请求频率，在参数转换后、读取缓存或修改数据前执行。
+     *
+     * @param point 被拦截的方法调用
+     * @return 公开查询结果
      */
     @Around("execution(public * com.xuan.service.impl.*.public*(..)) || " +
             "execution(* com.xuan.service.impl.ArticleServiceImpl.archives(..)) || " +
@@ -105,6 +108,10 @@ public class RateLimitAspect {
 
     /**
      * 检查请求频率，按操作名、可信 IP 和登录会话计数，超限时不执行方法。
+     *
+     * @param point 被拦截的方法调用
+     * @param rule 接口限流规则
+     * @return 被拦截方法的返回值
      */
     @Around("@annotation(rule)")
     public Object around(ProceedingJoinPoint point, RateLimit rule) throws Throwable {

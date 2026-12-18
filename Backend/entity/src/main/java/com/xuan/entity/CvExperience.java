@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 全站展示资料，启停与账号身份无关，时间由数据库维护。
+ * 简历经历的类型、起止日期、正文和展示顺序，时间戳由数据库维护。
  */
 @Data
 @Builder

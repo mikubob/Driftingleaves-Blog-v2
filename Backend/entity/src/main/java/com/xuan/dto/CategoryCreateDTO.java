@@ -46,14 +46,29 @@ public class CategoryCreateDTO implements Serializable {
     @Max(1)
     private Integer status = 1;
 
+    /**
+     * 设置分类名称，去掉首尾空白。
+     *
+     * @param value 请求传入的分类名称
+     */
     public void setCategoryName(String value) {
         categoryName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置网址别名，去掉首尾空白。
+     *
+     * @param value 请求传入的网址别名
+     */
     public void setSlug(String value) {
         slug = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         description = value == null || value.strip().isEmpty() ? null : value.strip();
     }

@@ -3,10 +3,9 @@ package com.xuan.policy;
 import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
-import com.xuan.policy.FileUrlPolicy;
-import com.xuan.policy.UrlPolicy;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.MarkdownUtils;
+import com.xuan.utils.UrlPolicy;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Image;
@@ -37,7 +36,11 @@ public class ArticleAttachmentPolicy {
     private final FileUrlPolicy fileUrlPolicy;
 
     /**
-     * 文章附件检查结果，包含清理后的 HTML、封面和引用id；Markdown 原文仍随文章保存。
+     * 文章附件检查结果，包含清理后的 HTML、封面和引用 ID；Markdown 原文仍随文章保存。
+     *
+     * @param coverUrl 校验后的封面地址
+     * @param html 清理后的正文 HTML
+     * @param fileIds 文章引用的文件 ID 集合
      */
     public record References(String coverUrl, String html, Set<Long> fileIds) {
 
@@ -46,10 +49,10 @@ public class ArticleAttachmentPolicy {
     /**
      * 查询正文和封面中的附件引用，检查 Markdown 和清理后的 HTML，不把普通数字或代码块当附件。
      *
-     * @param articleId 当前文章；创建为null，此时不允许任何本站附件
-     * @param markdown 原始正文，不修改客户端Markdown源
-     * @param cover 封面，可为空；外部封面必须是合法HTTP(S)
-     * @return 清理后的 HTML 和去重后的附件id；跨文章引用或编码不明确时返回 400
+     * @param articleId 当前文章 ID，创建时为 null，此时不允许引用本站附件
+     * @param markdown 原始 Markdown 正文
+     * @param cover 封面地址，可为空，外部地址仅允许 HTTP(S)
+     * @return 校验后的封面、清理后的 HTML 和去重后的附件 ID
      */
     public References inspect(Long articleId, String markdown, String cover) {
         // 1. 解析 Markdown AST 中的链接与图片，校验并收集站内附件 ID。

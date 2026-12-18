@@ -40,9 +40,15 @@
         ORDER BY t.tag_id ASC
     </select>
 
+    <!-- 标签完整记录字段 -->
+    <sql id="recordColumns">
+        tag_id, tag_name, slug, create_time, update_time
+    </sql>
+
     <!-- 分页查询后台标签列表 -->
     <select id="tagPage" resultType="com.xuan.entity.BlogTag">
-        SELECT tag_id, tag_name, slug, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_tag
         <where>
             <if test="query.keyword != null">
@@ -54,7 +60,8 @@
 
     <!-- 加行锁查询标签记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogTag">
-        SELECT tag_id, tag_name, slug, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_tag
         WHERE tag_id = #{id}
         FOR UPDATE

@@ -1,8 +1,8 @@
 package com.xuan.policy;
 
 import cn.hutool.core.collection.CollUtil;
-import com.xuan.constant.MessageCodes;
-import com.xuan.constant.ReviewStatus;
+import com.xuan.constant.ContentConstant;
+import com.xuan.constant.StatusConstant;
 import com.xuan.model.MessageNode;
 
 import java.util.ArrayList;
@@ -20,14 +20,26 @@ public final class MessageVisibilityPolicy {
     private MessageVisibilityPolicy() {
     }
 
-    /** 按留言 ID 建立索引，方便逐级查找上级留言。 */
+    /**
+     * 按留言 ID 建立索引，方便逐级查找上级留言。
+     *
+     * @param nodes 待检查的留言节点
+     * @return 按留言 ID 索引的节点
+     */
     public static Map<Long, MessageNode> index(List<MessageNode> nodes) {
         Map<Long, MessageNode> result = new HashMap<>();
         nodes.forEach(node -> result.put(node.getMessageId(), node));
         return result;
     }
 
-    /** 从根留言逐级检查当前读者能否查看留言，上级缺失或出现循环时返回 false。 */
+    /**
+     * 从根留言逐级检查当前读者能否查看留言，上级缺失或出现循环时返回 false。
+     *
+     * @param id 留言 ID
+     * @param nodes 按留言 ID 建立的节点索引
+     * @param viewer 当前读者 ID，匿名访问为 null
+     * @return 目标留言及其全部上级是否对读者可见
+     */
     public static boolean visible(long id, Map<Long, MessageNode> nodes, Long viewer) {
         List<MessageNode> path = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
@@ -52,10 +64,10 @@ public final class MessageVisibilityPolicy {
         Long recipient = null;
         for (MessageNode node : path) {
             boolean own = Objects.equals(viewer, node.getUserId());
-            if (node.getStatus() != ReviewStatus.APPROVED && !own) {
+            if (node.getStatus() != StatusConstant.REVIEW_APPROVED && !own) {
                 return false;
             }
-            if (recipient == null && node.getIsSecret() == MessageCodes.SECRET) {
+            if (recipient == null && node.getIsSecret() == ContentConstant.MESSAGE_SECRET) {
                 recipient = node.getUserId();
             }
             if (recipient != null && !Objects.equals(viewer, recipient) && !own) {

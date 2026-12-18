@@ -20,6 +20,7 @@ import java.util.List;
 @ConfigurationProperties("app.files")
 public class FileProperties {
 
+    /** 本地文件存储根目录。 */
     @NotNull
     private Path localRoot = Path.of("uploads");
     /**
@@ -30,6 +31,8 @@ public class FileProperties {
 
     /**
      * 检查公开来源配置，必须是明确的 HTTP(S) 来源，不能带路径或凭据。
+     *
+     * @return 所有来源是否符合部署约束
      */
     @AssertTrue(message = FileMessages.INVALID_FILE_PUBLIC_ORIGINS)
     public boolean isOriginsValid() {

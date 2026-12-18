@@ -41,6 +41,12 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
 
     /**
      * 检查握手参数、来源和请求频率，通过后保存站点信息。
+     *
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param handler 在线连接处理器
+     * @param attributes 传递给连接的握手属性
+     * @return 是否允许建立连接
      */
     @Override
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
@@ -88,6 +94,11 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
 
     /**
      * 握手结束时不调整在线人数，连接尚未加入统计。
+     *
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param handler 在线连接处理器
+     * @param exception 握手异常，成功时为 null
      */
     @Override
     public void afterHandshake(ServerHttpRequest request, ServerHttpResponse response,

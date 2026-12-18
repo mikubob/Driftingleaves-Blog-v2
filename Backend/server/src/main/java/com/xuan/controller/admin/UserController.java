@@ -13,6 +13,7 @@ import com.xuan.result.Result;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager.MobileDevice;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.AdminUserProfileVO;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.UserAdminVO;
@@ -33,7 +34,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -56,7 +56,7 @@ public class UserController {
     @GetMapping
     @SaCheckPermission("sys:user:query")
     public Result<PageResult<UserAdminVO>> list(@Valid @ModelAttribute AdminUserQueryDTO query) {
-        log.info("分页查询用户列表: {}", query);
+        log.info("分页查询用户列表");
         Long roleId = IdUtils.parse(query.getRoleId());
         PageResult<UserAdminVO> pageResult = userService.adminList(query, roleId);
         return Result.ok(pageResult);
@@ -73,38 +73,65 @@ public class UserController {
     public ResponseEntity<Result<UserAdminVO>> detail(@PathVariable String userId) {
         log.info("根据 ID 查询用户详情: userId={}", userId);
         AdminUserProfileVO profile = userService.adminDetail(IdUtils.parse(userId));
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
     }
 
-    /** 查询目标账号尚有效的手机会话。 */
+    /**
+     * 查询目标账号的有效手机会话
+     *
+     * @param userId 用户 ID
+     * @return 手机会话列表
+     */
     @GetMapping("/{userId}/mobile-sessions")
     @SaCheckPermission("sys:user:update")
     public Result<List<MobileDevice>> mobileSessions(@PathVariable String userId) {
+        log.info("查询目标账号的有效手机会话");
         return Result.ok(userService.adminMobileDevices(IdUtils.parse(userId)));
     }
 
-    /** 撤销目标账号的指定手机会话。 */
+    /**
+     * 撤销目标账号的指定手机会话
+     *
+     * @param userId 用户 ID
+     * @param sessionId 手机会话标识
+     * @return 成功结果
+     */
     @DeleteMapping("/{userId}/mobile-sessions/{sessionId}")
     @SaCheckPermission("sys:user:update")
     public Result<Void> revokeMobileSession(@PathVariable String userId,
             @PathVariable @Pattern(regexp = "[a-f0-9]{64}") String sessionId) {
+        log.info("撤销目标账号的指定手机会话");
         userService.adminRevokeSessions(IdUtils.parse(userId), sessionId);
         return Result.ok(null);
     }
 
-    /** 撤销目标账号在各端的全部会话。 */
+    /**
+     * 撤销目标账号在各端的全部会话
+     *
+     * @param userId 用户 ID
+     * @return 成功结果
+     */
     @DeleteMapping("/{userId}/sessions")
     @SaCheckPermission("sys:user:update")
     public Result<Void> revokeSessions(@PathVariable String userId) {
+        log.info("撤销目标账号在各端的全部会话");
         userService.adminRevokeSessions(IdUtils.parse(userId), null);
         return Result.ok(null);
     }
 
-    /** 根据id向目标用户要绑定的新邮箱发送验证码。 */
+    /**
+     * 向目标用户的新邮箱发送绑定验证码
+     *
+     * @param userId 用户 ID
+     * @param body 新邮箱参数
+     * @param request 当前 HTTP 请求
+     * @return 成功结果
+     */
     @PostMapping("/{userId}/email-change-code")
     @SaCheckPermission("sys:user:update")
     public Result<Void> emailChangeCode(@PathVariable String userId,
             @Valid @RequestBody EmailChangeCodeDTO body, HttpServletRequest request) {
+        log.info("向目标用户的新邮箱发送绑定验证码");
         userService.sendAdminEmailChangeCode(IdUtils.parse(userId), body.email(), request);
         return Result.ok(null);
     }
@@ -118,10 +145,10 @@ public class UserController {
     @PostMapping
     @SaCheckPermission("sys:user:create")
     public ResponseEntity<Result<UserAdminVO>> create(@Valid @RequestBody AdminUserCreateDTO body) {
-        log.info("创建用户: username={}", body.getUsername());
+        log.info("创建用户");
         UserAdminVO user = userService.adminCreate(body);
-        URI location = URI.create("/api/v1/admin/users/" + user.getUserId());
-        return ResponseEntity.created(location).body(Result.ok(user));
+        String location = "/api/v1/admin/users/" + user.getUserId();
+        return ResponseUtils.created(location, user);
     }
 
     /**
@@ -139,7 +166,7 @@ public class UserController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新用户资料: userId={}", userId);
         AdminUserProfileVO profile = userService.adminUpdate(IdUtils.parse(userId), body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
     }
 
     /**
@@ -157,7 +184,7 @@ public class UserController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("分配用户角色: userId={}", userId);
         AdminUserProfileVO profile = userService.adminAssignRoles(IdUtils.parse(userId), body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
     }
 
     /**
@@ -200,17 +227,5 @@ public class UserController {
         log.info("批量删除用户: count={}", body.getItems().size());
         userService.adminDeleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装用户详情响应，版本放在 X-Revision 响应头。
-     *
-     * @param result 用户详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<UserAdminVO>> profileResponse(AdminUserProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getUser()));
     }
 }

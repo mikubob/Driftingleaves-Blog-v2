@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 简历技能数据访问接口
+ * 简历技能数据访问接口。
  */
 @Mapper
 public interface SkillMapper extends BaseMapper<CvSkill> {

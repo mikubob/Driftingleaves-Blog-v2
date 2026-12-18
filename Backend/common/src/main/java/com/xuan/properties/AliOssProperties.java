@@ -15,15 +15,21 @@ import java.net.URI;
 @ConfigurationProperties("app.oss")
 public class AliOssProperties {
 
+    /** 是否启用阿里云对象存储。 */
     private boolean enabled;
     /** 允许公开音乐音频跳转到 OSS 或 CDN。 */
     private boolean publicAudioRedirect = true;
     /** 指定已配置私有回源的 CDN 主机名。 */
     private String cdnDomain;
+    /** 对象存储服务地址。 */
     private String endpoint;
+    /** 存储桶所属地域。 */
     private String region;
+    /** 存放本站文件的存储桶。 */
     private String bucket;
+    /** 访问密钥标识，由外部配置提供。 */
     private String accessKeyId;
+    /** 访问密钥，由外部配置提供。 */
     private String accessKeySecret;
     /**
      * STS 凭据从外部配置读取，目前不会自动续期。
@@ -34,7 +40,11 @@ public class AliOssProperties {
      */
     private String keyPrefix = "drifting-leaves-v2/";
 
-    /** 接受 HTTPS 地址或裸主机名，规范化后仍按主机名白名单校验。 */
+    /**
+     * 接受 HTTPS 地址或裸主机名，规范化后仍按主机名白名单校验。
+     *
+     * @param value 配置的加速域名
+     */
     public void setCdnDomain(String value) {
         if (value == null || value.isEmpty()) {
             cdnDomain = value;

@@ -30,6 +30,10 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
 
     /**
      * 在响应写出时检查状态，不受方法是否返回 ResponseEntity 影响。
+     *
+     * @param returnType 控制器方法的返回类型
+     * @param converterType 响应消息转换器类型
+     * @return 是否处理当前响应
      */
     @Override
     public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
@@ -38,6 +42,14 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
 
     /**
      * 检查 404 次数，超限时改为返回封禁状态和剩余秒数。
+     *
+     * @param body 原响应体
+     * @param returnType 控制器方法的返回类型
+     * @param contentType 响应媒体类型
+     * @param converterType 响应消息转换器类型
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @return 最终写出的响应体
      */
     @Override
     public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType contentType,

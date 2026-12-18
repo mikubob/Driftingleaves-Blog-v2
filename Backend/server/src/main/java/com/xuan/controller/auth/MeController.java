@@ -9,6 +9,7 @@ import com.xuan.dto.PasswordSetDTO;
 import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.result.Result;
 import com.xuan.service.IUserService;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MenuNodeVO;
@@ -52,7 +53,7 @@ public class MeController {
     public ResponseEntity<Result<MeVO>> me() {
         log.info("查询当前用户资料");
         UserProfileVO profile = userService.me();
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
     }
 
     /**
@@ -67,12 +68,19 @@ public class MeController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("修改当前用户资料");
         UserProfileVO profile = userService.patch(body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
     }
 
-    /** 向本人要绑定的新邮箱发送验证码。 */
+    /**
+     * 向本人的新邮箱发送绑定验证码
+     *
+     * @param body 新邮箱参数
+     * @param request 当前 HTTP 请求
+     * @return 成功结果
+     */
     @PostMapping("/email-change-code")
     public Result<Void> emailChangeCode(@Valid @RequestBody EmailChangeCodeDTO body, HttpServletRequest request) {
+        log.info("向本人的新邮箱发送绑定验证码");
         userService.sendEmailChangeCode(body.email(), request);
         return Result.ok(null);
     }
@@ -154,17 +162,5 @@ public class MeController {
         log.info("解绑当前用户第三方平台: source={}", source);
         userService.unbind(source);
         return Result.ok(null);
-    }
-
-    /**
-     * 组装本人资料响应，版本放在 X-Revision 响应头。
-     *
-     * @param result 用户资料与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<MeVO>> profileResponse(UserProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getUser()));
     }
 }

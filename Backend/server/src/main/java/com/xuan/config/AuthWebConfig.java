@@ -7,10 +7,10 @@ import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.client.OAuthProviderClient;
 import com.xuan.constant.AccessManagementMessages;
+import com.xuan.constant.AuthConstant;
 import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.HttpConstants;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.constant.RequestMessages;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.PublicSiteProperties;
@@ -300,7 +300,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             sessionManager.requireAdminAuthentication();
         }
         if (isAdminBusinessPath(path)) {
-            StpUtil.checkPermission(PermissionCodes.ADMIN_ACCESS);
+            StpUtil.checkPermission(AuthConstant.PERM_ADMIN_ACCESS);
         }
     }
 
@@ -315,7 +315,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         }
         long userId = userService.requireCurrent();
         sessionManager.requireMobileAuthentication();
-        StpUtil.checkPermission(PermissionCodes.ADMIN_ACCESS);
+        StpUtil.checkPermission(AuthConstant.PERM_ADMIN_ACCESS);
         String expectedUserId = request.getHeader(WebSession.EXPECTED_USER);
         if (!("GET".equals(method) || "HEAD".equals(method)) || expectedUserId != null) {
             WebSession.requireExpectedUser(expectedUserId, userId);

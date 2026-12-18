@@ -48,12 +48,15 @@ public class LinkWriteDTO extends LinkApplicationDTO {
     @Setter(AccessLevel.NONE)
     private boolean applicantIdPresent;
 
+    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
 
     /**
      * 保存头像地址，记录字段是否提交。
+     *
+     * @param value 请求传入的头像地址
      */
     @Override
     public void setAvatar(String value) {
@@ -63,6 +66,8 @@ public class LinkWriteDTO extends LinkApplicationDTO {
 
     /**
      * 保存友站简介，记录字段是否提交。
+     *
+     * @param value 请求传入的描述
      */
     @Override
     public void setDescription(String value) {
@@ -70,6 +75,11 @@ public class LinkWriteDTO extends LinkApplicationDTO {
         super.setDescription(value);
     }
 
+    /**
+     * 设置排序权重，并记录该字段已提交。
+     *
+     * @param value 请求传入的排序权重
+     */
     public void setSortOrder(Integer value) {
         present.add("sortOrder");
         sortOrder = value;
@@ -77,18 +87,27 @@ public class LinkWriteDTO extends LinkApplicationDTO {
 
     /**
      * 区分保留原绑定和显式解除绑定。
+     *
+     * @param value 请求传入的申请人 ID
      */
     public void setApplicantId(Long value) {
         applicantIdPresent = true;
         applicantId = value;
     }
 
+    /**
+     * 判断请求是否包含申请人 ID字段。
+     *
+     * @return 是否显式提交了申请人 ID
+     */
     public boolean hasApplicantId() {
         return applicantIdPresent;
     }
 
     /**
      * 可空字段也得显式传入，防止漏传时把现有资料覆盖掉。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(groups = Replace.class, message = "{validation.formReopen}")
     public boolean isCompleteReplace() {

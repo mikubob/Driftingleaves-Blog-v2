@@ -10,11 +10,11 @@ import com.xuan.dto.CategoryUpdateDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.BlogCategory;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICategoryService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CategoryProfileVO;
 import jakarta.validation.Valid;
@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -45,25 +44,33 @@ public class CategoryController {
 
     private final ICategoryService categoryService;
 
-    /** 查询排序列表和版本。 */
+    /**
+     * 查询分类排序
+     *
+     * @return 排序列表及 X-Revision 响应头
+     */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:category:update")
     public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
-        ResourceVersion<List<ManualOrderRow>> result = categoryService.manualOrder();
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("查询分类排序");
+        return ResponseUtils.okWithRevision(categoryService.manualOrder());
     }
 
-    /** 保存本次调整后的完整顺序。 */
+    /**
+     * 保存分类排序
+     *
+     * @param body 调整后的完整顺序
+     * @param revision 请求头携带的 If-Revision 版本
+     * @return 成功结果
+     */
     @PutMapping("/sort-order")
     @SaCheckPermission("blog:category:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        log.info("保存分类排序");
         categoryService.saveManualOrder(body.ids(), revision);
         return Result.ok(null);
     }
-
 
     /**
      * 分页查询分类列表
@@ -74,7 +81,7 @@ public class CategoryController {
     @GetMapping
     @SaCheckPermission("blog:category:query")
     public Result<PageResult<BlogCategory>> list(@Valid @ModelAttribute CategoryQueryDTO query) {
-        log.info("分页查询分类列表: {}", query);
+        log.info("分页查询分类列表");
         PageResult<BlogCategory> pageResult = categoryService.listCategories(query);
         return Result.ok(pageResult);
     }
@@ -90,7 +97,7 @@ public class CategoryController {
     public ResponseEntity<Result<BlogCategory>> detail(@PathVariable String categoryId) {
         log.info("根据 ID 查询分类详情: categoryId={}", categoryId);
         CategoryProfileVO profile = categoryService.detail(IdUtils.parse(categoryId));
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getCategory(), profile.getRevision());
     }
 
     /**
@@ -102,10 +109,10 @@ public class CategoryController {
     @PostMapping
     @SaCheckPermission("blog:category:create")
     public ResponseEntity<Result<BlogCategory>> create(@Valid @RequestBody CategoryCreateDTO body) {
-        log.info("创建分类: {}", body);
+        log.info("创建分类");
         BlogCategory category = categoryService.create(body);
-        URI location = URI.create("/api/v1/admin/categories/" + category.getCategoryId());
-        return ResponseEntity.created(location).body(Result.ok(category));
+        String location = "/api/v1/admin/categories/" + category.getCategoryId();
+        return ResponseUtils.created(location, category);
     }
 
     /**
@@ -123,7 +130,7 @@ public class CategoryController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新分类: categoryId={}", categoryId);
         CategoryProfileVO profile = categoryService.update(IdUtils.parse(categoryId), body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getCategory(), profile.getRevision());
     }
 
     /**
@@ -152,17 +159,5 @@ public class CategoryController {
         log.info("批量删除分类: count={}", body.getItems().size());
         categoryService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的分类详情响应。
-     *
-     * @param result 分类详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<BlogCategory>> profileResponse(CategoryProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getCategory()));
     }
 }

@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 用户授权数据访问接口
+ * 用户授权数据访问接口。
  */
 @Mapper
 public interface AuthorizationMapper {
@@ -33,7 +33,7 @@ public interface AuthorizationMapper {
     List<Long> roleIds(@Param("userId") long userId);
 
     /**
-     * 查询用户有效角色授予的权限及对应数据范围明细
+     * 只查询启用用户、角色和权限的授权明细，保留各角色的数据范围。
      *
      * @param userId 用户 ID
      * @return 权限与数据范围明细列表
@@ -41,7 +41,7 @@ public interface AuthorizationMapper {
     List<Grant> grants(@Param("userId") long userId);
 
     /**
-     * 查询用户有效角色授予的启用菜单列表，按排序值与菜单 ID 排列。
+     * 查询启用用户通过启用角色获得的启用菜单，保留按钮和隐藏项，仅关联启用权限。
      *
      * @param userId 用户 ID
      * @return 菜单授权候选列表
@@ -68,7 +68,7 @@ public interface AuthorizationMapper {
     }
 
     /**
-     * 角色权限与数据范围明细
+     * 角色权限与数据范围明细。
      */
     @Data
     class Grant {
@@ -85,7 +85,7 @@ public interface AuthorizationMapper {
     }
 
     /**
-     * 带关联权限编码的菜单记录
+     * 带关联权限编码的菜单记录。
      */
     @Getter
     @Setter

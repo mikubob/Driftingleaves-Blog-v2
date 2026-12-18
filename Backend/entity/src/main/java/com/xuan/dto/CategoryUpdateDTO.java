@@ -47,14 +47,29 @@ public class CategoryUpdateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;
 
+    /**
+     * 设置分类名称，去掉首尾空白。
+     *
+     * @param value 请求传入的分类名称
+     */
     public void setCategoryName(String value) {
         categoryName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置网址别名，去掉首尾空白。
+     *
+     * @param value 请求传入的网址别名
+     */
     public void setSlug(String value) {
         slug = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         descriptionPresent = true;
         description = value == null || value.strip().isEmpty() ? null : value.strip();
@@ -62,6 +77,8 @@ public class CategoryUpdateDTO implements Serializable {
 
     /**
      * 检查是否提交了分类描述，显式传空可清除原值。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {

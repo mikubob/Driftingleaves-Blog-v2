@@ -2,10 +2,16 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ExperienceMapper">
 
+    <!-- 经历完整记录字段 -->
+    <sql id="recordColumns">
+        experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
+        sort_order, status, create_time, update_time
+    </sql>
+
     <!-- 分页查询简历经历列表，公开查询仅返回启用记录 -->
     <select id="resourcePage" resultType="com.xuan.entity.CvExperience">
-        SELECT experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
-               sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM cv_experience
         <where>
             <if test="publicOnly">
@@ -26,8 +32,8 @@
 
     <!-- 加行锁查询经历记录 -->
     <select id="lockById" resultType="com.xuan.entity.CvExperience">
-        SELECT experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
-               sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM cv_experience
         WHERE experience_id = #{id}
         FOR UPDATE
@@ -53,5 +59,4 @@
         SET status = #{status}
         WHERE experience_id = #{id}
     </update>
-
 </mapper>

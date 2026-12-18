@@ -14,7 +14,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 标签字典。
+ * 文章标签字典，标签与文章的多对多关系单独保存。
  */
 @Data
 @Builder

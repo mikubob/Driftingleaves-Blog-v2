@@ -5,33 +5,26 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.IpBlockCache;
-import com.xuan.constant.AuthMessages;
 import com.xuan.constant.CacheNames;
-import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.PermissionCodes;
+import com.xuan.constant.StatusConstant;
 import com.xuan.constant.TrafficMessages;
-import com.xuan.constant.VisitorBlockStatus;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.VisitorQueryDTO;
 import com.xuan.entity.BlogVisitor;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.mapper.UserMapper;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.IPageViewService;
-import com.xuan.service.IUserService;
 import com.xuan.service.IVisitorService;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.IpUtils;
 import com.xuan.utils.QueryTimeUtils;
 import com.xuan.utils.RevisionUtils;
-import com.xuan.utils.TokenUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.VisitorVO;
 import lombok.RequiredArgsConstructor;
@@ -61,22 +54,22 @@ import java.util.Map;
 public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> implements IVisitorService {
 
     private final VisitorMapper visitorMapper;
-    private final UserMapper userMapper;
+    private final AdminGuard adminGuard;
     private final IPageViewService pageViewService;
-    private final IUserService userService;
-    private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
     private final IpBlockCache ipBlockCache;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
     /**
      * 分页查询访客，并按当前 UTC 时刻整理已过期的封禁展示字段。
+     *
+     * @param query 分页与筛选条件
+     * @return 访客资料与浏览次数分页结果
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<VisitorVO> listVisitors(VisitorQueryDTO query) {
-        requireAdmin("query");
+        adminGuard.requireAll("blog:visitor:query");
         LocalDateTime at = now();
         Page<VisitorVO> page = new Page<>(query.getPage(), query.getPageSize());
         IPage<VisitorVO> result = visitorMapper.visitorPage(page, query, at);
@@ -88,11 +81,14 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
     /**
      * 根据 ID 查询访客详情及版本，已过期的封禁按正常状态返回。
+     *
+     * @param id 访客 ID
+     * @return 访客详情及其版本
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<VisitorVO> detail(long id) {
-        requireAdmin("query");
+        adminGuard.requireAll("blog:visitor:query");
         VisitorVO row = visitorMapper.visitorDetail(id);
         if (row == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.VISITOR_NOT_FOUND);
@@ -106,6 +102,8 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
     /**
      * 批量删除访客，先加锁并检查全部目标，任一失败则整批回滚。
+     *
+     * @param items 目标访客 ID 和对应版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -117,10 +115,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         LocalDateTime at = now();
         List<String> affectedIps = new ArrayList<>();
         for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            String revision = item.getRevision();
-            BlogVisitor row = lock(id, "delete");
-            RevisionUtils.check(restrictionRevision(row, at), revision);
+            BlogVisitor row = lockVisitor(item, "delete", at);
             if (isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
                 throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, TrafficMessages.UNBLOCK_IP_BEFORE_DELETE);
             }
@@ -142,6 +137,10 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
     /**
      * 批量封禁访客 IP，先锁定并检查全部目标，再一起保存。
+     *
+     * @param items 目标访客 ID 和对应版本
+     * @param until 封禁截止时间，留空表示永久封禁
+     * @return 按请求顺序排列的封禁后版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -154,9 +153,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         LocalDateTime end = QueryTimeUtils.parse(until);
         LocalDateTime at = now();
         for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            BlogVisitor row = lock(id, "block");
-            RevisionUtils.check(restrictionRevision(row, at), item.getRevision());
+            BlogVisitor row = lockVisitor(item, "block", at);
 
             // 1.1 续封时保留原封禁 IP，否则使用最近访问的 IP。
             String ip = isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)
@@ -165,7 +162,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
             if (ip == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.VISITOR_IP_MISSING);
             }
-            row.setIsBlocked(VisitorBlockStatus.BLOCKED);
+            row.setIsBlocked(StatusConstant.VISITOR_BLOCKED);
             row.setBlockedUntil(end);
             row.setBlockedIpAddress(ip);
             rows.add(row);
@@ -192,6 +189,9 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
 
     /**
      * 批量解除访客限制，先加锁并检查全部目标，结果按原来的选择顺序返回。
+     *
+     * @param items 目标访客 ID 和对应版本
+     * @return 按请求顺序排列的解封后版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -202,21 +202,18 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         List<BlogVisitor> rows = new ArrayList<>();
         LocalDateTime at = now();
         for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
-            BlogVisitor row = lock(id, "unblock");
-            RevisionUtils.check(restrictionRevision(row, at), item.getRevision());
-            rows.add(row);
+            rows.add(lockVisitor(item, "unblock", at));
         }
 
         // 2. 记录原封禁 IP，再清空封禁字段，已解除的记录无需重复写入。
         Map<Long, String> versions = new HashMap<>();
         List<String> affectedIps = new ArrayList<>();
         for (BlogVisitor row : rows) {
-            if (Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(row.getIsBlocked())) {
+            if (Integer.valueOf(StatusConstant.VISITOR_BLOCKED).equals(row.getIsBlocked())) {
                 if (row.getBlockedIpAddress() != null) {
                     affectedIps.add(row.getBlockedIpAddress());
                 }
-                row.setIsBlocked(VisitorBlockStatus.NORMAL);
+                row.setIsBlocked(StatusConstant.VISITOR_NORMAL);
                 row.setBlockedUntil(null);
                 row.setBlockedIpAddress(null);
                 visitorMapper.restriction(row);
@@ -230,21 +227,21 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     }
 
     /**
-     * 依次锁定操作者和访客，每次等锁后都要确认会话有效且有权管理全部访客。
+     * 依次锁定操作者和访客，等锁后复核全站权限，再以批次统一时间检查封禁版本。
      */
-    private BlogVisitor lock(long id, String operation) {
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin(operation);
-        BlogVisitor row = visitorMapper.lockById(id);
-        requireAdmin(operation);
-        return required(row);
+    private BlogVisitor lockVisitor(BatchItemDTO item, String operation, LocalDateTime at) {
+        long id = IdUtils.parse(item.getId());
+        BlogVisitor row = adminGuard.lockResource("blog:visitor:" + operation, true,
+                () -> visitorMapper.lockById(id), TrafficMessages.VISITOR_NOT_FOUND);
+        RevisionUtils.check(restrictionRevision(row, at), item.getRevision());
+        return row;
     }
 
     /**
      * 判断封禁在指定时刻是否仍生效。
      */
     private boolean isRestrictionActive(Integer isBlocked, LocalDateTime blockedUntil, LocalDateTime at) {
-        return Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(isBlocked) && (blockedUntil == null || blockedUntil.isAfter(at));
+        return Integer.valueOf(StatusConstant.VISITOR_BLOCKED).equals(isBlocked) && (blockedUntil == null || blockedUntil.isAfter(at));
     }
 
     /**
@@ -252,7 +249,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     private void normalizeRestriction(VisitorVO row, LocalDateTime at) {
         if (!isRestrictionActive(row.getIsBlocked(), row.getBlockedUntil(), at)) {
-            row.setIsBlocked(VisitorBlockStatus.NORMAL);
+            row.setIsBlocked(StatusConstant.VISITOR_NORMAL);
             row.setBlockedUntil(null);
             row.setBlockedIpAddress(null);
         }
@@ -276,29 +273,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
         String targetIp = active ? blockedIp : lastIp;
         String canonical = jsonMapper.writeValueAsString(Arrays.asList(
                 effectiveBlocked, effectiveUntil, effectiveBlockedIp, targetIp));
-        return "\"" + TokenUtils.digest(canonical) + "\"";
-    }
-
-    /**
-     * 检查后台入口及当前操作的全部数据权限，只有本人数据权限时拒绝访问。
-     */
-    private void requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:visitor:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.MANAGE_ALL_FORBIDDEN);
-        }
-    }
-
-    /**
-     * 检查访客是否存在，调用前先检查权限。
-     */
-    private BlogVisitor required(BlogVisitor row) {
-        if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.VISITOR_NOT_FOUND);
-        }
-        return row;
+        return RevisionUtils.formatDigest(canonical);
     }
 
     /** 获取用于判断封禁是否到期的 UTC 时间。 */

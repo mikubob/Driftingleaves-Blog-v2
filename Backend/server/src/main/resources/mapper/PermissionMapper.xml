@@ -2,10 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.PermissionMapper">
 
+    <!-- 权限分页和写入前锁定记录共用的字段 -->
+    <sql id="permissionColumns">
+        permission_id, permission_code, permission_name, module, description, status,
+        create_time, update_time
+    </sql>
+
     <!-- 分页查询权限列表，按权限 ID 升序排列 -->
     <select id="permissionPage" resultType="com.xuan.entity.SysPermission">
-        SELECT permission_id, permission_code, permission_name, module, description, status, create_time,
-               update_time
+        SELECT <include refid="permissionColumns"/>
         FROM sys_permission
         <where>
             <if test="query.keyword != null">
@@ -35,8 +40,7 @@
 
     <!-- 加行锁查询权限记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysPermission">
-        SELECT permission_id, permission_code, permission_name, module, description, status, create_time,
-               update_time
+        SELECT <include refid="permissionColumns"/>
         FROM sys_permission
         WHERE permission_id = #{permissionId}
         FOR UPDATE

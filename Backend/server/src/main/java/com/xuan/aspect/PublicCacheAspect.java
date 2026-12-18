@@ -39,10 +39,16 @@ public class PublicCacheAspect {
 
     /**
      * 处理公开查询缓存，只缓存已声明的方法，不缓存私有业务或通用 Mapper。
+     *
+     * @param point 被拦截的方法调用
+     * @return 被拦截方法的返回值
      */
     @Around("@annotation(org.springframework.cache.annotation.Cacheable) || " +
             "@annotation(org.springframework.cache.annotation.CacheEvict) || @annotation(org.springframework.cache.annotation.Caching) || " +
-            "@annotation(com.xuan.annotation.ArticleCacheEvict) || @annotation(com.xuan.annotation.PublicCacheRead)")
+            "@annotation(com.xuan.annotation.ArticleCacheEvict) || " +
+            "@annotation(com.xuan.annotation.CategoryCacheEvict) || @annotation(com.xuan.annotation.TagCacheEvict) || " +
+            "@annotation(com.xuan.annotation.UserProfileCacheEvict) || " +
+            "@annotation(com.xuan.annotation.PublicCacheRead)")
     public Object around(ProceedingJoinPoint point) throws Throwable {
         // 1. 解析目标方法上的公开缓存失效注解（含组合注解）并计算 SpEL 条件，轻量缓存域不参与公开写保护。
         Method method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(), point.getTarget().getClass());

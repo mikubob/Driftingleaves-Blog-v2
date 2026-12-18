@@ -33,6 +33,11 @@ public class EmailLoginDTO implements Serializable {
     @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
     private String emailCode;
 
+    /**
+     * 设置邮箱地址，去掉首尾空白并转为小写。
+     *
+     * @param email 请求传入的邮箱地址
+     */
     public void setEmail(String email) {
         this.email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }

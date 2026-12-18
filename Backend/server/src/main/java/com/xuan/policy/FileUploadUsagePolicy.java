@@ -11,7 +11,13 @@ public final class FileUploadUsagePolicy {
     private FileUploadUsagePolicy() {
     }
 
-    /** 校验指定用途是否与文件类型匹配，未指定时返回该类型的默认用途。 */
+    /**
+     * 校验指定用途是否与文件类型匹配，未指定时返回该类型的默认用途。
+     *
+     * @param usage 文件用途
+     * @param mimeType 文件媒体类型
+     * @return 校验后的上传用途
+     */
     public static String resolve(String usage, String mimeType) {
         String defaultUsage;
         if (mimeType.startsWith("image/")) {

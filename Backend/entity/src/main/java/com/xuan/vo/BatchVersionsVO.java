@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 结果严格对应用户原始选择顺序。
+ * 批量操作后的资源版本列表，顺序与请求中的选择顺序一致。
  */
 @Data
 @Builder

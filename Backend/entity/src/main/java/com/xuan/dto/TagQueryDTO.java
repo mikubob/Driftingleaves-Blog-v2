@@ -40,14 +40,29 @@ public class TagQueryDTO implements Serializable {
     @TextLength(min = 1, max = 100)
     private String keyword;
 
+    /**
+     * 设置页码，传入 null 时使用 1。
+     *
+     * @param page 请求传入的页码
+     */
     public void setPage(Integer page) {
         this.page = ObjectUtil.defaultIfNull(page, 1);
     }
 
+    /**
+     * 设置每页条数，传入 null 时使用 10。
+     *
+     * @param pageSize 请求传入的每页条数
+     */
     public void setPageSize(Integer pageSize) {
         this.pageSize = ObjectUtil.defaultIfNull(pageSize, 10);
     }
 
+    /**
+     * 设置搜索关键词，去掉首尾空白。
+     *
+     * @param keyword 请求传入的搜索关键词
+     */
     public void setKeyword(String keyword) {
         this.keyword = keyword == null ? null : keyword.strip();
     }

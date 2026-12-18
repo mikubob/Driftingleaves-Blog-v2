@@ -44,6 +44,11 @@ public class ConfigWriteDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         descriptionPresent = true;
         description = value == null || value.strip().isEmpty() ? null : value.strip();
@@ -51,6 +56,8 @@ public class ConfigWriteDTO implements Serializable {
 
     /**
      * description 可清空，但不能漏传。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {

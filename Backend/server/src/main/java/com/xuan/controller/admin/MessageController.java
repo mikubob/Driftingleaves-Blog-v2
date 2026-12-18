@@ -1,17 +1,16 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
 import com.xuan.dto.MessageAdminQueryDTO;
 import com.xuan.dto.MessageEditDTO;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMessageService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.DiscussionConversationVO;
 import com.xuan.vo.MessagePrivateVO;
@@ -49,7 +48,7 @@ public class MessageController {
     @GetMapping
     @SaCheckPermission("blog:message:query")
     public Result<PageResult<MessagePrivateVO>> list(@Valid @ModelAttribute MessageAdminQueryDTO query) {
-        log.info("分页查询后台留言列表: {}", query);
+        log.info("分页查询后台留言列表");
         PageResult<MessagePrivateVO> pageResult = messageService.adminMessages(query);
         return Result.ok(pageResult);
     }
@@ -80,8 +79,7 @@ public class MessageController {
     @SaCheckPermission("blog:message:query")
     public ResponseEntity<Result<MessagePrivateVO>> detail(@PathVariable String id) {
         log.info("根据 ID 查询后台留言详情: id={}", id);
-        ResourceVersion<MessagePrivateVO> result = messageService.adminDetail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(messageService.adminDetail(IdUtils.parse(id)));
     }
 
     /**
@@ -128,17 +126,5 @@ public class MessageController {
         log.info("后台回复留言: id={}", id);
         MessagePrivateVO reply = messageService.replyAdmin(IdUtils.parse(id), request, httpRequest);
         return ResponseEntity.status(201).body(Result.ok(reply));
-    }
-
-    /**
-     * 组装带版本头的留言详情响应。
-     *
-     * @param result 留言详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<MessagePrivateVO>> versionResponse(ResourceVersion<MessagePrivateVO> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

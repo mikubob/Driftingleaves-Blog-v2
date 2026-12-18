@@ -5,9 +5,11 @@ import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.StatisticsMapper;
 import com.xuan.ratelimit.AuthRateLimiter;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -28,10 +30,13 @@ class StatisticsRangeTest {
     private final AdminStatisticsCache cache = mock(AdminStatisticsCache.class);
     private final IUserService users = mock(IUserService.class);
     private final AuthorizationProvider authorization = mock(AuthorizationProvider.class);
+    private final SessionManager sessions = mock(SessionManager.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<HttpServletRequest> requestProvider = mock(ObjectProvider.class);
     private final StatisticsServiceImpl service = new StatisticsServiceImpl(mock(StatisticsMapper.class),
-            cache, users, mock(SessionManager.class), authorization, clock,
-            mock(AuthRateLimiter.class), mock(ObjectProvider.class));
+            cache, new AdminGuard(null, users, sessions, authorization), clock,
+            mock(AuthRateLimiter.class), requestProvider);
 
     StatisticsRangeTest() {
         when(users.requireCurrent()).thenReturn(7L);

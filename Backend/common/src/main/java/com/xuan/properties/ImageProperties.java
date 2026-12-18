@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("app.image.compress")
 public class ImageProperties {
 
+    /** 是否在上传时压缩并转码图片。 */
     private boolean enabled = true;
 
     /**

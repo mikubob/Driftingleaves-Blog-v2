@@ -61,20 +61,40 @@ public class AdminUserUpdateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean introPresent;
 
+    /**
+     * 设置昵称，去掉首尾空白。
+     *
+     * @param value 请求传入的昵称
+     */
     public void setNickname(String value) {
         nickname = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置邮箱地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的邮箱地址
+     */
     public void setEmail(String value) {
         emailPresent = true;
         email = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置头像地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的头像地址
+     */
     public void setAvatar(String value) {
         avatarPresent = true;
         avatar = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置个人简介，空白内容按 null 处理。
+     *
+     * @param value 请求传入的个人简介
+     */
     public void setIntro(String value) {
         introPresent = true;
         intro = value == null || value.strip().isEmpty() ? null : value.strip();
@@ -82,6 +102,8 @@ public class AdminUserUpdateDTO implements Serializable {
 
     /**
      * 检查邮箱、头像和简介是否都已提交。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(message = "{validation.userDetailsReopen}")
     public boolean isCompleteReplace() {

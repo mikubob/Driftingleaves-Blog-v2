@@ -12,10 +12,22 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public final class RevisionUtils {
 
+    /** 带双引号的十六进制版本格式。 */
     private static final String REVISION_PATTERN = "\"[0-9a-f]{64}\"";
+    /** 调用方未指定提示时使用的版本冲突文案。 */
     private static final String DEFAULT_CONFLICT_MESSAGE = RequestMessages.RECORD_REVISION_CONFLICT;
 
     private RevisionUtils() {
+    }
+
+    /**
+     * 为参与版本计算的内容生成可直接写入 X-Revision 的摘要。
+     *
+     * @param content 按业务约定顺序拼接或序列化的内容
+     * @return 带双引号的 SHA-256 十六进制摘要
+     */
+    public static String formatDigest(String content) {
+        return "\"" + TokenUtils.digest(content) + "\"";
     }
 
     /**

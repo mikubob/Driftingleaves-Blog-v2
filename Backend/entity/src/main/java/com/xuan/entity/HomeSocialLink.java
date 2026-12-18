@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 全站展示资料，启停与账号身份无关，时间由数据库维护。
+ * 主页社交链接及其展示顺序，停用后保留配置。
  */
 @Data
 @Builder

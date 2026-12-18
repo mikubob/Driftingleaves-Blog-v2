@@ -47,18 +47,38 @@ public class PermissionCreateDTO implements Serializable {
     @Max(1)
     private Integer status = 1;
 
+    /**
+     * 设置权限编码，去掉首尾空白。
+     *
+     * @param value 请求传入的权限编码
+     */
     public void setPermissionCode(String value) {
         permissionCode = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置权限名称，去掉首尾空白。
+     *
+     * @param value 请求传入的权限名称
+     */
     public void setPermissionName(String value) {
         permissionName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置所属模块，去掉首尾空白。
+     *
+     * @param value 请求传入的所属模块
+     */
     public void setModule(String value) {
         module = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         description = value == null || value.strip().isEmpty() ? null : value.strip();
     }

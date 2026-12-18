@@ -1,7 +1,7 @@
 package com.xuan.notification;
 
 import com.xuan.client.MailClient;
-import com.xuan.constant.ReviewStatus;
+import com.xuan.constant.StatusConstant;
 import com.xuan.entity.BlogRssSubscription;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.MessageMapper;
@@ -58,6 +58,19 @@ public class SubscriptionNotifier {
 
     /**
      * 初始化邮件通知，使用专用线程池，不传递请求线程、Token 或会话信息。
+     *
+     * @param subscriptionMapper 订阅数据访问接口
+     * @param userMapper 用户数据访问接口
+     * @param articleMapper 文章数据访问接口
+     * @param messageMapper 留言数据访问接口
+     * @param subscriptionTicketStore 订阅票据存储
+     * @param mailClient 邮件发送客户端
+     * @param mailProperties 邮件配置
+     * @param publicSiteProperties 公开站点配置
+     * @param jsonMapper JSON 编解码器
+     * @param clock 业务时钟
+     * @param transactions 通知查询事务管理器
+     * @param executor 专用任务执行器
      */
     public SubscriptionNotifier(SubscriptionMapper subscriptionMapper, UserMapper userMapper, ArticleMapper articleMapper,
             MessageMapper messageMapper, SubscriptionTicketStore subscriptionTicketStore, MailClient mailClient, MailProperties mailProperties,
@@ -81,6 +94,8 @@ public class SubscriptionNotifier {
 
     /**
      * 登记新文章通知，仅首次发布时调用，回滚、重新上架和普通编辑不触发。
+     *
+     * @param id 首次发布的文章 ID
      */
     public void afterArticlePublished(long id) {
         afterCommit(() -> article(id));
@@ -88,6 +103,8 @@ public class SubscriptionNotifier {
 
     /**
      * 登记留言回复通知，仅审核实际通过或免审创建时调用，不重复通知相同审核结果。
+     *
+     * @param id 已通过的留言 ID
      */
     public void afterMessageApproved(long id) {
         afterCommit(() -> deliver(() -> reply(id)));
@@ -181,7 +198,7 @@ public class SubscriptionNotifier {
      */
     private void reply(long id) {
         MessageRow reply = messageMapper.scoped(id, null);
-        if (reply == null || reply.getStatus() != ReviewStatus.APPROVED || reply.getParentId() == null) {
+        if (reply == null || reply.getStatus() != StatusConstant.REVIEW_APPROVED || reply.getParentId() == null) {
             return;
         }
         MessageRow parent = messageMapper.scoped(reply.getParentId(), null);

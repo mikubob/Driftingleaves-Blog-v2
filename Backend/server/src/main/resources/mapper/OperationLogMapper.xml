@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.OperationLogMapper">
 
-    <!-- 分页查询操作日志列表，排除操作参数正文列 -->
+    <!-- 按左闭右开的时间区间分页，操作参数只提取所选数量 -->
     <select id="logPage" resultType="com.xuan.vo.OperationLogVO">
         SELECT
             log_id,
@@ -43,7 +43,7 @@
         ORDER BY operation_time DESC, log_id DESC
     </select>
 
-    <!-- 加行锁查询操作日志记录 -->
+    <!-- 批量删除前逐条使用 FOR UPDATE 锁定日志 -->
     <select id="lockById" resultType="com.xuan.entity.SysOperationLog">
         SELECT log_id, user_id, operation_type, operation_target, target_id, permission_code, operation_data,
                result, error_message, ip_address, operation_time
@@ -52,7 +52,7 @@
         FOR UPDATE
     </select>
 
-    <!-- 新增操作日志时锁定仍存在的操作人，账号已删除时保留空引用 -->
+    <!-- 新增日志时使用 FOR SHARE 锁定仍存在的操作人，账号已删除时保留空引用 -->
     <insert id="insertLog">
         INSERT INTO sys_operation_log (
             user_id,
@@ -79,5 +79,4 @@
             #{operationTime}
         )
     </insert>
-
 </mapper>

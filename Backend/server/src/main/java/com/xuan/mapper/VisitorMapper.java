@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 访客数据访问接口
+ * 访客数据访问接口。
  */
 @Mapper
 public interface VisitorMapper extends BaseMapper<BlogVisitor> {
@@ -27,7 +27,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     int ensure(@Param("fingerprint") String fingerprint, @Param("now") LocalDateTime now);
 
     /**
-     * 按统计标识加行锁查询访客记录
+     * 按统计标识使用 FOR UPDATE 锁定访客记录。
      *
      * @param fingerprint 访客统计标识
      * @return 锁定的访客记录
@@ -35,7 +35,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     BlogVisitor lockFingerprint(@Param("fingerprint") String fingerprint);
 
     /**
-     * 按访客 ID 加行锁查询访客记录
+     * 按访客 ID 使用 FOR UPDATE 锁定访客记录。
      *
      * @param id 访客 ID
      * @return 锁定的访客记录，不存在时返回 null
@@ -59,7 +59,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     int restriction(@Param("row") BlogVisitor row);
 
     /**
-     * 检查指定 IP 是否存在生效中的手动封禁记录
+     * 检查指定 IP 是否存在生效中的手动封禁记录。
      *
      * @param ip 客户端 IP
      * @param now 当前 UTC 时间
@@ -111,7 +111,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
             @Param("now") LocalDateTime now);
 
     /**
-     * 根据访客 ID 查询访客详情及浏览次数统计
+     * 根据访客 ID 查询访客详情及浏览次数统计。
      *
      * @param id 访客 ID
      * @return 访客详情，不存在时返回 null

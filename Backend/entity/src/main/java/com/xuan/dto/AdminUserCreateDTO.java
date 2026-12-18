@@ -57,26 +57,56 @@ public class AdminUserCreateDTO implements Serializable {
     @Max(1)
     private Integer status = 1;
 
+    /**
+     * 设置用户名，去掉首尾空白。
+     *
+     * @param value 请求传入的用户名
+     */
     public void setUsername(String value) {
         username = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置昵称，去掉首尾空白。
+     *
+     * @param value 请求传入的昵称
+     */
     public void setNickname(String value) {
         nickname = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置邮箱地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的邮箱地址
+     */
     public void setEmail(String value) {
         email = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置头像地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的头像地址
+     */
     public void setAvatar(String value) {
         avatar = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置个人简介，空白内容按 null 处理。
+     *
+     * @param value 请求传入的个人简介
+     */
     public void setIntro(String value) {
         intro = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置启用状态。
+     *
+     * @param value 请求传入的启用状态
+     */
     public void setStatus(Integer value) {
         status = value;
     }

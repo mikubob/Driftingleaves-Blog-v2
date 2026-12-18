@@ -40,6 +40,11 @@ public class StatisticsQueryDTO implements Serializable {
     @Max(100)
     private Integer limit = 10;
 
+    /**
+     * 设置返回条数，传入 null 时使用 10。
+     *
+     * @param limit 请求传入的返回条数
+     */
     public void setLimit(Integer limit) {
         this.limit = ObjectUtil.defaultIfNull(limit, 10);
     }

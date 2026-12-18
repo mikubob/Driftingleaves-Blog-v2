@@ -1,16 +1,15 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchRevisionDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.entity.BlogRssSubscription;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISubscriptionService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +44,7 @@ public class SubscriptionController {
     @GetMapping
     @SaCheckPermission("blog:rss:query")
     public Result<PageResult<BlogRssSubscription>> list(@Valid @ModelAttribute SubscriptionQueryDTO query) {
-        log.info("分页查询邮件订阅列表: {}", query);
+        log.info("分页查询邮件订阅列表");
         PageResult<BlogRssSubscription> pageResult = subscriptionService.listSubscriptions(query);
         return Result.ok(pageResult);
     }
@@ -60,8 +59,7 @@ public class SubscriptionController {
     @SaCheckPermission("blog:rss:query")
     public ResponseEntity<Result<BlogRssSubscription>> detail(@PathVariable String id) {
         log.info("根据 ID 查询订阅详情: id={}", id);
-        ResourceVersion<BlogRssSubscription> result = subscriptionService.detail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(subscriptionService.detail(IdUtils.parse(id)));
     }
 
     /**
@@ -90,17 +88,5 @@ public class SubscriptionController {
         log.info("批量删除订阅: count={}", body.getItems().size());
         subscriptionService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的订阅详情响应。
-     *
-     * @param result 订阅详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<BlogRssSubscription>> versionResponse(ResourceVersion<BlogRssSubscription> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

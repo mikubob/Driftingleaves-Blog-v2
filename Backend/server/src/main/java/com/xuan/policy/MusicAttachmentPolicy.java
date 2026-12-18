@@ -3,9 +3,8 @@ package com.xuan.policy;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.FileMessages;
 import com.xuan.exception.BusinessException;
-import com.xuan.policy.FileUrlPolicy;
-import com.xuan.policy.UrlPolicy;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.UrlPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -28,6 +27,9 @@ public class MusicAttachmentPolicy {
 
     /**
      * 整理音乐文件地址，只保存本站读取路径或外部 HTTP(S) 地址，不公开私有存储直链。
+     *
+     * @param value 待检查的音乐地址
+     * @return 可持久化的音乐地址
      */
     public String normalizeUrl(String value) {
         if (value == null) {
@@ -54,7 +56,10 @@ public class MusicAttachmentPolicy {
     }
 
     /**
-     * 从音乐文件路径获取文件id，外部地址不算本站文件引用。
+     * 从音乐文件路径获取文件 ID，外部地址不算本站文件引用。
+     *
+     * @param value 待检查的音乐地址
+     * @return 本站音乐文件 ID，外部地址为 null
      */
     public Long fileId(String value) {
         if (value == null) {

@@ -14,20 +14,32 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 文章评论数据访问接口
+ * 文章评论数据访问接口。
  */
 @Mapper
 public interface CommentMapper extends BaseMapper<BlogComment> {
 
-    /** 查询目标评论的祖先和回复分支，供公开回复分页检查可见性。 */
+    /**
+     * 查询目标评论的祖先和回复分支，供公开回复分页检查可见性。
+     *
+     * @param article 文章 ID
+     * @param rootId 会话根评论 ID
+     * @param parentId 待展开的父评论 ID
+     * @return 目标评论的祖先和回复节点
+     */
     List<CommentNode> publicReplyBranch(@Param("article") long article, @Param("rootId") long rootId,
             @Param("parentId") long parentId);
 
-    /** 根据文章id和评论id删除评论，调用方先删除子回复。 */
+    /**
+     * 根据文章 ID 和评论 ID 删除评论，调用方先删除子回复。
+     *
+     * @param articleId 文章 ID
+     * @param commentId 评论 ID
+     */
     void deleteArticleComment(@Param("id") long articleId, @Param("comment") long commentId);
 
     /**
-     * 加行锁查询 comment 站点配置，调用方须处于写事务内。
+     * 使用 FOR UPDATE 锁定 comment 站点配置，调用方须处于写事务内。
      *
      * @return 评论配置记录
      */
@@ -76,7 +88,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("rootIds") Collection<Long> rootIds);
 
     /**
-     * 加行锁查询单棵评论会话树的全部节点，调用方须先持有文章行锁。
+     * 使用 FOR UPDATE 锁定单棵评论会话树的全部节点，调用方须先持有文章行锁。
      *
      * @param article 文章 ID
      * @param rootId 会话根评论 ID
@@ -100,7 +112,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("commentId") long commentId);
 
     /**
-     * 根据已筛选可见的评论 ID 列表查询前台评论详情
+     * 根据已筛选可见的评论 ID 列表查询前台评论详情。
      *
      * @param article 文章 ID
      * @param ids 评论 ID 列表
@@ -146,12 +158,12 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("rootOnly") boolean rootOnly);
 
     /**
-     * 按权限范围查询单条评论，lock 为 true 时加行锁。
+     * 按权限范围查询单条评论，lock 为 true 时使用 FOR UPDATE 只锁评论主表行。
      *
      * @param id 评论 ID
      * @param author SELF 范围文章作者 ID，ALL 范围为 null
      * @param user 评论作者用户 ID（本人操作时传入）
-     * @param lock 是否加行锁
+     * @param lock 是否使用 FOR UPDATE 锁定评论
      * @return 评论记录，不存在或越界时返回 null
      */
     CommentRow scoped(@Param("id") long id,

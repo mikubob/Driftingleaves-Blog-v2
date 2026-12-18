@@ -32,7 +32,7 @@ public class ExperienceController {
      */
     @GetMapping
     public Result<PageResult<ExperiencePublicVO>> list(@Valid @ModelAttribute ExperienceQueryDTO query) {
-        log.info("简历端分页查询公开经历列表: {}", query);
+        log.info("简历端分页查询公开经历列表");
         PageResult<ExperiencePublicVO> pageResult = experienceService.publicItems(query);
         return Result.ok(pageResult);
     }

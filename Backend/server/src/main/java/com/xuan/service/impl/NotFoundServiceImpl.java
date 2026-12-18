@@ -11,7 +11,6 @@ import com.xuan.service.INotFoundService;
 import com.xuan.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,7 +20,6 @@ import java.io.IOException;
 /**
  * 校验前端 404 上报请求，按客户端 IP 统计次数。
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotFoundServiceImpl implements INotFoundService {
@@ -31,7 +29,7 @@ public class NotFoundServiceImpl implements INotFoundService {
     private final PublicSiteProperties publicSiteProperties;
 
     /**
-     * 检查站点来源和空请求要求，通过后才累计 404 次数。
+     * 确认请求来自对应站点，且无查询参数和请求体后，累计该 IP 的 404 次数。
      *
      * @param request 当前 HTTP 请求
      * @throws IOException 读取请求流失败时抛出

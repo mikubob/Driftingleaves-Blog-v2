@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 文章分类数据访问接口
+ * 文章分类数据访问接口。
  */
 @Mapper
 public interface CategoryMapper extends BaseMapper<BlogCategory> {

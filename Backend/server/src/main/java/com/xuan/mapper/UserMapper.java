@@ -15,7 +15,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 用户数据访问接口
+ * 用户数据访问接口。
  */
 @Mapper
 public interface UserMapper extends BaseMapper<SysUser> {
@@ -32,8 +32,8 @@ public interface UserMapper extends BaseMapper<SysUser> {
      * 分页查询后台用户列表，按创建时间与用户 ID 倒序排列。
      *
      * @param page 分页参数
-     * @param query 查询条件
-     * @param roleId 角色 ID 筛选，可为空
+     * @param query 字面关键词和状态筛选条件
+     * @param roleId 角色 ID 筛选，包含禁用角色，为空时不限角色
      * @return 用户分页结果
      */
     IPage<SysUser> adminPage(IPage<SysUser> page,
@@ -57,14 +57,14 @@ public interface UserMapper extends BaseMapper<SysUser> {
     List<UserRoleRow> assignedRolesByUsers(@Param("userIds") Collection<Long> userIds);
 
     /**
-     * 锁定初始化管理员角色行（role_id = 1），用于串行保护最后一个有效管理员。
+     * 使用 FOR UPDATE 锁定初始化管理员角色行（role_id = 1），用于串行保护最后一个有效管理员。
      *
      * @return 锁定的角色 ID，缺失时返回 null
      */
     Long lockAdminGuard();
 
     /**
-     * 按角色 ID 升序加共享锁查询候选角色列表
+     * 按角色 ID 升序使用 FOR UPDATE 锁定候选角色，包含禁用项。
      *
      * @param roleIds 角色 ID 列表
      * @return 存在的角色列表
@@ -79,11 +79,17 @@ public interface UserMapper extends BaseMapper<SysUser> {
      */
     int updateAdmin(@Param("user") SysUser user);
 
-    /** 更新用户启用状态。 */
+    /**
+     * 更新用户启用状态。
+     *
+     * @param id 用户 ID
+     * @param status 目标启用状态
+     * @return 受影响行数
+     */
     int updateStatus(@Param("id") long id, @Param("status") int status);
 
     /**
-     * 检查用户是否存在文章、文件、评论或留言等内容引用
+     * 检查用户是否存在文章、文件、评论或留言等内容引用。
      *
      * @param userId 用户 ID
      * @return 是否存在引用
@@ -91,7 +97,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     boolean hasContentReferences(@Param("userId") long userId);
 
     /**
-     * 清空指定用户的全部角色关联
+     * 清空指定用户的全部角色关联。
      *
      * @param userId 用户 ID
      * @return 删除行数
@@ -99,7 +105,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     int deleteRoles(@Param("userId") long userId);
 
     /**
-     * 批量插入用户与角色的复合主键关联
+     * 批量插入用户与角色的复合主键关联。
      *
      * @param userId 用户 ID
      * @param roleIds 角色 ID 列表
@@ -108,7 +114,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     int insertRoles(@Param("userId") long userId, @Param("roleIds") List<Long> roleIds);
 
     /**
-     * 统计当前有效管理员数量，调用方须先持有管理保护锁。
+     * 持保护锁统计启用管理员。固定 admin 角色须启用、范围为 ALL 且具备全部指定的启用权限。
      *
      * @param permissions 有效管理员必须具备的全部权限编码列表
      * @return 有效管理员人数
@@ -116,7 +122,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     long effectiveAdminCount(@Param("permissions") List<String> permissions);
 
     /**
-     * 按用户名加行锁查询用户记录，调用方须处于写事务内。
+     * 按用户名使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
      *
      * @param username 用户名
      * @return 锁定的用户实体，不存在时返回 null
@@ -124,7 +130,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     SysUser lockByUsername(@Param("username") String username);
 
     /**
-     * 按邮箱加行锁查询用户记录，调用方须处于写事务内。
+     * 按邮箱使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
      *
      * @param email 邮箱地址
      * @return 锁定的用户实体，不存在时返回 null
@@ -132,7 +138,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     SysUser lockByEmail(@Param("email") String email);
 
     /**
-     * 按用户 ID 加行锁查询用户记录，调用方须处于写事务内。
+     * 按用户 ID 使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
      *
      * @param userId 用户 ID
      * @return 锁定的用户实体，不存在时返回 null
@@ -157,7 +163,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
     int updatePassword(@Param("userId") long userId, @Param("hash") String hash);
 
     /**
-     * 更新用户最近登录时间、IP 与归属地
+     * 更新用户最近登录时间、IP 与归属地。
      *
      * @param userId 用户 ID
      * @param ip 可信客户端 IP
@@ -169,7 +175,7 @@ public interface UserMapper extends BaseMapper<SysUser> {
             @Param("location") String location);
 
     /**
-     * 为新注册用户分配启用状态的 member 角色
+     * 为新注册用户分配启用状态的 member 角色。
      *
      * @param userId 用户 ID
      * @return 插入行数（成功为 1，member 角色不可用时为 0）
@@ -186,27 +192,60 @@ public interface UserMapper extends BaseMapper<SysUser> {
         private Long userId;
     }
 
-    /** 共享锁定存在的用户，防止写入引用期间账号被删除。 */
+    /**
+     * 使用 FOR SHARE 锁定存在的用户，防止写入引用期间账号被删除。
+     *
+     * @param id 用户 ID
+     * @return 已锁定的用户 ID，不存在时返回 null
+     */
     Long lockSharedById(@Param("id") long id);
 
-    /** 根据用户id删除第三方账号绑定。 */
+    /**
+     * 根据用户 ID 删除第三方账号绑定。
+     *
+     * @param id 用户 ID
+     */
     void deleteOAuthBindings(@Param("id") long id);
 
-    /** 根据用户id删除点赞。 */
+    /**
+     * 根据用户 ID 删除点赞。
+     *
+     * @param id 用户 ID
+     */
     void deleteArticleLikes(@Param("id") long id);
 
-    /** 根据用户id删除友链申请额度。 */
+    /**
+     * 根据用户 ID 删除友链申请额度。
+     *
+     * @param id 用户 ID
+     */
     void deleteLinkQuota(@Param("id") long id);
 
-    /** 根据用户id删除订阅。 */
+    /**
+     * 根据用户 ID 删除订阅。
+     *
+     * @param id 用户 ID
+     */
     void deleteSubscription(@Param("id") long id);
 
-    /** 保留友链并清除申请人引用。 */
+    /**
+     * 保留友链并清除申请人引用。
+     *
+     * @param id 用户 ID
+     */
     void clearLinkApplicant(@Param("id") long id);
 
-    /** 保留浏览明细并清除用户引用。 */
+    /**
+     * 保留浏览明细并清除用户引用。
+     *
+     * @param id 用户 ID
+     */
     void clearPageViewUser(@Param("id") long id);
 
-    /** 保留操作日志并清除用户引用。 */
+    /**
+     * 保留操作日志并清除用户引用。
+     *
+     * @param id 用户 ID
+     */
     void clearAuditUser(@Param("id") long id);
 }

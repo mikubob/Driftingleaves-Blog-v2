@@ -12,6 +12,10 @@ public class PasswordValidator implements ConstraintValidator<Password, String> 
 
     /**
      * 同时检查 Unicode 字符数和 UTF-8 字节数，null 留给必填校验。
+     *
+     * @param value 待校验的原始密码
+     * @param context 约束校验上下文
+     * @return 是否满足约束，null 交由必填校验处理
      */
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {

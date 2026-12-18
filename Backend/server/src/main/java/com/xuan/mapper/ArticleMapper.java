@@ -23,7 +23,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 文章数据访问接口
+ * 文章数据访问接口。
  */
 @Mapper
 public interface ArticleMapper extends BaseMapper<BlogArticle> {
@@ -79,6 +79,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      *
      * @param id 文章 ID
      * @param author SELF 范围作者 ID，ALL 范围为 null
+     * @return 受影响行数
      */
     int deleteScoped(@Param("id") long id, @Param("author") Long author);
 
@@ -102,7 +103,13 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     ArticleRow publicBySlug(@Param("slug") String slug, @Param("now") LocalDateTime now, @Param("lock") boolean lock);
 
-    /** 按slug共享锁定公开文章。调用方在同一事务内保存浏览明细，防止文章中途被删。 */
+    /**
+     * 按 slug 共享锁定公开文章。调用方在同一事务内保存浏览明细，防止文章中途被删。
+     *
+     * @param slug 文章路径标识
+     * @param now 当前 UTC 时间
+     * @return 文章 ID 和路径标识，未公开时返回 null
+     */
     ArticleRow lockPublicArticleForTracking(@Param("slug") String slug, @Param("now") LocalDateTime now);
 
     /**
@@ -155,7 +162,12 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     List<ArticleTagRow> tagsByArticles(@Param("ids") Collection<Long> ids);
 
-    /** 查询文章关联的标签id，供写操作按顺序加锁。 */
+    /**
+     * 查询文章关联的标签 ID ，供写操作按顺序加锁。
+     *
+     * @param ids 文章 ID 列表
+     * @return 去重且升序的标签 ID
+     */
     List<Long> tagIdsByArticles(@Param("ids") Collection<Long> ids);
 
     /**
@@ -191,19 +203,45 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     int updateArticle(@Param("article") BlogArticle article, @Param("author") Long author);
 
-    /** 更新文章发布状态和首次发布时间。 */
+    /**
+     * 更新文章发布状态和首次发布时间。
+     *
+     * @param article 已锁定的文章
+     * @param author SELF 时为作者 ID，ALL 时为 null
+     * @return 受影响行数
+     */
     int updateStatus(@Param("article") BlogArticle article, @Param("author") Long author);
 
-    /** 设置文章的回收时间。 */
+    /**
+     * 设置文章的回收时间。
+     *
+     * @param article 已锁定的文章
+     * @param author SELF 时为作者 ID，ALL 时为 null
+     * @return 受影响行数
+     */
     int recycle(@Param("article") BlogArticle article, @Param("author") Long author);
 
-    /** 清除回收时间，并保存恢复后的状态。 */
+    /**
+     * 清除回收时间，并保存恢复后的状态。
+     *
+     * @param article 已锁定的文章
+     * @param author SELF 时为作者 ID，ALL 时为 null
+     * @return 受影响行数
+     */
     int restore(@Param("article") BlogArticle article, @Param("author") Long author);
 
-    /** 清除文章的分类引用。 */
+    /**
+     * 清除文章的分类引用。
+     *
+     * @param id 待删除的分类 ID
+     */
     void clearCategory(@Param("id") long id);
 
-    /** 根据文章id删除正文。 */
+    /**
+     * 根据文章 ID 删除正文。
+     *
+     * @param id 文章 ID
+     */
     void deleteContent(@Param("id") long id);
 
     /**

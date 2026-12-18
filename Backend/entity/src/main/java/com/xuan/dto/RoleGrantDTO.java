@@ -37,6 +37,8 @@ public class RoleGrantDTO implements Serializable {
 
     /**
      * 检查授权列表，权限 ID 和菜单 ID 在各自列表中不能重复。
+     *
+     * @return 各列表内的 ID 是否没有重复
      */
     @AssertTrue(message = "{validation.duplicateGrants}")
     public boolean isUnique() {

@@ -64,21 +64,41 @@ public class ProfilePatchDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean introPresent;
 
+    /**
+     * 设置昵称，去掉首尾空白。
+     *
+     * @param value 请求传入的昵称
+     */
     public void setNickname(String value) {
         nicknamePresent = true;
         nickname = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置邮箱地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的邮箱地址
+     */
     public void setEmail(String value) {
         emailPresent = true;
         email = normalize(value);
     }
 
+    /**
+     * 设置头像地址，空白内容按 null 处理。
+     *
+     * @param value 请求传入的头像地址
+     */
     public void setAvatar(String value) {
         avatarPresent = true;
         avatar = normalize(value);
     }
 
+    /**
+     * 设置个人简介，空白内容按 null 处理。
+     *
+     * @param value 请求传入的个人简介
+     */
     public void setIntro(String value) {
         introPresent = true;
         intro = normalize(value);
@@ -86,6 +106,8 @@ public class ProfilePatchDTO implements Serializable {
 
     /**
      * 检查资料修改请求至少包含一个字段，传入昵称时不能为 null。
+     *
+     * @return 是否提交了有效的资料修改
      */
     @AssertTrue(message = "{validation.profileChanges}")
     public boolean isValidPatch() {
@@ -101,28 +123,36 @@ public class ProfilePatchDTO implements Serializable {
     }
 
     /**
-     * 记下客户端有没有传这个字段。
+     * 判断请求中是否包含该字段。
+     *
+     * @return 是否显式提交了昵称
      */
     public boolean hasNickname() {
         return nicknamePresent;
     }
 
     /**
-     * 记下客户端有没有传这个字段。
+     * 判断请求中是否包含该字段。
+     *
+     * @return 是否显式提交了邮箱地址
      */
     public boolean hasEmail() {
         return emailPresent;
     }
 
     /**
-     * 记下客户端有没有传这个字段。
+     * 判断请求中是否包含该字段。
+     *
+     * @return 是否显式提交了头像地址
      */
     public boolean hasAvatar() {
         return avatarPresent;
     }
 
     /**
-     * 记下客户端有没有传这个字段。
+     * 判断请求中是否包含该字段。
+     *
+     * @return 是否显式提交了个人简介
      */
     public boolean hasIntro() {
         return introPresent;

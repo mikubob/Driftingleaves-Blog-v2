@@ -46,18 +46,38 @@ public class RoleCreateDTO implements Serializable {
     @Max(1)
     private Integer status = 1;
 
+    /**
+     * 设置角色编码，去掉首尾空白。
+     *
+     * @param value 请求传入的角色编码
+     */
     public void setRoleCode(String value) {
         roleCode = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置角色名称，去掉首尾空白。
+     *
+     * @param value 请求传入的角色名称
+     */
     public void setRoleName(String value) {
         roleName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         description = value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
+    /**
+     * 设置数据范围，去掉首尾空白。
+     *
+     * @param value 请求传入的数据范围
+     */
     public void setDataScope(String value) {
         dataScope = value == null ? null : value.strip();
     }

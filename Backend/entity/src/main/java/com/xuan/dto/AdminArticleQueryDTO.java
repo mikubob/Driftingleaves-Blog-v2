@@ -13,7 +13,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * authorId 只是额外筛选条件，不能借它看到 query 权限以外的文章。
+ * 后台文章查询条件。作者筛选只能缩小当前用户有权查询的范围。
  */
 @Data
 @Builder
@@ -65,18 +65,38 @@ public class AdminArticleQueryDTO implements Serializable {
     @Max(1)
     private Integer trash = 0;
 
+    /**
+     * 设置页码，传入 null 时使用 1。
+     *
+     * @param page 请求传入的页码
+     */
     public void setPage(Integer page) {
         this.page = ObjectUtil.defaultIfNull(page, 1);
     }
 
+    /**
+     * 设置每页条数，传入 null 时使用 10。
+     *
+     * @param pageSize 请求传入的每页条数
+     */
     public void setPageSize(Integer pageSize) {
         this.pageSize = ObjectUtil.defaultIfNull(pageSize, 10);
     }
 
+    /**
+     * 设置搜索关键词，去掉首尾空白。
+     *
+     * @param keyword 请求传入的搜索关键词
+     */
     public void setKeyword(String keyword) {
         this.keyword = keyword == null ? null : keyword.strip();
     }
 
+    /**
+     * 设置回收站标记，传入 null 时使用 0。
+     *
+     * @param trash 请求传入的回收站标记
+     */
     public void setTrash(Integer trash) {
         this.trash = ObjectUtil.defaultIfNull(trash, 0);
     }

@@ -4,7 +4,6 @@ import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
-import com.xuan.policy.UrlPolicy;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.net.URI;
@@ -20,16 +19,27 @@ public final class SitePathUtils {
 
     /**
      * 检查站内路径，先去掉查询参数和 # 片段，再拒绝外部地址、反斜杠、控制字符和非法跳转路径。
+     *
+     * @param value 待校验的页面路径
+     * @return 去掉查询参数和片段的站内路径
      */
     public static String path(String value) {
         try {
+            // 1. 解析路径并拒绝外部地址、带主机段或非根路径输入。
             URI uri = new URI(value);
             String path = uri.getPath();
-            if (uri.isAbsolute() || uri.getRawAuthority() != null || path == null || !path.startsWith(
-                    "/") || path.startsWith("//")
-                    || path.contains("\\") || path.contains("%") || path.contains("?") || path.contains(
-                    "#") || path.codePoints().anyMatch(Character::isISOControl)
-                    || !new URI(null, null, path, null).normalize().getPath().equals(path) || path.contains("//")) {
+            if (uri.isAbsolute() || uri.getRawAuthority() != null || path == null || !path.startsWith("/")) {
+                throw new IllegalArgumentException();
+            }
+
+            // 2. 拒绝非法字符、连续斜杠和未规范化的相对跳转路径。
+            boolean hasIllegalChars = path.contains("\\")
+                    || path.contains("%")
+                    || path.contains("?")
+                    || path.contains("#")
+                    || path.contains("//")
+                    || path.codePoints().anyMatch(Character::isISOControl);
+            if (hasIllegalChars || !new URI(null, null, path, null).normalize().getPath().equals(path)) {
                 throw new IllegalArgumentException();
             }
             return path;
@@ -40,6 +50,9 @@ public final class SitePathUtils {
 
     /**
      * 保存访问来源时只保留协议、主机、端口和路径，不把登录票据或查询参数写入数据库。
+     *
+     * @param value 请求的来源地址
+     * @return 清理后的来源地址
      */
     public static String referer(String value) {
         if (ObjectUtil.isNull(value)) {

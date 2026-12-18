@@ -35,13 +35,20 @@ public class PasswordSetDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean currentPasswordPresent;
 
+    /**
+     * 设置当前密码，保留原始空白。
+     *
+     * @param value 请求传入的当前密码
+     */
     public void setCurrentPassword(String value) {
         currentPasswordPresent = true;
         currentPassword = value;
     }
 
     /**
-     * 记下客户端有没有传这个字段。
+     * 判断请求中是否包含该字段。
+     *
+     * @return 是否显式提交了当前密码
      */
     public boolean hasCurrentPassword() {
         return currentPasswordPresent;

@@ -9,13 +9,23 @@
         a.deleted_at, a.create_time, a.update_time
     </sql>
 
-    <!-- 公开文章统一可见条件，使用应用传入的 UTC 时刻 -->
-    <sql id="publicCondition">
+    <!-- 已发布、公开且未回收的文章，发布时间上限由调用方绑定 -->
+    <sql id="publishedState">
         a.status = 1
         AND a.visibility = 1
         AND a.deleted_at IS NULL
         AND a.publish_time IS NOT NULL
+    </sql>
+
+    <!-- 公开文章统一可见条件，使用应用传入的 UTC 时刻 -->
+    <sql id="publicCondition">
+        <include refid="com.xuan.mapper.ArticleMapper.publishedState"/>
         AND a.publish_time &lt;= #{now}
+    </sql>
+
+    <!-- 按文章实时统计点赞数 -->
+    <sql id="likeCount">
+        (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
     </sql>
 
     <!-- 文章列表公共查询列，点赞数从真实明细表实时统计 -->
@@ -23,7 +33,7 @@
         <include refid="articleColumns"/>,
         u.nickname AS author_nickname,
         u.avatar AS author_avatar,
-        (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+        <include refid="likeCount"/>
     </sql>
 
     <!-- 分页查询文章列表，列表与总数共用筛选条件，仅关键词搜索时关联正文表 -->
@@ -38,10 +48,7 @@
         <where>
             <choose>
                 <when test="filter.publicOnly">
-                    a.status = 1
-                    AND a.visibility = 1
-                    AND a.deleted_at IS NULL
-                    AND a.publish_time IS NOT NULL
+                    <include refid="com.xuan.mapper.ArticleMapper.publishedState"/>
                     AND a.publish_time &lt;= #{filter.now}
                 </when>
                 <otherwise>
@@ -160,14 +167,19 @@
         FOR UPDATE
     </select>
 
-    <!-- 永久删除回收站中的文章，并在 SQL 中限制操作者作者范围 -->
+    <!-- 写操作按作者限制 SELF 范围，ALL 不追加条件 -->
+    <sql id="writeAuthorScope">
+        <if test="author != null">
+            AND author_id = #{author}
+        </if>
+    </sql>
+
+    <!-- 永久删除回收站中的文章，并在 SQL 中限制可操作的作者范围 -->
     <delete id="deleteScoped">
         DELETE FROM blog_article
         WHERE article_id = #{id}
           AND deleted_at IS NOT NULL
-        <if test="author != null">
-            AND author_id = #{author}
-        </if>
+        <include refid="writeAuthorScope"/>
     </delete>
 
     <!-- 加锁时只查文章主表，读取详情时补充作者与点赞统计 -->
@@ -222,7 +234,7 @@
     <select id="publicById" resultType="com.xuan.model.ArticleRow">
         SELECT
             <include refid="articleColumns"/>,
-            (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+            <include refid="likeCount"/>
         FROM blog_article a
         WHERE a.article_id = #{id}
           AND <include refid="publicCondition"/>
@@ -233,7 +245,7 @@
         SELECT
             a.article_id,
             a.view_count,
-            (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+            <include refid="likeCount"/>
         FROM blog_article a
         WHERE <include refid="publicCondition"/>
           AND a.article_id IN
@@ -242,16 +254,23 @@
         </foreach>
     </select>
 
+    <!-- 文章正文及更新时间 -->
+    <sql id="contentColumns">
+        article_id, markdown_content, html_content, update_time
+    </sql>
+
     <!-- 根据文章 ID 查询文章正文 -->
     <select id="content" resultType="com.xuan.entity.BlogArticleContent">
-        SELECT article_id, markdown_content, html_content, update_time
+        SELECT
+            <include refid="contentColumns"/>
         FROM blog_article_content
         WHERE article_id = #{id}
     </select>
 
     <!-- 批量查询多篇文章的正文内容 -->
     <select id="contentsByIds" resultType="com.xuan.entity.BlogArticleContent">
-        SELECT article_id, markdown_content, html_content, update_time
+        SELECT
+            <include refid="contentColumns"/>
         FROM blog_article_content
         WHERE article_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">
@@ -259,9 +278,15 @@
         </foreach>
     </select>
 
+    <!-- 文章关联的标签资料 -->
+    <sql id="tagColumns">
+        t.tag_id, t.tag_name, t.slug, t.create_time, t.update_time
+    </sql>
+
     <!-- 查询文章关联的标签列表，按标签 ID 升序排列 -->
     <select id="tags" resultType="com.xuan.entity.BlogTag">
-        SELECT t.tag_id, t.tag_name, t.slug, t.create_time, t.update_time
+        SELECT
+            <include refid="tagColumns"/>
         FROM blog_tag t
         JOIN blog_article_tag r ON r.tag_id = t.tag_id
         WHERE r.article_id = #{id}
@@ -270,7 +295,7 @@
 
     <!-- 批量查询多篇文章关联的标签，按文章 ID 与标签 ID 升序排列 -->
     <select id="tagsByArticles" resultType="com.xuan.mapper.ArticleMapper$ArticleTagRow">
-        SELECT r.article_id, t.tag_id, t.tag_name, t.slug, t.create_time, t.update_time
+        SELECT r.article_id, <include refid="tagColumns"/>
         FROM blog_article_tag r
         JOIN blog_tag t ON t.tag_id = r.tag_id
         WHERE r.article_id IN
@@ -280,7 +305,7 @@
         ORDER BY r.article_id, t.tag_id
     </select>
 
-    <!-- 查询这批文章当前引用的标签id -->
+    <!-- 查询这批文章当前引用的标签 ID -->
     <select id="tagIdsByArticles" resultType="long">
         SELECT DISTINCT tag_id
         FROM blog_article_tag
@@ -291,16 +316,23 @@
         ORDER BY tag_id
     </select>
 
+    <!-- 文章关联的分类资料 -->
+    <sql id="categoryColumns">
+        category_id, category_name, slug, description, sort_order, status, create_time, update_time
+    </sql>
+
     <!-- 根据分类 ID 查询分类记录 -->
     <select id="category" resultType="com.xuan.entity.BlogCategory">
-        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
+        SELECT
+            <include refid="categoryColumns"/>
         FROM blog_category
         WHERE category_id = #{id}
     </select>
 
     <!-- 批量查询多个分类记录 -->
     <select id="categoriesByIds" resultType="com.xuan.entity.BlogCategory">
-        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
+        SELECT
+            <include refid="categoryColumns"/>
         FROM blog_category
         WHERE category_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">
@@ -316,7 +348,7 @@
         FOR SHARE
     </select>
 
-    <!-- 完整更新文章可写字段，显式写入可空字段并限制操作者作者范围 -->
+    <!-- 完整更新文章可写字段，显式写入可空字段并限制可操作的作者范围 -->
     <update id="updateArticle">
         UPDATE blog_article
         SET category_id = #{article.categoryId},
@@ -330,9 +362,7 @@
             is_top = #{article.isTop},
             allow_comment = #{article.allowComment}
         WHERE article_id = #{article.articleId}
-        <if test="author != null">
-            AND author_id = #{author}
-        </if>
+        <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 更新发布状态和首次发布时间，沿用当前操作的作者范围 -->
@@ -341,9 +371,7 @@
         SET status = #{article.status},
             publish_time = #{article.publishTime}
         WHERE article_id = #{article.articleId}
-        <if test="author != null">
-            AND author_id = #{author}
-        </if>
+        <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 只写回收时间，原正文和各项关联留待恢复 -->
@@ -351,9 +379,7 @@
         UPDATE blog_article
         SET deleted_at = #{article.deletedAt}
         WHERE article_id = #{article.articleId}
-        <if test="author != null">
-            AND author_id = #{author}
-        </if>
+        <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 清空回收时间并保存下架状态，保留首次发布时间 -->
@@ -362,9 +388,7 @@
         SET status = #{article.status},
             deleted_at = NULL
         WHERE article_id = #{article.articleId}
-        <if test="author != null">
-            AND author_id = #{author}
-        </if>
+        <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 永久删除文章前清理正文 -->
@@ -534,7 +558,7 @@
         </foreach>
     </select>
 
-    <!-- 删除分类前清空文章的分类id，保留文章 -->
+    <!-- 删除分类前清空文章的分类 ID，保留文章 -->
     <update id="clearCategory">
         UPDATE blog_article
         SET category_id = NULL, update_time = update_time

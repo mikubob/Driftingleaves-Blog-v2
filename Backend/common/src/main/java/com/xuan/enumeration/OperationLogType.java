@@ -28,7 +28,9 @@ public enum OperationLogType {
     BATCH_BLOCK("batch-block", "批量封禁", BLOCK),
     BATCH_UNBLOCK("batch-unblock", "批量解封", UNBLOCK);
 
+    /** 操作类型编码。 */
     private final String code;
+    /** 后台展示名称。 */
     private final String label;
     /** 批量只选一条时记为对应的单条类型，单条操作仍记为自身。 */
     private final OperationLogType singleType;

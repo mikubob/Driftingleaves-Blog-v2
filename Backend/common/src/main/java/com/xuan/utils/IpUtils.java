@@ -14,7 +14,9 @@ import java.util.regex.Pattern;
  */
 public final class IpUtils {
 
+    /** 允许出现在 IPv6 字面量中的字符。 */
     private static final Pattern IPV6_CHARS = Pattern.compile("[0-9a-fA-F:.]+");
+    /** 单段 IPv4 十进制数字。 */
     private static final Pattern IPV4_PART = Pattern.compile("0|[1-9][0-9]{0,2}");
 
     private IpUtils() {
@@ -56,6 +58,9 @@ public final class IpUtils {
 
     /**
      * 统一 IP 地址格式，只接受完整地址，不接受端口、zone ID、主机名或 IPv4 缩写。
+     *
+     * @param value 待解析的 IP 字面量
+     * @return 标准化的 IP，无效时返回 null
      */
     public static String normalize(String value) {
         if (StrUtil.isEmpty(value) || value.length() > 45) {

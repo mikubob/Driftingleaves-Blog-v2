@@ -10,13 +10,13 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 页面浏览记录数据访问接口
+ * 页面浏览记录数据访问接口。
  */
 @Mapper
 public interface PageViewMapper extends BaseMapper<BlogPageView> {
 
     /**
-     * 分页查询浏览记录列表
+     * 分页查询浏览记录列表。
      *
      * @param page 分页参数
      * @param query 查询条件
@@ -36,16 +36,24 @@ public interface PageViewMapper extends BaseMapper<BlogPageView> {
             @Param("end") LocalDateTime end);
 
     /**
-     * 加行锁查询浏览记录，用于清理前校验。
+     * 使用 FOR UPDATE 锁定浏览记录，用于清理前校验。
      *
      * @param id 浏览记录 ID
      * @return 锁定的浏览记录，不存在时返回 null
      */
     BlogPageView lockById(@Param("id") long id);
 
-    /** 保留浏览明细并清除文章引用。 */
+    /**
+     * 保留浏览明细并清除文章引用。
+     *
+     * @param id 文章 ID
+     */
     void clearArticle(@Param("id") long id);
 
-    /** 保留浏览明细并清除访客引用。 */
+    /**
+     * 保留浏览明细并清除访客引用。
+     *
+     * @param id 访客 ID
+     */
     void clearVisitor(@Param("id") long id);
 }

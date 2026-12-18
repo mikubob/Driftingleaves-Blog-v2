@@ -6,7 +6,7 @@ import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.OSSObject;
 import com.xuan.client.AliOssClient;
 import com.xuan.config.OssConfig;
-import com.xuan.constant.FileStorageType;
+import com.xuan.constant.ContentConstant;
 import com.xuan.controller.blog.FileController;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
@@ -61,7 +61,7 @@ class PublicMusicFileTest {
         properties.setBucket("test-bucket");
         properties.setAccessKeyId("test");
         properties.setAccessKeySecret("test");
-        file.setStorageType(FileStorageType.OSS);
+        file.setStorageType(ContentConstant.STORAGE_OSS);
         file.setBucket(properties.getBucket());
         file.setObjectKey(properties.getKeyPrefix() + "audio/test.mp3");
         file.setOriginalName("测试 音频.mp3");
@@ -161,7 +161,7 @@ class PublicMusicFileTest {
     @Test
     void localAudio(@TempDir Path directory) throws IOException {
         local.setLocalRoot(directory);
-        file.setStorageType(FileStorageType.LOCAL);
+        file.setStorageType(ContentConstant.STORAGE_LOCAL);
         file.setBucket("");
         file.setObjectKey("audio/test.mp3");
         Files.createDirectory(directory.resolve("audio"));
@@ -184,7 +184,7 @@ class PublicMusicFileTest {
         FileStore store = new FileStore(local, properties, beans.getBeanProvider(AliOssClient.class));
         FileMapper files = mock(FileMapper.class);
         when(files.scopedFile(1L, null)).thenReturn(file);
-        FileServiceImpl service = new FileServiceImpl(null, files, null, music, null, null, null, null,
+        FileServiceImpl service = new FileServiceImpl(null, files, null, music, null, null,
                 null, store, null, null, mock(PlatformTransactionManager.class), null, null, null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/blog/music/files/1/content");
         request.addHeader("Range", "bytes=1-");

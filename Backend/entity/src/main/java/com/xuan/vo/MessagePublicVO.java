@@ -53,6 +53,11 @@ public class MessagePublicVO implements Serializable {
     @JsonProperty("isOwn")
     private boolean isOwn;
 
+    /**
+     * 判断留言是否属于当前用户。
+     *
+     * @return 当前用户是否为留言作者
+     */
     @JsonProperty("isOwn")
     public boolean isOwn() {
         return isOwn;

@@ -30,10 +30,20 @@ public class TagWriteDTO implements Serializable {
     @TextLength(max = 100)
     private String slug;
 
+    /**
+     * 设置标签名称，去掉首尾空白。
+     *
+     * @param value 请求传入的标签名称
+     */
     public void setTagName(String value) {
         tagName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置网址别名，去掉首尾空白。
+     *
+     * @param value 请求传入的网址别名
+     */
     public void setSlug(String value) {
         slug = value == null ? null : value.strip();
     }

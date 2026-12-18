@@ -102,7 +102,7 @@ public class OAuthServiceImpl implements IOAuthService {
 
     /**
      * 处理第三方回调，核对并一次性使用流程后，获取平台身份，查询已有绑定或绑定当前用户。
-     * 流程可信时，成功生成 60 秒 ticket，失败跳固定错误页；流程不可信时直接报错。
+     * 仅发起端核对浏览器并消费流程。成功时签发 60 秒票据，平台失败时跳回固定完成页。
      * 最后清理 JustAuth state，不恢复已使用的流程。
      *
      * @param side 接收平台回调的端
@@ -111,7 +111,7 @@ public class OAuthServiceImpl implements IOAuthService {
      * @param code 平台授权码，取消或失败时可缺失
      * @param error 平台取消或失败标记，仅判断是否存在，不透传其内容
      * @param browser 当前浏览器 Cookie 中的随机标识
-     * @return 固定前端完成页地址，fragment 仅包含 ticket 或允许的业务错误码
+     * @return 跨端时返回发起端回调地址，同端完成后返回带票据或错误码的固定完成页地址
      */
     @Override
     public String callback(WebSession side, String source, String state, String code, String error, String browser) {
@@ -300,5 +300,4 @@ public class OAuthServiceImpl implements IOAuthService {
             throw RedisOAuthStore.invalid();
         }
     }
-
 }

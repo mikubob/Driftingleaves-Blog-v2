@@ -7,12 +7,12 @@ import com.xuan.constant.RateLimitDefaults;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.model.FileContent;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFileService;
 import com.xuan.utils.FileResponseUtils;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
 import com.xuan.vo.FileVO;
@@ -34,7 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.net.URI;
 
 /**
  * 管理端文件接口
@@ -55,7 +54,7 @@ public class FileController {
     @GetMapping("/admin/files")
     @SaCheckPermission("blog:file:query")
     public Result<PageResult<FileVO>> list(@Valid @ModelAttribute FileQueryDTO query) {
-        log.info("分页查询文件列表: {}", query);
+        log.info("分页查询文件列表");
         PageResult<FileVO> pageResult = fileService.listFiles(query);
         return Result.ok(pageResult);
     }
@@ -74,23 +73,32 @@ public class FileController {
         return Result.ok(file);
     }
 
-    /** 在查询范围内返回音频默认值和版本，无缓存时不触发解析。 */
+    /**
+     * 查询音频元数据，无缓存时返回默认值
+     *
+     * @param fileId 文件 ID
+     * @return 音频元数据及 X-Revision 响应头
+     */
     @GetMapping("/admin/files/{fileId}/audio-metadata")
     @SaCheckPermission("blog:file:query")
     public ResponseEntity<Result<AudioMetadataVO>> audioMetadata(@PathVariable String fileId) {
-        ResourceVersion<AudioMetadataVO> result = fileService.audioMetadata(IdUtils.parse(fileId));
-        return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("查询音频元数据");
+        return ResponseUtils.okWithRevision(fileService.audioMetadata(IdUtils.parse(fileId)));
     }
 
-    /** 同时检查查询和上传权限，按请求版本刷新音频缓存。 */
+    /**
+     * 按版本重新解析音频元数据
+     *
+     * @param fileId 文件 ID
+     * @param revision 请求头携带的 If-Revision 版本
+     * @return 更新后的音频元数据及 X-Revision 响应头
+     */
     @PostMapping("/admin/files/{fileId}/audio-metadata/reparse")
     @SaCheckPermission({"blog:file:query", "blog:file:upload"})
     public ResponseEntity<Result<AudioMetadataVO>> reparse(@PathVariable String fileId,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
-        ResourceVersion<AudioMetadataVO> result = fileService.reparse(IdUtils.parse(fileId), revision);
-        return ResponseEntity.ok().header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("按版本重新解析音频元数据");
+        return ResponseUtils.okWithRevision(fileService.reparse(IdUtils.parse(fileId), revision));
     }
 
     /**
@@ -106,10 +114,10 @@ public class FileController {
             dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<FileVO>> upload(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
-        log.info("上传文件: fileName={}, usage={}", file.getOriginalFilename(), usage);
+        log.info("上传文件");
         FileVO value = fileService.upload(file, false, usage);
-        URI location = URI.create("/api/v1/admin/files/" + value.getFileId());
-        return ResponseEntity.created(location).body(Result.ok(value));
+        String location = "/api/v1/admin/files/" + value.getFileId();
+        return ResponseUtils.created(location, value);
     }
 
     /**
@@ -125,9 +133,9 @@ public class FileController {
             dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<String>> uploadDisplayImage(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
-        log.info("上传公开展示图片: fileName={}, usage={}", file.getOriginalFilename(), usage);
-        URI url = fileService.uploadDisplayImage(file, usage);
-        return ResponseEntity.created(url).body(Result.ok(url.toString()));
+        log.info("上传公开展示图片");
+        String url = fileService.uploadDisplayImage(file, usage).toString();
+        return ResponseUtils.created(url, url);
     }
 
     /**

@@ -56,31 +56,61 @@ public class PageViewCreateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
 
+    /**
+     * 设置访客指纹，去掉首尾空白。
+     *
+     * @param value 请求传入的访客指纹
+     */
     public void setFingerprint(String value) {
         present.add("fingerprint");
         fingerprint = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置站点代码，去掉首尾空白。
+     *
+     * @param value 请求传入的站点代码
+     */
     public void setSiteCode(String value) {
         present.add("siteCode");
         siteCode = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置页面路径，去掉首尾空白。
+     *
+     * @param value 请求传入的页面路径
+     */
     public void setPagePath(String value) {
         present.add("pagePath");
         pagePath = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置页面标题，去掉首尾空白。
+     *
+     * @param value 请求传入的页面标题
+     */
     public void setPageTitle(String value) {
         present.add("pageTitle");
         pageTitle = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置访问来源，去掉首尾空白。
+     *
+     * @param value 请求传入的访问来源
+     */
     public void setReferer(String value) {
         present.add("referer");
         referer = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置文章 ID，并记录该字段已提交。
+     *
+     * @param value 请求传入的文章 ID
+     */
     public void setArticleId(Long value) {
         present.add("articleId");
         articleId = value;
@@ -88,6 +118,8 @@ public class PageViewCreateDTO implements Serializable {
 
     /**
      * 可空字段必须显式出现。
+     *
+     * @return 所需字段是否已显式提交
      */
     @AssertTrue(message = "{validation.formRefresh}")
     public boolean isComplete() {

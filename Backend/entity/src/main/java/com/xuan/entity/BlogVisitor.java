@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 统计标识不授予身份；完整 IP 仅管理端可见，时间由服务端确定。
+ * 保存访客的访问时间、地域和封禁状态。访客指纹仅用于统计，完整 IP 仅管理端可见。
  */
 @Data
 @Builder

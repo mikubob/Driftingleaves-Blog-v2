@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.MobileReviewMapper">
+
+    <!-- 待审评论列表和摘要共用关联、过滤及排序，SELF 按文章作者过滤 -->
+    <sql id="pendingCommentRows">
+        <include refid="com.xuan.mapper.CommentMapper.adminRows"/>
+        <where>
+            c.status = 0
+            <include refid="com.xuan.mapper.CommentMapper.adminAuthor"/>
+        </where>
+        <include refid="com.xuan.mapper.CommentMapper.adminOrder"/>
+    </sql>
+
+    <!-- 待审留言列表和摘要共用关联、过滤及排序，由服务层先核验全量查询权限 -->
+    <sql id="pendingMessageRows">
+        <include refid="com.xuan.mapper.MessageMapper.adminRows"/>
+        <where>
+            m.status = 0
+        </where>
+        <include refid="com.xuan.mapper.MessageMapper.adminOrder"/>
+    </sql>
+
+    <!-- 读取待审评论的 ID 和创建时间，供手机摘要展示 -->
+    <select id="pendingCommentWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+        SELECT c.comment_id AS id, c.create_time
+        <include refid="pendingCommentRows"/>
+    </select>
+
+    <!-- 分页查询待审评论，正文最多预览 180 个字符 -->
+    <select id="pendingCommentPage" resultType="com.xuan.vo.MobileReviewItemVO">
+        SELECT c.comment_id AS id, c.create_time, u.nickname, u.avatar,
+               LEFT(c.content, 180) AS preview, FALSE AS secret
+        <include refid="pendingCommentRows"/>
+    </select>
+
+    <!-- 读取待审留言的 ID 和创建时间，供手机摘要展示 -->
+    <select id="pendingMessageWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+        SELECT m.message_id AS id, m.create_time
+        <include refid="pendingMessageRows"/>
+    </select>
+
+    <!-- 分页查询待审留言，私密留言隐藏正文预览 -->
+    <select id="pendingMessagePage" resultType="com.xuan.vo.MobileReviewItemVO">
+        SELECT m.message_id AS id, m.create_time, u.nickname, u.avatar,
+               CASE WHEN m.is_secret = 0 THEN LEFT(m.content, 180) END AS preview, m.is_secret AS secret
+        <include refid="pendingMessageRows"/>
+    </select>
+</mapper>

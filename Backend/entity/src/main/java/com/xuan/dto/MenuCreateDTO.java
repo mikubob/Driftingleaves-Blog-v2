@@ -93,39 +93,84 @@ public class MenuCreateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean visiblePresent;
 
+    /**
+     * 设置父级 ID，并记录该字段已提交。
+     *
+     * @param value 请求传入的父级 ID
+     */
     public void setParentId(Long value) {
         parentPresent = true;
         parentId = value;
     }
 
+    /**
+     * 设置菜单编码，去掉首尾空白。
+     *
+     * @param value 请求传入的菜单编码
+     */
     public void setMenuCode(String value) {
         menuCode = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置菜单名称，去掉首尾空白。
+     *
+     * @param value 请求传入的菜单名称
+     */
     public void setMenuName(String value) {
         menuName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置菜单类型，去掉首尾空白。
+     *
+     * @param value 请求传入的菜单类型
+     */
     public void setMenuType(String value) {
         menuType = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置路由名称，空白内容按 null 处理。
+     *
+     * @param value 请求传入的路由名称
+     */
     public void setRouteName(String value) {
         routeName = clean(value);
     }
 
+    /**
+     * 设置路由路径，空白内容按 null 处理。
+     *
+     * @param value 请求传入的路由路径
+     */
     public void setPath(String value) {
         path = clean(value);
     }
 
+    /**
+     * 设置组件路径，空白内容按 null 处理。
+     *
+     * @param value 请求传入的组件路径
+     */
     public void setComponent(String value) {
         component = clean(value);
     }
 
+    /**
+     * 设置图标，空白内容按 null 处理。
+     *
+     * @param value 请求传入的图标
+     */
     public void setIcon(String value) {
         icon = clean(value);
     }
 
+    /**
+     * 设置菜单显示状态，并记录该字段已提交。
+     *
+     * @param value 请求传入的菜单显示状态
+     */
     public void setIsVisible(Integer value) {
         visiblePresent = true;
         isVisible = value;
@@ -133,6 +178,8 @@ public class MenuCreateDTO implements Serializable {
 
     /**
      * 获取菜单可见状态。未传时，按钮默认隐藏，其他菜单默认显示。
+     *
+     * @return 显式提交的值或按菜单类型决定的默认值
      */
     public Integer getIsVisible() {
         int defaultVisibility = "B".equals(menuType) ? 0 : 1;
@@ -141,6 +188,8 @@ public class MenuCreateDTO implements Serializable {
 
     /**
      * 检查是否提交了上级菜单；可见状态可以省略，但传入时必须有值。
+     *
+     * @return 是否提交父级字段且显示状态符合要求
      */
     @AssertTrue(message = "{validation.menuParentAndVisibility}")
     public boolean isCompleteCreate() {

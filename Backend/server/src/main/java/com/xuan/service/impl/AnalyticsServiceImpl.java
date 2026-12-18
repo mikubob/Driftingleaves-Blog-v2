@@ -1,14 +1,14 @@
 package com.xuan.service.impl;
 
+import com.xuan.client.IpLocationResolver;
 import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.ErrorCode;
+import com.xuan.constant.StatusConstant;
 import com.xuan.constant.TrafficMessages;
-import com.xuan.constant.VisitorBlockStatus;
 import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.entity.BlogVisitor;
 import com.xuan.exception.BusinessException;
-import com.xuan.location.IpLocationResolver;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.PageViewMapper;
 import com.xuan.mapper.UserMapper;
@@ -83,12 +83,18 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     }
 
     /**
-     * 记录一次站点访问，文章路径不匹配或访客封禁仍有效时拒绝采集。
+     * 核对站点来源和文章路径，在同一事务内更新访客资料并写入浏览明细。
+     *
+     * @param request 访问采集请求参数
+     * @param origin 请求来源
+     * @param ip 可信客户端 IP
+     * @param userAgent 请求的 User-Agent
+     * @return 访问记录结果
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TrackingResultVO track(PageViewCreateDTO request, String origin, String ip, String userAgent) {
-        // 1. 核验站点来源和路径并检查限流。登录用户拿到共享锁后再核对会话。
+        // 1. 核验站点来源和路径并检查限流。登录用户取得 FOR SHARE 共享锁后再核对会话。
         String path = SitePathUtils.path(request.getPagePath());
         publicSiteProperties.requireSite(request.getSiteCode(), origin, path);
         String referer = SitePathUtils.referer(request.getReferer());
@@ -125,10 +131,10 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
         visitorMapper.ensure(request.getFingerprint(), at);
         BlogVisitor visitor = visitorMapper.lockFingerprint(request.getFingerprint());
         current();
-        if (Integer.valueOf(VisitorBlockStatus.BLOCKED).equals(visitor.getIsBlocked())
+        if (Integer.valueOf(StatusConstant.VISITOR_BLOCKED).equals(visitor.getIsBlocked())
                 && visitor.getBlockedUntil() != null
                 && !visitor.getBlockedUntil().isAfter(at)) {
-            visitor.setIsBlocked(VisitorBlockStatus.NORMAL);
+            visitor.setIsBlocked(StatusConstant.VISITOR_NORMAL);
             visitor.setBlockedUntil(null);
             visitor.setBlockedIpAddress(null);
             visitorMapper.restriction(visitor);
@@ -191,7 +197,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     }
 
     /**
-     * 返回访问参数错误，不带客户端传入的路径或id。
+     * 返回访问参数错误，不带客户端传入的路径或 ID。
      */
     private BusinessException invalid() {
         return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ARTICLE_PATH_MISMATCH);

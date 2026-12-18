@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.annotation.TagCacheEvict;
 import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.dto.TagQueryDTO;
@@ -16,22 +16,16 @@ import com.xuan.entity.BlogTag;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.TagMapper;
-import com.xuan.mapper.UserMapper;
 import com.xuan.result.PageResult;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.ITagService;
-import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.RevisionUtils;
-import com.xuan.utils.TokenUtils;
 import com.xuan.vo.TagProfileVO;
 import com.xuan.vo.TagPublicDetailVO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -56,13 +50,15 @@ import java.util.TreeSet;
 public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements ITagService {
 
     private final TagMapper tagMapper;
-    private final UserMapper userMapper;
-    private final IUserService userService;
-    private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
+    private final AdminGuard adminGuard;
     private final JsonMapper jsonMapper;
 
-    /** 按 ID 升序给现有标签加共享锁，供文章事务核对新旧引用。 */
+    /**
+     * 按 ID 升序给现有标签加共享锁，供文章事务核对新旧引用。
+     *
+     * @param tagIds 文章涉及的标签 ID
+     * @return 实际锁定的标签 ID 集合
+     */
     @Override
     public Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds) {
         Set<Long> lockedIds = new HashSet<>();
@@ -76,6 +72,9 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     /**
      * 前台按 ID 升序取标签，不返回创建和修改时间。
+     *
+     * @param query 分页及筛选条件
+     * @return 公开标签分页结果
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -87,7 +86,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 根据slug查询标签及公开文章数，在同一个只读事务中读取，不增加文章阅读量。
+     * 根据 slug 查询标签及公开文章数，在同一个只读事务中读取，不增加文章阅读量。
+     *
+     * @param slug 标签路径标识
+     * @return 公开标签详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -102,50 +104,46 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     /**
      * 分页查询后台标签，先检查后台入口和标签查询权限。
+     *
+     * @param query 分页及筛选条件
+     * @return 后台标签分页结果
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogTag> listTags(TagQueryDTO query) {
-        requireAdmin("query");
+        adminGuard.requireScope("blog:tag:query");
         Page<BlogTag> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<BlogTag> result = tagMapper.tagPage(pagination, query);
         return PageResult.from(result);
     }
 
     /**
-     * 根据id查询标签详情及版本，在同一个只读事务中读取，标签不存在时返回 404。
+     * 根据 ID 查询标签详情及版本，在同一个只读事务中读取，标签不存在时返回 404。
+     *
+     * @param id 标签 ID
+     * @return 标签详情及当前版本
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TagProfileVO detail(long id) {
-        requireAdmin("query");
-        BlogTag row = tagMapper.selectById(id);
-        requireTag(row);
+        adminGuard.requireScope("blog:tag:query");
+        BlogTag row = requireTag(tagMapper.selectById(id));
         return profile(row);
     }
 
     /**
      * 创建标签，锁住操作者后复核权限，保存或写日志失败时一起回滚。
+     *
+     * @param request 标签写入参数
+     * @return 创建后的标签
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.CREATE, target = "blog:tag", permission = "blog:tag:create")
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
-    })
+    @TagCacheEvict
     public BlogTag create(TagWriteDTO request) {
         // 1. 锁住操作者，复核当前会话和创建权限。
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin("create");
+        adminGuard.lockActorAndRequireScope("blog:tag:create");
 
         // 2. 只写入允许创建的标签字段，保存后回查数据库生成的资料。
         BlogTag row = BlogTag.builder()
@@ -158,22 +156,16 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     /**
      * 更新标签资料，锁后复核权限和版本，保留文章关联。
+     *
+     * @param id 标签 ID
+     * @param request 标签写入参数
+     * @param revision 客户端提交的版本
+     * @return 更新后的标签及版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:tag", permission = "blog:tag:update", targetIdArgument = 0)
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
-    })
+    @TagCacheEvict
     public TagProfileVO update(long id, TagWriteDTO request, String revision) {
         // 1. 先锁操作者再锁标签，等锁后复核权限和版本。
         BlogTag row = lockTag(id, "update");
@@ -191,27 +183,21 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     /**
      * 锁住操作者和标签，等待标签锁后重新检查权限。
+     *
+     * @param id 标签 ID
+     * @param operation 操作权限后缀
+     * @return 已锁定的标签记录
      */
     private BlogTag lockTag(long id, String operation) {
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin(operation);
-        BlogTag row = tagMapper.lockById(id);
-        requireAdmin(operation);
-        return requireTag(row);
-    }
-
-    /**
-     * 检查会话、后台入口和标签操作权限。标签全站共用，SELF 也可操作。
-     */
-    private void requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        authorizationProvider.requireScope(actor, "blog:tag:" + operation);
+        return adminGuard.lockResource("blog:tag:" + operation, false,
+                () -> tagMapper.lockById(id), ArticleMessages.TAG_NOT_FOUND);
     }
 
     /**
      * 确认标签存在，权限检查通过后才返回 404。
+     *
+     * @param row 标签记录
+     * @return 已确认存在的标签记录
      */
     private BlogTag requireTag(BlogTag row) {
         if (row == null) {
@@ -222,41 +208,37 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     /**
      * 在标签锁内检查单个带引号的版本，不能用通配符跳过检查。
+     *
+     * @param row 标签记录
+     * @param revision 客户端提交的版本
      */
     private void checkRevision(BlogTag row, String revision) {
-        String currentRevision = profile(row).getRevision();
-        RevisionUtils.check(currentRevision, revision, ArticleMessages.TAG_REVISION_CONFLICT);
+        RevisionUtils.check(profile(row).getRevision(), revision, ArticleMessages.TAG_REVISION_CONFLICT);
     }
 
     /**
      * 根据标签业务字段生成详情版本，排除数据库维护的时间。
+     *
+     * @param row 标签记录
+     * @return 标签详情及版本
      */
     private TagProfileVO profile(BlogTag row) {
         String value = jsonMapper.writeValueAsString(List.of(row.getTagId(), row.getTagName(), row.getSlug()));
-        String revision = "\"" + TokenUtils.digest(value) + "\"";
+        String revision = RevisionUtils.formatDigest(value);
         return TagProfileVO.builder().tag(row).revision(revision).build();
     }
 
     /**
      * 批量删除标签，先加锁并检查全部目标，任一失败则整批回滚。
+     *
+     * @param items 按请求顺序提交的目标 ID 和版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:tag", permission = "blog:tag:delete")
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true)
-    })
+    @TagCacheEvict
     public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 按id升序锁住标签，等锁后复核权限并检查版本。
+        // 1. 按 ID 升序锁住标签，等锁后复核权限并检查版本。
         List<Long> lockedTagIds = new ArrayList<>();
         for (BatchItemDTO item : BatchUtils.sorted(items)) {
             long tagId = IdUtils.parse(item.getId());

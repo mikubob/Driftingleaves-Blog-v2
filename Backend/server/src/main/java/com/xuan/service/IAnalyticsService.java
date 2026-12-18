@@ -22,7 +22,13 @@ public interface IAnalyticsService {
             HttpServletRequest httpRequest);
 
     /**
-     * 记录站点访问，原始 IP 只在内存中查询属地，写入数据库前先隐藏部分地址；userId 只取有效会话。
+     * 记录站点访问，保存规范化的客户端 IP，用户 ID 只取自有效会话。
+     *
+     * @param request 访问采集请求参数
+     * @param origin 请求来源
+     * @param ip 可信客户端 IP
+     * @param userAgent 请求的 User-Agent
+     * @return 访问记录结果
      */
     TrackingResultVO track(PageViewCreateDTO request, String origin, String ip, String userAgent);
 }

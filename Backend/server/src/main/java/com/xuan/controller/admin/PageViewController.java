@@ -37,7 +37,7 @@ public class PageViewController {
     @GetMapping
     @SaCheckPermission("blog:view:query")
     public Result<PageResult<BlogPageView>> list(@Valid @ModelAttribute PageViewQueryDTO query) {
-        log.info("分页查询浏览记录列表: {}", query);
+        log.info("分页查询浏览记录列表");
         PageResult<BlogPageView> pageResult = pageViewService.listViews(query);
         return Result.ok(pageResult);
     }

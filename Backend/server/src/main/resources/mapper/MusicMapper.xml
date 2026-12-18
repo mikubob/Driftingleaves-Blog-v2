@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.MusicMapper">
 
-    <!-- 公开歌单分页查询，只返回展示曲目的生效字段，不读取文件缓存和人工覆盖项。 -->
+    <!-- 公开歌单分页查询，只返回展示曲目的生效字段，不读取文件缓存和人工覆盖项 -->
     <select id="publicPage" resultType="com.xuan.vo.MusicPublicVO">
         SELECT music_id, title, artist, album, duration_seconds, cover_url, audio_url, lyric_url,
                lyric_type, sort_order
@@ -11,10 +11,17 @@
         ORDER BY sort_order ASC, music_id ASC
     </select>
 
+    <!-- 曲目完整记录字段 -->
+    <sql id="recordColumns">
+        music_id, title, artist, album, audio_file_id, override_fields AS override_fields_json,
+        duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
+        sort_order, status, create_time, update_time
+    </sql>
+
     <!-- 分页查询后台音乐 -->
     <select id="resourcePage" resultType="com.xuan.entity.BlogMusic">
-        SELECT music_id, title, artist, album, audio_file_id, override_fields AS override_fields_json, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
-               sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_music
         <where>
             <if test="query.status != null">
@@ -32,8 +39,8 @@
 
     <!-- 加行锁查询音乐记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogMusic">
-        SELECT music_id, title, artist, album, audio_file_id, override_fields AS override_fields_json, duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
-               sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_music
         WHERE music_id = #{id}
         FOR UPDATE
@@ -56,7 +63,7 @@
         WHERE music_id = #{row.musicId}
     </update>
 
-    <!-- 按文件id查引用，再检查对应曲目是否公开 -->
+    <!-- 按文件 ID 查引用，再检查对应曲目是否公开 -->
     <select id="hasPublicFileReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
@@ -72,5 +79,4 @@
         SET status = #{status}
         WHERE music_id = #{id}
     </update>
-
 </mapper>

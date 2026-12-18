@@ -5,7 +5,7 @@ import com.aliyun.oss.OSSException;
 import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.OSSObject;
 import com.xuan.client.AliOssClient;
-import com.xuan.constant.FileStorageType;
+import com.xuan.constant.ContentConstant;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.FileContent;
@@ -171,7 +171,7 @@ class FileResponseUtilsTest {
         beans.addBean("oss", new AliOssClient(oss, properties));
         FileStore store = new FileStore(new FileProperties(), properties, beans.getBeanProvider(AliOssClient.class));
         BlogFile file = new BlogFile();
-        file.setStorageType(FileStorageType.OSS);
+        file.setStorageType(ContentConstant.STORAGE_OSS);
         file.setBucket(properties.getBucket());
         file.setObjectKey(properties.getKeyPrefix() + "audio/test.mp3");
         file.setMimeType("audio/mpeg");

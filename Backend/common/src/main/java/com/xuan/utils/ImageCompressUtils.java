@@ -18,6 +18,12 @@ public final class ImageCompressUtils {
 
     /**
      * 压缩并转码图片；开启后全部转为配置的输出格式（默认 webp），超限时逐步降低质量重试。
+     *
+     * @param original 原始图片字节
+     * @param image 解码后的图片
+     * @param extension 不含点号的小写扩展名
+     * @param properties 图片压缩和转码配置
+     * @return 处理后的图片字节
      */
     public static byte[] compress(byte[] original, BufferedImage image, String extension,
             ImageProperties properties) throws IOException {

@@ -16,9 +16,11 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * 配置 Redis 会话、分页、密码编码和 UTC 时钟，让操作审计在业务事务内执行。
+ * 配置 Redis 会话、分页、密码编码、UTC 时钟和虚拟线程执行器，让操作审计在业务事务内执行。
  */
 @Configuration
 @EnableTransactionManagement(order = 100)
@@ -82,5 +84,25 @@ public class InfrastructureConfig {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    /**
+     * 创建失败日志线程池，回滚后用虚拟线程写日志，关闭时等待已接收的任务完成。
+     *
+     * @return 由容器 close 的正式 Java 21 执行器，不覆盖 Boot applicationTaskExecutor
+     */
+    @Bean(name = "auditExecutor", destroyMethod = "close", defaultCandidate = false)
+    public ExecutorService auditExecutor() {
+        return Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+                .name("audit-", 0).inheritInheritableThreadLocals(false).factory());
+    }
+
+    /**
+     * 创建在线连接执行器，执行票据、身份查询和消息发送，不继承请求线程信息。
+     */
+    @Bean(name = "onlineExecutor", destroyMethod = "close", defaultCandidate = false)
+    public ExecutorService onlineExecutor() {
+        return Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+                .name("online-", 0).inheritInheritableThreadLocals(false).factory());
     }
 }

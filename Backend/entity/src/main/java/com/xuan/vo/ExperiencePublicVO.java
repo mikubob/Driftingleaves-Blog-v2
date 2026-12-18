@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 
 /**
- * 公开响应只保留展示字段，不返回管理状态与原始Markdown。
+ * 公开简历经历，正文只返回清理后的 HTML。
  */
 @Data
 @Builder

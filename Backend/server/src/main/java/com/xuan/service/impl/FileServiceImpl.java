@@ -5,11 +5,10 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
+import com.xuan.constant.AuthConstant;
 import com.xuan.constant.AuthMessages;
-import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.FileMessages;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.constant.RequestMessages;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogAudioMetadata;
@@ -20,21 +19,19 @@ import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
-import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.model.FileContent;
 import com.xuan.model.ResourceVersion;
-import com.xuan.policy.AudioMetadataExtractor;
 import com.xuan.policy.AudioMetadataExtractor.Attachment;
 import com.xuan.policy.AudioMetadataExtractor.Extraction;
+import com.xuan.policy.AudioMetadataExtractor;
 import com.xuan.policy.FileContentPolicy;
 import com.xuan.policy.FileUploadUsagePolicy;
 import com.xuan.properties.ImageProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.PageResult;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.IFileService;
-import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
 import com.xuan.store.FileReferences;
 import com.xuan.store.FileStore;
@@ -42,7 +39,6 @@ import com.xuan.utils.FileUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.ImageCompressUtils;
 import com.xuan.utils.RevisionUtils;
-import com.xuan.utils.TokenUtils;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultVO;
 import com.xuan.vo.BatchFileResultsVO;
@@ -93,14 +89,11 @@ import java.util.function.Supplier;
 public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implements IFileService {
 
     private final ObjectProvider<IFileService> fileService;
-
     private final FileMapper fileMapper;
     private final ArticleMapper articleMapper;
     private final MusicMapper musicMapper;
-    private final UserMapper userMapper;
-    private final IUserService userService;
+    private final AdminGuard adminGuard;
     private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
     private final FileContentPolicy fileContentPolicy;
     private final FileStore fileStore;
     private final ImageProperties imageProperties;
@@ -113,25 +106,31 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 分页查询文件，在同一个只读事务中查询文件资料和总数，筛选上传者不能扩大查询权限的 SELF 范围。
+     *
+     * @param query 分页与筛选条件
+     * @return 权限范围内的文件页
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<FileVO> listFiles(FileQueryDTO query) {
         Long filter = query.getUploaderId() == null ? null : IdUtils.parse(query.getUploaderId());
         Page<BlogFile> pagination = new Page<>(query.getPage(), query.getPageSize());
-        Long scope = requireAdmin("query");
+        Long scope = ownerScope("blog:file:query");
         IPage<BlogFile> files = fileMapper.filePage(pagination, query, scope, filter);
         IPage<FileVO> result = files.convert(this::view);
         return PageResult.from(result);
     }
 
     /**
-     * 根据id查询文件详情，不返回编辑版本或存储目录。
+     * 根据 ID 查询文件详情，不返回编辑版本或存储目录。
+     *
+     * @param id 文件 ID
+     * @return 权限范围内的文件资料
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FileVO detail(long id) {
-        Long scope = requireAdmin("query");
+        Long scope = ownerScope("blog:file:query");
         BlogFile file = requireFile(fileMapper.scopedFile(id, scope));
         return view(file);
     }
@@ -152,24 +151,32 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 上传文件，在事务外流式写入临时文件、校验内容并上传存储，最后进入短写事务落库；任一步失败清理新文件。
+     *
+     * @param upload 上传文件
+     * @param publicImage 是否作为公开展示图保存
+     * @param usage 文件用途
+     * @return 已保存的文件资料
      */
     @Override
     public FileVO upload(MultipartFile upload, boolean publicImage, String usage) {
         // 1. 提前检查上传权限、文件名、扩展名及文件大小上限，避免无效大文件占用磁盘与带宽。
-        requireAdmin("upload");
+        adminGuard.requireScope("blog:file:upload");
         String name = upload.getOriginalFilename();
         name = name == null ? "" : name.replaceAll("[/\\\\\\p{Cc}]", "").strip();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 255 || upload.isEmpty()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_FILENAME_OR_EMPTY_FILE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    FileMessages.INVALID_FILENAME_OR_EMPTY_FILE);
         }
         String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         int limit = FileUtils.maxBytes(extension);
         if (name.lastIndexOf('.') < 0 || limit == 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.UNSUPPORTED_FILE_TYPE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    FileMessages.UNSUPPORTED_FILE_TYPE);
         }
         String mime = FileUtils.mimeType(extension);
         if (publicImage && !mime.startsWith("image/")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.PNG_OR_JPEG_REQUIRED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
+                    FileMessages.PNG_OR_JPEG_REQUIRED);
         }
         if (upload.getSize() > limit) {
             throw tooLarge();
@@ -220,15 +227,18 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             throw unavailable();
         } finally {
             // 5. 始终清理临时文件，事务未成功提交时还要清理新上传的对象。
-            fileStore.cleanup(temporary, committed ? null : row);
-            if (!committed) {
-                derived.forEach(file -> fileStore.cleanup(null, file));
-            }
+            cleanupUpload(temporary, row, derived, committed);
         }
     }
 
     /**
      * 在短写事务内锁住操作者、复核上传权限并保存文件元数据，同时由切面记录操作审计日志。
+     *
+     * @param upload 上传文件
+     * @param row 已写入存储的文件资料
+     * @param metadata 音频解析结果
+     * @param derived 已保存的派生文件
+     * @return 入库后的文件资料
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -236,8 +246,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     public FileVO commitUpload(MultipartFile upload, BlogFile row, BlogAudioMetadata metadata,
             List<BlogFile> derived) {
         // 1. 存储操作可能耗时，锁住操作者后复核原会话和上传权限。
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin("upload");
+        adminGuard.lockActorAndRequireScope("blog:file:upload");
 
         // 2. 保存文件资料并回查，成功日志写入失败时一并回滚。
         fileMapper.insert(row);
@@ -281,7 +290,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         }
     }
 
-    /** 原文件先入库，保证派生文件id更大，后续按相同顺序加锁。 */
+    /** 原文件先入库，保证派生文件 ID 更大，后续按相同顺序加锁。 */
     private void insertMetadata(long id, BlogAudioMetadata metadata, List<BlogFile> derived) {
         metadata.setAudioFileId(id);
         Set<Long> ids = new TreeSet<>();
@@ -298,23 +307,28 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         references.replace(FileReferences.AUDIO_METADATA, id, ids);
     }
 
-    /** 读取同一快照下的文件和缓存，查询不会生成派生文件。 */
+    /**
+     * 读取同一快照下的文件和缓存，查询不会生成派生文件。
+     *
+     * @param id 文件 ID
+     * @return 音频解析结果及缓存版本
+     */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<AudioMetadataVO> audioMetadata(long id) {
-        requireAudio(id, false);
+        requireAudio(id, ownerScope("blog:file:query"));
         return metadataVersion(id, metadataMapper.selectById(id));
     }
 
-    /** 先检查两项权限，再按较小的上传者范围查询文件。 */
-    private BlogFile requireAudio(long id, boolean writing) {
-        Long scope = requireAdmin("query");
-        if (writing) {
-            Long uploadScope = requireAdmin("upload");
-            if (uploadScope != null) {
-                scope = uploadScope;
-            }
-        }
+    /** 重新解析要求查询和上传权限，任一范围为 SELF 时仅允许操作本人文件。 */
+    private BlogFile requireReparse(long id, String queryScope) {
+        String uploadScope = adminGuard.requireScope("blog:file:upload");
+        boolean all = AuthConstant.SCOPE_ALL.equals(queryScope) && AuthConstant.SCOPE_ALL.equals(uploadScope);
+        return requireAudio(id, all ? null : sessionManager.currentUserId());
+    }
+
+    /** 在上传者范围内确认文件存在且用途为歌曲。 */
+    private BlogFile requireAudio(long id, Long scope) {
         BlogFile row = requireFile(fileMapper.scopedFile(id, scope));
         if (!"SONG".equals(row.getUploadUsage()) || !row.getMimeType().startsWith("audio/")) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
@@ -329,16 +343,22 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         List<Object> fields = Arrays.asList(id, metadata != null, value.parseStatus(), value.parserVersion(),
                 value.errorCode(), value.title(), value.artist(), value.album(), value.durationMs(),
                 value.coverFileId(), value.lyricFileId(), value.lyricType());
-        String revision = "\"" + TokenUtils.digest(jsonMapper.writeValueAsString(fields)) + "\"";
+        String revision = RevisionUtils.formatDigest(jsonMapper.writeValueAsString(fields));
         return new ResourceVersion<>(value, revision);
     }
 
-    /** 在事务外限量复制并重新解析，版本冲突或提交失败时仅清理新对象。 */
+    /**
+     * 在事务外限量复制并重新解析，版本冲突或提交失败时仅清理新对象。
+     *
+     * @param id 文件 ID
+     * @param revision 客户端持有的音频缓存版本
+     * @return 重新解析后的音频资料及版本
+     */
     @Override
     public ResourceVersion<AudioMetadataVO> reparse(long id, String revision) {
         // 1. 提前拒绝无权或已经过期的请求，避免无效下载。
         BlogFile audio = readOnly(() -> {
-            BlogFile row = requireAudio(id, true);
+            BlogFile row = requireReparse(id, adminGuard.requireScope("blog:file:query"));
             RevisionUtils.check(metadataVersion(id, metadataMapper.selectById(id)).getRevision(), revision);
             return row;
         });
@@ -363,14 +383,27 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         } catch (IOException failure) {
             throw unavailable();
         } finally {
-            fileStore.cleanup(temporary, null);
-            if (!committed) {
-                derived.forEach(file -> fileStore.cleanup(null, file));
-            }
+            cleanupUpload(temporary, null, derived, committed);
         }
     }
 
-    /** 只替换文件缓存和引用，不修改任何曲目。 */
+    /** 临时文件始终清理，只有提交失败时才补偿删除本次上传的原件和派生文件。 */
+    private void cleanupUpload(Path temporary, BlogFile original, List<BlogFile> derived, boolean committed) {
+        fileStore.cleanup(temporary, committed ? null : original);
+        if (!committed) {
+            derived.forEach(file -> fileStore.cleanup(null, file));
+        }
+    }
+
+    /**
+     * 只替换文件缓存和引用，不修改任何曲目。
+     *
+     * @param id 文件 ID
+     * @param revision 客户端持有的音频缓存版本
+     * @param metadata 音频解析结果
+     * @param derived 已保存的派生文件
+     * @return 更新后的音频资料及版本
+     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:file", permission = "blog:file:upload",
@@ -378,12 +411,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     public ResourceVersion<AudioMetadataVO> commitReparse(long id, String revision,
             BlogAudioMetadata metadata, List<BlogFile> derived) {
         // 1. 与删除共用原文件锁，等派生文件锁后再检查两项权限和版本。
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAudio(id, true);
+        String queryScope = adminGuard.lockActorAndRequireScope("blog:file:query");
+        requireReparse(id, queryScope);
         fileMapper.lockFile(id);
         BlogAudioMetadata old = metadataMapper.selectById(id);
         Map<Long, BlogFile> locked = lockDerived(old);
-        requireAudio(id, true);
+        requireReparse(id, adminGuard.requireScope("blog:file:query"));
         RevisionUtils.check(metadataVersion(id, old).getRevision(), revision);
 
         // 2. 整行替换以清空失效字段，失败时由事务恢复旧引用。
@@ -393,7 +426,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         return metadataVersion(id, metadataMapper.selectById(id));
     }
 
-    /** 原文件已锁定，按id升序锁定旧封面和歌词。 */
+    /** 原文件已锁定，按 ID 升序锁定旧封面和歌词。 */
     private Map<Long, BlogFile> lockDerived(BlogAudioMetadata old) {
         if (old == null) {
             return Map.of();
@@ -421,11 +454,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 原文件读取不依赖任何文章，在短只读事务内检查原 Token、权限和上传者范围，释放连接后再流式打开存储。
+     *
+     * @param id 文件 ID
+     * @return 原文件的读取信息
      */
     @Override
     public FileContent original(long id) {
         BlogFile file = readOnly(() -> {
-            Long scope = requireAdmin("query");
+            Long scope = ownerScope("blog:file:query");
             return requireFile(fileMapper.scopedFile(id, scope));
         });
         return content(file);
@@ -433,6 +469,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 只读取专门公开上传的图片，使用固定文件名避免公开原始文件名，在只读事务外流式打开存储。
+     *
+     * @param id 文件 ID
+     * @return 公开展示图的读取信息
      */
     @Override
     public FileContent displayImage(long id) {
@@ -450,16 +489,17 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 删除无人引用的文件。事务提交前保存待清理信息，提交后删除存储对象。
+     *
+     * @param id 文件 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.DELETE, target = "blog:file", permission = "blog:file:delete", targetIdArgument = 0)
     public void delete(long id) {
         // 1. 先锁操作者再锁文件，等锁后重新检查删除权限和上传者范围。
-        userMapper.lockById(sessionManager.currentUserId());
-        requireAdmin("delete");
+        adminGuard.lockActorAndRequireScope("blog:file:delete");
         fileMapper.lockFile(id);
-        Long scope = requireAdmin("delete");
+        Long scope = ownerScope("blog:file:delete");
 
         // 2. 文件记录已删除时，在同一权限范围内查找待清理记录。
         BlogFile row = fileMapper.scopedFile(id, scope);
@@ -470,7 +510,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
         // 3. 首次删除和重试都要确认没有引用，重试只需安排提交后的清理。
         if (fileMapper.hasReference(id)) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, FileMessages.FILE_IN_USE);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE,
+                    FileMessages.FILE_IN_USE);
         }
         if (retry) {
             deleteAfterCommit(row, false);
@@ -485,14 +526,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         }
 
         // 4. 再次确认范围，登记待清理记录后删除文件资料，提交后才删除对象。
-        scope = requireAdmin("delete");
+        scope = ownerScope("blog:file:delete");
         requireFile(fileMapper.scopedFile(id, scope));
         fileMapper.addPendingDeletion(row);
         fileMapper.deleteScoped(id, scope);
         deleteAfterCommit(row, false);
     }
 
-    /** 提交后删除对象，失败时保留待删除记录，允许按同一文件id重试。 */
+    /** 提交后删除对象，失败时保留待删除记录，允许按同一文件 ID 重试。 */
     private void deleteAfterCommit(BlogFile file, boolean derived) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /** 先删除存储对象，成功后用独立事务清理待删除记录。 */
@@ -516,14 +557,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 读取文章附件，在短只读事务内检查公开状态或文章、文件权限范围及引用表记录，释放连接后再流式打开存储。
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param admin 是否按后台文章和文件查询权限读取
+     * @return 文章附件的读取信息
      */
     @Override
     public FileContent attachment(long articleId, long fileId, boolean admin) {
         // 1. 在只读事务内核对文件、文章和附件关联。
         BlogFile file = readOnly(() -> {
-            Long scope = admin ? requireAdmin("query") : null;
+            Long scope = admin ? ownerScope("blog:file:query") : null;
             BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, scope));
-            ArticleRow article = admin ? articleMapper.scoped(articleId, articleScope(), false)
+            ArticleRow article = admin ? articleMapper.scoped(articleId, ownerScope("blog:article:query"), false)
                     : articleMapper.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
             if (article == null) {
                 throw missing();
@@ -540,6 +586,10 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /**
      * 读取音乐附件，确认有公开曲目引用后在事务外打开文件。
+     *
+     * @param fileId 文件 ID
+     * @param allowRedirect 是否允许音频重定向
+     * @return 音乐附件的读取信息或跳转地址
      */
     @Override
     public FileContent musicAttachment(long fileId, boolean allowRedirect) {
@@ -579,25 +629,11 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 检查文件操作权限，原 Token 和账号必须仍有效，ALL/SELF 只使用本次操作的授权。
+     * 文件和文章分别鉴权，ALL 不限归属，SELF 仅允许当前账号。
      */
-    private Long requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        String scope = authorizationProvider.requireScope(actor, "blog:file:" + operation);
-        return DataScope.ALL.equals(scope) ? null : actor;
-    }
-
-    /**
-     * 检查文章查询范围，文件的 ALL 权限不能扩大文章的 SELF 范围。
-     */
-    private Long articleScope() {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        String scope = authorizationProvider.requireScope(actor, "blog:article:query");
-        return DataScope.ALL.equals(scope) ? null : actor;
+    private Long ownerScope(String permission) {
+        String scope = adminGuard.requireScope(permission);
+        return AuthConstant.SCOPE_ALL.equals(scope) ? null : sessionManager.currentUserId();
     }
 
     /**
@@ -652,82 +688,76 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 返回文件超过对应类型大小限制的错误。
      */
     private BusinessException tooLarge() {
-        return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE, FileMessages.FILE_TOO_LARGE);
+        return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE,
+                FileMessages.FILE_TOO_LARGE);
     }
 
     /**
      * 统一返回文件或引用不存在，避免透露私密资源状态。
      */
     private BusinessException missing() {
-        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
+        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
+                FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
     }
 
     /**
      * 返回文件存储不可用的错误。
      */
     private BusinessException unavailable() {
-        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, FileMessages.FILE_STORAGE_UNAVAILABLE);
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
+                FileMessages.FILE_STORAGE_UNAVAILABLE);
     }
 
     /**
      * 批量删除文件，存储无法整批回滚，每个文件通过服务代理单独提交，并返回实际结果。
+     *
+     * @param ids 文件 ID 列表
+     * @return 按输入顺序排列的逐文件删除结果
      */
     @Override
     public BatchFileResultsVO deleteBatch(List<String> ids) {
         // 1. 先确认批量删除权限，未通过时不处理任何文件。
-        requireAdmin("delete");
+        adminGuard.requireScope("blog:file:delete");
         List<BatchFileResultVO> results = new ArrayList<>();
         BusinessException stopped = null;
 
         // 2. 按请求顺序独立提交，单个文件失败时保留其错误信息。
         for (String value : ids) {
             long id = IdUtils.parse(value);
+            // 登录失效或权限被收回后，余下文件沿用同一错误，不再调用删除服务。
+            if (stopped != null) {
+                results.add(deleteResult(id, stopped.getStatus(), stopped.getCode(), stopped.getMessage()));
+                continue;
+            }
             try {
-                // 2.1 登录失效或权限被收回后，剩余文件只记录错误，不再执行删除。
-                if (stopped != null) {
-                    throw stopped;
-                }
                 fileService.getObject().delete(id);
-                results.add(BatchFileResultVO.builder()
-                        .id(id)
-                        .httpStatus(200)
-                        .code(ErrorCode.OK)
-                        .msg(RequestMessages.SUCCESS)
-                        .build());
+                results.add(deleteResult(id, 200, ErrorCode.OK, RequestMessages.SUCCESS));
             } catch (BusinessException error) {
-                results.add(BatchFileResultVO.builder()
-                        .id(id)
-                        .httpStatus(error.getStatus())
-                        .code(error.getCode())
-                        .msg(error.getMessage())
-                        .build());
-                if (error.getStatus() == HttpStatus.UNAUTHORIZED.value() || error.getStatus() == HttpStatus.FORBIDDEN.value()) {
+                results.add(deleteResult(id, error.getStatus(), error.getCode(), error.getMessage()));
+                if (error.getStatus() == HttpStatus.UNAUTHORIZED.value()
+                        || error.getStatus() == HttpStatus.FORBIDDEN.value()) {
                     stopped = error;
                 }
             } catch (NotLoginException error) {
-                stopped = new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
-                results.add(BatchFileResultVO.builder()
-                        .id(id)
-                        .httpStatus(401)
-                        .code(stopped.getCode())
-                        .msg(stopped.getMessage())
-                        .build());
+                stopped = new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED,
+                        AuthMessages.LOGIN_REQUIRED);
+                results.add(deleteResult(id, 401, stopped.getCode(), stopped.getMessage()));
             } catch (DataAccessException | TransactionException error) {
-                results.add(BatchFileResultVO.builder()
-                        .id(id)
-                        .httpStatus(503)
-                        .code(ErrorCode.SERVICE_UNAVAILABLE)
-                        .msg(FileMessages.FILE_SERVICE_UNAVAILABLE)
-                        .build());
+                results.add(deleteResult(id, 503, ErrorCode.SERVICE_UNAVAILABLE, FileMessages.FILE_SERVICE_UNAVAILABLE));
             } catch (RuntimeException error) {
-                results.add(BatchFileResultVO.builder()
-                        .id(id)
-                        .httpStatus(500)
-                        .code(ErrorCode.INTERNAL_ERROR)
-                        .msg(FileMessages.FILE_CLEANUP_FAILED)
-                        .build());
+                results.add(deleteResult(id, 500, ErrorCode.INTERNAL_ERROR, FileMessages.FILE_CLEANUP_FAILED));
             }
         }
         return BatchFileResultsVO.builder().results(results).build();
+    }
+
+    /** 每个文件独立返回处理状态，保留失败时的业务错误码和提示。 */
+    private BatchFileResultVO deleteResult(long id, int status, String code, String message) {
+        return BatchFileResultVO.builder()
+                .id(id)
+                .httpStatus(status)
+                .code(code)
+                .msg(message)
+                .build();
     }
 }

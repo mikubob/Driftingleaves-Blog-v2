@@ -61,6 +61,9 @@ public class PublicCacheStore {
 
     /**
      * 公开缓存使用独立前缀，不与会话、票据和限流键混用。
+     *
+     * @param domain 缓存域名称
+     * @return 该缓存域的 Redis 键前缀
      */
     public String prefix(String domain) {
         return authProperties.getRedisPrefix() + "cache:public:v1:" + domain + ":";
@@ -68,6 +71,8 @@ public class PublicCacheStore {
 
     /**
      * 在事务第一次执行 SELECT 前，记下本次查询可以使用的缓存版本。
+     *
+     * @param domain 缓存域名称
      */
     public void beginRead(String domain) {
         Frame frame = PublicCacheContext.current();
@@ -87,6 +92,10 @@ public class PublicCacheStore {
 
     /**
      * 读取缓存时同时检查版本和未过期写入标记；缓存未命中时，记下查数据库前的缓存版本。
+     *
+     * @param domain 缓存域名称
+     * @param key 查询缓存键
+     * @return 查询结果，未命中时返回 null
      */
     public Object read(String domain, Object key) {
         Frame frame = PublicCacheContext.current();
@@ -120,6 +129,11 @@ public class PublicCacheStore {
 
     /**
      * 保存查询结果时，只能写入查数据库前记下的缓存版本；事务提交前的数据由 CacheManager 等到提交后再处理。
+     *
+     * @param domain 缓存域名称
+     * @param key 查询缓存键
+     * @param value 数据库查询结果
+     * @param ttl 缓存有效期
      */
     public void put(String domain, Object key, Object value, Duration ttl) {
         Frame frame = PublicCacheContext.current();
@@ -217,6 +231,8 @@ public class PublicCacheStore {
 
     /**
      * CacheEvict 在提交后调用；轮换和移除自己的保护在同一次 Lua 中完成。
+     *
+     * @param domain 缓存域名称
      */
     public void invalidate(String domain) {
         Write write = (Write) TransactionSynchronizationManager.getResource(TRANSACTION);

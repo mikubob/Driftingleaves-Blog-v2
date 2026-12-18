@@ -64,6 +64,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 处理上传文件过大，返回 413，不返回临时目录。
+     *
+     * @return 413 上传大小超限响应
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Result<Void>> uploadTooLarge() {
@@ -72,6 +74,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 处理上传格式错误，缺少文件等问题按请求错误返回。
+     *
+     * @return 400 上传格式错误响应
      */
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<Result<Void>> multipart() {
@@ -80,6 +84,9 @@ public class GlobalExceptionHandler {
 
     /**
      * 保留业务错误状态、错误码和字段说明，限流时补充 Retry-After。
+     *
+     * @param exception 含 HTTP 状态和业务错误码的异常
+     * @return 原业务状态及可公开的错误详情
      */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> business(BusinessException exception) {
@@ -96,6 +103,9 @@ public class GlobalExceptionHandler {
 
     /**
      * 返回字段校验说明，不回显密码等被拒绝的输入。
+     *
+     * @param exception 请求体字段校验异常
+     * @return 含字段错误列表的 400 响应
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Result<Void>> validation(MethodArgumentNotValidException exception) {
@@ -107,7 +117,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 格式、类型或必填参数不符时统一返回 400。
+     * 处理参数格式、类型或必填项错误，保留请求体读取时抛出的业务异常。
+     *
+     * @param exception 请求参数绑定、校验或反序列化异常
+     * @return 参数错误响应或请求体中包装的业务错误响应
      */
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingRequestValueException.class,
             MethodArgumentTypeMismatchException.class, ConstraintViolationException.class,
@@ -167,6 +180,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 登录失效时返回 401，提示客户端重新登录。
+     *
+     * @return 401 重新登录提示
      */
     @ExceptionHandler(NotLoginException.class)
     public ResponseEntity<Result<Void>> unauthenticated() {
@@ -175,6 +190,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 当前用户没有操作权限时返回 403。
+     *
+     * @return 403 权限不足提示
      */
     @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
     public ResponseEntity<Result<Void>> forbidden() {
@@ -183,6 +200,9 @@ public class GlobalExceptionHandler {
 
     /**
      * 唯一字段冲突时返回 409，不暴露数据库约束信息。
+     *
+     * @param exception 数据库唯一约束冲突
+     * @return 409 冲突提示，能定位字段时附带字段错误
      */
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<Result<Void>> unique(DuplicateKeyException exception) {
@@ -205,7 +225,7 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 将数据库已声明的唯一键转换成具体字段提示，不返回SQL和冲突值。
+     * 将数据库已声明的唯一键转换成具体字段提示，不返回 SQL 和冲突值。
      */
     private Result.FieldError duplicateField(String key) {
         return switch (key) {
@@ -246,6 +266,9 @@ public class GlobalExceptionHandler {
 
     /**
      * 数据库或事务不可用时返回 503，不伪装成成功结果。
+     *
+     * @param exception 数据库访问或事务异常
+     * @return 503 服务暂不可用提示
      */
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
     public ResponseEntity<Result<Void>> unavailable(Exception exception) {
@@ -265,6 +288,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 请求路由不存在时返回统一的 404 响应。
+     *
+     * @return 404 接口不存在提示
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<Result<Void>> missing() {
@@ -273,6 +298,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 请求方法不受支持时返回 405。
+     *
+     * @return 405 请求方法错误提示
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Result<Void>> method() {
@@ -281,6 +308,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 请求类型不受支持时返回 415。
+     *
+     * @return 415 媒体类型错误提示
      */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> mediaType() {
@@ -289,6 +318,8 @@ public class GlobalExceptionHandler {
 
     /**
      * 客户端中途断开连接时不再尝试写回响应，避免已设图片类型等场景触发二次序列化异常。
+     *
+     * @param exception 客户端断开连接引发的异常
      */
     @ExceptionHandler({AsyncRequestNotUsableException.class, ClientAbortException.class})
     public void clientAborted(Exception exception) {
@@ -298,6 +329,9 @@ public class GlobalExceptionHandler {
 
     /**
      * 记录未预期异常的类型和位置，响应不包含堆栈或秘密输入。
+     *
+     * @param exception 未被其他处理器匹配的异常
+     * @return 500 通用错误响应
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> unexpected(Exception exception) {

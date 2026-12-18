@@ -66,6 +66,11 @@ public class OnlineServiceImpl implements IOnlineService {
 
     /**
      * 校验来源和登录状态，按 IP 和浏览器限流后签发一次性票据。
+     *
+     * @param request 在线统计请求参数
+     * @param origin 请求来源
+     * @param ip 可信客户端 IP
+     * @return 一次性在线统计票据
      */
     @Override
     public OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip) {

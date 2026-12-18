@@ -31,6 +31,10 @@ public class IpBlockCache {
 
     /**
      * 按 IP 摘要读取封禁状态，命中后仍由调用方按到期时间戳判断限时封禁是否已自然解除。
+     *
+     * @param ipDigest 客户端 IP 摘要
+     * @param ip 可信客户端 IP
+     * @return 当前 IP 封禁状态与到期时间
      */
     public IpBlockState getState(String ipDigest, String ip) {
         return versionedAccessCache.getOrLoad(CacheNames.IP_BLOCK, ipDigest, TTL, IpBlockState.class, () -> loadState(ip));
@@ -38,6 +42,8 @@ public class IpBlockCache {
 
     /**
      * 在当前事务提交后按 IP 摘要推进版本并精准失效封禁缓存；事务状态未知时也执行失效，无事务时立即失效。
+     *
+     * @param ips 封禁状态可能变化的 IP 集合
      */
     public void evictAfterCommit(Collection<String> ips) {
         Set<String> digests = new LinkedHashSet<>();
@@ -87,12 +93,18 @@ public class IpBlockCache {
     }
 
     /**
-     * 缓存的 IP 封禁状态，blockedUntilEpochMilli 为 null 表示未封禁或永久封禁。
+     * 按 IP 缓存的封禁状态。
+     *
+     * @param blocked 是否存在封禁记录
+     * @param blockedUntilEpochMilli 限时封禁截止时间戳，未封禁或永久封禁时为 null
      */
     public record IpBlockState(boolean blocked, Long blockedUntilEpochMilli) {
 
         /**
-         * 判断该封禁状态在指定 UTC 毫秒时刻是否仍然生效。
+         * 判断封禁是否已自然到期。
+         *
+         * @param nowMillis 当前 UTC 毫秒时间戳
+         * @return 封禁是否仍在生效
          */
         public boolean isActiveAt(long nowMillis) {
             return blocked && (blockedUntilEpochMilli == null || blockedUntilEpochMilli > nowMillis);

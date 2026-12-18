@@ -12,6 +12,7 @@ public final class RedisScripts {
     /**
      * 按资源路径加载脚本，并指定 Redis 返回结果的类型。
      *
+     * @param <T> 脚本返回值类型
      * @param path 资源路径，从 lua/ 开始
      * @param resultType 调用方接收的脚本结果类型
      * @return 可供 Redis 模板执行的脚本

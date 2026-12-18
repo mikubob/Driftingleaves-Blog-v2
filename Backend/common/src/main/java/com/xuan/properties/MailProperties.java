@@ -13,7 +13,9 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties("app.mail")
 public class MailProperties {
 
+    /** 是否开启邮件发送。 */
     private boolean enabled;
+    /** 发件人邮箱。 */
     private String from;
 
     /**
@@ -21,7 +23,9 @@ public class MailProperties {
      */
     private String fromName = "DriftingLeaves";
 
+    /** 订阅确认页地址。 */
     private String confirmUrl;
+    /** 退订页地址。 */
     private String unsubscribeUrl;
 
     /**

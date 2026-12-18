@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 角色数据访问接口
+ * 角色数据访问接口。
  */
 @Mapper
 public interface RoleMapper extends BaseMapper<SysRole> {
@@ -20,7 +20,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * 分页查询角色列表，按角色 ID 升序排列。
      *
      * @param page 分页参数
-     * @param query 查询条件
+     * @param query 角色编码或名称的字面关键词及状态
      * @return 角色分页结果
      */
     IPage<SysRole> rolePage(IPage<SysRole> page, @Param("query") RoleQueryDTO query);
@@ -50,7 +50,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     List<Long> userIds(@Param("roleId") long roleId);
 
     /**
-     * 加行锁查询角色记录，调用方须处于写事务内。
+     * 使用 FOR UPDATE 查询并锁定角色记录，调用方须处于写事务内。
      *
      * @param roleId 角色 ID
      * @return 锁定的角色记录，不存在时返回 null
@@ -58,7 +58,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     SysRole lockById(@Param("roleId") long roleId);
 
     /**
-     * 完整更新角色资料、数据范围和状态，显式写入可空字段以支持清空。
+     * 更新角色名称、说明和数据范围，保留角色编码和状态。
      *
      * @param role 待更新的角色实体
      * @return 受影响行数
@@ -66,7 +66,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int updateRole(@Param("role") SysRole role);
 
     /**
-     * 按 ID 升序加共享锁查询启用状态的权限 ID 列表
+     * 按 ID 升序使用 FOR UPDATE 锁定启用权限，跳过禁用和缺失项。
      *
      * @param ids 候选权限 ID 列表
      * @return 启用状态的权限 ID 列表
@@ -81,7 +81,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     List<SysMenu> allMenus();
 
     /**
-     * 清空指定角色的全部权限关联
+     * 清空指定角色的全部权限关联。
      *
      * @param roleId 角色 ID
      * @return 删除行数
@@ -89,7 +89,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int deletePermissions(@Param("roleId") long roleId);
 
     /**
-     * 清空指定角色的全部菜单关联
+     * 清空指定角色的全部菜单关联。
      *
      * @param roleId 角色 ID
      * @return 删除行数
@@ -97,7 +97,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int deleteMenus(@Param("roleId") long roleId);
 
     /**
-     * 批量插入角色与权限的复合主键关联
+     * 批量插入角色与权限的复合主键关联。
      *
      * @param roleId 角色 ID
      * @param ids 权限 ID 列表
@@ -106,7 +106,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int insertPermissions(@Param("roleId") long roleId, @Param("ids") List<Long> ids);
 
     /**
-     * 批量插入角色与菜单的复合主键关联
+     * 批量插入角色与菜单的复合主键关联。
      *
      * @param roleId 角色 ID
      * @param ids 菜单 ID 列表
@@ -115,7 +115,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int insertMenus(@Param("roleId") long roleId, @Param("ids") List<Long> ids);
 
     /**
-     * 更新角色状态
+     * 更新角色状态。
      *
      * @param id 角色 ID
      * @param status 目标状态
@@ -123,6 +123,10 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
 
-    /** 根据角色id清理用户角色关联。 */
+    /**
+     * 根据角色 ID 清理用户角色关联。
+     *
+     * @param id 角色 ID
+     */
     void deleteUserRoles(@Param("id") long id);
 }

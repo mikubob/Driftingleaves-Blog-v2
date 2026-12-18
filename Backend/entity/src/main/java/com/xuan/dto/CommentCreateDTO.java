@@ -26,6 +26,11 @@ public class CommentCreateDTO implements Serializable {
     // 父级ID
     private Long parentId;
 
+    /**
+     * 设置正文，去掉首尾空白。
+     *
+     * @param content 请求传入的正文
+     */
     public void setContent(String content) {
         this.content = content == null ? null : content.strip();
     }

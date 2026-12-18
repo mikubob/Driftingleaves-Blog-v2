@@ -27,6 +27,7 @@ public class CaptchaController {
     /**
      * 获取登录图形验证码
      *
+     * @param request 当前 HTTP 请求
      * @return 图形验证码结果
      */
     @GetMapping({"/admin/auth/captcha", "/blog/auth/captcha", "/mobile-admin/auth/captcha"})

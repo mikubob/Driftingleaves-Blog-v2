@@ -27,6 +27,11 @@ public class LoginSession implements Serializable {
     // 会话响应数据
     private SessionVO response;
 
+    /**
+     * 仅输出类型名，避免泄露登录凭据。
+     *
+     * @return 隐藏令牌后的会话摘要
+     */
     @Override
     public String toString() {
         return "LoginSession";

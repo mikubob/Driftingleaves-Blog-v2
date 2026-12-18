@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 站长资料数据访问接口
+ * 站长资料数据访问接口。
  */
 @Mapper
 public interface SiteOwnerProfileMapper extends BaseMapper<SiteOwnerProfile> {

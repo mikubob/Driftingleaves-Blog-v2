@@ -40,7 +40,7 @@ public class MessageController {
      */
     @GetMapping
     public Result<PageResult<MessagePublicVO>> list(@Valid @ModelAttribute MessagePublicQueryDTO query) {
-        log.info("分页查询前台留言列表: {}", query);
+        log.info("分页查询前台留言列表");
         PageResult<MessagePublicVO> pageResult = messageService.publicMessages(query);
         return Result.ok(pageResult);
     }

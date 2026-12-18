@@ -35,7 +35,11 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
 
-    /** 在永久删除文章的事务中清理点赞记录。 */
+    /**
+     * 在永久删除文章的事务中清理点赞记录。
+     *
+     * @param articleId 待清理的文章 ID
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteByArticle(long articleId) {
@@ -44,6 +48,9 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 查询本人对公开文章的点赞状态，在同一个只读事务中检查文章和点赞记录，不要求点赞权限。
+     *
+     * @param article 文章 ID
+     * @return 本人点赞状态及文章点赞总数
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -58,6 +65,9 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 为文章点赞，先锁住文章，再按文章和用户查询点赞记录；唯一键冲突时让事务失败。
+     *
+     * @param article 文章 ID
+     * @return 操作后的点赞状态及总数
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -75,6 +85,9 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 取消文章点赞，没有记录时也返回未点赞状态，非公开文章拒绝操作并保留原记录。
+     *
+     * @param article 文章 ID
+     * @return 取消后的点赞状态及总数
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -89,6 +102,9 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 先锁用户再锁文章，等待结束后重新确认点赞权限与文章公开状态。
+     *
+     * @param article 文章 ID
+     * @return 已通过复核的当前账号 ID
      */
     private long lockArticle(long article) {
         // 1. 校验写权限后先锁用户，再锁文章。
@@ -104,6 +120,9 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 检查原 Token 与启用账号，写操作还要有点赞权限。
+     *
+     * @param write 是否检查点赞写权限
+     * @return 当前账号 ID
      */
     private long requireCurrent(boolean write) {
         long actor = userService.requireCurrent();
@@ -116,6 +135,8 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     /**
      * 只允许对公开文章读取或修改点赞，其他状态统一返回 404。
+     *
+     * @param article 文章 ID
      */
     private void requirePublic(long article) {
         if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {

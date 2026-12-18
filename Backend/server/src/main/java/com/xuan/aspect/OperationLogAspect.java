@@ -2,10 +2,9 @@ package com.xuan.aspect;
 
 import cn.dev33.satoken.exception.NotLoginException;
 import com.xuan.annotation.OperationLog;
-import com.xuan.audit.FailureAuditWriter;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.OperationLogResult;
 import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.StatusConstant;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
 import com.xuan.dto.ArticleWriteDTO;
@@ -146,6 +145,10 @@ public class OperationLogAspect {
 
     /**
      * 记录本次操作，先保存 JSON 参数供成功和失败日志共用，不记录响应或异常原文。
+     *
+     * @param point 被拦截的方法调用
+     * @param operation 审计注解配置
+     * @return 被拦截方法的返回值
      */
     @Around("@annotation(operation)")
     public Object around(ProceedingJoinPoint point, OperationLog operation) throws Throwable {
@@ -181,7 +184,7 @@ public class OperationLogAspect {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    log.setResult(OperationLogResult.FAILURE);
+                    log.setResult(StatusConstant.LOG_FAILURE);
                     if (log.getErrorMessage() == null) {
                         log.setErrorMessage("TRANSACTION_NOT_COMMITTED");
                     }
@@ -196,7 +199,7 @@ public class OperationLogAspect {
             }
 
             // 3. 成功日志要在提交前写进同一事务，不能异步保存。
-            log.setResult(OperationLogResult.SUCCESS);
+            log.setResult(StatusConstant.LOG_SUCCESS);
             operationLogMapper.insertLog(log);
             return result;
         } catch (Throwable error) {
@@ -272,7 +275,7 @@ public class OperationLogAspect {
     }
 
     /**
-     * 从已知的创建结果中获取目标id。
+     * 从已知的创建结果中获取目标 ID。
      */
     private Long createdId(Object value) {
         if (value == null) {

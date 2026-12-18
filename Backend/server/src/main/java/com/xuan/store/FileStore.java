@@ -1,9 +1,9 @@
 package com.xuan.store;
 
 import com.xuan.client.AliOssClient;
+import com.xuan.constant.ContentConstant;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.FileMessages;
-import com.xuan.constant.FileStorageType;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.model.FileContent;
@@ -45,7 +45,7 @@ public class FileStore {
      * @param file 数据库中的文件资料，不能使用客户端传入的存储路径或 Bucket
      */
     public void requireAvailable(BlogFile file) {
-        if (FileStorageType.OSS.equals(file.getStorageType())) {
+        if (ContentConstant.STORAGE_OSS.equals(file.getStorageType())) {
             AliOssClient client = oss.getIfAvailable();
             if (client == null || !file.getBucket().equals(aliOssProperties.getBucket()) || !client.exists(
                     file.getObjectKey())) {
@@ -67,6 +67,8 @@ public class FileStore {
 
     /**
      * 创建上传临时文件，放在存储根目录，保证后续移动在同一个文件系统内完成。
+     *
+     * @return 新建的临时文件路径
      */
     public Path temporary() {
         try {
@@ -79,12 +81,17 @@ public class FileStore {
 
     /**
      * 保存已校验的文件，按类型分目录，使用服务端随机文件名，不使用展示名称作为路径。
+     *
+     * @param temporary 临时文件路径
+     * @param extension 服务端确认的扩展名
+     * @param file 文件资料和存储位置
+     * @param publicImage 是否作为公开展示图保存
      */
     public void store(Path temporary, String extension, BlogFile file, boolean publicImage) {
         // 1. 启用 OSS 时直接流式上传至私有 Bucket，不把大文件读入堆内存，不返回云端直链。
         AliOssClient client = oss.getIfAvailable();
         if (client != null) {
-            file.setStorageType(FileStorageType.OSS);
+            file.setStorageType(ContentConstant.STORAGE_OSS);
             file.setBucket(aliOssProperties.getBucket());
             try (InputStream input = Files.newInputStream(temporary)) {
                 long size = Files.size(temporary);
@@ -96,7 +103,7 @@ public class FileStore {
         }
 
         // 2. 未启用 OSS 时按类型分目录原子移动到本地存储目录。
-        file.setStorageType(FileStorageType.LOCAL);
+        file.setStorageType(ContentConstant.STORAGE_LOCAL);
         file.setBucket("");
         String category = publicImage ? FileUtils.PUBLIC_IMAGE_CATEGORY : FileUtils.getFileCategory(extension);
         file.setObjectKey(category + "/" + TokenUtils.random() + "." + extension);
@@ -113,9 +120,12 @@ public class FileStore {
 
     /**
      * 根据服务端保存的目录区分公开图片和普通附件。
+     *
+     * @param file 文件资料和存储位置
+     * @return 是否位于公开展示图目录
      */
     public boolean isPublicImage(BlogFile file) {
-        String prefix = FileStorageType.OSS.equals(file.getStorageType()) ? aliOssProperties.getKeyPrefix() : "";
+        String prefix = ContentConstant.STORAGE_OSS.equals(file.getStorageType()) ? aliOssProperties.getKeyPrefix() : "";
         return file.getObjectKey().startsWith(prefix + FileUtils.PUBLIC_IMAGE_CATEGORY + "/");
     }
 
@@ -130,7 +140,12 @@ public class FileStore {
         return open(file, displayName, false);
     }
 
-    /** 读取已通过公开引用检查的音乐附件，仅允许音频跳转。 */
+    /**
+     * 读取已通过公开引用检查的音乐附件，仅允许音频跳转。
+     *
+     * @param file 文件资料和存储位置
+     * @return 公开音乐附件的读取方式或跳转地址
+     */
     public FileContent openPublicMusic(BlogFile file) {
         return open(file, file.getOriginalName(), aliOssProperties.isPublicAudioRedirect());
     }
@@ -146,7 +161,7 @@ public class FileStore {
             throw unavailable();
         }
         long sizeBytes = file.getSizeBytes().longValueExact();
-        if (FileStorageType.OSS.equals(file.getStorageType())) {
+        if (ContentConstant.STORAGE_OSS.equals(file.getStorageType())) {
             AliOssClient client = ossClient(file);
             String redirectUrl = null;
             if (allowAudioRedirect && file.getMimeType().startsWith("audio/")) {
@@ -180,9 +195,11 @@ public class FileStore {
 
     /**
      * 删除存储文件，已不存在时也算成功，供数据库提交失败后的删除重试使用。
+     *
+     * @param file 文件资料和存储位置
      */
     public void delete(BlogFile file) {
-        if (FileStorageType.OSS.equals(file.getStorageType())) {
+        if (ContentConstant.STORAGE_OSS.equals(file.getStorageType())) {
             ossClient(file).delete(file.getObjectKey());
             return;
         }
@@ -195,6 +212,9 @@ public class FileStore {
 
     /**
      * 清理临时文件或回滚后残留的文件，失败时记录固定错误，不记录路径或云端响应。
+     *
+     * @param temporary 临时文件路径
+     * @param stored 未提交的存储对象，可为空
      */
     public void cleanup(Path temporary, BlogFile stored) {
         try {
@@ -243,7 +263,7 @@ public class FileStore {
      * 获取本地文件路径，文件存在时检查真实路径，不存在时检查父目录，防止访问根目录之外。
      */
     private Path localTarget(BlogFile file) throws IOException {
-        if (!FileStorageType.LOCAL.equals(file.getStorageType()) || !"".equals(file.getBucket())
+        if (!ContentConstant.STORAGE_LOCAL.equals(file.getStorageType()) || !"".equals(file.getBucket())
                 || file.getObjectKey() == null
                 || !FileUtils.validObjectKey(file.getObjectKey())) {
             throw unavailable();

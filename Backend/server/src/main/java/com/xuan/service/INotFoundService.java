@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 
 /**
- * 前端 404 上报服务接口
+ * 按站点校验前端 404 上报并计入客户端 IP 的限流窗口。
  */
 public interface INotFoundService {
 

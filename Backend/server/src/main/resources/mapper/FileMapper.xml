@@ -2,7 +2,20 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.FileMapper">
 
-    <!-- 展示图和音乐只按请求中的文件编号读取当前存储空间。 -->
+    <!-- SELF 范围只允许操作本人上传的文件 -->
+    <sql id="uploaderScope">
+        <if test="uploader != null">
+            AND uploader_id = #{uploader}
+        </if>
+    </sql>
+
+    <!-- 文件资料和存储定位字段 -->
+    <sql id="fileColumns">
+        file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
+        size_bytes, create_time
+    </sql>
+
+    <!-- 展示图和音乐只按请求中的文件编号读取当前存储空间 -->
     <sql id="ossFiles">
         SELECT f.file_id, f.object_key, NULL AS article_id
         FROM blog_file f
@@ -11,11 +24,12 @@
           <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </sql>
 
+    <!-- 按存储桶查询展示图候选文件，公开目录由服务层检查 -->
     <select id="displayImages" resultType="com.xuan.mapper.FileMapper$PublicFile">
         <include refid="ossFiles"/>
     </select>
 
-    <!-- 按引用表主键成对查找，避免展开同一文件的其他文章引用。 -->
+    <!-- 按引用表主键成对查找，避免展开同一文件的其他文章引用 -->
     <select id="publicArticleFiles" resultType="com.xuan.mapper.FileMapper$PublicFile">
         SELECT f.file_id, f.object_key, a.article_id
         FROM blog_file_reference r
@@ -30,7 +44,7 @@
           AND <include refid="com.xuan.mapper.ArticleMapper.publicCondition"/>
     </select>
 
-    <!-- 多首启用曲目共用文件时只返回一行。 -->
+    <!-- 多首启用曲目共用文件时只返回一行 -->
     <select id="publicMusicFiles" resultType="com.xuan.mapper.FileMapper$PublicFile">
         <include refid="ossFiles"/>
           AND EXISTS (
@@ -43,8 +57,7 @@
 
     <!-- 分页查询文件列表，并在 SQL 中限制上传者权限范围 -->
     <select id="filePage" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
+        SELECT <include refid="fileColumns"/>
         FROM blog_file
         <where>
             <if test="uploader != null">
@@ -71,8 +84,7 @@
 
     <!-- 加行锁查询文件记录，写引用与删文件共用此锁 -->
     <select id="lockFile" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
+        SELECT <include refid="fileColumns"/>
         FROM blog_file
         WHERE file_id = #{id}
         FOR UPDATE
@@ -80,15 +92,13 @@
 
     <!-- 按上传者权限范围查询文件记录 -->
     <select id="scopedFile" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
+        SELECT <include refid="fileColumns"/>
         FROM blog_file
         WHERE file_id = #{id}
-        <if test="uploader != null">
-            AND uploader_id = #{uploader}
-        </if>
+        <include refid="uploaderScope"/>
     </select>
 
+    <!-- 按文件 ID 升序加排他锁 -->
     <sql id="lockFileIds">
         WHERE file_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
@@ -96,17 +106,19 @@
         FOR UPDATE
     </sql>
 
+    <!-- 批量锁定即将建立引用的文件 -->
     <select id="lockFiles" resultType="com.xuan.entity.BlogFile">
-        SELECT file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
-               size_bytes, create_time
+        SELECT <include refid="fileColumns"/>
         FROM blog_file
         <include refid="lockFileIds"/>
     </select>
 
+    <!-- 清除指定来源的全部文件引用 -->
     <delete id="clearReferences">
         DELETE FROM blog_file_reference WHERE source_type = #{type} AND source_key = #{key}
     </delete>
 
+    <!-- 批量登记同一来源的文件引用 -->
     <insert id="addReferences">
         INSERT INTO blog_file_reference (source_type, source_key, file_id) VALUES
         <foreach collection="ids" item="id" separator=", ">
@@ -114,21 +126,22 @@
         </foreach>
     </insert>
 
+    <!-- 删除文件资料前保留存储位置，供提交后清理 -->
     <insert id="addPendingDeletion">
         INSERT INTO blog_file_deletion (file_id, uploader_id, storage_type, bucket, object_key)
         VALUES (#{fileId}, #{uploaderId}, #{storageType}, #{bucket}, #{objectKey})
     </insert>
 
+    <!-- 在上传者范围内锁定待重试的清理记录 -->
     <select id="pendingDeletion" resultType="com.xuan.entity.BlogFile">
         SELECT file_id, uploader_id, storage_type, bucket, object_key
         FROM blog_file_deletion
         WHERE file_id = #{id}
-        <if test="uploader != null">
-            AND uploader_id = #{uploader}
-        </if>
+        <include refid="uploaderScope"/>
         FOR UPDATE
     </select>
 
+    <!-- 存储对象删除成功后移除待清理记录 -->
     <delete id="removePendingDeletion">
         DELETE FROM blog_file_deletion WHERE file_id = #{id}
     </delete>
@@ -137,12 +150,10 @@
     <delete id="deleteScoped">
         DELETE FROM blog_file
         WHERE file_id = #{id}
-        <if test="uploader != null">
-            AND uploader_id = #{uploader}
-        </if>
+        <include refid="uploaderScope"/>
     </delete>
 
-    <!-- 按文件id检查站内引用 -->
+    <!-- 按文件 ID 检查站内引用 -->
     <select id="hasReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1

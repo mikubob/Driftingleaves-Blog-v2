@@ -22,16 +22,27 @@ public interface IFileService extends IService<BlogFile> {
 
     /**
      * 分页查询文件，按文件查询权限限定范围，文件资料和总数在同一个只读事务中查询。
+     *
+     * @param query 分页与筛选条件
+     * @return 权限范围内的文件页
      */
     PageResult<FileVO> listFiles(FileQueryDTO query);
 
     /**
-     * 根据id查询文件资料，按文件查询权限限定范围；文件资料不能编辑，不生成版本。
+     * 根据 ID 查询文件资料，按文件查询权限限定范围；文件资料不能编辑，不生成版本。
+     *
+     * @param id 文件 ID
+     * @return 权限范围内的文件资料
      */
     FileVO detail(long id);
 
     /**
      * 上传文件，先临时保存并检查图片、音频或歌词，存储成功后保存文件资料；事务失败时删除新上传的文件。
+     *
+     * @param file 上传文件
+     * @param publicImage 是否作为公开展示图保存
+     * @param usage 文件用途
+     * @return 已保存的文件资料
      */
     FileVO upload(MultipartFile file, boolean publicImage, String usage);
 
@@ -46,13 +57,32 @@ public interface IFileService extends IService<BlogFile> {
      */
     FileVO commitUpload(MultipartFile file, BlogFile row, BlogAudioMetadata metadata, List<BlogFile> derived);
 
-    /** 在文件查询范围内读取音频缓存和版本。 */
+    /**
+     * 在文件查询范围内读取音频缓存和版本。
+     *
+     * @param id 文件 ID
+     * @return 音频解析结果及缓存版本
+     */
     ResourceVersion<AudioMetadataVO> audioMetadata(long id);
 
-    /** 在事务外重新读取音频并保存新派生文件。 */
+    /**
+     * 在事务外重新读取音频并保存新派生文件。
+     *
+     * @param id 文件 ID
+     * @param revision 客户端持有的音频缓存版本
+     * @return 重新解析后的音频资料及版本
+     */
     ResourceVersion<AudioMetadataVO> reparse(long id, String revision);
 
-    /** 通过事务代理锁定原文件，复核权限和版本后替换缓存和引用。 */
+    /**
+     * 通过事务代理锁定原文件，复核权限和版本后替换缓存和引用。
+     *
+     * @param id 文件 ID
+     * @param revision 客户端持有的音频缓存版本
+     * @param metadata 音频解析结果
+     * @param derived 已保存的派生文件
+     * @return 更新后的音频资料及版本
+     */
     ResourceVersion<AudioMetadataVO> commitReparse(long id, String revision,
             BlogAudioMetadata metadata, List<BlogFile> derived);
 
@@ -66,31 +96,52 @@ public interface IFileService extends IService<BlogFile> {
     URI uploadDisplayImage(MultipartFile file, String usage);
 
     /**
-     * 根据id读取原文件，按文件查询权限限定范围，与文章是否公开无关。
+     * 根据 ID 读取原文件，按文件查询权限限定范围，与文章是否公开无关。
+     *
+     * @param id 文件 ID
+     * @return 原文件的读取信息
      */
     FileContent original(long id);
 
     /**
-     * 根据id读取公开上传的展示图片。
+     * 根据 ID 读取公开上传的展示图片。
+     *
+     * @param id 文件 ID
+     * @return 公开展示图的读取信息
      */
     FileContent displayImage(long id);
 
     /**
-     * 根据id删除无人引用的文件，先提交元数据删除，再清理存储对象；清理失败可按原id重试。
+     * 根据 ID 删除无人引用的文件，先提交元数据删除，再清理存储对象；清理失败可按原 ID 重试。
+     *
+     * @param id 文件 ID
      */
     void delete(long id);
 
     /**
-     * 读取文章附件，先锁文件再锁文章；公开接口只允许公开文章，后台分别检查文章和文件的查询权限范围。
+     * 读取文章附件，在同一只读事务内先查文件再查文章。公开接口只允许公开文章，后台分别检查文章和文件的查询权限范围。
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param admin 是否按后台文章和文件查询权限读取
+     * @return 文章附件的读取信息
      */
     FileContent attachment(long articleId, long fileId, boolean admin);
 
     /**
      * 读取当前展示曲目实际引用的文件，仅 GET 允许音频跳转。
+     *
+     * @param fileId 文件 ID
+     * @param allowRedirect 是否允许音频重定向
+     * @return 音乐附件的读取信息或跳转地址
      */
     FileContent musicAttachment(long fileId, boolean allowRedirect);
+
     /**
      * 批量删除文件，每个文件独立提交，按输入顺序返回结果，部分失败时不能把整批标为成功。
+     *
+     * @param ids 文件 ID 列表
+     * @return 按输入顺序排列的逐文件删除结果
      */
     BatchFileResultsVO deleteBatch(List<String> ids);
 }

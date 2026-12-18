@@ -1,6 +1,6 @@
 package com.xuan.controller.blog;
 
-import com.xuan.constant.ArticleCodes;
+import com.xuan.constant.ContentConstant;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
@@ -44,7 +44,7 @@ public class ArticleController {
      */
     @GetMapping("/articles")
     public Result<PageResult<ArticlePublicVO>> list(@Valid @ModelAttribute ArticleQueryDTO query) {
-        log.info("分页查询公开文章列表: {}", query);
+        log.info("分页查询公开文章列表");
         PageResult<ArticlePublicVO> pageResult = articleService.publicArticles(query);
         return Result.ok(pageResult);
     }
@@ -89,8 +89,8 @@ public class ArticleController {
     @GetMapping("/article-rankings")
     public Result<List<HotArticleVO>> rankings(
             @RequestParam(defaultValue = "site") @Pattern(regexp = "site|month") String period,
-            @RequestParam(defaultValue = ArticleCodes.RANK_BY_VIEWS)
-            @Pattern(regexp = ArticleCodes.RANK_BY_VIEWS + "|" + ArticleCodes.RANK_BY_LIKES) String metric,
+            @RequestParam(defaultValue = ContentConstant.ARTICLE_RANK_VIEWS)
+            @Pattern(regexp = ContentConstant.ARTICLE_RANK_VIEWS + "|" + ContentConstant.ARTICLE_RANK_LIKES) String metric,
             @RequestParam(defaultValue = "5") @Min(1) @Max(20) int limit) {
         log.info("查询热门文章排行: period={}, metric={}, limit={}", period, metric, limit);
         List<HotArticleVO> rankings = articleService.rankings(period, metric, limit);

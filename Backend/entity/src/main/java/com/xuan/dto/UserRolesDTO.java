@@ -32,6 +32,8 @@ public class UserRolesDTO implements Serializable {
 
     /**
      * 检查提交的角色 ID 是否重复。
+     *
+     * @return 各列表内的 ID 是否没有重复
      */
     @AssertTrue(message = "{validation.duplicateRoles}")
     public boolean isUnique() {

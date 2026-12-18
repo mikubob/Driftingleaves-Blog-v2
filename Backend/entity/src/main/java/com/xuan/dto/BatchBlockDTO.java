@@ -12,7 +12,7 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 封禁结束时间必须明确填写，null才表示永久。
+ * 批量封禁请求。截止时间必须显式提交，传入 null 表示永久封禁。
  */
 @Data
 @SuperBuilder
@@ -33,6 +33,8 @@ public class BatchBlockDTO extends BatchRevisionDTO {
 
     /**
      * 区分明确的永久限制与漏传字段。
+     *
+     * @param value 请求传入的封禁截止时间
      */
     public void setBlockedUntil(String value) {
         supplied = true;
@@ -41,6 +43,8 @@ public class BatchBlockDTO extends BatchRevisionDTO {
 
     /**
      * 防止漏填结束时间被误当作永久封禁。
+     *
+     * @return 是否显式提交了封禁截止时间
      */
     @AssertTrue(message = "{validation.blockEndRequired}")
     public boolean isComplete() {

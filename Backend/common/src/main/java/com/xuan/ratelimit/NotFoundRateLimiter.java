@@ -22,6 +22,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotFoundRateLimiter {
 
+    /** 检查限流状态的脚本。 */
     private static final DefaultRedisScript<Long> CHECK =
             RedisScripts.load("lua/ratelimit/not-found-check.lua", Long.class);
 
@@ -30,6 +31,8 @@ public class NotFoundRateLimiter {
 
     /**
      * 检查 IP 是否被封禁，访问不延长原封禁时间。
+     *
+     * @param ip 客户端 IP
      */
     public void check(String ip) {
         execute(ip, "check");
@@ -37,6 +40,8 @@ public class NotFoundRateLimiter {
 
     /**
      * 记录 404 次数，前后端共用计数，第 21 次通过脚本一次性设置一天封禁。
+     *
+     * @param ip 客户端 IP
      */
     public void record(String ip) {
         execute(ip, "record");

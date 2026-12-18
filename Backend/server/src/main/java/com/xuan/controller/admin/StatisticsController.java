@@ -40,7 +40,7 @@ public class StatisticsController {
      */
     @GetMapping("/overview")
     public Result<AdminStatisticsVO> overview(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询后台统计总览: {}", query);
+        log.info("查询后台统计总览");
         AdminStatisticsVO overview = statisticsService.overview(query);
         return Result.ok(overview);
     }
@@ -53,7 +53,7 @@ public class StatisticsController {
      */
     @GetMapping("/page-views")
     public Result<List<ViewTrendVO>> views(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询浏览量趋势: {}", query);
+        log.info("查询浏览量趋势");
         List<ViewTrendVO> trend = statisticsService.viewTrend(query);
         return Result.ok(trend);
     }
@@ -66,7 +66,7 @@ public class StatisticsController {
      */
     @GetMapping("/visitors")
     public Result<List<VisitorTrendVO>> visitors(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询访客趋势: {}", query);
+        log.info("查询访客趋势");
         List<VisitorTrendVO> trend = statisticsService.visitorTrend(query);
         return Result.ok(trend);
     }
@@ -79,7 +79,7 @@ public class StatisticsController {
      */
     @GetMapping("/provinces")
     public Result<List<ProvinceMetricVO>> provinces(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询访客省份分布: {}", query);
+        log.info("查询访客省份分布");
         List<ProvinceMetricVO> provinces = statisticsService.provinces(query);
         return Result.ok(provinces);
     }
@@ -92,7 +92,7 @@ public class StatisticsController {
      */
     @GetMapping("/articles")
     public Result<List<ArticleViewMetricVO>> articles(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询文章访问排行: {}", query);
+        log.info("查询文章访问排行");
         List<ArticleViewMetricVO> articles = statisticsService.articles(query);
         return Result.ok(articles);
     }
@@ -105,7 +105,7 @@ public class StatisticsController {
      */
     @GetMapping("/referers")
     public Result<List<RefererMetricVO>> referers(@Valid @ModelAttribute StatisticsQueryDTO query) {
-        log.info("查询访问来源排行: {}", query);
+        log.info("查询访问来源排行");
         List<RefererMetricVO> referers = statisticsService.referers(query);
         return Result.ok(referers);
     }

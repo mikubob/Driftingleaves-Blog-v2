@@ -4,9 +4,9 @@ import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.core.util.StrUtil;
+import com.xuan.constant.AuthConstant;
 import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.LoginMethod;
 import com.xuan.exception.BusinessException;
 import com.xuan.utils.TokenUtils;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,20 +31,35 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class SessionManager {
 
+    /** 博客端会话有效期（秒）。 */
     public static final int BLOG_TIMEOUT_SECONDS = 3 * 24 * 60 * 60;
+    /** 网页管理端会话有效期（秒）。 */
     public static final int ADMIN_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+    /** 手机管理端会话有效期（秒）。 */
     public static final int MOBILE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+    /** 手机端密码登录标识。 */
     public static final String MOBILE_PASSWORD = "MOBILE_ADMIN_PASSWORD";
+    /** 手机端邮箱登录标识。 */
     public static final String MOBILE_EMAIL = "MOBILE_ADMIN_EMAIL";
+    /** 会话内的认证时间键。 */
     private static final String AUTHENTICATED_AT_KEY = "authenticatedAt";
+    /** 会话内的登录方式键。 */
     private static final String LOGIN_METHOD_KEY = "method";
+    /** 敏感操作允许的最近认证间隔（毫秒）。 */
     private static final long REAUTH_TIMEOUT_MILLIS = Duration.ofMinutes(5).toMillis();
+    /** 区分手机端和网页端会话的令牌前缀。 */
     private static final String MOBILE_TOKEN_PREFIX = "mobile-admin.";
 
     private final Clock clock;
 
     /**
      * 创建登录 Token，调用前必须在事务中锁住用户，事务未提交成功时撤销新 Token。
+     *
+     * @param userId 所属用户 ID
+     * @param authenticatedAt 认证时间戳（毫秒）
+     * @param method 登录方式
+     * @param timeoutSeconds 对应端的会话有效期（秒）
+     * @return 新会话令牌
      */
     public String create(long userId, long authenticatedAt, String method, int timeoutSeconds) {
         // 1. 先生成本次 Token，后面签发或提交出错时才能找到它并清理。
@@ -56,6 +71,8 @@ public class SessionManager {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
              * 事务未成功提交时，撤销本次创建的 Token。
+             *
+             * @param status 事务完成状态
              */
             @Override
             public void afterCompletion(int status) {
@@ -78,7 +95,9 @@ public class SessionManager {
     }
 
     /**
-     * 获取当前登录用户id，未登录时由 Sa-Token 拒绝。
+     * 获取当前登录用户 ID，未登录时由 Sa-Token 拒绝。
+     *
+     * @return 已登录的用户 ID
      */
     public long currentUserId() {
         return StpUtil.getLoginIdAsLong();
@@ -86,6 +105,8 @@ public class SessionManager {
 
     /**
      * 获取当前请求的 Token，不使用客户端 userId 判断身份。
+     *
+     * @return 本次请求的令牌
      */
     public String currentToken() {
         return StpUtil.getTokenValue();
@@ -98,20 +119,29 @@ public class SessionManager {
         String token = currentToken();
         SaSession session = token == null ? null : StpUtil.getStpLogic().getTokenSessionByToken(token, false);
         Object method = session == null ? null : session.get(LOGIN_METHOD_KEY);
-        if (!LoginMethod.ADMIN_PASSWORD.equals(method) && !LoginMethod.ADMIN_EMAIL.equals(method)
-                && !LoginMethod.ADMIN_OAUTH.equals(method)) {
+        if (!AuthConstant.LOGIN_ADMIN_PASSWORD.equals(method) && !AuthConstant.LOGIN_ADMIN_EMAIL.equals(method)
+                && !AuthConstant.LOGIN_ADMIN_OAUTH.equals(method)) {
             throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.FORBIDDEN, AuthMessages.ADMIN_LOGIN_REQUIRED);
         }
     }
 
     /**
      * 检查 Token 是否符合当前端网页登录会话的格式。
+     *
+     * @param token 登录令牌
+     * @param timeoutSeconds 对应端的会话有效期（秒）
+     * @return 是否符合对应网页端的令牌格式
      */
     public static boolean isWebToken(String token, int timeoutSeconds) {
         return hasTokenPrefix(token, webTokenPrefix(timeoutSeconds));
     }
 
-    /** 检查手机 Bearer 令牌格式。 */
+    /**
+     * 检查手机 Bearer 令牌格式。
+     *
+     * @param token 登录令牌
+     * @return 是否符合手机端令牌格式
+     */
     public static boolean isMobileToken(String token) {
         return hasTokenPrefix(token, MOBILE_TOKEN_PREFIX);
     }
@@ -127,6 +157,9 @@ public class SessionManager {
 
     /**
      * 检查原 Token 是否有效，写事务必须在拿到用户锁后调用。
+     *
+     * @param token 登录令牌
+     * @param userId 所属用户 ID
      */
     public void requireActive(String token, long userId) {
         if (!belongsToUser(token, userId)
@@ -143,7 +176,12 @@ public class SessionManager {
         }
     }
 
-    /** 列出该用户仍有效的手机登录，只返回会话摘要和时间。 */
+    /**
+     * 列出该用户仍有效的手机登录，只返回会话摘要和时间。
+     *
+     * @param userId 所属用户 ID
+     * @return 仍有效的手机会话摘要列表
+     */
     public List<MobileDevice> mobileDevices(long userId) {
         List<MobileDevice> devices = new ArrayList<>();
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
@@ -157,7 +195,12 @@ public class SessionManager {
         return devices;
     }
 
-    /** 在目标用户锁内撤销指定手机会话。 */
+    /**
+     * 在目标用户锁内撤销指定手机会话。
+     *
+     * @param userId 所属用户 ID
+     * @param sessionId 手机会话的令牌摘要
+     */
     public void revokeMobileDevice(long userId, String sessionId) {
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             if (isMobileToken(token) && TokenUtils.digest(token).equals(sessionId)
@@ -171,6 +214,11 @@ public class SessionManager {
 
     /**
      * 检查最近认证，重新核对原 Token 和认证信息，不能只依赖浏览器 Cookie。
+     *
+     * @param token 登录令牌
+     * @param userId 所属用户 ID
+     * @param requireOAuth 是否限定为第三方认证
+     * @return 最近一次认证的时间戳（毫秒）
      */
     public long requireRecent(String token, long userId, boolean requireOAuth) {
         // 1. 先重查 Token 归属和会话，已退出或属于别人的 Token 都不能用。
@@ -187,7 +235,7 @@ public class SessionManager {
         long at = value instanceof Number number ? number.longValue() : 0;
         long age = clock.millis() - at;
         Object method = session.get(LOGIN_METHOD_KEY);
-        boolean oauth = LoginMethod.OAUTH.equals(method) || LoginMethod.ADMIN_OAUTH.equals(method);
+        boolean oauth = AuthConstant.LOGIN_OAUTH.equals(method) || AuthConstant.LOGIN_ADMIN_OAUTH.equals(method);
         if (age < 0 || age > REAUTH_TIMEOUT_MILLIS || (requireOAuth && !oauth)) {
             throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.REAUTH_REQUIRED, AuthMessages.RECENT_AUTH_REQUIRED);
         }
@@ -196,6 +244,10 @@ public class SessionManager {
 
     /**
      * 根据 Token 摘要查找原会话，只接受该用户仍有效的 Token。
+     *
+     * @param userId 所属用户 ID
+     * @param tokenHash 原令牌的摘要
+     * @return 与摘要匹配的有效令牌
      */
     public String originalToken(long userId, String tokenHash) {
         // 1. 只查这个用户现有的会话，不能从 Cookie 或客户端 userId 恢复身份。
@@ -211,6 +263,10 @@ public class SessionManager {
 
     /**
      * 检查长连接的原登录会话，不延长有效期，不要求五分钟内重新认证。
+     *
+     * @param userId 所属用户 ID
+     * @param tokenHash 原令牌的摘要
+     * @param expiresAt 原会话到期时间戳（毫秒）
      */
     public void requireOriginalActive(long userId, String tokenHash, long expiresAt) {
         if (clock.millis() >= expiresAt) {
@@ -227,6 +283,9 @@ public class SessionManager {
 
     /**
      * 获取会话剩余秒数，在线心跳不延长登录时间。
+     *
+     * @param token 登录令牌
+     * @return 剩余有效秒数
      */
     public long remainingSeconds(String token) {
         return StpUtil.getStpLogic().getTokenTimeout(token);
@@ -234,6 +293,8 @@ public class SessionManager {
 
     /**
      * 撤销用户的全部登录会话，安全设置变更后需要重新登录。
+     *
+     * @param userId 所属用户 ID
      */
     public void revokeAll(long userId) {
         StpUtil.logout(userId);
@@ -281,7 +342,13 @@ public class SessionManager {
         return MOBILE_PASSWORD.equals(method) || MOBILE_EMAIL.equals(method);
     }
 
-    /** 手机设备会话的摘要和有效期。 */
+    /**
+     * 手机设备会话的摘要和有效期。
+     *
+     * @param sessionId 令牌摘要
+     * @param authenticatedAt 认证时间
+     * @param expiresAt 到期时间
+     */
     public record MobileDevice(String sessionId, LocalDateTime authenticatedAt, LocalDateTime expiresAt) {
     }
 

@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 菜单数据访问接口
+ * 菜单数据访问接口。
  */
 @Mapper
 public interface MenuMapper extends BaseMapper<SysMenu> {
@@ -30,7 +30,7 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     List<Long> userIds(@Param("menuIds") List<Long> menuIds);
 
     /**
-     * 加行锁查询菜单记录，调用方须处于写事务内。
+     * 使用 FOR UPDATE 查询并锁定菜单记录，调用方须处于写事务内。
      *
      * @param menuId 菜单 ID
      * @return 锁定的菜单记录，不存在时返回 null
@@ -46,7 +46,7 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     int updateMenu(@Param("menu") SysMenu menu);
 
     /**
-     * 更新菜单状态
+     * 更新菜单状态。
      *
      * @param id 菜单 ID
      * @param status 目标状态
@@ -54,6 +54,10 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
 
-    /** 根据菜单id清理角色菜单关联。 */
+    /**
+     * 根据菜单 ID 清理角色菜单关联。
+     *
+     * @param id 菜单 ID
+     */
     void deleteRoleMenus(@Param("id") long id);
 }

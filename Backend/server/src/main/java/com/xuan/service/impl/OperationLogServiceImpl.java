@@ -5,21 +5,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.AccessManagementMessages;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.dto.OperationLogQueryDTO;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.OperationLogMapper;
-import com.xuan.mapper.UserMapper;
 import com.xuan.result.PageResult;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.IOperationLogService;
-import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.QueryTimeUtils;
@@ -52,27 +46,31 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
             .toList();
 
     private final OperationLogMapper operationLogMapper;
-    private final UserMapper userMapper;
-    private final IUserService userService;
-    private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
+    private final AdminGuard adminGuard;
     private final JsonMapper jsonMapper;
 
-    /** 查询当前可记录的操作类型。 */
+    /**
+     * 查询当前可记录的操作类型。
+     *
+     * @return 按声明顺序排列的操作类型及名称
+     */
     @Override
     public List<OperationLogTypeVO> listTypes() {
-        requireAdmin("query");
+        adminGuard.requireAll("sys:log:query");
         return LOG_TYPES;
     }
 
     /**
      * 分页查询后台操作日志。
+     *
+     * @param query 分页、时间范围和日志筛选条件
+     * @return 不含操作参数正文的日志分页
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<OperationLogVO> listLogs(OperationLogQueryDTO query) {
         // 1. 检查查询权限和时间范围。
-        requireAdmin("query");
+        adminGuard.requireAll("sys:log:query");
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
@@ -88,13 +86,15 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
 
     /**
      * 查询操作日志详情，按需解析操作数据。
+     *
+     * @param id 操作日志 ID
+     * @return 包含已记录业务参数的日志详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OperationLogDetailVO detail(long id) {
-        requireAdmin("query");
-        SysOperationLog row = operationLogMapper.selectById(id);
-        row = required(row);
+        adminGuard.requireAll("sys:log:query");
+        SysOperationLog row = required(operationLogMapper.selectById(id));
         Map<String, Object> data = null;
         if (row.getOperationData() != null) {
             data = jsonMapper.readValue(row.getOperationData(), new TypeReference<Map<String, Object>>() { });
@@ -117,6 +117,8 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
 
     /**
      * 批量删除操作日志，先加锁并检查全部目标，任一失败则整批回滚。
+     *
+     * @param ids 待删除的日志 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -125,11 +127,8 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
         // 1. 按 ID 升序处理，每次锁住操作者和目标记录后都要复核删除权限。
         List<Long> sorted = BatchUtils.ids(ids);
         for (long id : sorted) {
-            userMapper.lockById(sessionManager.currentUserId());
-            requireAdmin("delete");
-            SysOperationLog row = operationLogMapper.lockById(id);
-            requireAdmin("delete");
-            required(row);
+            adminGuard.lockResource("sys:log:delete", true, () -> operationLogMapper.lockById(id),
+                    AccessManagementMessages.AUDIT_LOG_NOT_FOUND);
         }
 
         // 2. 确认所有目标都存在后再批量删除操作日志。
@@ -139,20 +138,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     }
 
     /**
-     * 检查本次日志操作权限，查询范围不能代替删除范围，SELF 不能当作 ALL。
-     */
-    private void requireAdmin(String operation) {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "sys:log:" + operation))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
-                    AuthMessages.MANAGE_ALL_FORBIDDEN);
-        }
-    }
-
-    /**
      * 检查日志是否存在，调用前须先校验权限。
+     *
+     * @param row 日志查询结果
+     * @return 存在的操作日志
      */
     private SysOperationLog required(SysOperationLog row) {
         if (row == null) {

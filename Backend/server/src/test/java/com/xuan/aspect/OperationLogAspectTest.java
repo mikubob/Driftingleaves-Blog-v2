@@ -1,7 +1,6 @@
 package com.xuan.aspect;
 
 import com.xuan.annotation.OperationLog;
-import com.xuan.audit.FailureAuditWriter;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.properties.AuthProperties;

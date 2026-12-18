@@ -50,6 +50,10 @@ public class FileContentPolicy {
 
     /**
      * 只信 ImageIO 识别结果，先读尺寸限制内存，再实际解码；声明的 Content-Type 不参与。
+     *
+     * @param path 待检查的临时文件路径
+     * @param extension 服务端确认的扩展名
+     * @return 已验证并解码的图片
      */
     public BufferedImage validateImage(Path path, String extension) {
         try (ImageInputStream input = ImageIO.createImageInputStream(path.toFile())) {
@@ -59,7 +63,13 @@ public class FileContentPolicy {
         }
     }
 
-    /** 内嵌图片与单独上传的图片执行相同的尺寸和解码检查。 */
+    /**
+     * 内嵌图片与单独上传的图片执行相同的尺寸和解码检查。
+     *
+     * @param bytes 图片内容
+     * @param extension 服务端确认的扩展名
+     * @return 已验证并解码的图片
+     */
     public BufferedImage validateImage(byte[] bytes, String extension) {
         try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
             return decodeImage(input, extension);
@@ -112,6 +122,10 @@ public class FileContentPolicy {
 
     /**
      * 按文件头校验音频容器和首个音频帧，直接读取临时文件必要字节，不将整个音频文件载入堆内存。
+     *
+     * @param path 待检查的临时文件路径
+     * @param size 文件字节数
+     * @param extension 服务端确认的扩展名
      */
     public void validateAudio(Path path, long size, String extension) throws IOException {
         boolean valid = false;
@@ -178,6 +192,9 @@ public class FileContentPolicy {
 
     /**
      * 歌词必须为 UTF-8 文本；JSON 行使用秒数 time 与纯文本 text。
+     *
+     * @param bytes 歌词内容
+     * @param extension 服务端确认的扩展名
      */
     public void validateLyrics(byte[] bytes, String extension) {
         // 1. 严格按 UTF-8 解码并去除可选 BOM，拒绝空白和非法控制字符。
@@ -220,6 +237,8 @@ public class FileContentPolicy {
 
     /**
      * 内容校验失败不回显文件内容、名称或解析器异常。
+     *
+     * @return 不含文件内容的业务异常
      */
     public BusinessException invalid() {
         return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.UNRECOGNIZED_CONTENT);

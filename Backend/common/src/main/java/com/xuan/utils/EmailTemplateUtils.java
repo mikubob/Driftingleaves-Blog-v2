@@ -14,6 +14,10 @@ public final class EmailTemplateUtils {
 
     /**
      * 生成邮箱验证码卡片，标明操作用途和五分钟有效期。
+     *
+     * @param action 验证码用途
+     * @param code 邮件验证码
+     * @return 验证码邮件的 HTML 正文
      */
     public static String verificationCode(String action, String code) {
         String content = """
@@ -33,6 +37,9 @@ public final class EmailTemplateUtils {
 
     /**
      * 生成订阅确认邮件，链接仍进入需要登录的固定确认页。
+     *
+     * @param url 邮件中的跳转地址
+     * @return 订阅确认邮件的 HTML 正文
      */
     public static String subscriptionConfirmation(String url) {
         String content = """
@@ -48,6 +55,14 @@ public final class EmailTemplateUtils {
 
     /**
      * 生成文章和留言通知卡片，正文由业务层控制，不加入私密原文。
+     *
+     * @param title 通知标题
+     * @param description 通知说明
+     * @param detail 通知详情
+     * @param buttonText 操作按钮文案
+     * @param url 邮件中的跳转地址
+     * @param unsubscribeUrl 退订链接
+     * @return 通知邮件的 HTML 正文
      */
     public static String notification(String title, String description, String detail, String buttonText,
             String url, String unsubscribeUrl) {

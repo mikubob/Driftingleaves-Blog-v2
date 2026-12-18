@@ -63,6 +63,8 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 生成最近二十篇公开文章的 RSS 订阅，站点信息未公开或正文缺失时返回 503。
+     *
+     * @return RSS 订阅 XML
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -116,6 +118,9 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 生成站点地图或地图索引。
+     *
+     * @param requested 子图页码，未指定时按总页数选择输出格式
+     * @return 站点地图或地图索引 XML
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -177,6 +182,9 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 替换 XML 1.0 不允许的字符，再转义文本与属性中的特殊字符。
+     *
+     * @param value 待转义的文本
+     * @return 可安全写入 XML 的文本
      */
     private static String escape(String value) {
         if (value == null) {
@@ -190,6 +198,11 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 优先复用已渲染清理的 HTML 缓存，缺失时回退重新解析正文，并将站内与相对链接补全为绝对地址。
+     *
+     * @param row 公开文章资料
+     * @param content 文章正文及已渲染的 HTML
+     * @param link 文章绝对地址
+     * @return 使用绝对地址的正文 HTML
      */
     private String articleHtml(BlogArticle row, BlogArticleContent content, String link) {
         if (content == null) {
@@ -215,6 +228,10 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 转义文本并生成完整的 XML 元素。
+     *
+     * @param name XML 元素名
+     * @param value 待转义的文本
+     * @return 包含转义文本的 XML 元素
      */
     private static String tag(String name, String value) {
         return "<" + name + ">" + escape(value) + "</" + name + ">";
@@ -222,6 +239,8 @@ public class FeedServiceImpl implements IFeedService {
 
     /**
      * 获取判断文章是否已发布的 UTC 时间。
+     *
+     * @return 当前 UTC 时间
      */
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);

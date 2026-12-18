@@ -1,10 +1,10 @@
 package com.xuan.controller.auth;
 
+import com.xuan.client.IpLocationResolver;
 import com.xuan.config.WebJsonConfig;
 import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
 import com.xuan.handle.GlobalExceptionHandler;
-import com.xuan.location.IpLocationResolver;
 import com.xuan.mapper.UserMapper;
 import com.xuan.properties.AuthProperties;
 import com.xuan.ratelimit.AuthRateLimiter;
@@ -121,7 +121,7 @@ class MobileEmailLoginTest {
     private MockMvc mvc() {
         UserServiceImpl userService = new UserServiceImpl(users, null, null, null, authorization,
                 null, null, sessions, null, mapper, clock, emailCodes, limits, new AuthProperties(),
-                mock(IpLocationResolver.class), null);
+                mock(IpLocationResolver.class), null, null);
         AuthServiceImpl authService = new AuthServiceImpl(userService, null, null, sessions, limits, captchas);
         return MockMvcBuilders.standaloneSetup(new AuthController(authService))
                 .setControllerAdvice(new GlobalExceptionHandler())

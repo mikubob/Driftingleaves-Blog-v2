@@ -13,6 +13,8 @@ import java.lang.annotation.Target;
 public @interface PublicCacheRead {
     /**
      * 本次业务查询及内部缓存方法需要共用版本的缓存名称。
+     *
+     * @return 需要共用版本的缓存域
      */
     String[] value();
 }

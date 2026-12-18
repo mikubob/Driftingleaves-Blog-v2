@@ -9,7 +9,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 公开响应只保留展示字段，不返回管理状态与原始Markdown。
+ * 主页展示的社交链接、图标和排序信息。
  */
 @Data
 @Builder

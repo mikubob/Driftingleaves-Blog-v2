@@ -20,8 +20,10 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class SubscriptionTicketStore {
+    /** 更新申请轮次并保存确认票据的脚本。 */
     private static final DefaultRedisScript<Long> ISSUE =
             RedisScripts.load("lua/ticket/subscription-issue.lua", Long.class);
+    /** 原子校验或取出并删除一次性凭据的脚本。 */
     private static final DefaultRedisScript<Long> CONSUME =
             RedisScripts.load("lua/ticket/subscription-consume.lua", Long.class);
     private final StringRedisTemplate stringRedisTemplate;
@@ -29,6 +31,11 @@ public class SubscriptionTicketStore {
 
     /**
      * 生成订阅确认票据，持有用户和订阅锁时更新申请轮次，旧票据立即失效。
+     *
+     * @param ticket 随机票据
+     * @param user 申请订阅的用户 ID
+     * @param round 本次订阅申请的轮次
+     * @param value 序列化后的订阅信息
      */
     public void issue(String ticket, long user, String round, String value) {
         stringRedisTemplate.execute(ISSUE, List.of(key("confirm", ticket), roundKey(user)), value, round);
@@ -36,6 +43,10 @@ public class SubscriptionTicketStore {
 
     /**
      * 读取订阅确认票据，不立即删除，身份、邮箱和当前状态在加锁事务中检查。
+     *
+     * @param kind 缓存用途
+     * @param ticket 随机票据
+     * @return 保存的票据内容
      */
     public String read(String kind, String ticket) {
         if (ticket == null || !ticket.matches("[A-Za-z0-9_-]{43}")) {
@@ -50,6 +61,11 @@ public class SubscriptionTicketStore {
 
     /**
      * 一次性使用订阅确认票据，完整数据和申请轮次匹配后才删除，不能消耗其他账号的票据。
+     *
+     * @param ticket 随机票据
+     * @param user 申请订阅的用户 ID
+     * @param round 本次订阅申请的轮次
+     * @param expected 已核对的票据内容
      */
     public void consume(String ticket, long user, String round, String expected) {
         if (!Long.valueOf(1).equals(stringRedisTemplate.execute(CONSUME, List.of(key("confirm", ticket), roundKey(user)), expected, round))) {
@@ -59,6 +75,8 @@ public class SubscriptionTicketStore {
 
     /**
      * 生成新的退订轮次标识，另存随机值，避免同一毫秒重新订阅时旧链接又生效。
+     *
+     * @param subscription 订阅记录 ID
      */
     public void newDeliveryRound(long subscription) {
         stringRedisTemplate.opsForValue().set(deliveryKey(subscription), TokenUtils.random());
@@ -66,6 +84,9 @@ public class SubscriptionTicketStore {
 
     /**
      * 获取当前退订轮次，缺失时拒绝旧链接，不根据时间推算。
+     *
+     * @param subscription 订阅记录 ID
+     * @return 当前退订轮次标识，缓存缺失时返回 null
      */
     public String deliveryRound(long subscription) {
         return stringRedisTemplate.opsForValue().get(deliveryKey(subscription));
@@ -73,6 +94,9 @@ public class SubscriptionTicketStore {
 
     /**
      * 生成邮件退订票据，只在发信时创建，仅用于对应订阅的退订。
+     *
+     * @param value 序列化后的订阅信息
+     * @return 本次邮件使用的退订票据
      */
     public String unsubscribeTicket(String value) {
         String ticket = TokenUtils.random();
@@ -103,6 +127,8 @@ public class SubscriptionTicketStore {
 
     /**
      * 返回邮件票据无效错误，不透露账号、邮箱或过期原因。
+     *
+     * @return 对应的业务异常
      */
     public static BusinessException invalid() {
         return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, "SUBSCRIPTION_TICKET_INVALID", CommunityMessages.SUBSCRIPTION_TICKET_INVALID);

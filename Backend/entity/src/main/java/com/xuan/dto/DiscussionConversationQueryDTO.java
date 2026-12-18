@@ -33,6 +33,11 @@ public class DiscussionConversationQueryDTO implements Serializable {
     @Max(50)
     private Integer pageSize = 20;
 
+    /**
+     * 设置每页条数，传入 null 时使用 20。
+     *
+     * @param pageSize 请求传入的每页条数
+     */
     public void setPageSize(Integer pageSize) {
         this.pageSize = pageSize == null ? 20 : pageSize;
     }

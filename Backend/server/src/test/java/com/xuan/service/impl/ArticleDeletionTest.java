@@ -12,6 +12,7 @@ import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.policy.ArticleAttachmentPolicy;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IArticleLikeService;
 import com.xuan.service.ICommentService;
@@ -25,6 +26,8 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.LocalCacheScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.core.io.Resource;
@@ -69,7 +72,8 @@ class ArticleDeletionTest {
     private final IArticleLikeService likes = mock(IArticleLikeService.class);
     private final IPageViewService views = mock(IPageViewService.class);
     private final ArticleServiceImpl service = new ArticleServiceImpl(articleMapper, commentService, tagService,
-            null, null, userMapper, likes, views, userService, sessionManager, authorizationProvider,
+            null, null, new AdminGuard(userMapper, userService, sessionManager, authorizationProvider),
+            likes, views, userService, sessionManager, authorizationProvider,
             mock(ArticleAttachmentPolicy.class), null, JsonMapper.builder().build(), mock(FileReferences.class), mock(FileMapper.class));
 
     /** 准备有文章删除权限的操作者。 */
@@ -120,6 +124,42 @@ class ArticleDeletionTest {
         verify(articleMapper, never()).deleteScoped(FIRST, null);
     }
 
+    /** 删除和永久删除任一权限仅限本人时，锁定和最终删除都必须限定作者。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"blog:article:delete", "blog:article:purge"})
+    void purgeRestrictsAuthorWhenEitherPermissionIsSelf(String permission) {
+        ArticleRow row = article(FIRST, RECYCLED_AT);
+        when(authorizationProvider.requireScope(ACTOR, permission)).thenReturn("SELF");
+        when(articleMapper.scoped(FIRST, ACTOR, true)).thenReturn(row);
+        when(articleMapper.scoped(FIRST, ACTOR, false)).thenReturn(row);
+        when(articleMapper.deleteScoped(FIRST, ACTOR)).thenReturn(1);
+
+        service.purgeBatch(List.of(item(FIRST)));
+
+        verify(articleMapper).scoped(FIRST, ACTOR, true);
+        verify(articleMapper).deleteScoped(FIRST, ACTOR);
+        verify(articleMapper, never()).deleteScoped(FIRST, null);
+    }
+
+    /** 等待文章锁期间权限缩小，锁后必须按新范围重查，不能继续清理其他作者的数据。 */
+    @Test
+    void purgeRechecksAuthorAfterWaitingForArticleLock() {
+        ArticleRow row = article(FIRST, RECYCLED_AT);
+        row.setAuthorId(ACTOR + 1);
+        BatchItemDTO target = item(FIRST);
+        when(articleMapper.scoped(FIRST, null, true)).thenAnswer(invocation -> {
+            when(authorizationProvider.requireScope(ACTOR, "blog:article:delete")).thenReturn("SELF");
+            return row;
+        });
+
+        BusinessException error = assertThrows(BusinessException.class, () -> service.purgeBatch(List.of(target)));
+
+        assertEquals("NOT_FOUND", error.getCode());
+        verify(articleMapper).scoped(FIRST, ACTOR, false);
+        verify(articleMapper, never()).lockComments(FIRST);
+        verify(articleMapper, never()).deleteContent(FIRST);
+    }
+
     /** 永久删除前先检查整批，普通文章混入时不清理任何一篇。 */
     @Test
     void purgeRejectsBatchContainingAnArticleOutsideTrash() {
@@ -153,12 +193,18 @@ class ArticleDeletionTest {
         writes.verify(articleMapper).deleteScoped(FIRST, null);
     }
 
-    /** 加载业务 Mapper，检查共享 SQL 片段和写语句可以解析。 */
+    /** 加载业务 Mapper，检查共享 SQL 片段（含跨 Mapper 引用）和写语句可以解析。 */
     @Test
     void mapperXmlLoads() throws IOException {
         Configuration configuration = mapperConfiguration();
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.ArticleMapper.deleteContent"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.UserMapper.clearAuditUser"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.StatisticsMapper.overview"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileStatisticsMapper.pageViewCount"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileReviewMapper.pendingCommentPage"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileReviewMapper.pendingMessagePage"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.CommentMapper.adminPage"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MessageMapper.adminPage"));
     }
 
     /** 使用隔离 MySQL 验证后半批清理失败时，前半批也会回滚。 */
@@ -172,17 +218,16 @@ class ArticleDeletionTest {
         UserMapper actualUserMapper = sessions.getMapper(UserMapper.class);
         JsonMapper json = JsonMapper.builder().build();
         allowActor(1L);
-        TagServiceImpl tags = new TagServiceImpl(sessions.getMapper(TagMapper.class),
-                actualUserMapper, userService, sessionManager, authorizationProvider, json);
+        AdminGuard guard = new AdminGuard(actualUserMapper, userService, sessionManager, authorizationProvider);
+        TagServiceImpl tags = new TagServiceImpl(sessions.getMapper(TagMapper.class), guard, json);
         CommentServiceImpl comments = new CommentServiceImpl(sessions.getMapper(CommentMapper.class),
                 null, actualArticleMapper, null, actualUserMapper, userService, sessionManager,
-                authorizationProvider, json, null, null, null, database.fileReferences());
+                authorizationProvider, guard, json, null, null, null, database.fileReferences());
         ArticleLikeServiceImpl articleLikes = new ArticleLikeServiceImpl(sessions.getMapper(ArticleLikeMapper.class),
                 actualArticleMapper, actualUserMapper, userService, sessionManager, authorizationProvider);
-        PageViewServiceImpl pageViews = new PageViewServiceImpl(sessions.getMapper(PageViewMapper.class),
-                actualUserMapper, userService, sessionManager, authorizationProvider);
+        PageViewServiceImpl pageViews = new PageViewServiceImpl(sessions.getMapper(PageViewMapper.class), guard);
         ArticleServiceImpl tested = new ArticleServiceImpl(failingArticleMapper, comments, tags,
-                null, null, actualUserMapper, articleLikes, pageViews, userService, sessionManager, authorizationProvider,
+                null, null, guard, articleLikes, pageViews, userService, sessionManager, authorizationProvider,
                 mock(ArticleAttachmentPolicy.class), null, json, database.fileReferences(), sessions.getMapper(FileMapper.class));
 
         List<Long> articleIds = jdbc.queryForList("""

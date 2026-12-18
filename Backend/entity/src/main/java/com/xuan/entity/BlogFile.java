@@ -15,7 +15,7 @@ import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
- * 这里只存文件资料，私有文件必须先检查权限，再由服务端读取返回。
+ * 文件存储位置和归属信息。读取私有文件前须校验访问权限。
  */
 @Data
 @Builder

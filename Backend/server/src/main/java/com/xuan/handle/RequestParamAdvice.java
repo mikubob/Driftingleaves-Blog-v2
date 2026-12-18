@@ -133,6 +133,8 @@ public class RequestParamAdvice {
 
     /**
      * 在进入控制器方法前校验参数白名单、批量操作头、文件上传结构及非法请求体。
+     *
+     * @param request 当前 HTTP 请求
      */
     @ModelAttribute
     public void validate(HttpServletRequest request) throws ServletException, IOException {

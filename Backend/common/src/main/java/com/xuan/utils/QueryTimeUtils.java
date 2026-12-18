@@ -21,6 +21,9 @@ public final class QueryTimeUtils {
 
     /**
      * 将接口时间转为数据库 UTC 时间，不使用本地时区。
+     *
+     * @param value 精确到毫秒的 UTC 时间字符串
+     * @return 对应的 UTC 时间，未传时返回 null
      */
     public static LocalDateTime parse(String value) {
         if (ObjectUtil.isNull(value)) {
@@ -42,6 +45,9 @@ public final class QueryTimeUtils {
 
     /**
      * 检查查询时间范围，包含开始时刻、不包含结束时刻，可以只传一端。
+     *
+     * @param begin 起始时间（含）
+     * @param end 结束时间（不含）
      */
     public static void requireRange(LocalDateTime begin, LocalDateTime end) {
         if (ObjectUtil.isNotNull(begin) && ObjectUtil.isNotNull(end) && !begin.isBefore(end)) {

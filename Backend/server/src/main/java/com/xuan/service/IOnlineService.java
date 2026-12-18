@@ -23,6 +23,11 @@ public interface IOnlineService {
 
     /**
      * 生成一次性在线统计票据，先检查来源、站点和可选的登录会话，此时不增加在线人数。
+     *
+     * @param request 在线统计请求参数
+     * @param origin 请求来源
+     * @param ip 可信客户端 IP
+     * @return 一次性在线统计票据
      */
     OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip);
 }

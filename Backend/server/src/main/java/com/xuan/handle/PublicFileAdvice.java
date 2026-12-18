@@ -1,5 +1,7 @@
 package com.xuan.handle;
 
+import com.xuan.controller.common.PublicAnalyticsController;
+import com.xuan.controller.common.PublicSiteController;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.result.Result;
 import com.xuan.service.IPublicFileService;
@@ -29,7 +31,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /** 只改公开端读接口的响应副本，缓存、管理端和持久化数据始终保留本站地址。 */
-@RestControllerAdvice(basePackages = {"com.xuan.controller.blog", "com.xuan.controller.home", "com.xuan.controller.cv"})
+@RestControllerAdvice(basePackages = {"com.xuan.controller.blog", "com.xuan.controller.cv"},
+        assignableTypes = {PublicSiteController.class, PublicAnalyticsController.class})
 @RequiredArgsConstructor
 public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
 
@@ -39,13 +42,29 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
     private final JsonMapper json;
     private final IPublicFileService files;
 
-    /** 未启用 CDN 时跳过响应转换。 */
+    /**
+     * 未启用 CDN 时跳过响应转换。
+     *
+     * @param type 控制器方法的返回类型
+     * @param converter 响应消息转换器类型
+     * @return 是否处理当前响应
+     */
     @Override
     public boolean supports(MethodParameter type, Class<? extends HttpMessageConverter<?>> converter) {
         return oss.isEnabled() && oss.getCdnDomain() != null && !oss.getCdnDomain().isEmpty();
     }
 
-    /** 同一响应按文件类别分批查询，跳过本人私密内容、写操作和非业务响应。 */
+    /**
+     * 同一响应按文件类别分批查询，跳过本人私密内容、写操作和非业务响应。
+     *
+     * @param body 原响应体
+     * @param type 控制器方法的返回类型
+     * @param contentType 响应媒体类型
+     * @param converter 响应消息转换器类型
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @return 最终写出的响应体
+     */
     @Override
     public Object beforeBodyWrite(Object body, MethodParameter type, MediaType contentType,
             Class<? extends HttpMessageConverter<?>> converter, ServerHttpRequest request, ServerHttpResponse response) {

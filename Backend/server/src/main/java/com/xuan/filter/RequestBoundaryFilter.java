@@ -38,6 +38,10 @@ public class RequestBoundaryFilter extends OncePerRequestFilter {
 
     /**
      * 预检 Content-Length 并包装有界输入流，避免在鉴权与限流前将超大 JSON 整包读入内存。
+     *
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param chain 后续过滤器链
      */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

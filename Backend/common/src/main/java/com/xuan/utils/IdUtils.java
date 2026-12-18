@@ -15,7 +15,10 @@ public final class IdUtils {
     }
 
     /**
-     * 将字符串id转为 Long，未传时返回 null，包含符号、前导零或超出范围时报错。
+     * 将字符串 ID 转为 Long，未传时返回 null，包含符号、前导零或超出范围时报错。
+     *
+     * @param value 待解析的十进制 ID
+     * @return 解析后的 ID，未传时返回 null
      */
     public static Long parse(String value) {
         if (ObjectUtil.isNull(value)) {

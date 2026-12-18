@@ -32,7 +32,7 @@ public class SkillController {
      */
     @GetMapping
     public Result<PageResult<SkillPublicVO>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
-        log.info("简历端分页查询公开技能列表: {}", query);
+        log.info("简历端分页查询公开技能列表");
         PageResult<SkillPublicVO> pageResult = skillService.publicItems(query);
         return Result.ok(pageResult);
     }

@@ -60,45 +60,86 @@ public class SiteOwnerProfileWriteDTO implements Serializable {
     @TextLength(min = 1, max = 100)
     private String location;
 
+    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
 
+    /**
+     * 设置昵称，去掉首尾空白。
+     *
+     * @param value 请求传入的昵称
+     */
     public void setNickname(String value) {
         present.add("nickname");
         nickname = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置个人标语，去掉首尾空白。
+     *
+     * @param value 请求传入的个人标语
+     */
     public void setTagline(String value) {
         present.add("tagline");
         tagline = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，去掉首尾空白。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         present.add("description");
         description = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置头像地址，去掉首尾空白。
+     *
+     * @param value 请求传入的头像地址
+     */
     public void setAvatar(String value) {
         present.add("avatar");
         avatar = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置个人网站地址，去掉首尾空白。
+     *
+     * @param value 请求传入的个人网站地址
+     */
     public void setWebsite(String value) {
         present.add("website");
         website = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置公开邮箱，去掉首尾空白。
+     *
+     * @param value 请求传入的公开邮箱
+     */
     public void setPublicEmail(String value) {
         present.add("publicEmail");
         publicEmail = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置GitHub 地址，去掉首尾空白。
+     *
+     * @param value 请求传入的GitHub 地址
+     */
     public void setGithubUrl(String value) {
         present.add("githubUrl");
         githubUrl = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置所在地，去掉首尾空白。
+     *
+     * @param value 请求传入的所在地
+     */
     public void setLocation(String value) {
         present.add("location");
         location = value == null ? null : value.strip();
@@ -106,6 +147,8 @@ public class SiteOwnerProfileWriteDTO implements Serializable {
 
     /**
      * 创建和替换都必须提供可空字段，防止漏传被当作清空。
+     *
+     * @return 所需字段是否已显式提交
      */
     @AssertTrue(message = "{validation.formReopen}")
     public boolean isComplete() {

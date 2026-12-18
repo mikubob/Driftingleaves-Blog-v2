@@ -21,6 +21,9 @@ public class PublicCacheMutationInterceptor implements Interceptor {
 
     /**
      * 登记缓存保护后执行写入，登记失败时由原事务回滚。
+     *
+     * @param invocation 待执行的 MyBatis 调用
+     * @return 原 MyBatis 调用结果
      */
     @Override
     public Object intercept(Invocation invocation) throws Throwable {

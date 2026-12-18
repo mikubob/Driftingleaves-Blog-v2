@@ -2,9 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.RoleMapper">
 
+    <!-- 角色分页和写入前锁定记录共用的字段 -->
+    <sql id="roleColumns">
+        role_id, role_code, role_name, description, data_scope, status, create_time, update_time
+    </sql>
+
     <!-- 分页查询角色列表，按角色 ID 升序排列 -->
     <select id="rolePage" resultType="com.xuan.entity.SysRole">
-        SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
+        SELECT <include refid="roleColumns"/>
         FROM sys_role
         <where>
             <if test="query.keyword != null">
@@ -46,7 +51,7 @@
 
     <!-- 加行锁查询角色记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysRole">
-        SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
+        SELECT <include refid="roleColumns"/>
         FROM sys_role
         WHERE role_id = #{roleId}
         FOR UPDATE

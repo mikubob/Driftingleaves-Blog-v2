@@ -15,6 +15,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IExperienceService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -44,25 +44,33 @@ public class ExperienceController {
 
     private final IExperienceService experienceService;
 
-    /** 查询排序列表和版本。 */
+    /**
+     * 查询经历排序
+     *
+     * @return 排序列表及 X-Revision 响应头
+     */
     @GetMapping("/sort-order")
     @SaCheckPermission("cv:experience:update")
     public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
-        ResourceVersion<List<ManualOrderRow>> result = experienceService.manualOrder();
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("查询经历排序");
+        return ResponseUtils.okWithRevision(experienceService.manualOrder());
     }
 
-    /** 保存本次调整后的完整顺序。 */
+    /**
+     * 保存经历排序
+     *
+     * @param body 调整后的完整顺序
+     * @param revision 请求头携带的 If-Revision 版本
+     * @return 成功结果
+     */
     @PutMapping("/sort-order")
     @SaCheckPermission("cv:experience:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        log.info("保存经历排序");
         experienceService.saveManualOrder(body.ids(), revision);
         return Result.ok(null);
     }
-
 
     /**
      * 分页查询经历列表
@@ -73,7 +81,7 @@ public class ExperienceController {
     @GetMapping
     @SaCheckPermission("cv:experience:query")
     public Result<PageResult<CvExperience>> list(@Valid @ModelAttribute ExperienceQueryDTO query) {
-        log.info("分页查询经历列表: {}", query);
+        log.info("分页查询经历列表");
         PageResult<CvExperience> pageResult = experienceService.listItems(query);
         return Result.ok(pageResult);
     }
@@ -88,8 +96,7 @@ public class ExperienceController {
     @SaCheckPermission("cv:experience:query")
     public ResponseEntity<Result<CvExperience>> detail(@PathVariable String id) {
         log.info("根据 ID 查询经历详情: id={}", id);
-        ResourceVersion<CvExperience> result = experienceService.detail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(experienceService.detail(IdUtils.parse(id)));
     }
 
     /**
@@ -101,12 +108,10 @@ public class ExperienceController {
     @PostMapping
     @SaCheckPermission("cv:experience:create")
     public ResponseEntity<Result<CvExperience>> create(@Valid @RequestBody ExperienceCreateDTO request) {
-        log.info("新增经历: {}", request);
+        log.info("新增经历");
         ResourceVersion<CvExperience> result = experienceService.create(request);
-        URI location = URI.create("/api/v1/admin/cv/experiences/" + result.getValue().getExperienceId());
-        return ResponseEntity.created(location)
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        String location = "/api/v1/admin/cv/experiences/" + result.getValue().getExperienceId();
+        return ResponseUtils.createdWithRevision(location, result);
     }
 
     /**
@@ -123,8 +128,7 @@ public class ExperienceController {
             @Valid @RequestBody ExperienceWriteDTO request,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新经历: id={}", id);
-        ResourceVersion<CvExperience> result = experienceService.update(IdUtils.parse(id), request, revision);
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(experienceService.update(IdUtils.parse(id), request, revision));
     }
 
     /**
@@ -153,17 +157,5 @@ public class ExperienceController {
         log.info("批量删除经历: count={}", body.getItems().size());
         experienceService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的经历详情响应。
-     *
-     * @param result 经历详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<CvExperience>> versionResponse(ResourceVersion<CvExperience> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

@@ -33,14 +33,22 @@ public class AliOssClient {
 
     private static final System.Logger LOGGER = System.getLogger(AliOssClient.class.getName());
 
+    /** 由容器负责关闭的 OSS 客户端。 */
     private final OSS oss;
+    /** 存放本站文件的存储桶。 */
     private final String bucket;
+    /** 应用在桶内的对象键前缀。 */
     private final String prefix;
+    /** 公开文件使用的加速域名。 */
     private final String cdnDomain;
+    /** 是否使用公网访问端点。 */
     private final boolean publicEndpoint;
 
     /**
      * 初始化 OSS 文件客户端，不保留明文凭据，SDK 由容器关闭。
+     *
+     * @param oss 由容器管理的 OSS 客户端
+     * @param properties 对象存储配置
      */
     public AliOssClient(OSS oss, AliOssProperties properties) {
         properties.validateEnabled();
@@ -115,7 +123,14 @@ public class AliOssClient {
         return openObject(new GetObjectRequest(bucket, key));
     }
 
-    /** 打开包含首尾字节的 OSS 区间，避免下载起点之前的数据。 */
+    /**
+     * 打开包含首尾字节的 OSS 区间，避免下载起点之前的数据。
+     *
+     * @param key 对象存储键
+     * @param start 起始字节偏移量
+     * @param end 结束字节偏移量
+     * @return 由调用方关闭的指定区间输入流
+     */
     public InputStream openRange(String key, long start, long end) {
         requireKey(key);
         GetObjectRequest request = new GetObjectRequest(bucket, key);
@@ -123,7 +138,15 @@ public class AliOssClient {
         return openObject(request);
     }
 
-    /** 生成已公开音频的读取地址，签名失败时让调用方继续使用原有文件流。 */
+    /**
+     * 生成已公开音频的读取地址，签名失败时让调用方继续使用原有文件流。
+     *
+     * @param key 对象存储键
+     * @param mimeType 文件媒体类型
+     * @param fileName 响应使用的文件名
+     * @param ttl 签名有效期
+     * @return 公开读取地址，无法生成时返回 null
+     */
     public String publicReadUrl(String key, String mimeType, String fileName, Duration ttl) {
         requireKey(key);
         if (cdnDomain != null && !cdnDomain.isEmpty()) {
@@ -162,6 +185,9 @@ public class AliOssClient {
 
     /**
      * 检查 OSS 文件是否存在，不下载内容或访问外部链接。
+     *
+     * @param key 对象存储键
+     * @return 对象是否存在
      */
     public boolean exists(String key) {
         requireKey(key);
@@ -174,6 +200,8 @@ public class AliOssClient {
 
     /**
      * 删除 OSS 文件，业务层先确认无人引用，云端删除失败时报错。
+     *
+     * @param key 对象存储键
      */
     public void delete(String key) {
         requireKey(key);

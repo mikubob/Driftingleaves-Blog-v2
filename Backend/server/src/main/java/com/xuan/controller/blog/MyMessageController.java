@@ -1,13 +1,12 @@
 package com.xuan.controller.blog;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.MessageOwnQueryDTO;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMessageService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.MessagePrivateVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +38,7 @@ public class MyMessageController {
      */
     @GetMapping
     public Result<PageResult<MessagePrivateVO>> list(@Valid @ModelAttribute MessageOwnQueryDTO query) {
-        log.info("分页查询本人留言列表: {}", query);
+        log.info("分页查询本人留言列表");
         PageResult<MessagePrivateVO> pageResult = messageService.ownMessages(query);
         return Result.ok(pageResult);
     }
@@ -53,8 +52,7 @@ public class MyMessageController {
     @GetMapping("/{id}")
     public ResponseEntity<Result<MessagePrivateVO>> detail(@PathVariable String id) {
         log.info("根据 ID 查询本人留言详情: id={}", id);
-        ResourceVersion<MessagePrivateVO> result = messageService.ownDetail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(messageService.ownDetail(IdUtils.parse(id)));
     }
 
     /**
@@ -69,17 +67,5 @@ public class MyMessageController {
         log.info("删除本人留言: id={}", id);
         messageService.deleteOwn(IdUtils.parse(id));
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的留言详情响应。
-     *
-     * @param result 留言详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<MessagePrivateVO>> versionResponse(ResourceVersion<MessagePrivateVO> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

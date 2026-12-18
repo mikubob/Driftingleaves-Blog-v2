@@ -1,6 +1,6 @@
 package com.xuan.policy;
 
-import com.xuan.constant.ReviewStatus;
+import com.xuan.constant.StatusConstant;
 import com.xuan.model.CommentNode;
 
 import java.util.ArrayList;
@@ -17,12 +17,23 @@ public final class CommentVisibilityPolicy {
     private CommentVisibilityPolicy() {
     }
 
-    /** 返回公开可见的评论 ID，评论及其全部上级都须审核通过。 */
+    /**
+     * 返回公开可见的评论 ID，评论及其全部上级都须审核通过。
+     *
+     * @param nodes 待检查的评论节点
+     * @return 可见的评论 ID 集合
+     */
     public static Set<Long> visible(List<CommentNode> nodes) {
         return visible(nodes, null);
     }
 
-    /** 返回当前读者可见的评论 ID，逐级检查时仅允许作者查看自己未通过审核的评论。 */
+    /**
+     * 返回当前读者可见的评论 ID，逐级检查时仅允许作者查看自己未通过审核的评论。
+     *
+     * @param nodes 待检查的评论节点
+     * @param viewer 当前读者 ID，匿名访问为 null
+     * @return 可见的评论 ID 集合
+     */
     public static Set<Long> visible(List<CommentNode> nodes, Long viewer) {
         Map<Long, CommentNode> byId = new HashMap<>();
         nodes.forEach(node -> byId.put(node.getCommentId(), node));
@@ -38,7 +49,7 @@ public final class CommentVisibilityPolicy {
                     break;
                 }
                 if (!seen.add(node.getCommentId())
-                        || (node.getStatus() != ReviewStatus.APPROVED && (viewer == null || !Objects.equals(viewer, node.getUserId())))) {
+                        || (node.getStatus() != StatusConstant.REVIEW_APPROVED && (viewer == null || !Objects.equals(viewer, node.getUserId())))) {
                     allowed = false;
                     break;
                 }

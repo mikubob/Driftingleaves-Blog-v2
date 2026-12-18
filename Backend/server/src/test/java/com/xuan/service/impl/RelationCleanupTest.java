@@ -1,8 +1,11 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.ErrorCode;
+import com.xuan.constant.StatusConstant;
 import com.xuan.dto.ArticleWriteDTO;
 import com.xuan.dto.BatchItemDTO;
+import com.xuan.dto.UserRolesDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AuthorizationMapper;
@@ -10,10 +13,12 @@ import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.policy.ArticleAttachmentPolicy;
 import com.xuan.policy.ArticleAttachmentPolicy.References;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.session.SessionManager;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RelationCleanupTest {
@@ -44,12 +51,7 @@ class RelationCleanupTest {
     void userDeletionKeepsWholeBatchOnReferenceAndClearsRelationsOnSuccess() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         JdbcTemplate jdbc = database.jdbc();
-        UserMapper users = database.sessions().getMapper(UserMapper.class);
-        SessionManager adminSession = actor(1L);
-        UserServiceImpl service = new UserServiceImpl(users, null, null,
-                database.sessions().getMapper(AuthorizationMapper.class), mock(AuthorizationProvider.class),
-                mock(UserAuthCache.class), null, adminSession, null, JsonMapper.builder().build(),
-                null, null, null, null, null, database.fileReferences());
+        UserServiceImpl service = userService(database, actor(1L));
 
         // 1. 为两个用户建立关联，并让其中一个用户被评论引用。
         long articleId = jdbc.queryForObject("SELECT article_id FROM blog_article WHERE slug = 'v2-demo-article-01'",
@@ -122,6 +124,60 @@ class RelationCleanupTest {
                 """, free, referenced));
     }
 
+    /** 整批禁用会移除最后一名管理员时，所有账号保持启用且不撤销会话。 */
+    @Test
+    void disablingLastAdminRollsBackWholeBatchBeforeRevokingSessions() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        JdbcTemplate jdbc = database.jdbc();
+        SessionManager sessions = actor(1L);
+        UserServiceImpl service = userService(database, sessions);
+        long other = createUser(jdbc, "relations-admin-protection");
+        List<BatchItemDTO> items = List.of(
+                new BatchItemDTO(Long.toString(other), service.adminDetail(other).getRevision()),
+                new BatchItemDTO("1", service.adminDetail(1L).getRevision()));
+
+        BusinessException blocked = assertThrows(BusinessException.class,
+                () -> database.transaction().executeWithoutResult(
+                        status -> service.adminSetStatusBatch(items, StatusConstant.DISABLED)));
+
+        assertEquals(ErrorCode.LAST_ADMIN, blocked.getCode());
+        assertEquals(2, count(jdbc, "SELECT COUNT(*) FROM sys_user WHERE user_id IN (1, ?) AND status = 1", other));
+        verify(sessions, never()).revokeAll(1L);
+        verify(sessions, never()).revokeAll(other);
+    }
+
+    /** 清空最后一名管理员的角色时，数据库恢复原关联，当前会话仍有效。 */
+    @Test
+    void removingLastAdminRoleRollsBackAssignments() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        SessionManager sessions = actor(1L);
+        UserServiceImpl service = userService(database, sessions);
+        String revision = service.adminDetail(1L).getRevision();
+        UserRolesDTO clearRoles = new UserRolesDTO(List.of());
+
+        BusinessException blocked = assertThrows(BusinessException.class,
+                () -> database.transaction().executeWithoutResult(
+                        status -> service.adminAssignRoles(1L, clearRoles, revision)));
+
+        assertEquals(ErrorCode.LAST_ADMIN, blocked.getCode());
+        assertEquals(revision, service.adminDetail(1L).getRevision());
+        verify(sessions, never()).revokeAll(1L);
+    }
+
+    /** 使用真实账号和授权查询，只替换外部会话及缓存。 */
+    private UserServiceImpl userService(RelationsMySqlTestDatabase database, SessionManager sessions) {
+        UserMapper users = database.sessions().getMapper(UserMapper.class);
+        AuthorizationMapper grants = database.sessions().getMapper(AuthorizationMapper.class);
+        UserAuthCache cache = mock(UserAuthCache.class);
+        AuthorizationProvider authorization = new AuthorizationProvider(grants, cache);
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        UserServiceImpl service = new UserServiceImpl(users, null, null, grants, authorization,
+                cache, null, sessions, null, JsonMapper.builder().build(), null, null, null, null, null,
+                database.fileReferences(), beans.getBeanProvider(AdminGuard.class));
+        beans.addBean("adminGuard", new AdminGuard(users, service, sessions, authorization));
+        return service;
+    }
+
     /** 文章保存持有标签锁时，删除标签等待提交并清理刚写入的关联。 */
     @Test
     void tagDeletionWaitsForArticleSaveAndRemovesTheNewRelation() throws Exception {
@@ -137,11 +193,14 @@ class RelationCleanupTest {
         when(deleterIdentity.requireCurrent()).thenReturn(deleter);
         AuthorizationProvider authorization = mock(AuthorizationProvider.class);
         when(authorization.requireScope(1L, "blog:article:create")).thenReturn("ALL");
-        TagServiceImpl tags = new TagServiceImpl(tagMapper, users, deleterIdentity, actor(deleter), authorization, json);
+        AdminGuard deleterGuard = new AdminGuard(users, deleterIdentity, actor(deleter), authorization);
+        TagServiceImpl tags = new TagServiceImpl(tagMapper, deleterGuard, json);
+        SessionManager writerSession = actor(1L);
+        AdminGuard writerGuard = new AdminGuard(users, writerIdentity, writerSession, authorization);
         ArticleAttachmentPolicy attachments = mock(ArticleAttachmentPolicy.class);
         when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
         ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
-                tags, null, null, users, null, null, writerIdentity, actor(1L), authorization,
+                tags, null, null, writerGuard, null, null, writerIdentity, writerSession, authorization,
                 attachments, null, json, database.fileReferences(), null);
 
         jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");

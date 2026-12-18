@@ -42,7 +42,15 @@ public class FileContent {
     @ToString.Exclude
     private String redirectUrl;
 
-    /** 创建只提供完整流的文件描述。 */
+    /**
+     * 创建只提供完整流的文件描述。
+     *
+     * @param name 文件名
+     * @param mimeType 文件媒体类型
+     * @param sizeBytes 文件大小（字节）
+     * @param localPath 本地存储路径
+     * @param openStream 远端文件流的创建方法
+     */
     public FileContent(String name, String mimeType, long sizeBytes, Path localPath, Supplier<InputStream> openStream) {
         this(name, mimeType, sizeBytes, localPath, openStream, null, null);
     }

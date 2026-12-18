@@ -29,6 +29,8 @@ public class BatchItemDTO implements Serializable {
 
     /**
      * ID 始终使用规范的正十进制字符串，避免溢出和精度损失。
+     *
+     * @return 是否为无前导零的正整数 ID
      */
     @AssertTrue(message = "{validation.invalidSelection}")
     public boolean isIdValid() {

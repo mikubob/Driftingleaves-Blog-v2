@@ -1,7 +1,6 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.dto.CommentAdminQueryDTO;
@@ -10,6 +9,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICommentService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CommentAdminVO;
 import com.xuan.vo.CommentProfileVO;
@@ -47,7 +47,7 @@ public class CommentController {
     @GetMapping
     @SaCheckPermission("blog:comment:query")
     public Result<PageResult<CommentAdminVO>> list(@Valid @ModelAttribute CommentAdminQueryDTO query) {
-        log.info("分页查询后台评论列表: {}", query);
+        log.info("分页查询后台评论列表");
         PageResult<CommentAdminVO> pageResult = commentService.adminComments(query);
         return Result.ok(pageResult);
     }
@@ -79,7 +79,7 @@ public class CommentController {
     public ResponseEntity<Result<CommentAdminVO>> detail(@PathVariable String commentId) {
         log.info("根据 ID 查询后台评论详情: commentId={}", commentId);
         CommentProfileVO profile = commentService.detail(IdUtils.parse(commentId));
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getComment(), profile.getRevision());
     }
 
     /**
@@ -108,17 +108,5 @@ public class CommentController {
         log.info("批量删除评论: count={}", body.getIds().size());
         commentService.moderateBatch(body.getIds());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的评论详情响应。
-     *
-     * @param value 评论详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<CommentAdminVO>> profileResponse(CommentProfileVO value) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, value.getRevision())
-                .body(Result.ok(value.getComment()));
     }
 }

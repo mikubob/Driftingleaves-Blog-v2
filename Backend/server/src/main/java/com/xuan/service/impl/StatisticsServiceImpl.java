@@ -1,20 +1,15 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.AdminStatisticsCache;
-import com.xuan.constant.AuthMessages;
 import com.xuan.constant.CacheNames;
-import com.xuan.constant.DataScope;
 import com.xuan.constant.ErrorCode;
-import com.xuan.constant.PermissionCodes;
 import com.xuan.constant.TrafficMessages;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.StatisticsMapper;
 import com.xuan.ratelimit.AuthRateLimiter;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.AdminGuard;
 import com.xuan.service.IStatisticsService;
-import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.vo.AdminStatisticsVO;
 import com.xuan.vo.ArticleViewMetricVO;
 import com.xuan.vo.ProvinceMetricVO;
@@ -48,15 +43,15 @@ import java.util.List;
 public class StatisticsServiceImpl implements IStatisticsService {
     private final StatisticsMapper statisticsMapper;
     private final AdminStatisticsCache adminStatisticsCache;
-    private final IUserService userService;
-    private final SessionManager sessionManager;
-    private final AuthorizationProvider authorizationProvider;
+    private final AdminGuard adminGuard;
     private final Clock clock;
     private final AuthRateLimiter authRateLimiter;
     private final ObjectProvider<HttpServletRequest> requests;
 
     /**
      * 查询博客公开统计。
+     *
+     * @return 博客公开统计汇总
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -70,12 +65,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 查询后台统计总览。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 后台内容及访问统计总览
      */
     @Override
     public AdminStatisticsVO overview(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.overview(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), now());
@@ -83,12 +79,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 查询日、月或年浏览量趋势。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 按周期补零的浏览量和访客数
      */
     @Override
     public List<ViewTrendVO> viewTrend(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.viewTrend(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
@@ -96,12 +93,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 查询日、月或年新增及累计访客数。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 各周期新增及区间累计访客数
      */
     @Override
     public List<VisitorTrendVO> visitorTrend(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.visitorTrend(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
@@ -109,12 +107,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 按省份统计访客数。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 按省份统计的去重访客数
      */
     @Override
     public List<ProvinceMetricVO> provinces(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.provinces(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), isHistorical(range));
@@ -122,12 +121,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 查询指定日期内的文章访问排行。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 博客文章访问排行
      */
     @Override
     public List<ArticleViewMetricVO> articles(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.articles(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getLimit(), isHistorical(range));
@@ -135,12 +135,13 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
     /**
      * 查询指定日期内的访问来源域名排行。
+     *
+     * @param query 统计日期和报表筛选条件
+     * @return 访问来源排行
      */
     @Override
     public List<RefererMetricVO> referers(StatisticsQueryDTO query) {
-        requireAdmin();
-        Range range = range(query);
-        limitReport();
+        Range range = reportRange(query);
 
         return adminStatisticsCache.referers(range.begin(), range.end(), range.lower(), range.upper(),
                 query.getSiteCode(), query.getLimit(), isHistorical(range));
@@ -157,24 +158,19 @@ public class StatisticsServiceImpl implements IStatisticsService {
     /**
      * 检查后台报表频率，只统计 HTTP 请求，直接业务调用不读取请求信息。
      */
-    private void limitReport() {
+    private void limitReport(long actorId) {
         if (RequestContextHolder.getRequestAttributes() == null) {
             return;
         }
-        authRateLimiter.report(requests.getObject(), sessionManager.currentUserId());
+        authRateLimiter.report(requests.getObject(), actorId);
     }
 
-    /**
-     * 检查统计查询权限，公开接口不支持指定日期，后台需要入口权限和本次报表的 ALL 范围。
-     */
-    private void requireAdmin() {
-        long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
-        authorizationProvider.requireScope(actor, PermissionCodes.ADMIN_ACCESS);
-        if (!DataScope.ALL.equals(authorizationProvider.requireScope(actor, "blog:statistics:query"))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
-                    AuthMessages.MANAGE_ALL_FORBIDDEN);
-        }
+    /** 先确认全站权限和日期范围，再对有效的报表请求限流。 */
+    private Range reportRange(StatisticsQueryDTO query) {
+        long actorId = adminGuard.requireAll("blog:statistics:query");
+        Range range = range(query);
+        limitReport(actorId);
+        return range;
     }
 
     /**

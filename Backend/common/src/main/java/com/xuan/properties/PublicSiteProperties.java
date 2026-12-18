@@ -5,7 +5,7 @@ import com.xuan.constant.ErrorCode;
 import com.xuan.constant.SiteMessages;
 import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
-import com.xuan.policy.UrlPolicy;
+import com.xuan.utils.UrlPolicy;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -21,14 +21,22 @@ import java.util.Locale;
 @ConfigurationProperties("app.sites")
 public class PublicSiteProperties {
 
+    /** 主页基址。 */
     private String homeBaseUrl;
+    /** 博客基址。 */
     private String blogBaseUrl;
+    /** 管理端基址。 */
     private String adminBaseUrl;
+    /** 简历站基址。 */
     private String cvBaseUrl;
+    /** 接口服务基址。 */
     private String apiBaseUrl;
 
     /**
      * 获取站点地址，缺少配置时拒绝相关请求，不推测部署域名。
+     *
+     * @param code 站点代码
+     * @return 配置的站点基址
      */
     public URI base(String code) {
         String value = switch (code) {
@@ -56,11 +64,20 @@ public class PublicSiteProperties {
 
     /**
      * 从站点基址获取来源，不使用代理转发头。
+     *
+     * @param code 站点代码
+     * @return 站点来源地址
      */
     public String origin(String code) {
         return originOf(base(code));
     }
 
+    /**
+     * 从站点地址提取来源，省略默认端口。
+     *
+     * @param uri 待检查的地址
+     * @return 仅含协议、主机和必要端口的来源地址
+     */
     public static String originOf(URI uri) {
         String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
@@ -71,6 +88,10 @@ public class PublicSiteProperties {
 
     /**
      * 根据来源和路径确定站点，使用已配置的 Origin 和最长匹配前缀，避免同域子站混淆。
+     *
+     * @param code 站点代码
+     * @param origin 请求来源
+     * @param path 站内路径
      */
     public void requireSite(String code, String origin, String path) {
         URI source;
@@ -120,6 +141,9 @@ public class PublicSiteProperties {
 
     /**
      * 生成文章前台地址，访问采集和订阅链接使用相同规则。
+     *
+     * @param slug 文章网址别名
+     * @return 文章的前台访问地址
      */
     public String articleUrl(String slug) {
         return base("blog").toString() + "/articles/" + slug;

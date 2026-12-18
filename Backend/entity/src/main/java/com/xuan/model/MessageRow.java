@@ -10,7 +10,7 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 查询时连接公开资料和展示身份，不读取邮箱或 IP。
+ * 留言及发布者的公开资料和展示身份，不包含邮箱或 IP。
  */
 @Data
 @SuperBuilder

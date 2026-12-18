@@ -18,7 +18,9 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class AuthRateLimiter {
 
+    /** 密码登录失败计数使用的操作名。 */
     private static final String LOGIN_OPERATION = "login";
+    /** 固定限流窗口时长（秒）。 */
     private static final int FIXED_WINDOW_SECONDS = 60;
 
     private final RedisRateLimiter redisRateLimiter;
@@ -26,6 +28,9 @@ public class AuthRateLimiter {
 
     /**
      * 检查登录失败次数，按 IP 和用户名限制，此处不增加次数。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param username 登录用户名
      */
     public void checkLogin(HttpServletRequest request, String username) {
         redisRateLimiter.check(keys(LOGIN_OPERATION, request, username.toLowerCase(Locale.ROOT)),
@@ -34,6 +39,9 @@ public class AuthRateLimiter {
 
     /**
      * 记录登录失败，分别增加 IP 和用户名的失败次数。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param username 登录用户名
      */
     public void loginFailed(HttpServletRequest request, String username) {
         hit(LOGIN_OPERATION, request, username.toLowerCase(Locale.ROOT), authProperties.getRate().getLoginFailures());
@@ -41,6 +49,9 @@ public class AuthRateLimiter {
 
     /**
      * 检查注册请求频率，按 IP 和浏览器标识计数。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param browser 浏览器标识
      */
     public void register(HttpServletRequest request, String browser) {
         hit("register", request, browser, authProperties.getRate().getRegister());
@@ -48,6 +59,9 @@ public class AuthRateLimiter {
 
     /**
      * 限制第三方登录发起次数，两端和各平台共用 IP、浏览器各自的每分钟三次额度。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param browser 浏览器标识
      */
     public void oauthLogin(HttpServletRequest request, String browser) {
         redisRateLimiter.hit(keys("oauth-login", request, browser), FIXED_WINDOW_SECONDS, 3);
@@ -55,6 +69,9 @@ public class AuthRateLimiter {
 
     /**
      * 检查第三方绑定发起和票据兑换频率，按 IP 和浏览器标识计数。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param browser 浏览器标识
      */
     public void oauth(HttpServletRequest request, String browser) {
         hit("oauth", request, browser, authProperties.getRate().getOauth());
@@ -62,6 +79,9 @@ public class AuthRateLimiter {
 
     /**
      * 检查邮件发送频率，所有用途共用限制：同一 IP 每分钟五次，同一邮箱每分钟一次。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param email 邮箱地址
      */
     public void email(HttpServletRequest request, String email) {
         redisRateLimiter.hit(keys("email", request, email.strip().toLowerCase(Locale.ROOT)),
@@ -70,6 +90,10 @@ public class AuthRateLimiter {
 
     /**
      * 检查访问采集频率，在加锁、查询属地和写入前，用一次脚本完成各项计数。
+     *
+     * @param ip 客户端 IP
+     * @param fingerprint 访客指纹
+     * @param actor 当前用户 ID
      */
     public void analytics(String ip, String fingerprint, Long actor) {
         String prefix = authProperties.getRedisPrefix() + "rate:analytics:";
@@ -88,6 +112,9 @@ public class AuthRateLimiter {
 
     /**
      * 检查后台报表请求频率，五类报表共用 IP 和用户次数限制。
+     *
+     * @param request 用于获取客户端 IP 的请求
+     * @param actor 当前用户 ID
      */
     public void report(HttpServletRequest request, long actor) {
         redisRateLimiter.hit(keys("report", request, Long.toString(actor)), FIXED_WINDOW_SECONDS, 30);

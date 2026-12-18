@@ -2,8 +2,12 @@ package com.xuan.controller.admin;
 
 import com.xuan.annotation.OperationLog;
 import com.xuan.enumeration.OperationLogType;
+import com.xuan.exception.BusinessException;
 import com.xuan.handle.GlobalExceptionHandler;
 import com.xuan.handle.RequestParamAdvice;
+import com.xuan.mapper.OperationLogMapper;
+import com.xuan.mapper.UserMapper;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.service.impl.OperationLogServiceImpl;
@@ -31,8 +35,11 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OperationLogTypeTest {
 
     private static final String TYPES_PATH = "/admin/operation-logs/types";
+    private final OperationLogMapper logs = mock(OperationLogMapper.class);
     private final AuthorizationProvider authorization = mock(AuthorizationProvider.class);
     private final JsonMapper json = JsonMapper.builder().build();
     private OperationLogServiceImpl service;
@@ -53,7 +61,10 @@ class OperationLogTypeTest {
         when(userService.requireCurrent()).thenReturn(7L);
         when(authorization.requireScope(7L, "admin:access")).thenReturn("ALL");
         when(authorization.requireScope(7L, "sys:log:query")).thenReturn("ALL");
-        service = new OperationLogServiceImpl(null, null, userService, mock(SessionManager.class), authorization, null);
+        SessionManager sessions = mock(SessionManager.class);
+        when(sessions.currentUserId()).thenReturn(7L);
+        AdminGuard guard = new AdminGuard(mock(UserMapper.class), userService, sessions, authorization);
+        service = new OperationLogServiceImpl(logs, guard, json);
         mvc = MockMvcBuilders.standaloneSetup(new OperationLogController(service))
                 .setControllerAdvice(new RequestParamAdvice(), new GlobalExceptionHandler())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
@@ -101,6 +112,18 @@ class OperationLogTypeTest {
         when(authorization.requireScope(7L, "sys:log:query")).thenReturn("SELF");
         MvcResult result = mvc.perform(get(TYPES_PATH)).andExpect(status().isForbidden()).andReturn();
         assertEquals("FORBIDDEN", responseBody(result).path("code").stringValue());
+    }
+
+    /** 等待日志锁后只剩 SELF 时优先拒绝，不泄露目标是否存在，也不能删除。 */
+    @Test
+    void rechecksDeleteScopeAfterLockBeforeReportingMissingLog() {
+        when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("ALL", "SELF");
+
+        BusinessException denied = assertThrows(BusinessException.class, () -> service.deleteBatch(List.of("9")));
+
+        assertEquals(403, denied.getStatus());
+        verify(logs).lockById(9L);
+        verify(logs, never()).deleteById(9L);
     }
 
     /** 拒绝查询参数和请求体。 */

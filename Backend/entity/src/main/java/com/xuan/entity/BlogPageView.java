@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 统计标识不授予身份；完整 IP 仅管理端可见，时间由服务端确定。
+ * 记录单次页面访问，用户身份、IP 和访问时间由服务端确定。
  */
 @Data
 @Builder

@@ -16,6 +16,9 @@ public class PublicCacheSerializer implements RedisSerializer<Object> {
 
     /**
      * 将查询结果转成缓存 JSON，空值不写入。
+     *
+     * @param value 待缓存的查询结果
+     * @return JSON 字节，空值对应空数组
      */
     @Override
     public byte[] serialize(Object value) {
@@ -24,6 +27,9 @@ public class PublicCacheSerializer implements RedisSerializer<Object> {
 
     /**
      * 读取缓存 JSON，只使用当前公开方法声明的返回类型。
+     *
+     * @param bytes 缓存中的 JSON 字节
+     * @return 按方法返回类型还原的对象，空数据返回 null
      */
     @Override
     public Object deserialize(byte[] bytes) {

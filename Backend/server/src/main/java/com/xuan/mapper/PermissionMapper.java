@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 权限数据访问接口
+ * 权限数据访问接口。
  */
 @Mapper
 public interface PermissionMapper extends BaseMapper<SysPermission> {
@@ -19,7 +19,7 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
      * 分页查询权限列表，按权限 ID 升序排列。
      *
      * @param page 分页参数
-     * @param query 查询条件
+     * @param query 编码或名称的字面关键词、模块和状态
      * @return 权限分页结果
      */
     IPage<SysPermission> permissionPage(IPage<SysPermission> page, @Param("query") PermissionQueryDTO query);
@@ -33,7 +33,7 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
     List<Long> userIds(@Param("permissionId") long permissionId);
 
     /**
-     * 加行锁查询权限记录，调用方须处于写事务内。
+     * 使用 FOR UPDATE 查询并锁定权限记录，调用方须处于写事务内。
      *
      * @param permissionId 权限 ID
      * @return 锁定的权限记录，不存在时返回 null
@@ -41,7 +41,7 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
     SysPermission lockById(@Param("permissionId") long permissionId);
 
     /**
-     * 完整更新权限资料和状态，显式写入可空字段以支持清空。
+     * 更新权限名称、模块和说明，保留权限编码和状态。
      *
      * @param permission 待更新的权限实体
      * @return 受影响行数
@@ -57,7 +57,7 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
     long menuReferences(@Param("permissionId") long permissionId);
 
     /**
-     * 更新权限状态
+     * 更新权限状态。
      *
      * @param id 权限 ID
      * @param status 目标状态
@@ -65,6 +65,10 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
      */
     int updateStatus(@Param("id") long id, @Param("status") int status);
 
-    /** 根据权限id清理角色授权。 */
+    /**
+     * 根据权限 ID 清理角色授权。
+     *
+     * @param id 权限 ID
+     */
     void deleteRoleGrants(@Param("id") long id);
 }

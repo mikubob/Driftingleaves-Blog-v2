@@ -42,14 +42,29 @@ public class RoleUpdateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;
 
+    /**
+     * 设置角色名称，去掉首尾空白。
+     *
+     * @param value 请求传入的角色名称
+     */
     public void setRoleName(String value) {
         roleName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置数据范围，去掉首尾空白。
+     *
+     * @param value 请求传入的数据范围
+     */
     public void setDataScope(String value) {
         dataScope = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         descriptionPresent = true;
         description = value == null || value.strip().isEmpty() ? null : value.strip();
@@ -57,6 +72,8 @@ public class RoleUpdateDTO implements Serializable {
 
     /**
      * 检查是否提交了角色描述，显式传空可清除原值。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {

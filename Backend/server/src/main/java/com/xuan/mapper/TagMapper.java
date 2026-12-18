@@ -11,7 +11,7 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 文章标签数据访问接口
+ * 文章标签数据访问接口。
  */
 @Mapper
 public interface TagMapper extends BaseMapper<BlogTag> {
@@ -51,9 +51,18 @@ public interface TagMapper extends BaseMapper<BlogTag> {
      */
     BlogTag lockById(@Param("id") long id);
 
-    /** 加共享锁检查标签是否存在。 */
+    /**
+     * 在文章写事务内按 ID 升序加共享锁，防止标签在保存关联时被删除。
+     *
+     * @param id 标签 ID
+     * @return 锁定的标签 ID，不存在时返回 null
+     */
     Long lockSharedById(@Param("id") long id);
 
-    /** 根据标签id删除文章关联。 */
+    /**
+     * 根据标签 ID 删除文章关联。
+     *
+     * @param id 标签 ID
+     */
     void deleteArticleTags(@Param("id") long id);
 }

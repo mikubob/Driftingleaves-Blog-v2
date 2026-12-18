@@ -10,6 +10,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IArticleService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.ArticleAdminDetailVO;
 import com.xuan.vo.ArticleAdminVO;
 import com.xuan.vo.ArticleProfileVO;
@@ -28,8 +29,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.URI;
 
 /**
  * 管理端文章接口
@@ -51,7 +50,7 @@ public class ArticleController {
     @GetMapping
     @SaCheckPermission("blog:article:query")
     public Result<PageResult<ArticleAdminVO>> list(@Valid @ModelAttribute AdminArticleQueryDTO query) {
-        log.info("分页查询后台文章列表: {}", query);
+        log.info("分页查询后台文章列表");
         PageResult<ArticleAdminVO> pageResult = articleService.adminArticles(query);
         return Result.ok(pageResult);
     }
@@ -67,7 +66,7 @@ public class ArticleController {
     public ResponseEntity<Result<ArticleAdminDetailVO>> detail(@PathVariable String articleId) {
         log.info("根据 ID 查询后台文章详情: articleId={}", articleId);
         ArticleProfileVO profile = articleService.detail(IdUtils.parse(articleId));
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getArticle(), profile.getRevision());
     }
 
     /**
@@ -79,12 +78,10 @@ public class ArticleController {
     @PostMapping
     @SaCheckPermission("blog:article:create")
     public ResponseEntity<Result<ArticleAdminDetailVO>> create(@Valid @RequestBody ArticleWriteDTO body) {
-        log.info("创建文章草稿: title={}", body.getTitle());
+        log.info("创建文章草稿");
         ArticleProfileVO result = articleService.create(body);
-        URI location = URI.create("/api/v1/admin/articles/" + result.getArticle().getArticleId());
-        return ResponseEntity.created(location)
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getArticle()));
+        String location = "/api/v1/admin/articles/" + result.getArticle().getArticleId();
+        return ResponseUtils.createdWithRevision(location, result.getArticle(), result.getRevision());
     }
 
     /**
@@ -102,7 +99,7 @@ public class ArticleController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新文章: articleId={}", articleId);
         ArticleProfileVO profile = articleService.update(IdUtils.parse(articleId), body, revision);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getArticle(), profile.getRevision());
     }
 
     /**
@@ -159,17 +156,5 @@ public class ArticleController {
         log.info("批量永久删除文章: count={}", body.getItems().size());
         articleService.purgeBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装文章详情响应，版本放在 X-Revision 响应头。
-     *
-     * @param result 文章详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<ArticleAdminDetailVO>> profileResponse(ArticleProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getArticle()));
     }
 }

@@ -1,7 +1,7 @@
 package com.xuan.cache;
 
+import com.xuan.constant.AuthConstant;
 import com.xuan.constant.CacheNames;
-import com.xuan.constant.DataScope;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.vo.CapabilitiesVO;
 import org.springframework.stereotype.Component;
@@ -31,6 +31,13 @@ public class UserAuthCache {
     private final VersionedAccessCache versionedAccessCache;
     private final TransactionTemplate readOnlyTx;
 
+    /**
+     * 使用只读事务查询授权，按用户缓存有效权限。
+     *
+     * @param authorizationMapper 授权数据访问接口
+     * @param versionedAccessCache 带版本校验的访问控制缓存
+     * @param transactionManager 只读事务管理器
+     */
     public UserAuthCache(AuthorizationMapper authorizationMapper,
                          VersionedAccessCache versionedAccessCache,
                          PlatformTransactionManager transactionManager) {
@@ -43,6 +50,9 @@ public class UserAuthCache {
 
     /**
      * 读取用户当前有效角色、权限码和各自数据范围；命中缓存时不开启数据库事务，未命中时在同一只读事务中回源读取。
+     *
+     * @param userId 用户 ID
+     * @return 当前有效角色、权限及各自的数据范围
      */
     public CapabilitiesVO loadCapabilities(long userId) {
         return versionedAccessCache.getOrLoad(CacheNames.USER_AUTHZ, Long.toString(userId), TTL,
@@ -51,6 +61,8 @@ public class UserAuthCache {
 
     /**
      * 在当前事务提交后失效指定用户的授权缓存；无事务时立即失效。
+     *
+     * @param userId 用户 ID
      */
     public void evictAfterCommit(long userId) {
         evictAfterCommit(List.of(userId));
@@ -58,6 +70,8 @@ public class UserAuthCache {
 
     /**
      * 在当前事务提交后批量推进版本并失效受影响用户的授权缓存；事务状态未知时也执行失效，无事务时立即失效。
+     *
+     * @param userIds 需要刷新权限的用户 ID 集合
      */
     public void evictAfterCommit(Collection<Long> userIds) {
         Set<String> targets = new LinkedHashSet<>();
@@ -99,7 +113,7 @@ public class UserAuthCache {
             Map<String, String> scopes = new TreeMap<>();
             for (AuthorizationMapper.Grant grant : authorizationMapper.grants(userId)) {
                 scopes.merge(grant.getPermissionCode(), grant.getDataScope(),
-                        (left, right) -> DataScope.ALL.equals(left) || DataScope.ALL.equals(right) ? DataScope.ALL : DataScope.SELF);
+                        (left, right) -> AuthConstant.SCOPE_ALL.equals(left) || AuthConstant.SCOPE_ALL.equals(right) ? AuthConstant.SCOPE_ALL : AuthConstant.SCOPE_SELF);
             }
 
             // 2. 返回有效角色、权限和各自范围，不能按角色名给通配权限。

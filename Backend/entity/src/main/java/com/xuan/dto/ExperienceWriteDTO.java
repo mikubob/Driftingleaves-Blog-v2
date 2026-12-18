@@ -65,45 +65,86 @@ public class ExperienceWriteDTO implements Serializable {
     @NotNull
     private Integer sortOrder;
 
+    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
 
+    /**
+     * 设置经历类型，并记录该字段已提交。
+     *
+     * @param value 请求传入的经历类型
+     */
     public void setExperienceType(Integer value) {
         present.add("experienceType");
         experienceType = value;
     }
 
+    /**
+     * 设置标题，去掉首尾空白。
+     *
+     * @param value 请求传入的标题
+     */
     public void setTitle(String value) {
         present.add("title");
         title = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置副标题，去掉首尾空白。
+     *
+     * @param value 请求传入的副标题
+     */
     public void setSubtitle(String value) {
         present.add("subtitle");
         subtitle = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置标志图片地址，去掉首尾空白。
+     *
+     * @param value 请求传入的标志图片地址
+     */
     public void setLogoUrl(String value) {
         present.add("logoUrl");
         logoUrl = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置正文，去掉首尾空白。
+     *
+     * @param value 请求传入的正文
+     */
     public void setContent(String value) {
         present.add("content");
         content = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置开始日期，并记录该字段已提交。
+     *
+     * @param value 请求传入的开始日期
+     */
     public void setStartDate(LocalDate value) {
         present.add("startDate");
         startDate = value;
     }
 
+    /**
+     * 设置结束日期，并记录该字段已提交。
+     *
+     * @param value 请求传入的结束日期
+     */
     public void setEndDate(LocalDate value) {
         present.add("endDate");
         endDate = value;
     }
 
+    /**
+     * 设置排序权重，并记录该字段已提交。
+     *
+     * @param value 请求传入的排序权重
+     */
     public void setSortOrder(Integer value) {
         present.add("sortOrder");
         sortOrder = value;
@@ -111,6 +152,8 @@ public class ExperienceWriteDTO implements Serializable {
 
     /**
      * 创建和替换都必须提供可空字段，防止漏传被当作清空。
+     *
+     * @return 所需字段是否已显式提交
      */
     @AssertTrue(message = "{validation.formReopen}")
     public boolean isComplete() {
@@ -119,6 +162,8 @@ public class ExperienceWriteDTO implements Serializable {
 
     /**
      * DATE 不能越过数据库范围，正文按 UTF-8 字节数限制。
+     *
+     * @return 经历内容和日期是否符合约束
      */
     @AssertTrue(message = "{validation.experienceDatesAndContent}")
     public boolean isValidContent() {

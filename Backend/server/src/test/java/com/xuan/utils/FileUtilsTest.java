@@ -1,6 +1,6 @@
 package com.xuan.utils;
 
-import com.xuan.constant.FileStorageType;
+import com.xuan.constant.ContentConstant;
 import com.xuan.constant.HttpConstants;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
@@ -50,7 +50,7 @@ class FileUtilsTest {
         properties.setLocalRoot(root);
         FileStore store = new FileStore(properties, null, null);
         BlogFile file = new BlogFile();
-        file.setStorageType(FileStorageType.LOCAL);
+        file.setStorageType(ContentConstant.STORAGE_LOCAL);
         file.setBucket("");
         file.setObjectKey("audio/test.opus");
         file.setMimeType("audio/ogg");

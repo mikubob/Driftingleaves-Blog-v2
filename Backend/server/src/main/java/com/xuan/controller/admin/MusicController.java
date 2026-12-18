@@ -15,6 +15,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMusicService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -44,25 +44,33 @@ public class MusicController {
 
     private final IMusicService musicService;
 
-    /** 查询排序列表和版本。 */
+    /**
+     * 查询音乐排序
+     *
+     * @return 排序列表及 X-Revision 响应头
+     */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:music:update")
     public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
-        ResourceVersion<List<ManualOrderRow>> result = musicService.manualOrder();
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("查询音乐排序");
+        return ResponseUtils.okWithRevision(musicService.manualOrder());
     }
 
-    /** 保存本次调整后的完整顺序。 */
+    /**
+     * 保存音乐排序
+     *
+     * @param body 调整后的完整顺序
+     * @param revision 请求头携带的 If-Revision 版本
+     * @return 成功结果
+     */
     @PutMapping("/sort-order")
     @SaCheckPermission("blog:music:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        log.info("保存音乐排序");
         musicService.saveManualOrder(body.ids(), revision);
         return Result.ok(null);
     }
-
 
     /**
      * 分页查询音乐列表
@@ -73,7 +81,7 @@ public class MusicController {
     @GetMapping
     @SaCheckPermission("blog:music:query")
     public Result<PageResult<BlogMusic>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
-        log.info("分页查询音乐列表: {}", query);
+        log.info("分页查询音乐列表");
         PageResult<BlogMusic> pageResult = musicService.listItems(query);
         return Result.ok(pageResult);
     }
@@ -88,8 +96,7 @@ public class MusicController {
     @SaCheckPermission("blog:music:query")
     public ResponseEntity<Result<BlogMusic>> detail(@PathVariable String id) {
         log.info("根据 ID 查询音乐详情: id={}", id);
-        ResourceVersion<BlogMusic> result = musicService.detail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(musicService.detail(IdUtils.parse(id)));
     }
 
     /**
@@ -103,10 +110,8 @@ public class MusicController {
     public ResponseEntity<Result<BlogMusic>> create(@Valid @RequestBody MusicCreateDTO request) {
         log.info("新增音乐");
         ResourceVersion<BlogMusic> result = musicService.create(request);
-        URI location = URI.create("/api/v1/admin/music/" + result.getValue().getMusicId());
-        return ResponseEntity.created(location)
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        String location = "/api/v1/admin/music/" + result.getValue().getMusicId();
+        return ResponseUtils.createdWithRevision(location, result);
     }
 
     /**
@@ -123,8 +128,7 @@ public class MusicController {
             @Valid @RequestBody MusicWriteDTO request,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新音乐: id={}", id);
-        ResourceVersion<BlogMusic> result = musicService.update(IdUtils.parse(id), request, revision);
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(musicService.update(IdUtils.parse(id), request, revision));
     }
 
     /**
@@ -153,17 +157,5 @@ public class MusicController {
         log.info("批量删除音乐: count={}", body.getItems().size());
         musicService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的音乐详情响应。
-     *
-     * @param result 音乐详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<BlogMusic>> versionResponse(ResourceVersion<BlogMusic> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 简历经历数据访问接口
+ * 简历经历数据访问接口。
  */
 @Mapper
 public interface ExperienceMapper extends BaseMapper<CvExperience> {

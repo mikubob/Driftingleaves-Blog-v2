@@ -10,7 +10,7 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * SQL 只连接展示所需字段，不能把整条用户资料带进响应。
+ * 评论及作者展示资料的联表结果，避免读取完整用户资料。
  */
 @Data
 @SuperBuilder

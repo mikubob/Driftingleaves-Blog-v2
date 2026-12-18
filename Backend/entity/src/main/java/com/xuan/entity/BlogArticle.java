@@ -15,7 +15,7 @@ import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
- * 这里只存文章基本资料；发布、公开或私密、回收站分别控制。
+ * 文章基本资料。发布状态、可见范围和回收站标记分别控制，正文单独保存。
  */
 @Data
 @SuperBuilder

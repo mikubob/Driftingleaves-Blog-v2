@@ -35,9 +35,15 @@
         ORDER BY c.sort_order ASC, c.category_id ASC
     </select>
 
+    <!-- 分类完整记录字段 -->
+    <sql id="recordColumns">
+        category_id, category_name, slug, description, sort_order, status, create_time, update_time
+    </sql>
+
     <!-- 分页查询后台分类列表 -->
     <select id="categoryPage" resultType="com.xuan.entity.BlogCategory">
-        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_category
         <where>
             <if test="query.status != null">
@@ -52,7 +58,8 @@
 
     <!-- 加行锁查询分类记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogCategory">
-        SELECT category_id, category_name, slug, description, sort_order, status, create_time, update_time
+        SELECT
+            <include refid="recordColumns"/>
         FROM blog_category
         WHERE category_id = #{id}
         FOR UPDATE

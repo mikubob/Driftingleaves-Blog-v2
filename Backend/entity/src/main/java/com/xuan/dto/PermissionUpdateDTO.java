@@ -42,14 +42,29 @@ public class PermissionUpdateDTO implements Serializable {
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;
 
+    /**
+     * 设置权限名称，去掉首尾空白。
+     *
+     * @param value 请求传入的权限名称
+     */
     public void setPermissionName(String value) {
         permissionName = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置所属模块，去掉首尾空白。
+     *
+     * @param value 请求传入的所属模块
+     */
     public void setModule(String value) {
         module = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置描述，空白内容按 null 处理。
+     *
+     * @param value 请求传入的描述
+     */
     public void setDescription(String value) {
         descriptionPresent = true;
         description = value == null || value.strip().isEmpty() ? null : value.strip();
@@ -57,6 +72,8 @@ public class PermissionUpdateDTO implements Serializable {
 
     /**
      * 检查是否提交了权限描述，显式传空可清除原值。
+     *
+     * @return 完整替换时必须显式提供的字段是否齐全
      */
     @AssertTrue(message = "{validation.descriptionReopen}")
     public boolean isCompleteReplace() {

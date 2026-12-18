@@ -15,6 +15,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISocialService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -44,25 +44,33 @@ public class SocialController {
 
     private final ISocialService socialService;
 
-    /** 查询排序列表和版本。 */
+    /**
+     * 查询社交链接排序
+     *
+     * @return 排序列表及 X-Revision 响应头
+     */
     @GetMapping("/sort-order")
     @SaCheckPermission("home:social:update")
     public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
-        ResourceVersion<List<ManualOrderRow>> result = socialService.manualOrder();
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        log.info("查询社交链接排序");
+        return ResponseUtils.okWithRevision(socialService.manualOrder());
     }
 
-    /** 保存本次调整后的完整顺序。 */
+    /**
+     * 保存社交链接排序
+     *
+     * @param body 调整后的完整顺序
+     * @param revision 请求头携带的 If-Revision 版本
+     * @return 成功结果
+     */
     @PutMapping("/sort-order")
     @SaCheckPermission("home:social:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+        log.info("保存社交链接排序");
         socialService.saveManualOrder(body.ids(), revision);
         return Result.ok(null);
     }
-
 
     /**
      * 分页查询社交链接列表
@@ -73,7 +81,7 @@ public class SocialController {
     @GetMapping
     @SaCheckPermission("home:social:query")
     public Result<PageResult<HomeSocialLink>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
-        log.info("分页查询社交链接列表: {}", query);
+        log.info("分页查询社交链接列表");
         PageResult<HomeSocialLink> pageResult = socialService.listItems(query);
         return Result.ok(pageResult);
     }
@@ -88,8 +96,7 @@ public class SocialController {
     @SaCheckPermission("home:social:query")
     public ResponseEntity<Result<HomeSocialLink>> detail(@PathVariable String id) {
         log.info("根据 ID 查询社交链接详情: id={}", id);
-        ResourceVersion<HomeSocialLink> result = socialService.detail(IdUtils.parse(id));
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(socialService.detail(IdUtils.parse(id)));
     }
 
     /**
@@ -101,12 +108,10 @@ public class SocialController {
     @PostMapping
     @SaCheckPermission("home:social:create")
     public ResponseEntity<Result<HomeSocialLink>> create(@Valid @RequestBody SocialCreateDTO request) {
-        log.info("新增社交链接: {}", request);
+        log.info("新增社交链接");
         ResourceVersion<HomeSocialLink> result = socialService.create(request);
-        URI location = URI.create("/api/v1/admin/home/social-links/" + result.getValue().getSocialId());
-        return ResponseEntity.created(location)
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        String location = "/api/v1/admin/home/social-links/" + result.getValue().getSocialId();
+        return ResponseUtils.createdWithRevision(location, result);
     }
 
     /**
@@ -123,8 +128,7 @@ public class SocialController {
             @Valid @RequestBody SocialWriteDTO request,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新社交链接: id={}", id);
-        ResourceVersion<HomeSocialLink> result = socialService.update(IdUtils.parse(id), request, revision);
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(socialService.update(IdUtils.parse(id), request, revision));
     }
 
     /**
@@ -153,17 +157,5 @@ public class SocialController {
         log.info("批量删除社交链接: count={}", body.getItems().size());
         socialService.deleteBatch(body.getItems());
         return Result.ok(null);
-    }
-
-    /**
-     * 组装带版本头的社交链接详情响应。
-     *
-     * @param result 社交链接详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<HomeSocialLink>> versionResponse(ResourceVersion<HomeSocialLink> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
     }
 }

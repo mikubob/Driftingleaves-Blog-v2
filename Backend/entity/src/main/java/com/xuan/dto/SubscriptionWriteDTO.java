@@ -26,6 +26,11 @@ public class SubscriptionWriteDTO implements Serializable {
     @TextLength(min = 1, max = 254)
     private String email;
 
+    /**
+     * 设置邮箱地址，去掉首尾空白并转为小写。
+     *
+     * @param email 请求传入的邮箱地址
+     */
     public void setEmail(String email) {
         this.email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }

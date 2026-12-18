@@ -34,6 +34,14 @@ public class AdminStatisticsCache {
 
     /**
      * 查询后台统计总览；因包含实时文章与待审计数，统一使用短 TTL 缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param siteCode 站点编码，未指定时统计全部站点
+     * @param now 当前 UTC 时间
+     * @return 后台内容及访问统计总览
      */
     @Cacheable(
             cacheManager = CacheNames.SIMPLE_CACHE_MANAGER,
@@ -48,6 +56,14 @@ public class AdminStatisticsCache {
 
     /**
      * 查询日、月或年浏览量趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param siteCode 站点编码，未指定时统计全部站点
+     * @param historical 统计区间是否全部早于 UTC 今天
+     * @return 按周期补零的浏览量和访客数
      */
     @Caching(cacheable = {
             @Cacheable(
@@ -85,6 +101,14 @@ public class AdminStatisticsCache {
 
     /**
      * 查询日、月或年新增及累计访客趋势，历史区间使用长缓存，包含今日的区间使用短缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param siteCode 站点编码，未指定时统计全部站点
+     * @param historical 统计区间是否全部早于 UTC 今天
+     * @return 各周期新增及区间累计访客数
      */
     @Caching(cacheable = {
             @Cacheable(
@@ -156,6 +180,14 @@ public class AdminStatisticsCache {
 
     /**
      * 按省份统计访客分布，历史区间使用长缓存，包含今日的区间使用短缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param siteCode 站点编码，未指定时统计全部站点
+     * @param historical 统计区间是否全部早于 UTC 今天
+     * @return 按省份统计的去重访客数
      */
     @Caching(cacheable = {
             @Cacheable(
@@ -180,6 +212,14 @@ public class AdminStatisticsCache {
 
     /**
      * 查询文章访问排行，历史区间使用长缓存，包含今日的区间使用短缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param limit 排行条数上限
+     * @param historical 统计区间是否全部早于 UTC 今天
+     * @return 博客文章访问排行
      */
     @Caching(cacheable = {
             @Cacheable(
@@ -204,6 +244,15 @@ public class AdminStatisticsCache {
 
     /**
      * 查询访问来源域名排行，历史区间使用长缓存，包含今日的区间使用短缓存。
+     *
+     * @param begin 统计起始日期（含）
+     * @param end 统计结束日期（含）
+     * @param lower UTC 起始时间（含）
+     * @param upper UTC 截止时间（不含），无上限时为 null
+     * @param siteCode 站点编码，未指定时统计全部站点
+     * @param limit 排行条数上限
+     * @param historical 统计区间是否全部早于 UTC 今天
+     * @return 访问来源排行
      */
     @Caching(cacheable = {
             @Cacheable(

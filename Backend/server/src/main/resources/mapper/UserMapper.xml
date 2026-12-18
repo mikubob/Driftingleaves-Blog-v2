@@ -2,9 +2,30 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.UserMapper">
 
+    <!-- 后台展示的角色字段，保留禁用角色 -->
+    <sql id="assignedRoleColumns">
+        r.role_id, r.role_code, r.role_name, r.status
+    </sql>
+
+    <!-- 登录和账号写入锁定用户时需要的字段 -->
+    <sql id="lockedUserColumns">
+        user_id, username, password_hash, nickname, email, avatar, intro, status,
+        last_login_time, last_login_ip, last_login_location, create_time, update_time
+    </sql>
+
+    <!-- 后台和本人共用的资料写入范围，可空字段允许清空 -->
+    <sql id="updateProfileFields">
+        UPDATE sys_user
+        SET nickname = #{user.nickname},
+            email = #{user.email},
+            avatar = #{user.avatar},
+            intro = #{user.intro}
+        WHERE user_id = #{user.userId}
+    </sql>
+
     <!-- 查询用户已分配的全部角色（含禁用角色），按角色 ID 升序排列 -->
     <select id="assignedRoles" resultType="com.xuan.vo.UserRoleVO">
-        SELECT r.role_id, r.role_code, r.role_name, r.status
+        SELECT <include refid="assignedRoleColumns"/>
         FROM sys_user_role ur
         JOIN sys_role r ON r.role_id = ur.role_id
         WHERE ur.user_id = #{userId}
@@ -13,7 +34,7 @@
 
     <!-- 批量查询多个用户已分配的全部角色（含禁用角色），按用户 ID 与角色 ID 升序排列 -->
     <select id="assignedRolesByUsers" resultType="com.xuan.mapper.UserMapper$UserRoleRow">
-        SELECT ur.user_id, r.role_id, r.role_code, r.role_name, r.status
+        SELECT ur.user_id, <include refid="assignedRoleColumns"/>
         FROM sys_user_role ur
         JOIN sys_role r ON r.role_id = ur.role_id
         WHERE ur.user_id IN
@@ -46,7 +67,7 @@
         )
     </select>
 
-    <!-- 分页查询后台用户列表 -->
+    <!-- 按字面关键词、用户状态和角色关联分页，角色停用后仍可筛选 -->
     <select id="adminPage" resultType="com.xuan.entity.SysUser">
         SELECT u.user_id, u.username, u.password_hash, u.nickname, u.email, u.avatar, u.intro, u.status,
                u.last_login_time, u.last_login_ip, u.last_login_location, u.create_time, u.update_time
@@ -96,12 +117,7 @@
 
     <!-- 完整更新后台用户资料，显式写入可空字段以支持清空 -->
     <update id="updateAdmin">
-        UPDATE sys_user
-        SET nickname = #{user.nickname},
-            email = #{user.email},
-            avatar = #{user.avatar},
-            intro = #{user.intro}
-        WHERE user_id = #{user.userId}
+        <include refid="updateProfileFields"/>
     </update>
 
     <!-- 只更新启用状态，保留后台资料的其他字段 -->
@@ -134,7 +150,7 @@
         </foreach>
     </insert>
 
-    <!-- 统计具备全部指定权限的有效管理员人数 -->
+    <!-- 统计启用且持有固定 admin 角色的用户，角色须启用、范围为 ALL 且具备全部指定的启用权限 -->
     <select id="effectiveAdminCount" resultType="long">
         <bind name="requiredCount" value="permissions.size()"/>
         SELECT COUNT(*)
@@ -159,8 +175,7 @@
 
     <!-- 按用户名加行锁查询用户记录 -->
     <select id="lockByUsername" resultType="com.xuan.entity.SysUser">
-        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
-               last_login_ip, last_login_location, create_time, update_time
+        SELECT <include refid="lockedUserColumns"/>
         FROM sys_user
         WHERE username = #{username}
         FOR UPDATE
@@ -168,8 +183,7 @@
 
     <!-- 按邮箱加行锁查询用户记录 -->
     <select id="lockByEmail" resultType="com.xuan.entity.SysUser">
-        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
-               last_login_ip, last_login_location, create_time, update_time
+        SELECT <include refid="lockedUserColumns"/>
         FROM sys_user
         WHERE email = #{email}
         FOR UPDATE
@@ -177,8 +191,7 @@
 
     <!-- 按用户 ID 加行锁查询用户记录 -->
     <select id="lockById" resultType="com.xuan.entity.SysUser">
-        SELECT user_id, username, password_hash, nickname, email, avatar, intro, status, last_login_time,
-               last_login_ip, last_login_location, create_time, update_time
+        SELECT <include refid="lockedUserColumns"/>
         FROM sys_user
         WHERE user_id = #{userId}
         FOR UPDATE
@@ -186,12 +199,7 @@
 
     <!-- 更新本人允许修改的资料字段，显式写入可空字段以支持清空 -->
     <update id="updateProfile">
-        UPDATE sys_user
-        SET nickname = #{user.nickname},
-            email = #{user.email},
-            avatar = #{user.avatar},
-            intro = #{user.intro}
-        WHERE user_id = #{user.userId}
+        <include refid="updateProfileFields"/>
     </update>
 
     <!-- 更新用户密码哈希，传入 null 时清除本站密码 -->
@@ -258,14 +266,14 @@
         WHERE applicant_id = #{id}
     </update>
 
-    <!-- 删除账号前清空浏览明细中的用户id，保留浏览记录 -->
+    <!-- 删除账号前清空浏览明细中的用户 ID，保留浏览记录 -->
     <update id="clearPageViewUser">
         UPDATE blog_page_view
         SET user_id = NULL
         WHERE user_id = #{id}
     </update>
 
-    <!-- 删除账号前清空操作日志中的用户id，保留审计记录 -->
+    <!-- 删除账号前清空操作日志中的用户 ID，保留审计记录 -->
     <update id="clearAuditUser">
         UPDATE sys_operation_log
         SET user_id = NULL

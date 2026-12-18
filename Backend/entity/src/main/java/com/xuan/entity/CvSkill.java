@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 全站展示资料，启停与账号身份无关，时间由数据库维护。
+ * 简历技能的图标、说明与展示顺序，启用状态决定是否公开。
  */
 @Data
 @Builder

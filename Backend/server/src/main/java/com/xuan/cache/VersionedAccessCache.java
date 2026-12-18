@@ -54,6 +54,7 @@ public class VersionedAccessCache {
     /**
      * 读取带版本号的缓存；未命中时回源查询，仅在版本未变时回填，避免并发写后旧值重新进入缓存。
      *
+     * @param <T> 缓存值类型
      * @param domain 缓存域名称
      * @param key 业务键
      * @param ttl 缓存过期时间

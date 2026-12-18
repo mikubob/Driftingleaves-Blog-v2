@@ -29,6 +29,11 @@ public class LoginDTO implements Serializable {
     @Password
     private String password;
 
+    /**
+     * 设置用户名，去掉首尾空白。
+     *
+     * @param username 请求传入的用户名
+     */
     public void setUsername(String username) {
         this.username = username == null ? null : username.strip();
     }

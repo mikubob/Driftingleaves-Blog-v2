@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 全站展示资料，启停与账号身份无关，时间由数据库维护。
+ * 展示曲目的音频来源、封面和歌词，手动覆盖的字段与自动解析结果分开保存。
  */
 @Data
 @Builder
@@ -39,7 +39,9 @@ public class BlogMusic implements Serializable {
     // 歌手
     private String artist;
 
+    /** 专辑名称。 */
     private String album;
+    /** 站内音频文件 ID，使用外链时为空。 */
     private Long audioFileId;
 
     /** 数据库保留 SQL NULL，后台始终返回按固定顺序整理的数组。 */
@@ -47,6 +49,7 @@ public class BlogMusic implements Serializable {
     @TableField("override_fields")
     private String overrideFieldsJson;
 
+    /** 手动指定、无需从音频元数据同步的字段。 */
     @TableField(exist = false)
     private List<String> overrideFields;
 

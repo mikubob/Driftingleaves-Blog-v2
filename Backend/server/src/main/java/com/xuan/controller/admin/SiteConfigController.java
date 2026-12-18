@@ -5,6 +5,7 @@ import com.xuan.constant.HttpConstants;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.result.Result;
 import com.xuan.service.ISiteConfigService;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.ConfigProfileVO;
 import com.xuan.vo.ConfigVO;
 import jakarta.validation.Valid;
@@ -56,7 +57,7 @@ public class SiteConfigController {
     public ResponseEntity<Result<ConfigVO>> detail(@PathVariable String configKey) {
         log.info("根据配置键查询站点配置详情: configKey={}", configKey);
         ConfigProfileVO profile = siteConfigService.detail(configKey);
-        return profileResponse(profile);
+        return ResponseUtils.okWithRevision(profile.getConfig(), profile.getRevision());
     }
 
     /**
@@ -74,18 +75,6 @@ public class SiteConfigController {
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新站点配置: configKey={}", configKey);
         ConfigProfileVO profile = siteConfigService.update(configKey, body, revision);
-        return profileResponse(profile);
-    }
-
-    /**
-     * 组装带版本头的站点配置响应。
-     *
-     * @param result 配置详情与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<ConfigVO>> profileResponse(ConfigProfileVO result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getConfig()));
+        return ResponseUtils.okWithRevision(profile.getConfig(), profile.getRevision());
     }
 }

@@ -4,9 +4,9 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.constant.HttpConstants;
 import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.entity.SiteOwnerProfile;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.Result;
 import com.xuan.service.ISiteOwnerProfileService;
+import com.xuan.utils.ResponseUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,8 +38,7 @@ public class SiteOwnerProfileController {
     @SaCheckPermission("site:ownerProfile:query")
     public ResponseEntity<Result<SiteOwnerProfile>> detail() {
         log.info("查询站长资料");
-        ResourceVersion<SiteOwnerProfile> result = siteOwnerProfileService.detail();
-        return versionResponse(result);
+        return ResponseUtils.okWithRevision(siteOwnerProfileService.detail());
     }
 
     /**
@@ -54,19 +53,6 @@ public class SiteOwnerProfileController {
     public ResponseEntity<Result<SiteOwnerProfile>> replace(@Valid @RequestBody SiteOwnerProfileWriteDTO request,
             @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
         log.info("更新站长资料");
-        ResourceVersion<SiteOwnerProfile> result = siteOwnerProfileService.replace(request, revision);
-        return versionResponse(result);
-    }
-
-    /**
-     * 组装带版本头的站长资料响应。
-     *
-     * @param result 资料与版本
-     * @return 200 响应
-     */
-    private ResponseEntity<Result<SiteOwnerProfile>> versionResponse(ResourceVersion<SiteOwnerProfile> result) {
-        return ResponseEntity.ok()
-                .header(HttpConstants.HEADER_X_REVISION, result.getRevision())
-                .body(Result.ok(result.getValue()));
+        return ResponseUtils.okWithRevision(siteOwnerProfileService.replace(request, revision));
     }
 }

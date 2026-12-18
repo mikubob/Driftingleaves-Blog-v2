@@ -7,6 +7,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.LinkPublicVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +22,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.URI;
 
 /**
  * 博客端友情链接与申请接口
@@ -43,7 +42,7 @@ public class FriendLinkController {
      */
     @GetMapping("/links")
     public Result<PageResult<LinkPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
-        log.info("分页查询公开友情链接列表: {}", query);
+        log.info("分页查询公开友情链接列表");
         PageResult<LinkPublicVO> pageResult = friendLinkService.publicLinks(query);
         return Result.ok(pageResult);
     }
@@ -68,10 +67,10 @@ public class FriendLinkController {
      */
     @PostMapping(path = "/me/link-application", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Result<BlogFriendLink>> apply(@Valid @RequestBody LinkApplicationDTO body) {
-        log.info("提交本人友链申请: {}", body);
+        log.info("提交本人友链申请");
         BlogFriendLink application = friendLinkService.submitApplication(body);
-        URI location = URI.create("/api/v1/blog/me/link-application");
-        return ResponseEntity.created(location).body(Result.ok(application));
+        String location = "/api/v1/blog/me/link-application";
+        return ResponseUtils.created(location, application);
     }
 
     /**

@@ -43,6 +43,8 @@ public class OnlineBinding implements Serializable {
 
     /**
      * 获取在线去重键。没有共享标识时，按站点和来源区分访客。
+     *
+     * @return 在线统计使用的浏览器标识
      */
     public String browserKey() {
         if (browserId != null) {

@@ -18,16 +18,22 @@ public @interface Password {
 
     /**
      * 密码长度或字节数校验失败时的提示。
+     *
+     * @return 校验失败时的消息模板
      */
     String message() default "{validation.password}";
 
     /**
      * 指定在哪些校验组检查密码。
+     *
+     * @return 适用的校验组
      */
     Class<?>[] groups() default {};
 
     /**
      * 为密码校验失败附加自定义信息。
+     *
+     * @return 约束附加信息类型
      */
     Class<? extends Payload>[] payload() default {};
 }

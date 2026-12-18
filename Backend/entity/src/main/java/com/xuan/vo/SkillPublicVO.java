@@ -9,7 +9,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 公开响应只保留展示字段，不返回管理状态与原始Markdown。
+ * 简历页展示的技能名称、图标、说明和排序信息。
  */
 @Data
 @Builder

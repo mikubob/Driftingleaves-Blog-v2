@@ -42,6 +42,9 @@ public class AccessBlockFilter extends OncePerRequestFilter {
 
     /**
      * 跳过 OPTIONS 预检，其他请求都检查封禁，包括公开查询和 WebSocket 握手。
+     *
+     * @param request 当前 HTTP 请求
+     * @return 是否跳过封禁检查
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -50,6 +53,10 @@ public class AccessBlockFilter extends OncePerRequestFilter {
 
     /**
      * 检查 IP 封禁，被封禁或封禁检查失败时返回统一错误，不继续执行业务。
+     *
+     * @param request 当前 HTTP 请求
+     * @param response 当前 HTTP 响应
+     * @param chain 后续过滤器链
      */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

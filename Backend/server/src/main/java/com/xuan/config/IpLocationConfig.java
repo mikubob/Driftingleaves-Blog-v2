@@ -1,6 +1,6 @@
 package com.xuan.config;
 
-import com.xuan.location.IpLocationResolver;
+import com.xuan.client.IpLocationResolver;
 import org.lionsoul.ip2region.service.Config;
 import org.lionsoul.ip2region.service.InvalidConfigException;
 import org.lionsoul.ip2region.service.Ip2Region;

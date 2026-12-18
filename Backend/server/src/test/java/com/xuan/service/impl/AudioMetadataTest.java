@@ -2,7 +2,7 @@ package com.xuan.service.impl;
 
 import com.xuan.client.AliOssClient;
 import com.xuan.config.WebJsonConfig;
-import com.xuan.constant.DataScope;
+import com.xuan.constant.AuthConstant;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
@@ -19,6 +19,7 @@ import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
 import com.xuan.properties.ImageProperties;
+import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IFileService;
 import com.xuan.service.IUserService;
@@ -111,7 +112,7 @@ class AudioMetadataTest {
         images.setEnabled(false);
         FileContentPolicy policy = new FileContentPolicy(JsonMapper.builder().build());
         FileServiceImpl service = new FileServiceImpl(beans.getBeanProvider(IFileService.class), null, null,
-                null, null, mock(IUserService.class), mock(SessionManager.class), mock(AuthorizationProvider.class),
+                null, mock(AdminGuard.class), mock(SessionManager.class),
                 policy, store, images, null, null, new AudioMetadataExtractor(policy, images), null, null, null);
         MockMultipartFile upload = new MockMultipartFile("file", "song.mp3", "audio/mpeg", Files.readAllBytes(path));
         assertThrows(IllegalStateException.class, () -> service.upload(upload, false, "SONG"));
@@ -133,7 +134,7 @@ class AudioMetadataTest {
         AuthorizationProvider permissions = mock(AuthorizationProvider.class);
         when(accounts.requireCurrent()).thenReturn(1L);
         when(sessions.currentUserId()).thenReturn(1L);
-        when(permissions.requireScope(eq(1L), anyString())).thenReturn(DataScope.ALL);
+        when(permissions.requireScope(eq(1L), anyString())).thenReturn(AuthConstant.SCOPE_ALL);
 
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(directory);
@@ -145,11 +146,12 @@ class AudioMetadataTest {
         ImageProperties images = new ImageProperties();
         FileContentPolicy policy = new FileContentPolicy(json);
         ObjectProvider<IFileService> proxy = beans.getBeanProvider(IFileService.class);
-        FileServiceImpl service = new FileServiceImpl(proxy, files, null, tracks, users, accounts, sessions,
-                permissions, policy, store, images, null, db.transaction().getTransactionManager(),
+        AdminGuard guard = new AdminGuard(users, accounts, sessions, permissions);
+        FileServiceImpl service = new FileServiceImpl(proxy, files, null, tracks, guard, sessions,
+                policy, store, images, null, db.transaction().getTransactionManager(),
                 new AudioMetadataExtractor(policy, images), metadata, references, json);
         beans.registerSingleton("files", service);
-        MusicServiceImpl music = new MusicServiceImpl(null, tracks, users, accounts, sessions, permissions, json,
+        MusicServiceImpl music = new MusicServiceImpl(null, tracks, guard, accounts, sessions, permissions, json,
                 new MusicAttachmentPolicy(mock(FileUrlPolicy.class)), store, files, references, metadata);
 
         Path path = Files.copy(Path.of("src/test/resources/audio/silent.mp3"), directory.resolve("song.mp3"));
@@ -174,10 +176,10 @@ class AudioMetadataTest {
             assertTrue(files.hasReference(lyric));
             assertFalse(tracks.hasPublicFileReference(lyric));
             db.jdbc().update("UPDATE blog_file SET uploader_id = 2 WHERE file_id = ?", id);
-            when(permissions.requireScope(1L, "blog:file:upload")).thenReturn(DataScope.SELF);
+            when(permissions.requireScope(1L, "blog:file:upload")).thenReturn(AuthConstant.SCOPE_SELF);
             assertEquals(404, assertThrows(BusinessException.class,
                     () -> service.reparse(id, initial.getRevision())).getStatus());
-            when(permissions.requireScope(1L, "blog:file:query")).thenReturn(DataScope.SELF);
+            when(permissions.requireScope(1L, "blog:file:query")).thenReturn(AuthConstant.SCOPE_SELF);
             assertEquals(404, assertThrows(BusinessException.class, () -> service.audioMetadata(id)).getStatus());
             db.jdbc().update("UPDATE blog_file SET uploader_id = 1 WHERE file_id = ?", id);
 

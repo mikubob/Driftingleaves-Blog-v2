@@ -44,7 +44,7 @@ public class CommentController {
     @GetMapping
     public Result<PageResult<CommentPublicVO>> list(@PathVariable String articleId,
             @Valid @ModelAttribute CommentPublicQueryDTO query) {
-        log.info("分页查询文章公开评论: articleId={}, query={}", articleId, query);
+        log.info("分页查询文章公开评论: articleId={}", articleId);
         PageResult<CommentPublicVO> pageResult = commentService.publicComments(IdUtils.parse(articleId), query);
         return Result.ok(pageResult);
     }

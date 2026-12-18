@@ -10,6 +10,9 @@ public final class UserAgentUtils {
 
     /**
      * 识别浏览器，先检查衍生浏览器，再检查 Chrome 和 Safari，避免把兼容标记认错。
+     *
+     * @param agent 请求中的 User-Agent
+     * @return 识别出的浏览器名称
      */
     public static String browser(String agent) {
         if (agent == null || agent.isBlank()) {
@@ -47,6 +50,9 @@ public final class UserAgentUtils {
 
     /**
      * 识别操作系统，先检查手机系统，再检查兼容标记，无法识别时留空。
+     *
+     * @param agent 请求中的 User-Agent
+     * @return 识别出的操作系统名称
      */
     public static String operatingSystem(String agent) {
         if (agent == null || agent.isBlank()) {

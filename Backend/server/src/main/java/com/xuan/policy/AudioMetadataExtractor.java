@@ -47,15 +47,32 @@ public class AudioMetadataExtractor {
     private final FileContentPolicy policy;
     private final ImageProperties images;
 
-    /** 已通过校验的派生文件。 */
+    /**
+     * 已通过校验的派生文件。
+     *
+     * @param extension 文件扩展名
+     * @param bytes 已校验的文件内容
+     */
     public record Attachment(String extension, byte[] bytes) {
     }
 
-    /** 返回可入库的标签和待保存的文件。 */
+    /**
+     * 返回可入库的标签和待保存的文件。
+     *
+     * @param metadata 音频解析结果
+     * @param cover 内嵌封面，可为空
+     * @param lyric 内嵌歌词，可为空
+     */
     public record Extraction(BlogAudioMetadata metadata, Attachment cover, Attachment lyric) {
     }
 
-    /** 按服务端确定的格式选择读取器，临时文件不需要改名；底层读写异常向上抛出以便保留旧缓存。 */
+    /**
+     * 按服务端确定的格式选择读取器，临时文件不需要改名；底层读写异常向上抛出以便保留旧缓存。
+     *
+     * @param path 待检查的临时文件路径
+     * @param extension 服务端确认的扩展名
+     * @return 音频元数据及可保存的封面和歌词
+     */
     public Extraction extract(Path path, String extension) throws IOException {
         BlogAudioMetadata row = new BlogAudioMetadata();
         row.setParserVersion("1.0");

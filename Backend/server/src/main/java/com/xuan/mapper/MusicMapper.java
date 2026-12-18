@@ -8,15 +8,19 @@ import com.xuan.vo.MusicPublicVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
-import java.util.List;
 
 /**
- * 音乐数据访问接口
+ * 音乐数据访问接口。
  */
 @Mapper
 public interface MusicMapper extends BaseMapper<BlogMusic> {
 
-    /** 分页查询公开音乐，只返回展示曲目的生效字段。 */
+    /**
+     * 分页查询公开音乐，只返回展示曲目的生效字段。
+     *
+     * @param page 分页参数
+     * @return 公开曲目分页结果
+     */
     IPage<MusicPublicVO> publicPage(IPage<MusicPublicVO> page);
 
     /**
@@ -45,7 +49,12 @@ public interface MusicMapper extends BaseMapper<BlogMusic> {
      */
     int replace(@Param("row") BlogMusic row);
 
-    /** 检查文件是否被公开曲目使用。 */
+    /**
+     * 检查文件是否被公开曲目使用。
+     *
+     * @param id 文件 ID
+     * @return 是否存在公开曲目引用
+     */
     boolean hasPublicFileReference(@Param("id") long id);
 
     /**

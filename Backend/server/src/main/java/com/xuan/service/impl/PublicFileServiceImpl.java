@@ -42,7 +42,12 @@ public class PublicFileServiceImpl implements IPublicFileService {
     private final FileUrlPolicy policy;
     private final Clock clock;
 
-    /** 先识别本站地址，再按原始路径匹配公开引用，避免仅凭文件编号放行。 */
+    /**
+     * 先识别本站地址，再按原始路径匹配公开引用，避免仅凭文件编号放行。
+     *
+     * @param urls 公开响应中的候选地址
+     * @return 可公开访问的原地址与 CDN 直链映射
+     */
     @Override
     public Map<String, String> publicUrls(Set<String> urls) {
         // 1. 提取本站公开文件接口路径并解析文件 ID，过滤掉外部链接与非法编号。

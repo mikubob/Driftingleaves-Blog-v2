@@ -43,20 +43,36 @@ public class MessageEditDTO implements Serializable {
     @Max(1)
     private Integer notifyReply;
 
+    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
 
+    /**
+     * 设置正文，去掉首尾空白。
+     *
+     * @param value 请求传入的正文
+     */
     public void setContent(String value) {
         present.add("content");
         content = value == null ? null : value.strip();
     }
 
+    /**
+     * 设置正文格式，并记录该字段已提交。
+     *
+     * @param value 请求传入的正文格式
+     */
     public void setContentFormat(Integer value) {
         present.add("contentFormat");
         contentFormat = value;
     }
 
+    /**
+     * 设置回复通知开关，并记录该字段已提交。
+     *
+     * @param value 请求传入的回复通知开关
+     */
     public void setNotifyReply(Integer value) {
         present.add("notifyReply");
         notifyReply = value;
@@ -64,6 +80,8 @@ public class MessageEditDTO implements Serializable {
 
     /**
      * 检查回复字段是否完整。
+     *
+     * @return 所需字段是否已显式提交
      */
     @AssertTrue(message = "{validation.formRefresh}")
     public boolean isComplete() {

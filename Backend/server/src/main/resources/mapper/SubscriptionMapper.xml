@@ -2,18 +2,22 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SubscriptionMapper">
 
+    <!-- 订阅资料、验证状态及各状态变更时间 -->
+    <sql id="subscriptionColumns">
+        subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
+        create_time, update_time
+    </sql>
+
     <!-- 根据用户 ID 查询本人订阅记录 -->
     <select id="byUser" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
-               create_time, update_time
+        SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
         WHERE user_id = #{user}
     </select>
 
     <!-- 根据用户 ID 加行锁查询订阅记录 -->
     <select id="lockByUser" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
-               create_time, update_time
+        SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
         WHERE user_id = #{user}
         FOR UPDATE
@@ -21,8 +25,7 @@
 
     <!-- 根据订阅 ID 加行锁查询订阅记录 -->
     <select id="lockById" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
-               create_time, update_time
+        SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
         WHERE subscription_id = #{id}
         FOR UPDATE
@@ -40,7 +43,7 @@
           AND user_id = #{row.userId}
     </update>
 
-    <!-- 邮箱变更后停止投递并清除旧邮箱验证，保留历史退订时间。 -->
+    <!-- 邮箱变更后停止投递并清除旧邮箱验证，保留历史退订时间 -->
     <update id="retireForEmailChange">
         UPDATE blog_rss_subscription
         SET status = 2,
@@ -53,8 +56,7 @@
 
     <!-- 分页查询后台邮件订阅列表 -->
     <select id="subscriptionPage" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
-               create_time, update_time
+        SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
         <where>
             <if test="user != null">
@@ -70,13 +72,18 @@
         ORDER BY create_time DESC, subscription_id DESC
     </select>
 
-    <!-- 按主键游标分批查询可接收通知的有效订阅记录 -->
-    <select id="recipients" resultType="com.xuan.entity.BlogRssSubscription">
+    <!-- 仅关联启用且当前邮箱仍与订阅地址一致的账号 -->
+    <sql id="subscriberRows">
         SELECT s.subscription_id, s.user_id, s.email, s.status, s.verified_at, s.subscribe_time,
                s.unsubscribe_time, s.create_time, s.update_time
         FROM blog_rss_subscription s
         JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1
           AND s.email = LOWER(TRIM(u.email))
+    </sql>
+
+    <!-- 按主键游标分批查询可接收通知的有效订阅记录 -->
+    <select id="recipients" resultType="com.xuan.entity.BlogRssSubscription">
+        <include refid="subscriberRows"/>
         WHERE s.status = 1
           AND s.verified_at IS NOT NULL
           AND s.subscription_id &gt; #{after}
@@ -86,11 +93,7 @@
 
     <!-- 查询指定用户当前有效且已验证的订阅记录 -->
     <select id="confirmed" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT s.subscription_id, s.user_id, s.email, s.status, s.verified_at, s.subscribe_time,
-               s.unsubscribe_time, s.create_time, s.update_time
-        FROM blog_rss_subscription s
-        JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1
-          AND s.email = LOWER(TRIM(u.email))
+        <include refid="subscriberRows"/>
         WHERE s.user_id = #{user}
           AND s.status = 1
           AND s.verified_at IS NOT NULL

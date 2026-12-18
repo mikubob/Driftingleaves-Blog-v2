@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 站点配置数据访问接口
+ * 站点配置数据访问接口。
  */
 @Mapper
 public interface SiteConfigMapper extends BaseMapper<BlogSiteConfig> {

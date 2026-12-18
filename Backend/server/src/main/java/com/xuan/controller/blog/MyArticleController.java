@@ -32,7 +32,7 @@ public class MyArticleController {
      */
     @GetMapping
     public Result<PageResult<LikedArticleVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
-        log.info("分页查询本人点赞文章列表: {}", query);
+        log.info("分页查询本人点赞文章列表");
         PageResult<LikedArticleVO> pageResult = articleService.likedArticles(query);
         return Result.ok(pageResult);
     }

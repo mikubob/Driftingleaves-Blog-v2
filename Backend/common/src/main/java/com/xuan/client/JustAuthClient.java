@@ -4,10 +4,10 @@ import cn.hutool.core.util.StrUtil;
 import com.xuan.constant.AuthMessages;
 import com.xuan.constant.ErrorCode;
 import com.xuan.exception.BusinessException;
-import com.xuan.policy.UrlPolicy;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.store.RedisOAuthStore;
+import com.xuan.utils.UrlPolicy;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import me.zhyd.oauth.config.AuthConfig;
@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 public class JustAuthClient implements OAuthProviderClient {
 
     private static final System.Logger LOGGER = System.getLogger(JustAuthClient.class.getName());
+    /** 支持的第三方平台代码及显示名称。 */
     private static final Map<String, String> SOURCES = Map.of("GITHUB", "GitHub", "GITEE", "Gitee", "QQ", "QQ");
     private final AuthProperties authProperties;
     private final PublicSiteProperties publicSiteProperties;
@@ -44,6 +45,9 @@ public class JustAuthClient implements OAuthProviderClient {
 
     /**
      * 查询已启用且配置完整的第三方平台。
+     *
+     * @param site 发起授权的站点代码
+     * @return 可展示的登录平台列表
      */
     @Override
     public List<Provider> providers(String site) {
@@ -55,6 +59,8 @@ public class JustAuthClient implements OAuthProviderClient {
 
     /**
      * 获取当前可用的第三方平台代码。
+     *
+     * @return 可用平台代码集合
      */
     @Override
     public Set<String> enabledSources() {
@@ -63,6 +69,8 @@ public class JustAuthClient implements OAuthProviderClient {
 
     /**
      * 检查第三方平台是否可用，不可用时返回 404。
+     *
+     * @param source 第三方平台代码
      */
     @Override
     public void requireEnabled(String source) {
@@ -71,6 +79,12 @@ public class JustAuthClient implements OAuthProviderClient {
         }
     }
 
+    /**
+     * 取得平台已配置的回调路径。
+     *
+     * @param source 第三方平台代码
+     * @return 平台回调地址的原始路径
+     */
     @Override
     public String callbackPath(String source) {
         requireEnabled(source);
@@ -79,6 +93,10 @@ public class JustAuthClient implements OAuthProviderClient {
 
     /**
      * 生成指定平台的授权地址。
+     *
+     * @param source 第三方平台代码
+     * @param state 本次授权的随机状态值
+     * @return 第三方授权页面地址
      */
     @Override
     public String authorize(String source, String state) {
@@ -88,6 +106,11 @@ public class JustAuthClient implements OAuthProviderClient {
 
     /**
      * 校验授权码和 state，获取平台确认的用户身份。
+     *
+     * @param source 第三方平台代码
+     * @param state 本次授权的随机状态值
+     * @param code 第三方平台返回的授权码
+     * @return 平台核实的用户身份
      */
     @Override
     public Identity verify(String source, String state, String code) {

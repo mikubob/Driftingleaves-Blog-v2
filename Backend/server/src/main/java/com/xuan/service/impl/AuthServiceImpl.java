@@ -25,7 +25,6 @@ import com.xuan.vo.OAuthAuthorizeVO;
 import com.xuan.vo.ProviderVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -34,7 +33,6 @@ import java.util.List;
 /**
  * 处理注册、登录和第三方授权，按请求端校验验证码与会话。
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements IAuthService {
@@ -77,13 +75,27 @@ public class AuthServiceImpl implements IAuthService {
         return login(body, request, side.timeoutSeconds(), false);
     }
 
-    /** 校验手机端图形验证码，再按后台权限签发手机会话。 */
+    /**
+     * 校验手机端图形验证码，再按后台权限签发手机会话。
+     *
+     * @param body 用户名和密码
+     * @param request 当前 HTTP 请求
+     * @return 手机端独立会话及用户资料
+     */
     @Override
     public LoginSession mobileLogin(LoginDTO body, HttpServletRequest request) {
         return login(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
     }
 
-    /** 校验本端图形验证码和账号密码，仅凭据错误时累计登录失败次数。 */
+    /**
+     * 校验本端图形验证码和账号密码，仅凭据错误时累计登录失败次数。
+     *
+     * @param body 用户名和密码
+     * @param request 当前 HTTP 请求
+     * @param timeoutSeconds 当前端的会话有效秒数
+     * @param mobile 是否来自手机端
+     * @return 当前端独立会话及用户资料
+     */
     private LoginSession login(LoginDTO body, HttpServletRequest request,
             int timeoutSeconds, boolean mobile) {
         // 1. 先检查失败次数是否超限，再校验图形验证码。
@@ -94,7 +106,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             return userService.login(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if ("AUTH_FAILED".equals(exception.getCode())) {
+            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getUsername());
             }
             throw exception;
@@ -112,13 +124,24 @@ public class AuthServiceImpl implements IAuthService {
         sendAdminEmailCode(body, request, false);
     }
 
-    /** 发送手机后台登录邮箱验证码。 */
+    /**
+     * 发送手机后台登录邮箱验证码。
+     *
+     * @param body 后台登录邮箱
+     * @param request 当前 HTTP 请求
+     */
     @Override
     public void sendMobileEmailCode(AdminEmailCodeDTO body, HttpServletRequest request) {
         sendAdminEmailCode(body, request, true);
     }
 
-    /** 发送后台邮箱验证码，网页端和手机端分别校验各自的图形验证码。 */
+    /**
+     * 发送后台邮箱验证码，网页端和手机端分别校验各自的图形验证码。
+     *
+     * @param body 后台登录邮箱
+     * @param request 当前 HTTP 请求
+     * @param mobile 是否来自手机端
+     */
     private void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request,
             boolean mobile) {
         // 1. 先检查登录失败次数和本端图形验证码，再检查邮箱发送频率。
@@ -130,7 +153,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             userService.sendAdminEmailCode(body);
         } catch (BusinessException exception) {
-            if ("AUTH_FAILED".equals(exception.getCode())) {
+            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
             throw exception;
@@ -166,13 +189,27 @@ public class AuthServiceImpl implements IAuthService {
         return emailLogin(body, request, side.timeoutSeconds(), false);
     }
 
-    /** 校验手机邮箱登录凭据并签发手机会话。 */
+    /**
+     * 校验手机邮箱登录凭据并签发手机会话。
+     *
+     * @param body 邮箱和登录验证码
+     * @param request 当前 HTTP 请求
+     * @return 手机端独立会话及用户资料
+     */
     @Override
     public LoginSession mobileEmailLogin(EmailLoginDTO body, HttpServletRequest request) {
         return emailLogin(body, request, SessionManager.MOBILE_TIMEOUT_SECONDS, true);
     }
 
-    /** 校验本端图形验证码，按邮箱累计登录失败次数。 */
+    /**
+     * 校验本端图形验证码，按邮箱累计登录失败次数。
+     *
+     * @param body 邮箱和登录验证码
+     * @param request 当前 HTTP 请求
+     * @param timeoutSeconds 当前端的会话有效秒数
+     * @param mobile 是否来自手机端
+     * @return 当前端独立会话及用户资料
+     */
     private LoginSession emailLogin(EmailLoginDTO body, HttpServletRequest request,
             int timeoutSeconds, boolean mobile) {
         // 1. 检查邮箱登录失败次数，再校验本端图形验证码。
@@ -183,7 +220,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             return userService.loginEmail(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if ("AUTH_FAILED".equals(exception.getCode())
+            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())
                     || ErrorCode.EMAIL_CODE_INVALID.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
@@ -272,7 +309,7 @@ public class AuthServiceImpl implements IAuthService {
      * @param code 平台授权码
      * @param error 平台失败标记
      * @param browser 当前浏览器标识
-     * @return 固定完成页跳转地址
+     * @return 发起端回调地址或固定完成页地址
      */
     @Override
     public String callback(WebSession side, String source, String state,
@@ -314,7 +351,11 @@ public class AuthServiceImpl implements IAuthService {
         verifyCaptcha(request);
     }
 
-    /** 读取请求头并校验网页端图形验证码。 */
+    /**
+     * 读取请求头并校验网页端图形验证码。
+     *
+     * @param request 当前 HTTP 请求
+     */
     private void verifyCaptcha(HttpServletRequest request) {
         captchaStore.verify(request.getHeader("X-Captcha-Id"),
                 request.getHeader("X-Captcha-Code"));

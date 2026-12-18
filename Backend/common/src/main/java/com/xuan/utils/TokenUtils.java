@@ -12,6 +12,7 @@ import java.util.Base64;
  */
 public final class TokenUtils {
 
+    /** 生成随机凭据的安全随机源。 */
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private TokenUtils() {

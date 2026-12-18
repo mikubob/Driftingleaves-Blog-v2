@@ -31,7 +31,7 @@
           AND user_id = #{user}
     </delete>
 
-    <!-- 永久删除文章前清理点赞 -->
+    <!-- 永久删除文章时清理全部用户的点赞记录 -->
     <delete id="deleteByArticle">
         DELETE FROM blog_article_like
         WHERE article_id = #{id}

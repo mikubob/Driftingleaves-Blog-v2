@@ -24,7 +24,7 @@
         ORDER BY ur.user_id
     </select>
 
-    <!-- 加行锁查询菜单记录 -->
+    <!-- 按菜单 ID 使用 FOR UPDATE 锁定目标，不过滤禁用菜单 -->
     <select id="lockById" resultType="com.xuan.entity.SysMenu">
         SELECT menu_id, parent_id, menu_code, menu_name, menu_type, route_name, path, component, icon,
                permission_id, sort_order, is_visible, keep_alive, status, create_time, update_time
@@ -33,7 +33,7 @@
         FOR UPDATE
     </select>
 
-    <!-- 完整更新菜单可写字段，可空字段显式写入以支持清空 -->
+    <!-- 更新菜单结构与展示字段，保留菜单编码和启用状态 -->
     <update id="updateMenu">
         UPDATE sys_menu
         SET parent_id = #{menu.parentId},

@@ -10,7 +10,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * SQL 使用已校验的条件；scopeAuthor 来自权限，不能被客户端 authorId 替换，公开查询固定 publicOnly。
+ * 文章查询条件。权限限定的作者范围由服务端提供，客户端只能进一步筛选。
  */
 @Data
 @Builder

@@ -21,6 +21,10 @@ public class PublicCacheKeyGenerator {
 
     /**
      * 将方法和参数转成摘要，排行榜和统计额外带上 UTC 月份或日期。
+     *
+     * @param method 缓存方法标识
+     * @param args 查询参数
+     * @return 带方法和参数摘要的缓存键
      */
     public String key(String method, Object[] args) {
         String calendar = "";

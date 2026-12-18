@@ -35,7 +35,7 @@ public class CategoryController {
      */
     @GetMapping
     public Result<PageResult<CategoryPublicDetailVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
-        log.info("分页查询公开分类列表: {}", query);
+        log.info("分页查询公开分类列表");
         PageResult<CategoryPublicDetailVO> pageResult = categoryService.publicCategories(query);
         return Result.ok(pageResult);
     }
