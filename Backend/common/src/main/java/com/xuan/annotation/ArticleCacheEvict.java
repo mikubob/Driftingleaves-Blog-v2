@@ -2,7 +2,6 @@ package com.xuan.annotation;
 
 import com.xuan.constant.CacheNames;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Caching;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -16,19 +15,11 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
-@Caching(evict = {
-        @CacheEvict(cacheNames = CacheNames.ARTICLES, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.SEARCH, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.ARTICLE_DETAIL, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.ARCHIVES, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.RANKINGS, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.CATEGORIES, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.TAGS, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.AUTHORS, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true),
-        @CacheEvict(cacheNames = CacheNames.COMMENTS, allEntries = true)
-})
+@CacheEvict(cacheNames = {
+        CacheNames.ARTICLES, CacheNames.SEARCH, CacheNames.ARTICLE_DETAIL,
+        CacheNames.ARCHIVES, CacheNames.RANKINGS, CacheNames.CATEGORIES,
+        CacheNames.TAGS, CacheNames.AUTHORS, CacheNames.STATISTICS,
+        CacheNames.RSS, CacheNames.SITEMAP, CacheNames.COMMENTS
+}, allEntries = true)
 public @interface ArticleCacheEvict {
 }

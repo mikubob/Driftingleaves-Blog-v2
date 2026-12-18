@@ -1,5 +1,6 @@
 package com.xuan.cache;
 
+import com.xuan.model.ArticleRow;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,11 @@ import java.time.ZoneOffset;
 public class PublicCacheKeyGenerator {
     private final Clock clock;
     private final JsonMapper codec = JsonMapper.builder().build();
+
+    /** 保持文章详情原有的字段顺序和分隔符，兼容已缓存的摘要。 */
+    public String articleDetail(ArticleRow row, String markdown) {
+        return TokenUtils.digest(row.getSlug() + ":" + row.getArticleId() + ":" + markdown + ":" + row.getCoverUrl());
+    }
 
     /**
      * 将方法和参数转成摘要，排行榜和统计额外带上 UTC 月份或日期。

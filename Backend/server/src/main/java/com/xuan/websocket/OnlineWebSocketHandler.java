@@ -4,6 +4,7 @@ import com.xuan.constant.ErrorCode;
 import com.xuan.constant.RequestMessages;
 import com.xuan.constant.TrafficMessages;
 import com.xuan.exception.BusinessException;
+import com.xuan.interceptor.OnlineHandshakeInterceptor;
 import com.xuan.model.OnlineBinding;
 import com.xuan.policy.OnlineIdentityPolicy;
 import com.xuan.store.OnlineTicketStore;
@@ -168,11 +169,11 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 }
                 throw invalidMessage();
             } catch (BusinessException error) {
-                fail(member, error, error.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, error);
             } catch (JacksonException error) {
-                fail(member, invalidMessage(), CloseStatus.POLICY_VIOLATION);
+                fail(member, invalidMessage());
             } catch (RuntimeException error) {
-                fail(member, unavailable(), CloseStatus.SERVER_ERROR);
+                fail(member, unavailable());
             }
         } finally {
             lock.unlock();
@@ -191,7 +192,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         try {
             Member member = members.get(session.getId());
             if (member != null) {
-                fail(member, invalidMessage(), CloseStatus.POLICY_VIOLATION);
+                fail(member, invalidMessage());
             }
         } finally {
             lock.unlock();
@@ -230,7 +231,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         try {
             Member member = members.get(session.getId());
             if (member != null) {
-                fail(member, unavailable(), CloseStatus.SERVER_ERROR);
+                fail(member, unavailable());
             }
         } finally {
             lock.unlock();
@@ -256,9 +257,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                         executor.execute(() -> checkIdentity(member));
                     }
                 } catch (BusinessException error) {
-                    fail(member, error, error.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                    fail(member, error);
                 } catch (RuntimeException error) {
-                    fail(member, unavailable(), CloseStatus.SERVER_ERROR);
+                    fail(member, unavailable());
                 }
             }
             publish(null);
@@ -304,8 +305,8 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         try {
             String value = onlineTicketStore.read(ticket);
             binding = jsonMapper.readValue(value, OnlineBinding.class);
-            if (!binding.getOrigin().equals(member.session.getAttributes().get("onlineOrigin"))
-                    || !binding.getSiteCode().equals(member.session.getAttributes().get("onlineSite"))) {
+            if (!binding.getOrigin().equals(member.session.getAttributes().get(OnlineHandshakeInterceptor.ORIGIN_ATTRIBUTE))
+                    || !binding.getSiteCode().equals(member.session.getAttributes().get(OnlineHandshakeInterceptor.SITE_ATTRIBUTE))) {
                 throw OnlineTicketStore.invalid();
             }
             onlineIdentityPolicy.requireActive(binding);
@@ -326,7 +327,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             if (failure != null) {
-                fail(member, failure, failure.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, failure);
                 return;
             }
             try {
@@ -341,7 +342,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 member.joinTimeout.cancel(false);
                 publish(member);
             } catch (BusinessException error) {
-                fail(member, error, CloseStatus.POLICY_VIOLATION);
+                fail(member, error);
             }
         } finally {
             lock.unlock();
@@ -367,14 +368,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             }
             member.checking = false;
             if (failure != null) {
-                fail(member, failure, failure.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
+                fail(member, failure);
                 return;
             }
             try {
                 requireAlive(member, clock.millis());
                 member.checkedAt = clock.millis();
             } catch (BusinessException error) {
-                fail(member, error, CloseStatus.POLICY_VIOLATION);
+                fail(member, error);
             }
         } finally {
             lock.unlock();
@@ -403,7 +404,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         try {
             Member member = members.get(id);
             if (member != null && member.binding == null) {
-                fail(member, invalidMessage(), CloseStatus.POLICY_VIOLATION);
+                fail(member, invalidMessage());
             }
         } finally {
             lock.unlock();
@@ -535,11 +536,13 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     /**
      * 移除成员并安排错误包与关闭操作，已移除的连接不重复处理。
      */
-    private void fail(Member member, BusinessException error, CloseStatus status) {
+    private void fail(Member member, BusinessException error) {
         if (members.get(member.session.getId()) != member) {
             return;
         }
         member.closeMessage = envelope("error", error.getCode(), error.getMessage(), null);
+        CloseStatus status = error.getStatus() == HttpStatus.SERVICE_UNAVAILABLE.value()
+                ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION;
         discard(member, status);
         publish(null);
     }

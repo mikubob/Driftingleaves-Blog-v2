@@ -220,14 +220,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 .intro(request.getIntro())
                 .status(request.getStatus())
                 .build();
-        try {
-            userMapper.insert(user);
-        } catch (DuplicateKeyException exception) {
-            throw identityConflict(user, exception);
-        }
+        insertUser(user);
 
-        // 3. 用新用户 ID 登记头像引用，回查数据库生成的时间。
-        fileReferences.images("USER", user.getUserId(), user.getAvatar());
+        // 3. 回查数据库生成的时间。
         SysUser created = userMapper.selectById(user.getUserId());
         return adminView(created);
     }
@@ -1114,6 +1109,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         return user;
     }
 
+    /** 在调用方事务内写入账号，取得生成的用户 ID 后登记头像引用。 */
+    private void insertUser(SysUser user) {
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException exception) {
+            throw identityConflict(user, exception);
+        }
+        fileReferences.images("USER", user.getUserId(), user.getAvatar());
+    }
+
     /**
      * 调用方事务里创建用户并分配启用的 member，初始化角色缺了就全部回滚。
      *
@@ -1121,12 +1126,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void createMember(SysUser user) {
         // 1. 先保存用户，拿数据库自增 ID 来写角色关联。
-        try {
-            userMapper.insert(user);
-        } catch (DuplicateKeyException exception) {
-            throw identityConflict(user, exception);
-        }
-        fileReferences.images("USER", user.getUserId(), user.getAvatar());
+        insertUser(user);
 
         // 2. 只分配启用的 member，初始化不完整就让整个注册失败。
         if (userMapper.assignMember(user.getUserId()) != 1) {

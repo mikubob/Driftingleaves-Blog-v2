@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 通过加入、关闭连接和广播检查三站在线人数。 */
@@ -97,6 +98,14 @@ class OnlineWebSocketHandlerTest {
         assertCounts(guest, "2", "0", "2");
     }
 
+    @Test
+    void distinguishesInvalidTicketsFromUnavailableStore() throws Exception {
+        when(tickets.read("bad")).thenThrow(OnlineTicketStore.invalid());
+        when(tickets.read("offline")).thenThrow(new IllegalStateException());
+        verify(connect("bad", "blog", "https://blog.example.test")).close(CloseStatus.POLICY_VIOLATION);
+        verify(connect("offline", "blog", "https://blog.example.test")).close(CloseStatus.SERVER_ERROR);
+    }
+
     private WebSocketSession join(String site, String browserId, Long userId) throws Exception {
         String id = Integer.toString(++nextId);
         String origin = "https://" + site + ".example.test";
@@ -108,6 +117,10 @@ class OnlineWebSocketHandlerTest {
                 .userId(userId)
                 .build();
         when(tickets.read(id)).thenReturn(json.writeValueAsString(binding));
+        return connect(id, site, origin);
+    }
+
+    private WebSocketSession connect(String id, String site, String origin) throws Exception {
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getId()).thenReturn(id);
         when(session.isOpen()).thenReturn(true);

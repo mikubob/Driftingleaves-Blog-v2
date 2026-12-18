@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.AdminStatisticsCache;
+import com.xuan.cache.AdminStatisticsCache.Range;
 import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.TrafficMessages;
@@ -73,8 +74,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public AdminStatisticsVO overview(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.overview(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getSiteCode(), now());
+        return adminStatisticsCache.overview(range, query.getSiteCode(), now());
     }
 
     /**
@@ -87,8 +87,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ViewTrendVO> viewTrend(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.viewTrend(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.viewTrend(range, query.getSiteCode(), isHistorical(range));
     }
 
     /**
@@ -101,8 +100,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<VisitorTrendVO> visitorTrend(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.visitorTrend(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.visitorTrend(range, query.getSiteCode(), isHistorical(range));
     }
 
     /**
@@ -115,8 +113,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ProvinceMetricVO> provinces(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.provinces(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.provinces(range, query.getSiteCode(), isHistorical(range));
     }
 
     /**
@@ -129,8 +126,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ArticleViewMetricVO> articles(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.articles(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getLimit(), isHistorical(range));
+        return adminStatisticsCache.articles(range, query.getLimit(), isHistorical(range));
     }
 
     /**
@@ -143,8 +139,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<RefererMetricVO> referers(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.referers(range.begin(), range.end(), range.lower(), range.upper(),
-                query.getSiteCode(), query.getLimit(), isHistorical(range));
+        return adminStatisticsCache.referers(range, query.getSiteCode(), query.getLimit(), isHistorical(range));
     }
 
     /**
@@ -178,7 +173,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
      */
     private Range range(StatisticsQueryDTO query) {
         try {
-            // 1. 起止日期必须成对提供，省略时只统计 UTC 当天。
+            // 起止日期必须成对提供，省略时只统计 UTC 当天。
             if ((query.getBegin() == null) != (query.getEnd() == null)) {
                 throw new IllegalArgumentException();
             }
@@ -190,9 +185,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
                 throw new IllegalArgumentException();
             }
 
-            // 2. 明细查询不包含结束时刻，最后一天取次日零点，最大日期不设上界。
-            LocalDateTime upper = end.equals(LocalDate.of(9999, 12, 31)) ? null : end.plusDays(1).atStartOfDay();
-            return new Range(begin, end, begin.atStartOfDay(), upper);
+            return new Range(begin, end);
         } catch (IllegalArgumentException | DateTimeException error) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
                     TrafficMessages.INVALID_STATISTICS_DATE_RANGE);
@@ -219,9 +212,4 @@ public class StatisticsServiceImpl implements IStatisticsService {
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
-
-    /**
-     * 保存报表起止日期和明细查询的时间范围，日期包含首尾两天。
-     */
-    private record Range(LocalDate begin, LocalDate end, LocalDateTime lower, LocalDateTime upper) { }
 }

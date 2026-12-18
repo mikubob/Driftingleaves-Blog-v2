@@ -20,7 +20,6 @@ import com.xuan.vo.ConfigVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -103,11 +102,8 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:config", permission = "blog:config:update")
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.CONFIGS, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'"),
-            @CacheEvict(cacheNames = CacheNames.RSS, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'"),
-            @CacheEvict(cacheNames = CacheNames.SITEMAP, allEntries = true, condition = "#key == '" + SiteConfigKeys.SITE + "'")
-    })
+    @CacheEvict(cacheNames = {CacheNames.CONFIGS, CacheNames.RSS, CacheNames.SITEMAP},
+            allEntries = true, condition = "#p0 == '" + SiteConfigKeys.SITE + "'")
     public ConfigProfileVO update(String key, ConfigWriteDTO request, String revision) {
         // 1. 锁住操作者，检查更新权限和配置键。
         adminGuard.lockActorAndRequireScope("blog:config:update");

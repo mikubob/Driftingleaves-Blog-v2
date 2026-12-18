@@ -793,11 +793,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         value.setAuthor(author(row));
         value.setArticleTitle(row.getArticleTitle());
         value.setHasChildren(row.getHasChildren());
-        value.setReplyTarget(row.getParentId() == null ? null
-                : DiscussionReplyTargetVO.builder()
-                        .nickname(row.getReplyToNickname())
-                        .content(row.getReplyToContent())
-                        .build());
+        value.setReplyTarget(replyTarget(row));
         value.setArticleAuthor(row.isArticleAuthor());
         value.setSiteAuthor(row.isSiteAuthor());
         value.setSiteAdmin(row.isSiteAdmin());
@@ -824,12 +820,19 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                 .siteAuthor(row.isSiteAuthor())
                 .siteAdmin(row.isSiteAdmin())
                 .build();
-        value.setReplyTarget(row.getParentId() == null ? null
-                : DiscussionReplyTargetVO.builder()
-                        .nickname(row.getReplyToNickname())
-                        .content(row.getReplyToContent())
-                        .build());
+        value.setReplyTarget(replyTarget(row));
         return value;
+    }
+
+    /** 根评论没有回复目标，子评论仅展示被回复者昵称和内容。 */
+    private DiscussionReplyTargetVO replyTarget(CommentRow row) {
+        if (row.getParentId() == null) {
+            return null;
+        }
+        return DiscussionReplyTargetVO.builder()
+                .nickname(row.getReplyToNickname())
+                .content(row.getReplyToContent())
+                .build();
     }
 
     /**

@@ -167,14 +167,14 @@ public class SessionManager {
         if (!belongsToUser(token, userId)
                 || (!isWebToken(token, BLOG_TIMEOUT_SECONDS) && !isWebToken(token, ADMIN_TIMEOUT_SECONDS)
                 && mobileIssuedAt(token) == null)) {
-            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+            throw loginRequired();
         }
     }
 
     /** 检查本次请求使用有效的手机后台认证。 */
     public void requireMobileAuthentication() {
         if (mobileIssuedAt(currentToken()) == null) {
-            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+            throw loginRequired();
         }
     }
 
@@ -229,7 +229,7 @@ public class SessionManager {
         boolean webToken = isWebToken(token, BLOG_TIMEOUT_SECONDS) || isWebToken(token, ADMIN_TIMEOUT_SECONDS);
         if (loginId == null || !Objects.equals(loginId.toString(), Long.toString(userId)) || session == null
                 || (!webToken && mobileIssuedAt(token) == null)) {
-            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+            throw loginRequired();
         }
 
         // 2. 再看这枚 Token 是否在五分钟内认证过，需要时还要确认它来自 OAuth 登录。
@@ -252,15 +252,9 @@ public class SessionManager {
      * @return 与摘要匹配的有效令牌
      */
     public String originalToken(long userId, String tokenHash) {
-        // 1. 只查这个用户现有的会话，不能从 Cookie 或客户端 userId 恢复身份。
-        for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
-            if (TokenUtils.digest(token).equals(tokenHash)) {
-                // 2. 找到摘要后仍要重查归属和最近认证，摘要相同不代表会话还有效。
-                requireRecent(token, userId, false);
-                return token;
-            }
-        }
-        throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+        String token = findOriginalToken(userId, tokenHash);
+        requireRecent(token, userId, false);
+        return token;
     }
 
     /**
@@ -272,15 +266,23 @@ public class SessionManager {
      */
     public void requireOriginalActive(long userId, String tokenHash, long expiresAt) {
         if (clock.millis() >= expiresAt) {
-            throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+            throw loginRequired();
         }
+        requireActive(findOriginalToken(userId, tokenHash), userId);
+    }
+
+    /** 仅在该用户的会话内匹配摘要，调用方仍须按场景检查有效性或最近认证。 */
+    private String findOriginalToken(long userId, String tokenHash) {
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             if (TokenUtils.digest(token).equals(tokenHash)) {
-                requireActive(token, userId);
-                return;
+                return token;
             }
         }
-        throw new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+        throw loginRequired();
+    }
+
+    private BusinessException loginRequired() {
+        return new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
     }
 
     /**

@@ -29,7 +29,7 @@ public final class DiscussionConfigPolicy {
         // 1. 先检查记录是否存在、是否公开以及大小，避免解析无效配置。
         if (config == null || config.getIsPublic() != SiteConfigKeys.PRIVATE || config.getConfigValue() == null
                 || config.getConfigValue().getBytes(StandardCharsets.UTF_8).length > SiteConfigKeys.MAX_JSON_BYTES) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
+            throw unavailable(unavailableMessage);
         }
         // 2. 只接受启用和审核两项开关，失败时不回显配置原文。
         try {
@@ -37,11 +37,15 @@ public final class DiscussionConfigPolicy {
             if (node == null || !node.isObject() || node.size() != 2
                     || !node.path(SiteConfigKeys.ENABLED).isBoolean()
                     || !node.path(SiteConfigKeys.REVIEW_REQUIRED).isBoolean()) {
-                throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
+                throw unavailable(unavailableMessage);
             }
             return node;
         } catch (JacksonException exception) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, unavailableMessage);
+            throw unavailable(unavailableMessage);
         }
+    }
+
+    private static BusinessException unavailable(String message) {
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, message);
     }
 }

@@ -59,16 +59,10 @@ public class NotFoundRateLimiter {
         try {
             remaining = stringRedisTemplate.execute(CHECK, List.of(prefix + ":404", prefix + ":blocked"), operation);
         } catch (DataAccessException exception) {
-            throw new BusinessException(
-                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    ErrorCode.SERVICE_UNAVAILABLE,
-                    TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
+            throw unavailable();
         }
         if (remaining == null) {
-            throw new BusinessException(
-                    HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    ErrorCode.SERVICE_UNAVAILABLE,
-                    TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
+            throw unavailable();
         }
         if (remaining > 0) {
             throw new BusinessException(
@@ -77,5 +71,12 @@ public class NotFoundRateLimiter {
                     TrafficMessages.ACCESS_TEMPORARILY_BLOCKED,
                     Math.toIntExact(remaining));
         }
+    }
+
+    private BusinessException unavailable() {
+        return new BusinessException(
+                HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                ErrorCode.SERVICE_UNAVAILABLE,
+                TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
     }
 }

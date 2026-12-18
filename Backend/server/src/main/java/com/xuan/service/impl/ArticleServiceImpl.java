@@ -194,10 +194,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Caching(cacheable = {
             @Cacheable(cacheNames = CacheNames.ARTICLES,
                     key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
-                    condition = "#query.keyword == null && #query.page <= 10 && #query.pageSize <= 20"),
+                    condition = "#p0.keyword == null && #p0.page <= 10 && #p0.pageSize <= 20"),
             @Cacheable(cacheNames = CacheNames.SEARCH,
                     key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
-                    condition = "#query.keyword != null && #query.page <= 3 && #query.pageSize <= 20")
+                    condition = "#p0.keyword != null && #p0.page <= 3 && #p0.pageSize <= 20")
     })
     public PageResult<ArticlePublicVO> cachedPublicArticles(ArticleQueryDTO query) {
         PageResult<ArticlePublicVO> page = loadPublicArticles(query);
@@ -348,7 +348,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Cacheable(cacheNames = CacheNames.ARTICLE_DETAIL,
-            key = "T(com.xuan.utils.TokenUtils).digest(#row.slug + ':' + #row.articleId + ':' + #markdown + ':' + #row.coverUrl)")
+            key = "@publicCacheKeyGenerator.articleDetail(#p0, #p1)")
     public ArticlePublicDetailVO cachedPublicDetail(ArticleRow row, String markdown) {
         LocalDateTime at = now();
         ArticleContent parsed = MarkdownUtils.article(markdown);

@@ -34,6 +34,10 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
+    /** 握手通过后供加入时核对票据的来源和站点。 */
+    public static final String ORIGIN_ATTRIBUTE = "onlineOrigin";
+    public static final String SITE_ATTRIBUTE = "onlineSite";
+
     private final AuthProperties authProperties;
     private final PublicSiteProperties publicSiteProperties;
     private final RedisRateLimiter redisRateLimiter;
@@ -66,8 +70,8 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
             }
             String ip = IpUtils.clientIp(servlet, authProperties.getTrustedProxies());
             redisRateLimiter.hit(List.of(authProperties.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
-            attributes.put("onlineOrigin", origin);
-            attributes.put("onlineSite", site);
+            attributes.put(ORIGIN_ATTRIBUTE, origin);
+            attributes.put(SITE_ATTRIBUTE, site);
             return true;
         } catch (BusinessException error) {
             reject(response, error);
