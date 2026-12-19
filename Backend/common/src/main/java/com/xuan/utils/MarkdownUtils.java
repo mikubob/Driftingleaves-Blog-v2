@@ -78,8 +78,10 @@ public final class MarkdownUtils {
             return "";
         }
         // 检查相对地址需要一个 base，最后仍返回原相对地址，不把这个占位地址带出去。
+        // 1. 按允许的标签和属性清理正文
         String clean = Jsoup.clean(html, "https://markdown.invalid/", ALLOWED);
         Document document = Jsoup.parseBodyFragment(clean);
+        // 2. 为标题生成不重复的锚点
         Set<String> used = new HashSet<>();
         for (Element heading : document.select("h1, h2, h3, h4, h5, h6")) {
             String base = PUNCTUATION.matcher(heading.text().strip().toLowerCase(Locale.ROOT)).replaceAll("");

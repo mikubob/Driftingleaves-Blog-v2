@@ -462,11 +462,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     public void sendEmailCode(EmailCodeDTO request) {
+        // 1. 注册验证码按注册用途发送
         if (request.getPurpose() == EmailCodeDTO.Purpose.REGISTER) {
             emailCodeStore.send(request.getEmail(), EmailCodeStore.REGISTER);
             return;
         }
 
+        // 2. 其他用途先确认邮箱已注册
         boolean registered = userMapper.exists(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getEmail, request.getEmail()));
         if (!registered) {
             throw unregisteredEmail();
@@ -891,16 +893,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @param next 已核验的目标角色 ID
      */
     private void replaceRoles(SysUser user, List<Long> previous, List<Long> next) {
+        // 1. 用新角色集合替换原授权
         long userId = user.getUserId();
         userMapper.deleteRoles(userId);
         if (!next.isEmpty()) {
             userMapper.insertRoles(userId, next);
         }
+        // 2. 移除管理员角色时确保仍有可用管理员
         if (user.getStatus() == StatusConstant.ENABLED
                 && previous.contains(AuthConstant.ROLE_ADMIN_ID)
                 && !next.contains(AuthConstant.ROLE_ADMIN_ID)) {
             requireRemainingAdmin();
         }
+        // 3. 撤销会话并安排提交后清除授权缓存
         sessionManager.revokeAll(userId);
         userAuthCache.evictAfterCommit(userId);
     }
@@ -951,12 +956,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @return 已锁定的操作者和目标用户，缺失的用户对应 null
      */
     private Map<Long, SysUser> lockUsers(List<Long> targetIds, String permission) {
+        // 1. 按编号顺序锁定操作人和目标用户
         Set<Long> ids = new TreeSet<>(targetIds);
         ids.add(sessionManager.currentUserId());
         Map<Long, SysUser> locked = new HashMap<>();
         for (long id : ids) {
             locked.put(id, userMapper.lockById(id));
         }
+        // 2. 锁定后复核操作权限
         adminGuard.getObject().requireScope(permission);
         return locked;
     }
@@ -1051,6 +1058,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @param code 换绑邮箱验证码
      */
     private void updateVerifiedEmail(SysUser user, String email, String code) {
+        // 1. 禁止直接清空已绑定的邮箱
         String currentEmail = user.getEmail();
         if (email == null) {
             if (currentEmail != null) {
@@ -1058,10 +1066,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             }
             return;
         }
+        // 2. 比较规范化后的地址，跳过未变更项
         String newEmail = email.toLowerCase(Locale.ROOT);
         if (currentEmail != null && currentEmail.toLowerCase(Locale.ROOT).equals(newEmail)) {
             return;
         }
+        // 3. 验证新邮箱的验证码后再更新
         if (code == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.EMAIL_CODE_INVALID, AuthMessages.NEW_EMAIL_CODE_REQUIRED);
         }
@@ -1142,11 +1152,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @return 带冲突字段的业务错误，由原事务回滚本次操作
      */
     private BusinessException identityConflict(SysUser user, DuplicateKeyException exception) {
+        // 1. 重新查询冲突字段
         List<String> fields = userMapper.findIdentityConflicts(user);
         if (fields.isEmpty()) {
             throw exception;
         }
 
+        // 2. 按字段生成错误提示
         List<Result.FieldError> errors = new ArrayList<>();
         if (fields.contains("username")) {
             errors.add(new Result.FieldError("username", AuthMessages.USERNAME_ALREADY_USED));
@@ -1154,6 +1166,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         if (fields.contains("email")) {
             errors.add(new Result.FieldError("email", AuthMessages.EMAIL_ALREADY_USED));
         }
+        // 3. 同时冲突时合并提示
         String message = errors.getFirst().message();
         if (errors.size() == 2) {
             message = AuthMessages.USERNAME_AND_EMAIL_ALREADY_USED;

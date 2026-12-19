@@ -72,12 +72,14 @@ public class RedisRateLimiter {
      * 处理限流结果，超限或 Redis 出错时抛出业务错误。
      */
     private void reject(Long retryAfter) {
+        // 1. 脚本没有返回值时按服务不可用处理
         if (retryAfter == null) {
             throw new BusinessException(
                     HttpServletResponse.SC_SERVICE_UNAVAILABLE,
                     ErrorCode.SERVICE_UNAVAILABLE,
                     TrafficMessages.REQUEST_PROTECTION_UNAVAILABLE);
         }
+        // 2. 等待时间为正时提示稍后重试
         if (retryAfter > 0) {
             throw new BusinessException(
                     HttpConstants.STATUS_TOO_MANY_REQUESTS,

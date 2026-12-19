@@ -96,6 +96,7 @@ public class AuthRateLimiter {
      * @param actor 当前用户 ID
      */
     public void analytics(String ip, String fingerprint, Long actor) {
+        // 1. 同时按地址和浏览器指纹限流
         String prefix = authProperties.getRedisPrefix() + "rate:analytics:";
         List<String> keys = new ArrayList<>();
         List<Integer> limits = new ArrayList<>();
@@ -103,6 +104,7 @@ public class AuthRateLimiter {
         limits.add(60);
         keys.add(prefix + "fingerprint:" + TokenUtils.digest(fingerprint));
         limits.add(30);
+        // 2. 登录用户额外计入账号额度
         if (actor != null) {
             keys.add(prefix + "user:" + TokenUtils.digest(actor.toString()));
             limits.add(60);

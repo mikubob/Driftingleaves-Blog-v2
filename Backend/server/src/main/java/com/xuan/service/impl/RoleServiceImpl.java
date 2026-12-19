@@ -380,9 +380,11 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         if (CollUtil.isEmpty(selected)) {
             return List.of();
         }
+        // 1. 建立完整菜单索引
         Map<Long, SysMenu> nodes = new HashMap<>();
         roleMapper.allMenus().forEach(node -> nodes.put(node.getMenuId(), node));
         Set<Long> result = new TreeSet<>();
+        // 2. 为每个选中项补齐祖先节点
         for (long id : selected) {
             addMenuChain(id, nodes, permissions, result);
         }
@@ -401,10 +403,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         Set<Long> chain = new HashSet<>();
         SysMenu node = nodes.get(menuId);
         while (true) {
+            // 1. 检查菜单状态、类型和循环引用
             if (node == null || node.getStatus() != StatusConstant.ENABLED || !chain.add(node.getMenuId())
                     || (!AuthConstant.MENU_DIRECTORY.equals(node.getMenuType()) && !permissions.contains(node.getPermissionId()))) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_PERMISSIONS);
             }
+            // 2. 收集当前菜单，按钮不能作为根节点
             result.add(node.getMenuId());
             if (node.getParentId() == null) {
                 if (AuthConstant.MENU_BUTTON.equals(node.getMenuType())) {
@@ -412,6 +416,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
                 }
                 return;
             }
+            // 3. 核对父菜单类型后继续向上追溯
             SysMenu parent = nodes.get(node.getParentId());
             String parentType = AuthConstant.MENU_BUTTON.equals(node.getMenuType()) ? AuthConstant.MENU_PAGE : AuthConstant.MENU_DIRECTORY;
             if (parent == null || !parentType.equals(parent.getMenuType())) {

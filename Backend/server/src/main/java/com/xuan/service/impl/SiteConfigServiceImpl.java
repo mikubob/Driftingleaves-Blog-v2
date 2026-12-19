@@ -59,7 +59,7 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.CONFIGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.CONFIGS, key = "'all'", unless = "#result == null")
     public List<ConfigVO> publicConfigs() {
         return siteConfigMapper.configs(true).stream().map(this::view).toList();
     }
@@ -210,10 +210,12 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      * @return 校验后的日期文本，未设置时返回 null
      */
     private String startDate(Object value) {
+        // 1. 处理空值并校验日期文本
         if (value == null) {
             return null;
         }
         String date = text(SiteMessages.SITE_START_DATE, value, 10, 10);
+        // 2. 解析日期并检查允许范围
         try {
             if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(date).getYear() < 1) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
@@ -236,10 +238,12 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      * @return 去除首尾空白的文本
      */
     private String text(String name, Object value, int min, int max) {
+        // 1. 先确认配置值是字符串
         if (!(value instanceof String text)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
                     SiteMessages.REQUIRED_TEXT.formatted(name));
         }
+        // 2. 去除首尾空白后按字符码点计数
         String clean = text.strip();
         int length = clean.codePointCount(0, clean.length());
         if (length < min || length > max) {

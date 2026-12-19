@@ -56,7 +56,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.STATISTICS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.STATISTICS, key = "'stats'", unless = "#result == null")
     public PublicStatisticsVO publicStatistics() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
         LocalDateTime lower = today.atStartOfDay();
@@ -87,7 +87,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ViewTrendVO> viewTrend(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.viewTrend(range, query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.viewTrend(range, query.getSiteCode());
     }
 
     /**
@@ -100,7 +100,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<VisitorTrendVO> visitorTrend(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.visitorTrend(range, query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.visitorTrend(range, query.getSiteCode());
     }
 
     /**
@@ -113,7 +113,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ProvinceMetricVO> provinces(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.provinces(range, query.getSiteCode(), isHistorical(range));
+        return adminStatisticsCache.provinces(range, query.getSiteCode());
     }
 
     /**
@@ -126,7 +126,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<ArticleViewMetricVO> articles(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.articles(range, query.getLimit(), isHistorical(range));
+        return adminStatisticsCache.articles(range, query.getLimit());
     }
 
     /**
@@ -139,15 +139,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     public List<RefererMetricVO> referers(StatisticsQueryDTO query) {
         Range range = reportRange(query);
 
-        return adminStatisticsCache.referers(range, query.getSiteCode(), query.getLimit(), isHistorical(range));
-    }
-
-    /**
-     * 判断统计结束日期是否早于今日 UTC，用于区分历史长缓存与实时短缓存。
-     */
-    private boolean isHistorical(Range range) {
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        return range.end().isBefore(today);
+        return adminStatisticsCache.referers(range, query.getSiteCode(), query.getLimit());
     }
 
     /**
@@ -173,7 +165,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
      */
     private Range range(StatisticsQueryDTO query) {
         try {
-            // 起止日期必须成对提供，省略时只统计 UTC 当天。
+            // 1. 起止日期成对提供，默认统计 UTC 当天。
             if ((query.getBegin() == null) != (query.getEnd() == null)) {
                 throw new IllegalArgumentException();
             }
@@ -181,6 +173,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
                     ? LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)
                     : date(query.getBegin());
             LocalDate end = query.getEnd() == null ? begin : date(query.getEnd());
+            // 2. 校验起止顺序和最大 10 年跨度
             if (end.isBefore(begin) || !end.isBefore(begin.plusYears(10))) {
                 throw new IllegalArgumentException();
             }

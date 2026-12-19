@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.annotation.PublicCacheRead;
 import com.xuan.client.IpLocationResolver;
 import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.AuthConstant;
@@ -118,7 +117,6 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @PublicCacheRead(CacheNames.COMMENTS)
     public PageResult<CommentPublicVO> publicComments(long article, CommentPublicQueryDTO query) {
         // 1. 先确认文章公开。登录读者能看到本人待审内容，必须绕过共享缓存。
         requirePublic(article);
@@ -147,7 +145,9 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * @return 匿名读者可见的评论页
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.COMMENTS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.COMMENTS,
+            key = "#p0 + ':' + #p1.page + ':' + #p1.pageSize + ':' + (#p1.parentId ?: '')",
+            unless = "#result == null")
     public PageResult<CommentPublicVO> cachedPublicComments(long article, CommentPublicQueryDTO query) {
         return readPublicComments(article, query, null);
     }
@@ -167,6 +167,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 分页查询文章下可见顶层根评论，仅按当前页根 ID 批量加载回复树统计可见回复数。
      */
     private PageResult<CommentPublicVO> readPublicRoots(long article, CommentPublicQueryDTO query, Long viewer) {
+        // 1. 先分页查询根评论
         IPage<CommentNode> rootPage = commentMapper.visibleRootPage(
                 new Page<>(query.getPage(), query.getPageSize()), article, viewer);
         List<CommentNode> roots = rootPage.getRecords();
@@ -175,10 +176,12 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                     Long.toString(rootPage.getTotal()), Long.toString(rootPage.getPages()), List.of());
         }
 
+        // 2. 批量加载本页根评论的后代
         List<Long> rootIds = roots.stream().map(CommentNode::getCommentId).toList();
         List<CommentNode> nodes = new ArrayList<>(roots);
         nodes.addAll(commentMapper.nodesByRoots(article, rootIds));
 
+        // 3. 计算可见回复数并组装当前页
         TreeMetrics metrics = analyzeTree(nodes, viewer);
         List<CommentPublicVO> records = publicRows(article, rootIds, false, metrics);
         return new PageResult<>(query.getPage(), query.getPageSize(),
@@ -248,6 +251,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 统计评论节点集合中的可见集合、可回复集合及自底向上累计的可见回复数。
      */
     private TreeMetrics analyzeTree(List<CommentNode> nodes, Long viewer) {
+        // 1. 确定可见、可回复的节点并建立父子索引
         Set<Long> visible = CommentVisibilityPolicy.visible(nodes, viewer);
         Set<Long> replyable = viewer == null ? visible : CommentVisibilityPolicy.visible(nodes);
         Map<Long, List<CommentNode>> children = new HashMap<>();
@@ -256,10 +260,12 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
                 children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node);
             }
         }
+        // 2. 按层展开，保证父节点排在子节点前
         List<CommentNode> ordered = new ArrayList<>(children.getOrDefault(null, List.of()));
         for (int index = 0; index < ordered.size(); index++) {
             ordered.addAll(children.getOrDefault(ordered.get(index).getCommentId(), List.of()));
         }
+        // 3. 逆序汇总各层回复数
         Map<Long, Long> replyCounts = new HashMap<>();
         for (int index = ordered.size() - 1; index >= 0; index--) {
             CommentNode node = ordered.get(index);
@@ -394,11 +400,13 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
 
     /** 文章下架后仍返回本人的历史评论，只有公开可见且已通过的评论才附带跳转页码。 */
     private void addOwnComments(long articleId, List<CommentRow> rows, long actor, Map<Long, CommentOwnVO> records) {
+        // 1. 收集本人评论所在的根节点
         boolean publicArticle = rows.getFirst().getArticleSlug() != null;
         Set<Long> rootIds = new HashSet<>();
         for (CommentRow row : rows) {
             rootIds.add(resolveRootId(row));
         }
+        // 2. 仅为公开文章计算评论可见性
         Map<Long, CommentNode> index = new HashMap<>();
         Set<Long> visible = Set.of();
         if (publicArticle) {
@@ -408,6 +416,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             }
             visible = CommentVisibilityPolicy.visible(nodes, actor);
         }
+        // 3. 复用根评论页码生成定位信息
         Map<Long, Integer> rootPages = new HashMap<>();
         for (CommentRow row : rows) {
             CommentOwnVO value = ownView(row, new CommentOwnVO());
@@ -598,6 +607,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         if (CollUtil.isEmpty(rows)) {
             return;
         }
+        // 1. 去重后批量查询用户徽章
         Set<Long> userIds = new HashSet<>();
         for (CommentRow row : rows) {
             userIds.add(row.getUserId());
@@ -606,6 +616,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         for (DiscussionBadge badge : authorizationMapper.discussionBadgesByUsers(userIds)) {
             badges.put(badge.getUserId(), badge);
         }
+        // 2. 按用户编号回填每条评论
         for (CommentRow row : rows) {
             DiscussionBadge badge = badges.get(row.getUserId());
             row.setSiteAuthor(badge != null && badge.isSiteAuthor());

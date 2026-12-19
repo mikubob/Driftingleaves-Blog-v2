@@ -65,7 +65,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.SOCIAL, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SOCIAL, key = "'all'", unless = "#result == null")
     public List<SocialPublicVO> publicItems() {
         List<HomeSocialLink> links = socialMapper.publicItems();
         return links.stream().map(row -> SocialPublicVO.builder()

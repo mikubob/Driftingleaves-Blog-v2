@@ -97,10 +97,12 @@ public class ArticleAttachmentPolicy {
      * 检查并整理文章附件地址，本站附件必须属于当前文章，外部地址保持原样。
      */
     private String canonical(String value, Long articleId, Set<Long> ids) {
+        // 1. 跳过无需处理的外部链接
         String path = fileUrlPolicy.attachmentPath(value);
         if (path == null) {
             return value;
         }
+        // 2. 核对文章归属后收集附件编号
         Matcher match = CONTEXT.matcher(path);
         if (!match.matches() || articleId == null || !articleId.equals(IdUtils.parse(match.group(1)))) {
             throw invalid();

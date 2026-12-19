@@ -137,10 +137,12 @@ public class AudioMetadataExtractor {
     /** 检查 MP3 开头的 ID3v2 标签声明长度，超过上限时不交给第三方库整块读入内存。 */
     private boolean isOversizedId3Tag(Path path) throws IOException {
         try (InputStream input = Files.newInputStream(path)) {
+            // 1. 先确认文件含有完整的标签头
             byte[] header = input.readNBytes(10);
             if (header.length < 10 || header[0] != 'I' || header[1] != 'D' || header[2] != '3') {
                 return false;
             }
+            // 2. 按每字节七位还原标签长度
             int size = ((header[6] & 0x7F) << 21)
                     | ((header[7] & 0x7F) << 14)
                     | ((header[8] & 0x7F) << 7)
@@ -160,6 +162,7 @@ public class AudioMetadataExtractor {
 
     /** 清理控制字符，过长的标签不截断。 */
     private String text(Tag tag, FieldKey key, BlogAudioMetadata row) {
+        // 1. 读取标签并处理解析异常
         String raw;
         try {
             raw = tag.getFirst(key);
@@ -168,6 +171,7 @@ public class AudioMetadataExtractor {
             row.setErrorCode("INVALID_TAG");
             return null;
         }
+        // 2. 清理文本并限制字段长度
         if (raw == null || raw.isEmpty()) {
             return null;
         }
@@ -182,6 +186,7 @@ public class AudioMetadataExtractor {
     /** 通用歌词键对应 USLT、LYRICS 和 ©lyr，另检查 Vorbis 的非同步歌词。 */
     private Attachment lyric(Tag tag, BlogAudioMetadata row) {
         try {
+            // 1. 优先读取标准歌词，缺失时尝试备用字段
             String value = tag.getFirst(FieldKey.LYRICS);
             if ((value == null || value.isBlank()) && tag.hasField("UNSYNCEDLYRICS")) {
                 value = tag.getFirst("UNSYNCEDLYRICS");
@@ -189,6 +194,7 @@ public class AudioMetadataExtractor {
             if (value == null || value.isEmpty()) {
                 return null;
             }
+            // 2. 检查字符数和编码后的字节数
             int limit = FileUtils.maxBytes("txt");
             if (value.length() > limit) {
                 throw policy.invalid();
@@ -197,6 +203,7 @@ public class AudioMetadataExtractor {
             if (bytes.length > limit) {
                 throw policy.invalid();
             }
+            // 3. 识别时间戳并按歌词格式校验
             String type = FileContentPolicy.LRC_TIMESTAMP.matcher(value).find() ? "lrc" : "txt";
             policy.validateLyrics(bytes, type);
             row.setLyricType(type);
@@ -209,6 +216,7 @@ public class AudioMetadataExtractor {
 
     /** 优先正面封面，候选图在解码前限长，损坏时继续找下一张。 */
     private Attachment cover(Tag tag, BlogAudioMetadata row) {
+        // 1. 读取内嵌封面列表
         List<Artwork> pictures;
         try {
             pictures = new ArrayList<>(tag.getArtworkList());
@@ -217,6 +225,7 @@ public class AudioMetadataExtractor {
             row.setErrorCode("INVALID_TAG");
             return null;
         }
+        // 2. 逐张尝试，跳过损坏或超限的封面
         for (Artwork picture : pictures) {
             try {
                 byte[] bytes = picture.getBinaryData();
@@ -229,6 +238,7 @@ public class AudioMetadataExtractor {
                     case 'R' -> "webp";
                     default -> throw policy.invalid();
                 };
+                // 3. 解码压缩后按输出格式复查大小
                 BufferedImage decoded = policy.validateImage(bytes, extension);
                 byte[] compressed = ImageCompressUtils.compress(bytes, decoded, extension, images);
                 if (images.isEnabled()) {

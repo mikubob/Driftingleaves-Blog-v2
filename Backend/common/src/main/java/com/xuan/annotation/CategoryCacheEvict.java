@@ -10,7 +10,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 分类变更后统一清理受影响的 10 个公开缓存域，由 Spring Cache 与 PublicCacheAspect 共同解析。
+ * 分类变更后统一清理受影响的 10 个公开缓存域。
  */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)

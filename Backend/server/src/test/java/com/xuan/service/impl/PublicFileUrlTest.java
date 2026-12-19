@@ -1,8 +1,7 @@
 package com.xuan.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import com.xuan.cache.PublicCacheContext;
-import com.xuan.cache.PublicCacheSerializer;
+import com.xuan.config.RedisCacheConfig;
 import com.xuan.config.WebJsonConfig;
 import com.xuan.controller.blog.ArticleController;
 import com.xuan.controller.blog.MusicController;
@@ -121,13 +120,8 @@ class PublicFileUrlTest {
         ArticleRow row = new ArticleRow();
         row.setArticleId(7L);
         ArticlePublicDetailVO cached = service.cachedPublicDetail(row, markdown);
-        PublicCacheSerializer serializer = new PublicCacheSerializer();
-        PublicCacheContext.open(ArticlePublicDetailVO.class, Set.of());
-        try {
-            cached = (ArticlePublicDetailVO) serializer.deserialize(serializer.serialize(cached));
-        } finally {
-            PublicCacheContext.close();
-        }
+        var serializer = new RedisCacheConfig().cacheSerializer();
+        cached = (ArticlePublicDetailVO) serializer.deserialize(serializer.serialize(cached));
         assertEquals(Set.of(ATTACHMENT), cached.getMarkdownLinks());
         ArticlePublicDetailVO detail = BeanUtil.copyProperties(cached, ArticlePublicDetailVO.class);
         detail.setMarkdownContent(markdown);

@@ -45,6 +45,7 @@ public class FileStore {
      * @param file 数据库中的文件资料，不能使用客户端传入的存储路径或 Bucket
      */
     public void requireAvailable(BlogFile file) {
+        // 1. 检查对象存储配置和对象可用性
         if (ContentConstant.STORAGE_OSS.equals(file.getStorageType())) {
             AliOssClient client = oss.getIfAvailable();
             if (client == null || !file.getBucket().equals(aliOssProperties.getBucket()) || !client.exists(
@@ -53,6 +54,7 @@ public class FileStore {
             }
             return;
         }
+        // 2. 本地文件须可读且大小与记录一致
         try {
             Path target = localTarget(file);
             if (!Files.isRegularFile(target) || !Files.isReadable(target)
@@ -152,6 +154,7 @@ public class FileStore {
 
     /** 先核对类型、大小和存储空间，再决定是否生成音频地址。 */
     private FileContent open(BlogFile file, String displayName, boolean allowAudioRedirect) {
+        // 1. 按扩展名核对文件大小限制
         String key = file.getObjectKey();
         String extension = key == null ? "" : key.substring(key.lastIndexOf('.') + 1);
         int limit = FileUtils.maxBytes(extension);
@@ -161,6 +164,7 @@ public class FileStore {
             throw unavailable();
         }
         long sizeBytes = file.getSizeBytes().longValueExact();
+        // 2. 为远端对象准备读取方式和可选跳转地址
         if (ContentConstant.STORAGE_OSS.equals(file.getStorageType())) {
             AliOssClient client = ossClient(file);
             String redirectUrl = null;
@@ -176,6 +180,7 @@ public class FileStore {
                     .openRange((start, end) -> openOss(() -> client.openRange(key, start, end)))
                     .build();
         }
+        // 3. 核对本地文件后再提供读取路径
         try {
             Path target = localTarget(file);
             if (!Files.isRegularFile(target) || !Files.isReadable(target)
@@ -217,6 +222,7 @@ public class FileStore {
      * @param stored 未提交的存储对象，可为空
      */
     public void cleanup(Path temporary, BlogFile stored) {
+        // 1. 补偿删除已经写入的对象
         try {
             if (stored != null && stored.getObjectKey() != null) {
                 delete(stored);
@@ -224,6 +230,7 @@ public class FileStore {
         } catch (RuntimeException exception) {
             log.warn("上传补偿删除失败，文件id={}", stored == null ? null : stored.getFileId());
         }
+        // 2. 补偿失败也要继续清理临时文件
         try {
             if (temporary != null) {
                 Files.deleteIfExists(temporary);
@@ -263,11 +270,13 @@ public class FileStore {
      * 获取本地文件路径，文件存在时检查真实路径，不存在时检查父目录，防止访问根目录之外。
      */
     private Path localTarget(BlogFile file) throws IOException {
+        // 1. 检查存储类型和对象键
         if (!ContentConstant.STORAGE_LOCAL.equals(file.getStorageType()) || !"".equals(file.getBucket())
                 || file.getObjectKey() == null
                 || !FileUtils.validObjectKey(file.getObjectKey())) {
             throw unavailable();
         }
+        // 2. 解析目标路径并检查现有上级目录
         Path root = fileProperties.getLocalRoot().toRealPath();
         Path target = root.resolve(file.getObjectKey()).normalize();
         Path parent = target.getParent();

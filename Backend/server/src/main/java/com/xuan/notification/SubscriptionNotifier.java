@@ -114,15 +114,17 @@ public class SubscriptionNotifier {
      * 事务提交后发送邮件，发送失败只记录固定错误，不回滚已保存的内容。
      */
     private void afterCommit(Runnable task) {
-        // shortcut: 通知只在进程内排队，需要跨宕机可靠投递时再引入持久化任务。
+        // 通知在提交后进入内存队列，进程退出可能丢失。
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
              * 事务提交后，将邮件任务交给线程池。
              */
             @Override
             public void afterCommit() {
+                // 1. 提交异步任务并处理入队失败
                 try {
                     executor.submit(() -> {
+                        // 2. 在工作线程内单独处理投递失败
                         try {
                             task.run();
                         } catch (RuntimeException error) {
@@ -142,9 +144,11 @@ public class SubscriptionNotifier {
     private void article(long id) {
         long after = 0;
         while (true) {
+            // 1. 每批发送前确认文章仍公开
             if (articleMapper.publicById(id, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)) == null) {
                 return;
             }
+            // 2. 按订阅编号继续读取下一批
             List<BlogRssSubscription> batch = subscriptionMapper.recipients(after);
             if (batch.isEmpty()) {
                 return;
@@ -177,6 +181,7 @@ public class SubscriptionNotifier {
      * 限制文章和留言通知的总并发，单封失败不影响其他收件人，中断时恢复标记。
      */
     private void deliver(Runnable task) {
+        // 1. 等待可用的发送名额
         try {
             deliveries.acquire();
         } catch (InterruptedException error) {
@@ -184,6 +189,7 @@ public class SubscriptionNotifier {
             failed();
             return;
         }
+        // 2. 无论投递是否成功都归还名额
         try {
             task.run();
         } catch (RuntimeException error) {
@@ -197,6 +203,7 @@ public class SubscriptionNotifier {
      * 发送留言回复通知，只提醒直接被回复的人，使用已确认的订阅邮箱，不包含留言原文。
      */
     private void reply(long id) {
+        // 1. 核对回复和被回复的留言
         MessageRow reply = messageMapper.scoped(id, null);
         if (reply == null || reply.getStatus() != StatusConstant.REVIEW_APPROVED || reply.getParentId() == null) {
             return;
@@ -211,6 +218,7 @@ public class SubscriptionNotifier {
         if (!MessageVisibilityPolicy.visible(id, ancestors, parent.getUserId())) {
             return;
         }
+        // 2. 仅向当前仍订阅的用户投递
         deliverToCurrentSubscription(parent.getUserId(), null, "留言收到新回复", "你的留言收到新回复，请登录查看：",
                 "登录后查看留言回复", "查看回复 →", publicSiteProperties.base("blog") + "/messages");
     }
@@ -219,9 +227,11 @@ public class SubscriptionNotifier {
      * 沿回复及其父留言向上加载祖先节点，遇到缺失或循环时停止，供可见性策略校验。
      */
     private Map<Long, MessageNode> loadAncestorChain(MessageRow reply, MessageRow parent) {
+        // 1. 从回复和父留言开始建立索引
         Map<Long, MessageNode> chain = new HashMap<>();
         chain.put(reply.getMessageId(), toNode(reply));
         chain.put(parent.getMessageId(), toNode(parent));
+        // 2. 沿父链补齐节点并防止循环
         Long nextId = parent.getParentId();
         while (nextId != null && !chain.containsKey(nextId)) {
             MessageRow ancestor = messageMapper.scoped(nextId, null);
@@ -253,12 +263,14 @@ public class SubscriptionNotifier {
      */
     private void deliverToCurrentSubscription(long userId, BlogRssSubscription candidate, String subject,
             String description, String detail, String buttonText, String url) {
+        // 1. 锁定用户并查询当前有效订阅
         BlogRssSubscription current = deliveryTransaction.execute(status -> {
             userMapper.lockById(userId);
             BlogRssSubscription row = subscriptionMapper.confirmed(userId);
             if (row == null) {
                 return null;
             }
+            // 2. 排除排队期间变更的订阅
             if (candidate != null && (!row.getSubscriptionId().equals(candidate.getSubscriptionId())
                     || !Objects.equals(row.getEmail(), candidate.getEmail())
                     || !Objects.equals(row.getSubscribeTime(), candidate.getSubscribeTime()))) {
@@ -277,10 +289,12 @@ public class SubscriptionNotifier {
      */
     private void send(BlogRssSubscription row, String subject, String description, String detail, String buttonText,
             String url) {
+        // 1. 获取当前订阅轮次
         String round = subscriptionTicketStore.deliveryRound(row.getSubscriptionId());
         if (round == null) {
             throw new IllegalStateException("订阅邮件轮次缺失");
         }
+        // 2. 生成本轮订阅专用的退订票据
         String ticket = subscriptionTicketStore.unsubscribeTicket(jsonMapper.writeValueAsString(
                 SubscriptionUnsubscribe.builder()
                         .subscriptionId(row.getSubscriptionId())
@@ -289,6 +303,7 @@ public class SubscriptionNotifier {
                         .subscribeTime(row.getSubscribeTime())
                         .round(round)
                         .build()));
+        // 3. 将退订链接随通知一起发送
         String unsubscribeUrl = mailProperties.getUnsubscribeUrl() + "#unsubscribeTicket=" + ticket;
         mailClient.send(row.getEmail(), subject, description + "\n" + detail + "\n" + url + "\n退订：" + unsubscribeUrl,
                 EmailTemplateUtils.notification(subject + "通知", description, detail, buttonText, url, unsubscribeUrl));

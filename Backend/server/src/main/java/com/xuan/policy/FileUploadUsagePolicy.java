@@ -19,6 +19,7 @@ public final class FileUploadUsagePolicy {
      * @return 校验后的上传用途
      */
     public static String resolve(String usage, String mimeType) {
+        // 1. 按媒体类型确定默认用途
         String defaultUsage;
         if (mimeType.startsWith("image/")) {
             defaultUsage = "IMAGE";
@@ -29,6 +30,7 @@ public final class FileUploadUsagePolicy {
         } else {
             defaultUsage = "ATTACHMENT";
         }
+        // 2. 显式指定用途时校验与文件类型的匹配性
         if (usage == null) {
             return defaultUsage;
         }

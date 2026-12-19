@@ -51,11 +51,13 @@ public class IpLocationConfig {
      * 检查属地库文件头，避免 3.3.7 遇到错误格式时因空文件引用而报错。
      */
     private void verifyVersion(BufferedInputStream input, Version expected) throws IOException, XdbException {
+        // 1. 标记流位置并读取完整文件头
         input.mark(Searcher.HeaderInfoLength);
         byte[] bytes = input.readNBytes(Searcher.HeaderInfoLength);
         if (bytes.length != Searcher.HeaderInfoLength) {
             throw new XdbException("IP地域库头部不完整");
         }
+        // 2. 核对版本后复位，供定位库重新读取
         if (Version.fromHeader(new Header(bytes)).id != expected.id) {
             throw new XdbException("IP地域库与声明的协议版本不匹配");
         }

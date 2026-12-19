@@ -36,6 +36,7 @@ public class MusicAttachmentPolicy {
             return null;
         }
         try {
+            // 1. 站内音乐附件校验编号后只保留路径
             URI uri = URI.create(value);
             String path = uri.getRawPath();
             boolean local = uri.getHost() == null || fileUrlPolicy.siteOrigin(uri);
@@ -46,6 +47,7 @@ public class MusicAttachmentPolicy {
                 IdUtils.parse(match.group(1));
                 return path;
             }
+            // 2. 其他链接须符合外链规则且不指向附件
             if (fileUrlPolicy.attachmentPath(value) == null && UrlPolicy.valid(value)) {
                 return value;
             }

@@ -41,6 +41,7 @@ public final class MessageVisibilityPolicy {
      * @return 目标留言及其全部上级是否对读者可见
      */
     public static boolean visible(long id, Map<Long, MessageNode> nodes, Long viewer) {
+        // 1. 沿父链收集留言并检测循环
         List<MessageNode> path = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         MessageNode row = nodes.get(id);
@@ -60,6 +61,7 @@ public final class MessageVisibilityPolicy {
         if (CollUtil.isEmpty(path)) {
             return false;
         }
+        // 2. 从根留言开始逐层检查可见性
         Collections.reverse(path);
         Long recipient = null;
         for (MessageNode node : path) {

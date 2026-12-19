@@ -18,6 +18,7 @@ public final class UserAgentUtils {
         if (agent == null || agent.isBlank()) {
             return null;
         }
+        // 1. 优先识别带有通用浏览器标识的客户端
         if (agent.contains("MicroMessenger/")) {
             return "微信";
         }
@@ -33,6 +34,7 @@ public final class UserAgentUtils {
         if (agent.contains("QQBrowser/") || agent.contains("MQQBrowser/")) {
             return "QQ浏览器";
         }
+        // 2. 再匹配通用浏览器，最后识别旧版浏览器
         if (agent.contains("Chrome/") || agent.contains("CriOS/")) {
             return "Chrome";
         }
@@ -58,6 +60,7 @@ public final class UserAgentUtils {
         if (agent == null || agent.isBlank()) {
             return null;
         }
+        // 1. 优先识别具体平台，避免移动端被误判
         if (agent.contains("Windows NT")) {
             return "Windows";
         }
@@ -70,6 +73,7 @@ public final class UserAgentUtils {
         if (agent.contains("CrOS")) {
             return "Chrome OS";
         }
+        // 2. 最后匹配通用桌面系统标识
         if (agent.contains("Macintosh") || agent.contains("Mac OS X")) {
             return "macOS";
         }

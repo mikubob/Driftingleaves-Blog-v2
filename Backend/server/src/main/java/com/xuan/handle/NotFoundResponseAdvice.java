@@ -55,12 +55,14 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
     public Object beforeBodyWrite(Object body, MethodParameter returnType, MediaType contentType,
             Class<? extends HttpMessageConverter<?>> converterType, ServerHttpRequest request,
             ServerHttpResponse response) {
+        // 1. 仅处理符合条件的未找到响应
         if (!(body instanceof Result<?>) || !(request instanceof ServletServerHttpRequest servletRequest)
                 || !(response instanceof ServletServerHttpResponse servletResponse)
                 || servletResponse.getServletResponse().getStatus() != HttpStatus.NOT_FOUND.value()
                 || "OPTIONS".equals(servletRequest.getServletRequest().getMethod())) {
             return body;
         }
+        // 2. 执行限流检查并处理拒绝响应
         try {
             notFoundRateLimiter.record(IpUtils.clientIp(servletRequest.getServletRequest(), authProperties.getTrustedProxies()));
         } catch (BusinessException exception) {

@@ -364,10 +364,12 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @return 包含根的去重 ID 集合，即使目标不存在也保留根以继续标准 404 流程
      */
     private List<Long> descendants(long menuId, Map<Long, SysMenu> nodes) {
+        // 1. 建立父菜单到子菜单的索引
         Map<Long, List<Long>> children = new HashMap<>();
         for (SysMenu node : nodes.values()) {
             children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node.getMenuId());
         }
+        // 2. 逐层查找并去重后代菜单
         Set<Long> found = new TreeSet<>();
         ArrayDeque<Long> pending = new ArrayDeque<>();
         pending.add(menuId);
@@ -387,6 +389,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @throws BusinessException 类型形状、路径、组件、图标或权限引用无效时返回 400
      */
     private void validateFields(SysMenu menu) {
+        // 1. 按菜单类型检查路由和显示设置
         boolean button = AuthConstant.MENU_BUTTON.equals(menu.getMenuType());
         boolean directory = AuthConstant.MENU_DIRECTORY.equals(menu.getMenuType());
         if (button && (menu.getRouteName() != null || menu.getPath() != null || menu.getComponent() != null)) {
@@ -398,6 +401,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         if (!button && (menu.getRouteName() == null || menu.getPath() == null)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.MENU_ROUTE_REQUIRED);
         }
+        // 2. 核对组件、页面选项和图标
         if (!button && !COMPONENTS.contains(menu.getComponent() == null ? "" : menu.getComponent())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_PAGE_COMPONENT);
         }
@@ -407,6 +411,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         if (menu.getIcon() != null && !ICONS.contains(menu.getIcon())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_ICON);
         }
+        // 3. 区分目录与操作项的权限要求
         if (directory && menu.getPermissionId() != null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.DIRECTORY_PERMISSION_NOT_ALLOWED);
         }
@@ -425,12 +430,14 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @throws BusinessException 非法 URI 或路径返回 400；不将路由解释为 API 授权规则
      */
     private void validatePath(String path) {
+        // 1. 先解码，拒绝无效转义
         String decoded;
         try {
             decoded = URI.create(path).getPath();
         } catch (IllegalArgumentException exception) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_INTERNAL_ROUTE_PATH);
         }
+        // 2. 同时检查原路径和解码后的路径
         for (String value : Arrays.asList(path, decoded)) {
             if (value == null || !value.startsWith("/") || value.startsWith("//") || value.contains("..")
                     || value.contains("\\") || value.contains(":") || value.contains("?") || value.contains("#")
@@ -451,6 +458,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         Set<Long> seen = new HashSet<>();
         SysMenu node = menu;
         while (true) {
+            // 1. 拒绝循环引用和无父级的按钮
             if (!seen.add(node.getMenuId())) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.MENU_CYCLE);
             }
@@ -460,6 +468,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 }
                 return;
             }
+            // 2. 按当前节点类型核对父级
             SysMenu parent = nodes.get(node.getParentId());
             String parentType = AuthConstant.MENU_BUTTON.equals(node.getMenuType()) ? AuthConstant.MENU_PAGE : AuthConstant.MENU_DIRECTORY;
             if (parent == null || !parentType.equals(parent.getMenuType())) {

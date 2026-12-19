@@ -88,11 +88,13 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ResourceVersion<VisitorVO> detail(long id) {
+        // 1. 核对权限并查询访客记录
         adminGuard.requireAll("blog:visitor:query");
         VisitorVO row = visitorMapper.visitorDetail(id);
         if (row == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, TrafficMessages.VISITOR_NOT_FOUND);
         }
+        // 2. 按当前时间校正封禁状态并生成版本
         LocalDateTime at = now();
         normalizeRestriction(row, at);
         String revision = restrictionRevision(row.getIsBlocked(), row.getBlockedUntil(),
@@ -266,11 +268,13 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> 
      */
     private String restrictionRevision(Integer isBlocked, LocalDateTime blockedUntil, String blockedIp,
             String lastIp, LocalDateTime at) {
+        // 1. 按实际生效状态确定封禁字段
         boolean active = isRestrictionActive(isBlocked, blockedUntil, at);
         Integer effectiveBlocked = active ? 1 : 0;
         LocalDateTime effectiveUntil = active ? blockedUntil : null;
         String effectiveBlockedIp = active ? blockedIp : null;
         String targetIp = active ? blockedIp : lastIp;
+        // 2. 用规范化后的字段生成版本摘要
         String canonical = jsonMapper.writeValueAsString(Arrays.asList(
                 effectiveBlocked, effectiveUntil, effectiveBlockedIp, targetIp));
         return RevisionUtils.formatDigest(canonical);

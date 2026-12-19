@@ -90,7 +90,9 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.LINKS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.LINKS,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<LinkPublicVO> publicLinks(PageQueryDTO query) {
         Page<BlogFriendLink> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<BlogFriendLink> result = friendLinkMapper.publicLinkPage(pagination);
@@ -320,11 +322,13 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * @return 所选申请人记录，未指定或不存在时返回 null
      */
     private SysUser lockWriteAccounts(String operation, Long applicantId) {
+        // 1. 合并操作人和申请人编号
         Set<Long> ids = new TreeSet<>();
         ids.add(sessionManager.currentUserId());
         if (applicantId != null) {
             ids.add(applicantId);
         }
+        // 2. 按固定顺序锁定账号
         SysUser applicant = null;
         for (Long id : ids) {
             SysUser user = userMapper.lockById(id);
@@ -332,6 +336,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
                 applicant = user;
             }
         }
+        // 3. 锁定后复核操作范围
         adminGuard.requireScope("blog:link:" + operation);
         return applicant;
     }

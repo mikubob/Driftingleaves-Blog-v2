@@ -51,6 +51,7 @@ public class NotFoundRateLimiter {
      * 执行封禁检查脚本，不保存完整 IP，Redis 故障时拒绝请求。
      */
     private void execute(String ip, String operation) {
+        // 1. 检查客户端地址并执行限流脚本
         if (ip == null) {
             throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.IP_UNAVAILABLE);
         }
@@ -61,6 +62,7 @@ public class NotFoundRateLimiter {
         } catch (DataAccessException exception) {
             throw unavailable();
         }
+        // 2. 区分脚本无结果和限制尚未解除
         if (remaining == null) {
             throw unavailable();
         }
@@ -73,6 +75,7 @@ public class NotFoundRateLimiter {
         }
     }
 
+    /** 无法判断限流状态时拒绝请求。 */
     private BusinessException unavailable() {
         return new BusinessException(
                 HttpServletResponse.SC_SERVICE_UNAVAILABLE,

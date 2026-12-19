@@ -56,18 +56,21 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
             WebSocketHandler handler, Map<String, Object> attributes) throws Exception {
         try {
+            // 1. 核对升级请求并排除额外凭据
             HttpHeaders headers = request.getHeaders();
             if (request.getURI().getRawQuery() != null || !"websocket".equalsIgnoreCase(headers.getUpgrade())
                     || !headers.getConnection().stream().anyMatch("upgrade"::equalsIgnoreCase)
                     || headers.containsHeader("Authorization") || headers.containsHeader("Sec-WebSocket-Protocol")) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_WEBSOCKET_HANDSHAKE);
             }
+            // 2. 按握手路径核对站点来源
             HttpServletRequest servlet = ((ServletServerHttpRequest) request).getServletRequest();
             String site = servlet.getServletPath().split("/")[1];
             String origin = headers.getOrigin();
             if (!publicSiteProperties.origin(site).equals(origin)) {
                 throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, TrafficMessages.ONLINE_ORIGIN_FORBIDDEN);
             }
+            // 3. 按客户端地址限流并保存握手信息
             String ip = IpUtils.clientIp(servlet, authProperties.getTrustedProxies());
             redisRateLimiter.hit(List.of(authProperties.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
             attributes.put(ORIGIN_ATTRIBUTE, origin);

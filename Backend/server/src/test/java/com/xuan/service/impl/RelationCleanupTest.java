@@ -1,6 +1,7 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.UserAuthCache;
+import com.xuan.constant.CacheNames;
 import com.xuan.constant.ErrorCode;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.ArticleWriteDTO;
@@ -22,6 +23,7 @@ import com.xuan.session.SessionManager;
 import com.xuan.vo.TagProfileVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +37,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -49,6 +53,7 @@ class RelationCleanupTest {
     private static final List<String> USER_RELATIONS = List.of("sys_user_role", "sys_user_oauth", "blog_article_like",
             "blog_rss_subscription", "blog_friend_link_quota");
     private static final int TIMEOUT_SECONDS = 10;
+    private final ConcurrentMapCacheManager caches = new ConcurrentMapCacheManager();
 
     /** 批量删除时，先确认全部用户可删除，再清理关联并保留历史。 */
     @Test
@@ -168,11 +173,37 @@ class RelationCleanupTest {
         verify(sessions, never()).revokeAll(1L);
     }
 
-    /** 使用真实账号和授权查询，只替换外部会话及缓存。 */
+    /** 角色变更回滚时保留授权，提交后只清理发生变更的用户。 */
+    @Test
+    void evictsOnlyCommittedRoleChanges() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        UserServiceImpl service = userService(database, actor(1L));
+        long id = createUser(database.jdbc(), "relations-grant");
+        String revision = service.adminDetail(id).getRevision();
+        UserRolesDTO roles = new UserRolesDTO(List.of(3L));
+        var cache = caches.getCache(CacheNames.USER_AUTHZ);
+        cache.put(id, List.of());
+        cache.put(1L, List.of("admin"));
+
+        database.transaction().executeWithoutResult(status -> {
+            service.adminAssignRoles(id, roles, revision);
+            status.setRollbackOnly();
+        });
+        assertNotNull(cache.get(id));
+
+        database.transaction().executeWithoutResult(status -> {
+            service.adminAssignRoles(id, roles, revision);
+            assertNotNull(cache.get(id));
+        });
+        assertNull(cache.get(id));
+        assertNotNull(cache.get(1L));
+    }
+
+    /** 使用真实账号和授权查询，以内存缓存和模拟会话隔离外部依赖。 */
     private UserServiceImpl userService(RelationsMySqlTestDatabase database, SessionManager sessions) {
         UserMapper users = database.sessions().getMapper(UserMapper.class);
         AuthorizationMapper grants = database.sessions().getMapper(AuthorizationMapper.class);
-        UserAuthCache cache = mock(UserAuthCache.class);
+        UserAuthCache cache = new UserAuthCache(grants, caches, database.transaction().getTransactionManager());
         AuthorizationProvider authorization = new AuthorizationProvider(grants, cache);
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         OAuthBindingMapper bindings = database.sessions().getMapper(OAuthBindingMapper.class);

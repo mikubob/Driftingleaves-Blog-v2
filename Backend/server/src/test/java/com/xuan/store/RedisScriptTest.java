@@ -1,5 +1,9 @@
 package com.xuan.store;
 
+import com.xuan.cache.IpBlockCache.IpBlockState;
+import com.xuan.config.RedisCacheConfig;
+import com.xuan.constant.CacheNames;
+import com.xuan.properties.AuthProperties;
 import com.xuan.utils.RedisScripts;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,9 +44,7 @@ class RedisScriptTest {
             "ratelimit/not-found-check", "ratelimit/fixed-window-hit", "ratelimit/fixed-window-check",
             "ticket/captcha-consume", "ticket/email-code-consume", "ticket/online-consume",
             "ticket/oauth-consume", "ticket/subscription-issue", "ticket/subscription-consume",
-            "access-cache/read", "access-cache/put-if-version", "access-cache/invalidate",
-            "session/set-keep-ttl",
-            "public-cache/begin", "public-cache/read", "public-cache/put", "public-cache/protect", "public-cache/invalidate"
+            "session/set-keep-ttl"
     })
     void loadsScriptFromClasspath(String path) {
         assertFalse(RedisScripts.load("lua/" + path + ".lua", Long.class).getScriptAsString().isBlank());
@@ -191,35 +193,42 @@ class RedisScriptTest {
             assertEquals("new", redis.opsForValue().get(keys.getFirst()));
         }
 
+        /** 用同一隔离实例核对实际键、TTL 和同步失效。 */
         @Test
-        void rejectsWritesToStaleAccessCacheVersions() {
-            List<String> keys = List.of("access:version", "access:value");
-            assertEquals(List.of("0", ""), execute("access-cache/read", List.class, keys));
-            assertEquals(1L, execute("access-cache/put-if-version", Long.class, keys, "0", "allowed", "60000"));
-            assertEquals(List.of("0", "allowed"), execute("access-cache/read", List.class, keys));
-            assertEquals(1L, execute("access-cache/invalidate", Long.class, keys, "60000"));
-            assertEquals(0L, execute("access-cache/put-if-version", Long.class, keys, "0", "stale", "60000"));
-            assertEquals(List.of("1", ""), execute("access-cache/read", List.class, keys));
+        void usesSharedJsonAndEvictsImmediately() {
+            RedisCacheConfig config = new RedisCacheConfig();
+            AuthProperties auth = new AuthProperties();
+            var serializer = config.cacheSerializer();
+            var manager = config.cacheManager(connectionFactory, auth, serializer);
+            manager.afterPropertiesSet();
+            var template = config.redisTemplate(connectionFactory, serializer);
+            template.afterPropertiesSet();
+            var cache = manager.getCache(CacheNames.IP_BLOCK);
+            String key = auth.getRedisPrefix() + "cache:ipBlock:digest";
+            var state = new IpBlockState(true, 10000L);
+            cache.put("digest", state);
+            assertEquals(state, template.opsForValue().get(key));
+            long ttl = redis.getExpire(key, TimeUnit.MILLISECONDS);
+            assertTrue(ttl > 0 && ttl <= 60000);
+
+            cache.evict("digest");
+            assertFalse(redis.hasKey(key));
         }
 
+        /** 整域清理只删除当前域的键。 */
         @Test
-        void bypassesPublicCacheWhileWritersAreActive() {
-            List<String> keys = List.of("public:version", "public:writers");
-            List<String> writeKeys = List.of(keys.getFirst(), keys.getLast(), "public:value:initial:item");
-            assertEquals("initial", execute("public-cache/begin", String.class, keys, "initial", "1"));
-            assertEquals(1L, execute("public-cache/put", Long.class, writeKeys, "initial", "value", "60000", "1"));
-            assertEquals(List.of("initial", "value"),
-                    execute("public-cache/read", List.class, keys, "ignored", "public:value:", "item", "1"));
-            assertEquals(1L, execute("public-cache/protect", Long.class, keys, "writer-a", "1", "10000", "60000"));
-            assertEquals(1L, execute("public-cache/protect", Long.class, keys, "writer-b", "1", "10000", "60000"));
-            assertEquals("", execute("public-cache/begin", String.class, keys, "ignored", "1"));
-            assertEquals(0L, execute("public-cache/put", Long.class, writeKeys, "writer-b", "stale", "60000", "1"));
-            assertEquals(1L, execute("public-cache/invalidate", Long.class, keys, "next", "writer-a"));
-            assertEquals(List.of("", ""),
-                    execute("public-cache/read", List.class, keys, "ignored", "public:value:", "item", "1"));
-            assertEquals(1L, execute("public-cache/invalidate", Long.class, keys, "final", "writer-b"));
-            assertEquals(List.of("final", ""),
-                    execute("public-cache/read", List.class, keys, "ignored", "public:value:", "item", "1"));
+        void clearsOnlyOneDomain() {
+            RedisCacheConfig config = new RedisCacheConfig();
+            var manager = config.cacheManager(connectionFactory, new AuthProperties(), config.cacheSerializer());
+            manager.afterPropertiesSet();
+            var feed = manager.getCache(CacheNames.RSS);
+            var sitemap = manager.getCache(CacheNames.SITEMAP);
+            feed.put("rss", "<rss/>");
+            sitemap.put("page:1", "<urlset/>");
+            assertEquals("<rss/>", feed.get("rss", String.class));
+            feed.clear();
+            assertNull(feed.get("rss"));
+            assertEquals("<urlset/>", sitemap.get("page:1", String.class));
         }
 
         private <T> T execute(String path, Class<T> resultType, List<String> keys, String... args) {

@@ -48,10 +48,12 @@ public class IpLocationResolver implements AutoCloseable {
      * @return 省份与城市以一个空格连接，或国家、本地、未知
      */
     public String getIpLocation(String ip) {
+        // 1. 规范化地址并单独处理回环地址
         String normalized = IpUtils.normalize(ip);
         if (isLoopback(normalized)) {
             return "本地";
         }
+        // 2. 优先展示省市，缺失时回退到国家
         GeoInfo info = lookup(normalized);
         String area = (StrUtil.nullToEmpty(info.province()) + " " + StrUtil.nullToEmpty(info.city())).strip();
         if (StrUtil.isNotEmpty(area)) {
@@ -64,19 +66,22 @@ public class IpLocationResolver implements AutoCloseable {
      * 把整理好的 IP 交给官方查询器，它支持并发；这里只取国家、省、市。
      */
     private GeoInfo lookup(String ip) {
+        // 1. 跳过无效地址和回环地址
         if (ip == null || isLoopback(ip)) {
             return UNKNOWN;
         }
+        // 2. 查询地域库，空记录按未知处理
         try {
             String region = database.search(ip);
             if (StrUtil.nullToEmpty(region).isBlank()) {
                 return UNKNOWN;
             }
 
-            // 3.3.x 库依次是国家、省份、城市、ISP、国家代码，不能照搬 2.x 的字段位置。
+            // 按新版地域库的国家、省份、城市顺序取值。
             String[] parts = region.split("\\|", -1);
             return new GeoInfo(part(parts, 0), part(parts, 1), part(parts, 2));
         } catch (InterruptedException exception) {
+            // 恢复中断标记，让上层感知任务中断
             Thread.currentThread().interrupt();
             throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.IP_LOOKUP_INTERRUPTED);
         } catch (IOException | InetAddressException exception) {

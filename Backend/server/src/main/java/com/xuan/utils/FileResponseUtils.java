@@ -29,6 +29,7 @@ public final class FileResponseUtils {
     /** 写出内联文件，在设置成功响应头前打开存储流，便于统一处理存储错误。 */
     public static void inline(FileContent file, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
+        // 1. 解析字节区间，HEAD 请求忽略区间，越界时返回 416
         long size = file.getSizeBytes();
         boolean head = "HEAD".equals(request.getMethod());
         ByteRange range = head ? null : parseRange(request.getHeader(HttpHeaders.RANGE), size);
@@ -40,11 +41,13 @@ public final class FileResponseUtils {
             return;
         }
 
+        // 2. 优先按区间打开，否则跳过前置字节
         boolean nativeRange = range != null && file.getLocalPath() == null && file.getOpenRange() != null;
         try (InputStream input = nativeRange ? file.getOpenRange().apply(range.start(), range.end()) : open(file)) {
             if (range != null && !nativeRange) {
                 input.skipNBytes(range.start());
             }
+            // 3. 定位成功后再写入状态和响应头
             setHeaders(file, response);
             long length = size;
             if (range != null) {
@@ -53,6 +56,7 @@ public final class FileResponseUtils {
                 response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + range.start() + "-" + range.end() + "/" + size);
             }
             response.setContentLengthLong(length);
+            // 4. 仅发送约定长度的正文
             if (!head && length > 0) {
                 copy(input, response.getOutputStream(), length);
             }
@@ -61,6 +65,7 @@ public final class FileResponseUtils {
 
     /** 解析闭区间，格式错误或多区间时返回完整文件，起点等于文件长度表示没有可读字节。 */
     private static ByteRange parseRange(String header, long size) {
+        // 1. 只接受单个字节区间
         if (header == null) {
             return null;
         }
@@ -68,6 +73,7 @@ public final class FileResponseUtils {
         if (!matcher.matches()) {
             return null;
         }
+        // 2. 省略起点时从文件末尾倒推
         String first = matcher.group(1);
         String last = matcher.group(2);
         BigInteger total = BigInteger.valueOf(size);
@@ -79,6 +85,7 @@ public final class FileResponseUtils {
             return new ByteRange(size - suffix, size - 1);
         }
 
+        // 3. 排除倒置区间并按文件大小截断
         BigInteger start = new BigInteger(first);
         BigInteger end = last.isEmpty() ? total : new BigInteger(last);
         if (!last.isEmpty() && end.compareTo(start) < 0) {
@@ -110,6 +117,7 @@ public final class FileResponseUtils {
 
     /** 设置文件名、类型和缓存限制。 */
     private static void setHeaders(FileContent file, HttpServletResponse response) {
+        // 1. 为文本指定字符集，构造内联文件名
         MediaType type = MediaType.parseMediaType(file.getMimeType());
         if ("text".equalsIgnoreCase(type.getType())) {
             type = new MediaType(type, StandardCharsets.UTF_8);
@@ -118,6 +126,7 @@ public final class FileResponseUtils {
                 .filename(file.getName(), StandardCharsets.UTF_8)
                 .build()
                 .toString();
+        // 2. 声明区间支持并限制缓存和类型嗅探
         response.setContentType(type.toString());
         response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
         response.setHeader(HttpConstants.HEADER_CACHE_CONTROL, HttpConstants.CACHE_NO_STORE);

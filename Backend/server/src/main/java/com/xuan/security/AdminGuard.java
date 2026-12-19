@@ -82,8 +82,10 @@ public class AdminGuard {
      * @return 已锁定的目标
      */
     public <T> T lockResource(String permission, boolean requireAll, Supplier<T> lockAction, String notFoundMessage) {
+        // 1. 锁定操作人并检查权限
         userMapper.lockById(sessionManager.currentUserId());
         checkPermission(permission, requireAll);
+        // 2. 锁定资源后再次确认权限
         T resource = lockAction.get();
         checkPermission(permission, requireAll);
         if (resource == null) {

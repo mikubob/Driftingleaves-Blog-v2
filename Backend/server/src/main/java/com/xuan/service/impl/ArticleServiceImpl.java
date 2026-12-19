@@ -7,7 +7,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.ArticleCacheEvict;
 import com.xuan.annotation.OperationLog;
-import com.xuan.annotation.PublicCacheRead;
 import com.xuan.constant.ArticleMessages;
 import com.xuan.constant.AuthConstant;
 import com.xuan.constant.CacheNames;
@@ -100,6 +99,10 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> implements IArticleService {
 
+    private static final String ARTICLE_PAGE_KEY = "'page:' + #p0.page + ':' + #p0.pageSize"
+            + " + ':' + (#p0.categoryId ?: '') + ':' + (#p0.tagId ?: '') + ':' + (#p0.authorId ?: '')"
+            + " + ':' + (#p0.month ?: '') + ':' + (#p0.keyword ?: '')";
+
     private final ArticleMapper articleMapper;
     private final ICommentService commentService;
     private final ITagService tagService;
@@ -141,7 +144,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @PublicCacheRead({"articles", "search"})
     public PageResult<ArticlePublicVO> publicArticles(ArticleQueryDTO query) {
         // 1. 先尝试读取公开文章列表缓存，空页直接返回。
         PageResult<ArticlePublicVO> cached = self.getObject().cachedPublicArticles(query);
@@ -193,10 +195,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Override
     @Caching(cacheable = {
             @Cacheable(cacheNames = CacheNames.ARTICLES,
-                    key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
+                    key = ARTICLE_PAGE_KEY,
                     condition = "#p0.keyword == null && #p0.page <= 10 && #p0.pageSize <= 20"),
             @Cacheable(cacheNames = CacheNames.SEARCH,
-                    key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)",
+                    key = ARTICLE_PAGE_KEY,
                     condition = "#p0.keyword != null && #p0.page <= 3 && #p0.pageSize <= 20")
     })
     public PageResult<ArticlePublicVO> cachedPublicArticles(ArticleQueryDTO query) {
@@ -215,6 +217,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 含分类和标签的公开文章分页结果
      */
     private PageResult<ArticlePublicVO> loadPublicArticles(ArticleQueryDTO query) {
+        // 1. 将月份等公开筛选条件转换为查询范围
         YearMonth month = query.getMonth() == null ? null : YearMonth.parse(query.getMonth());
         ArticleFilter filter = ArticleFilter.builder()
                 .publicOnly(true)
@@ -230,12 +233,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .until(upper(month))
                 .now(now())
                 .build();
+        // 2. 先查文章页，空页跳过关联查询
         Page<ArticleRow> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<ArticleRow> raw = articleMapper.articlePage(pagination, filter);
         if (raw.getRecords().isEmpty()) {
             IPage<ArticlePublicVO> empty = raw.convert(row -> new ArticlePublicVO());
             return PageResult.from(empty);
         }
+        // 3. 批量补齐分类和标签
         Map<Long, BlogCategory> categories = batchCategories(raw.getRecords());
         Map<Long, List<BlogTag>> tags = batchTags(raw.getRecords());
         IPage<ArticlePublicVO> result = raw.convert(row -> {
@@ -254,7 +259,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.AUTHORS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.AUTHORS,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<AuthorPublicVO> publicAuthors(PageQueryDTO query) {
         Page<AuthorPublicVO> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<AuthorPublicVO> result = articleMapper.authorPage(pagination, now());
@@ -269,7 +276,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.AUTHORS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.AUTHORS, key = "'detail:' + #p0", unless = "#result == null")
     public AuthorPublicVO publicAuthor(long userId) {
         AuthorPublicVO value = articleMapper.publicAuthor(userId, now());
         if (value == null) {
@@ -287,14 +294,17 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<LikedArticleVO> likedArticles(PageQueryDTO query) {
+        // 1. 确认当前用户及会话有效
         long actor = userService.requireCurrent();
         sessionManager.requireActive(sessionManager.currentToken(), actor);
+        // 2. 分页读取本人点赞记录
         Page<ArticleRow> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<ArticleRow> raw = articleMapper.likedPage(pagination, actor, now());
         if (raw.getRecords().isEmpty()) {
             IPage<LikedArticleVO> empty = raw.convert(row -> LikedArticleVO.builder().build());
             return PageResult.from(empty);
         }
+        // 3. 按本页文章批量加载关联数据
         List<Long> ids = raw.getRecords().stream().map(ArticleRow::getArticleId).toList();
         Map<Long, BlogCategory> categories = batchCategories(raw.getRecords());
         Map<Long, List<BlogTag>> tags = batchTags(raw.getRecords());
@@ -317,7 +327,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @PublicCacheRead(CacheNames.ARTICLE_DETAIL)
     public ArticlePublicDetailVO publicDetail(String slug) {
         // 1. 按公开条件查询文章，确认正文可读。
         LocalDateTime at = now();
@@ -347,9 +356,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 供详情入口补充正文和计数的缓存资料
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.ARTICLE_DETAIL,
-            key = "@publicCacheKeyGenerator.articleDetail(#p0, #p1)")
+    @Cacheable(cacheNames = CacheNames.ARTICLE_DETAIL, key = "#p0.slug")
     public ArticlePublicDetailVO cachedPublicDetail(ArticleRow row, String markdown) {
+        // 1. 解析正文并补充阅读信息
         LocalDateTime at = now();
         ArticleContent parsed = MarkdownUtils.article(markdown);
         BlogCategory category = row.getCategoryId() == null ? null : articleMapper.category(row.getCategoryId());
@@ -357,9 +366,11 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         value.setMarkdownLinks(parsed.blogLinks());
         value.setWordCount(parsed.wordCount());
         value.setReadingMinutes(parsed.readingMinutes());
+        // 2. 关联前后篇和推荐文章
         value.setPrevArticle(articleMapper.adjacent(row, true, at));
         value.setNextArticle(articleMapper.adjacent(row, false, at));
         value.setRelatedArticles(value.getCategory() == null ? List.of() : articleMapper.related(row, at));
+        // 3. 实时计数留到读取缓存后填充
         value.setViewCount(null);
         value.setLikeCount(null);
         value.setCommentCount(null);
@@ -375,7 +386,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.ARCHIVES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.ARCHIVES, key = "'page:' + #p0 + ':' + #p1", unless = "#result == null")
     public PageResult<ArchiveVO> archives(int page, int pageSize) {
         Page<ArchiveVO> pagination = new Page<>(page, pageSize);
         IPage<ArchiveVO> result = articleMapper.archives(pagination, now());
@@ -391,6 +402,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<ArticleAdminVO> adminArticles(AdminArticleQueryDTO query) {
+        // 1. 根据权限限定可查询的作者范围
         Long scope = requireAuthorFilter("query");
         ArticleFilter filter = ArticleFilter.builder()
                 .publicOnly(false)
@@ -406,12 +418,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
                 .until(null)
                 .now(now())
                 .build();
+        // 2. 按后台条件分页读取文章
         Page<ArticleRow> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<ArticleRow> raw = articleMapper.articlePage(pagination, filter);
         if (raw.getRecords().isEmpty()) {
             IPage<ArticleAdminVO> empty = raw.convert(row -> new ArticleAdminVO());
             return PageResult.from(empty);
         }
+        // 3. 批量加载分类、标签和评论数
         List<Long> ids = raw.getRecords().stream().map(ArticleRow::getArticleId).toList();
         Map<Long, BlogCategory> categories = batchCategories(raw.getRecords());
         Map<Long, List<BlogTag>> tags = batchTags(raw.getRecords());
@@ -596,13 +610,15 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.RANKINGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.RANKINGS, key = "#p0 + ':' + #p1 + ':' + #p2", unless = "#result == null")
     public List<HotArticleVO> rankings(String period, String metric, int limit) {
+        // 1. 按榜单周期确定统计起点
         LocalDateTime at = now();
         YearMonth month = "month".equals(period) ? YearMonth.from(at) : null;
         LocalDateTime from = month == null ? null : month.atDay(1).atStartOfDay();
         List<ArticleRow> rows = articleMapper.rankings(from, upper(month), at,
                 ContentConstant.ARTICLE_RANK_LIKES.equals(metric), limit);
+        // 2. 只提取排行展示所需的字段
         return rows.stream().map(row -> HotArticleVO.builder()
                 .articleId(row.getArticleId())
                 .title(row.getTitle())
@@ -706,8 +722,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (CollUtil.isEmpty(ids)) {
             return;
         }
+        // 1. 确定当前用户可访问的文件范围
         long actor = sessionManager.currentUserId();
         String scope = authorizationProvider.requireScope(actor, "blog:file:query");
+        // 2. 按编号排序后逐个核对附件
         for (long id : new TreeSet<>(ids)) {
             BlogFile file = locked.get(id);
             if (file == null || fileMapper.scopedFile(id, AuthConstant.SCOPE_SELF.equals(scope) ? actor : null) == null) {
@@ -851,10 +869,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 后台Markdown及带引号版本，不包含计数、审计时间和根据正文计算的阅读信息
      */
     private ArticleProfileVO profile(ArticleRow row) {
+        // 1. 加载分类和标签并构建管理端详情
         BlogCategory category = row.getCategoryId() == null ? null : articleMapper.category(row.getCategoryId());
         List<BlogTag> tags = articleMapper.tags(row.getArticleId());
         ArticleAdminDetailVO value = adminView(row, new ArticleAdminDetailVO(), category, tags,
                 commentCount(row.getArticleId()));
+        // 2. 补齐编辑所需的正文和关联编号
         String markdown = content(row.getArticleId()).getMarkdownContent();
         value.setCategoryId(row.getCategoryId());
         value.setTagIds(value.getTags().stream().map(BlogTag::getTagId).toList());
@@ -903,6 +923,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 按分类 ID 索引的分类记录
      */
     private Map<Long, BlogCategory> batchCategories(List<ArticleRow> rows) {
+        // 1. 收集本页不重复的分类编号
         Set<Long> categoryIds = new HashSet<>();
         for (ArticleRow row : rows) {
             if (row.getCategoryId() != null) {
@@ -912,6 +933,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (categoryIds.isEmpty()) {
             return Map.of();
         }
+        // 2. 批量查询后按分类编号索引
         Map<Long, BlogCategory> result = new HashMap<>();
         for (BlogCategory category : articleMapper.categoriesByIds(categoryIds)) {
             result.put(category.getCategoryId(), category);
@@ -926,10 +948,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 按文章 ID 分组的标签列表
      */
     private Map<Long, List<BlogTag>> batchTags(List<ArticleRow> rows) {
+        // 1. 提取本页文章编号
         List<Long> ids = rows.stream().map(ArticleRow::getArticleId).toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
+        // 2. 将标签按所属文章分组
         Map<Long, List<BlogTag>> result = new HashMap<>();
         for (ArticleTagRow tag : articleMapper.tagsByArticles(ids)) {
             result.computeIfAbsent(tag.getArticleId(), key -> new ArrayList<>()).add(tag);
@@ -947,10 +971,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
         if (CollUtil.isEmpty(articleIds)) {
             return Map.of();
         }
+        // 1. 按文章归集评论节点
         Map<Long, List<CommentNode>> byArticle = new HashMap<>();
         for (CommentNode node : articleMapper.commentNodesByArticles(articleIds)) {
             byArticle.computeIfAbsent(node.getArticleId(), key -> new ArrayList<>()).add(node);
         }
+        // 2. 逐篇统计可见评论
         Map<Long, Long> counts = new HashMap<>();
         for (Map.Entry<Long, List<CommentNode>> entry : byArticle.entrySet()) {
             counts.put(entry.getKey(), commentCount(entry.getValue()));
@@ -1244,6 +1270,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
      * @return 整批文章已锁定的文件和标签
      */
     private LockedRelations lockBatchRelations(List<BatchItemDTO> items, String operation) {
+        // 1. 逐篇确认文章在操作人权限范围内
         String dataScope = adminGuard.lockActorAndRequireScope("blog:article:" + operation);
         Long scope = authorFilter(operation, dataScope);
         List<Long> articleIds = new ArrayList<>(items.size());
@@ -1252,6 +1279,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, BlogArticle> 
             requireArticle(articleMapper.scoped(id, scope, false));
             articleIds.add(id);
         }
+        // 2. 非空批次统一锁定关联数据
         if (articleIds.isEmpty()) {
             return new LockedRelations(Map.of(), Set.of());
         }

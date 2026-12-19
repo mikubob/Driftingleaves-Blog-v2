@@ -30,9 +30,11 @@ public final class QueryTimeUtils {
             return null;
         }
         try {
+            // 1. 先核对时间文本格式
             if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z")) {
                 throw new IllegalArgumentException();
             }
+            // 2. 转换为标准时间后检查年份范围
             LocalDateTime result = LocalDateTime.ofInstant(Instant.parse(value), ZoneOffset.UTC);
             if (result.getYear() < 1000 || result.getYear() > 9999) {
                 throw new IllegalArgumentException();

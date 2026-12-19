@@ -384,16 +384,19 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      * 按用户 ID 顺序加锁，每次等锁后复核全站权限，最后在订阅行锁内检查版本。
      */
     private BlogRssSubscription lockAdmin(BatchItemDTO item, String operation) {
+        // 1. 定位订阅并收集相关账号
         long id = IdUtils.parse(item.getId());
         long actor = requireAdmin(operation);
         BlogRssSubscription located = required(subscriptionMapper.selectById(id));
         Set<Long> ids = new TreeSet<>();
         ids.add(actor);
         ids.add(located.getUserId());
+        // 2. 按编号顺序锁定账号
         for (long user : ids) {
             userMapper.lockById(user);
             requireAdmin(operation);
         }
+        // 3. 锁定订阅后复核权限和版本
         BlogRssSubscription row = subscriptionMapper.lockById(id);
         requireAdmin(operation);
         required(row);
@@ -508,6 +511,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      * 批量操作先查权限，再按用户 ID 升序锁住操作者和所有订阅者。
      */
     private void lockBatchUsers(List<BatchItemDTO> items, String operation) {
+        // 1. 汇集操作人和订阅所属用户
         long actor = requireAdmin(operation);
         Set<Long> userIds = new TreeSet<>();
         userIds.add(actor);
@@ -517,6 +521,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             required(row);
             userIds.add(row.getUserId());
         }
+        // 2. 按统一顺序锁定相关账号
         for (long id : userIds) {
             userMapper.lockById(id);
         }

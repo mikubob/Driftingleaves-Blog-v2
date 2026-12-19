@@ -27,9 +27,11 @@ public class OnlineIdentityPolicy {
      * @param binding 连接绑定的原始身份
      */
     public void requireActive(OnlineBinding binding) {
+        // 1. 匿名连接无需检查账号
         if (binding.getUserId() == null) {
             return;
         }
+        // 2. 核对原会话及账号当前状态
         sessionManager.requireOriginalActive(binding.getUserId(), binding.getTokenHash(), binding.getExpiresAt());
         SysUser user = userMapper.selectById(binding.getUserId());
         if (user == null) {

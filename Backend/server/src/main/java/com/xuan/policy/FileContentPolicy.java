@@ -128,12 +128,14 @@ public class FileContentPolicy {
      * @param extension 服务端确认的扩展名
      */
     public void validateAudio(Path path, long size, String extension) throws IOException {
+        // 1. 按扩展名检查对应的音频结构
         boolean valid = false;
         if ("flac".equals(extension)) {
             valid = validFlac(path, size);
         } else if ("aac".equals(extension)) {
             valid = validAdts(path, size);
         } else if ("m4a".equals(extension)) {
+            // 2. 检查容器中是否同时存在音轨和媒体数据
             try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
                 Set<String> parts = new HashSet<>();
                 scanBoxes(file, size, "root", parts, 4096);
@@ -148,6 +150,7 @@ public class FileContentPolicy {
                 valid = false;
             }
         } else if (size >= 35 && ("ogg".equals(extension) || "opus".equals(extension))) {
+            // 3. 根据分段表定位首包并核对编码
             byte[] header = readPrefix(path, 300);
             if (header.length >= 35) {
                 int segments = header[26] & 0xff;
@@ -160,6 +163,7 @@ public class FileContentPolicy {
                         && ascii(header, payload + 1, 6).equals("vorbis")));
             }
         } else if (size >= 4 && "mp3".equals(extension)) {
+            // 4. 跳过标签后检查首帧参数
             long offset = audioOffset(path, size);
             if (offset + 4 <= size) {
                 byte[] frame = readAt(path, offset, 4);
@@ -170,6 +174,7 @@ public class FileContentPolicy {
                     valid = (frame[0] & 0xff) == 0xff && (frame[1] & 0xe6) == 0xe2
                             && version != 1 && bitrateIndex > 0 && bitrateIndex < 15 && rateIndex < 3;
                     if (valid) {
+                        // 5. 根据码率和采样率确认首帧完整
                         int[] rates = {44100, 48000, 32000};
                         int[] bitrates = version == 3
                                 ? new int[]{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}
@@ -185,6 +190,7 @@ public class FileContentPolicy {
                 }
             }
         }
+        // 6. 统一拒绝格式不符的文件
         if (!valid) {
             throw invalid();
         }
@@ -246,6 +252,7 @@ public class FileContentPolicy {
 
     /** 跳过前置 ID3v2 标签，检查版本、保留位和标签长度，v2.4 可另带尾标。 */
     private long audioOffset(Path path, long size) throws IOException {
+        // 1. 识别标签头并检查版本
         byte[] id3 = readPrefix(path, 10);
         if (id3.length < 10 || !"ID3".equals(ascii(id3, 0, 3))) {
             return 0;
@@ -255,6 +262,7 @@ public class FileContentPolicy {
                 || (id3[6] | id3[7] | id3[8] | id3[9]) < 0) {
             throw invalid();
         }
+        // 2. 计算标签长度，计入可选尾部
         long offset = 10L + (id3[6] << 21 | id3[7] << 14 | id3[8] << 7 | id3[9]);
         if (version == 4 && (id3[5] & 0x10) != 0) {
             byte[] footer = readAt(path, offset, 10);
@@ -264,6 +272,7 @@ public class FileContentPolicy {
             }
             offset += 10;
         }
+        // 3. 确保标签后仍有音频数据
         if (offset >= size) {
             throw invalid();
         }
@@ -272,10 +281,12 @@ public class FileContentPolicy {
 
     /** 检查 FLAC 首块和音频参数，按块长跳过封面等元数据后确认首帧同步字。 */
     private boolean validFlac(Path path, long size) throws IOException {
+        // 1. 定位流头并检查最小长度
         long offset = audioOffset(path, size);
         if (size - offset < 52) {
             return false;
         }
+        // 2. 核对流标识和音频参数
         try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
             file.seek(offset);
             byte[] header = new byte[42];
@@ -293,6 +304,7 @@ public class FileContentPolicy {
                 return false;
             }
 
+            // 3. 限制元数据块数量并逐块检查边界
             int block = info.getInt(4);
             for (int count = 0; block >= 0; count++) {
                 if (count >= 4096 || size - file.getFilePointer() < 4) {
@@ -306,6 +318,7 @@ public class FileContentPolicy {
                 }
                 file.seek(file.getFilePointer() + length);
             }
+            // 4. 核对首帧标识与声道配置
             if (size - file.getFilePointer() < 10 || (file.readUnsignedShort() & 0xfffe) != 0xfff8) {
                 return false;
             }
@@ -320,11 +333,13 @@ public class FileContentPolicy {
 
     /** 逐帧检查 ADTS 同步字、采样率索引和帧长，包含校验码的帧头多占两字节。 */
     private boolean validAdts(Path path, long size) throws IOException {
+        // 1. 跳过开头的音频标签
         long offset = audioOffset(path, size);
         try (InputStream input = new BufferedInputStream(Files.newInputStream(path))) {
             input.skipNBytes(offset);
             byte[] header = new byte[7];
             int frames = 0;
+            // 2. 逐帧核对同步字和帧长
             while (offset < size) {
                 if (input.readNBytes(header, 0, 7) != 7 || header[0] != -1
                         || (header[1] & 0xf6) != 0xf0 || ((header[2] >>> 2) & 15) > 12) {
@@ -339,6 +354,7 @@ public class FileContentPolicy {
                 offset += length;
                 frames++;
             }
+            // 3. 至少需要两个完整帧
             return frames >= 2;
         }
     }
@@ -348,11 +364,13 @@ public class FileContentPolicy {
             int remaining) throws IOException {
         byte[] typeBytes = new byte[4];
         while (file.getFilePointer() < end) {
+            // 1. 限制块数量并检查头部空间
             long start = file.getFilePointer();
             if (remaining == 0 || end - start < 8) {
                 throw invalid();
             }
             remaining--;
+            // 2. 解析普通长度、扩展长度或剩余长度
             long length = Integer.toUnsignedLong(file.readInt());
             file.readFully(typeBytes);
             String type = ascii(typeBytes, 0, 4);
@@ -367,6 +385,7 @@ public class FileContentPolicy {
             if (length < file.getFilePointer() - start || length > end - start) {
                 throw invalid();
             }
+            // 3. 按层级收集容器信息和音轨
             long next = start + length;
             long payload = next - file.getFilePointer();
             if ("root".equals(parent) && "ftyp".equals(type)) {
@@ -383,6 +402,7 @@ public class FileContentPolicy {
                 if (payload < 24) {
                     throw invalid();
                 }
+                // 4. 拒绝视频轨道，只记录音频轨道
                 file.skipBytes(8);
                 file.readFully(typeBytes);
                 String handler = ascii(typeBytes, 0, 4);
@@ -412,6 +432,7 @@ public class FileContentPolicy {
      */
     private byte[] readAt(Path path, long offset, int length) throws IOException {
         try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
+            // 1. 从指定偏移量循环读取
             ByteBuffer buffer = ByteBuffer.allocate(length);
             int total = 0;
             while (total < length) {
@@ -421,6 +442,7 @@ public class FileContentPolicy {
                 }
                 total += read;
             }
+            // 2. 提前到达文件末尾时只保留已读字节
             if (total == length) {
                 return buffer.array();
             }

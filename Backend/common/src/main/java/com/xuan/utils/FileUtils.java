@@ -92,9 +92,11 @@ public final class FileUtils {
      * @return 路径和分类是否符合文件存储规则
      */
     public static boolean validObjectKey(String key) {
+        // 1. 先检查对象键的整体格式
         if (key == null || !key.matches("[a-z]+/[A-Za-z0-9_-]+\\.[a-z0-9]+")) {
             return false;
         }
+        // 2. 按目录检查扩展名是否允许
         String extension = key.substring(key.lastIndexOf('.') + 1);
         if (key.startsWith(PUBLIC_IMAGE_CATEGORY + "/")) {
             return "png".equals(extension) || "jpg".equals(extension)

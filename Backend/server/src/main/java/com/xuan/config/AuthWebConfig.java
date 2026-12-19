@@ -178,6 +178,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
     @Bean
     public StpLogic webStpLogic() {
         return new StpLogic(StpUtil.TYPE) {
+            /** 仅读取当前请求已选定的令牌。 */
             @Override
             public String getTokenValueNotCut() {
                 Object token = SaHolder.getStorage().get(splicingKeyJustCreatedSave());
@@ -226,7 +227,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             return;
         }
 
-        // 2. 写请求核对同源 Origin/Referer；放行在线统计 WebSocket 握手。
+        // 2. 手机端单独鉴权，共用路由拒绝混用凭据。
         String path = request.getServletPath();
         String method = request.getMethod();
         if (path.startsWith("/mobile-admin/")) {
@@ -243,6 +244,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             guardMobile(request, method);
             return;
         }
+        // 网页端写请求按站点校验来源
         WebSession side = WebSession.forPath(path);
         String route = method + " " + path;
         boolean write = requiresOrigin(side, method, route);
@@ -308,6 +310,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
 
     /** 手机后台只读取本端 Bearer，会话有效后检查后台入口和写入时的预期账号。 */
     private void guardMobile(HttpServletRequest request, String method) {
+        // 1. 仅接受单个手机端令牌
         List<String> headers = Collections.list(request.getHeaders(HttpHeaders.AUTHORIZATION));
         if (headers.size() == 1 && headers.getFirst().regionMatches(true, 0, "Bearer ", 0, 7)) {
             String token = headers.getFirst().substring(7);
@@ -315,9 +318,11 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 StpUtil.getStpLogic().setTokenValueToStorage(token);
             }
         }
+        // 2. 核实手机会话和后台入口权限
         long userId = userService.requireCurrent();
         sessionManager.requireMobileAuthentication();
         StpUtil.checkPermission(AuthConstant.PERM_ADMIN_ACCESS);
+        // 3. 写操作必须核对预期账号
         String expectedUserId = request.getHeader(WebSession.EXPECTED_USER);
         if (!("GET".equals(method) || "HEAD".equals(method)) || expectedUserId != null) {
             WebSession.requireExpectedUser(expectedUserId, userId);
@@ -364,10 +369,12 @@ public class AuthWebConfig implements WebMvcConfigurer {
 
     /** 仅接受唯一且可解析的 Referer，不从 Host 或转发头推断来源。 */
     private static boolean matchesReferer(HttpServletRequest request, String trustedOrigin) {
+        // 1. 拒绝缺失或重复的来源头
         List<String> referers = Collections.list(request.getHeaders(HttpHeaders.REFERER));
         if (referers.size() != 1) {
             return false;
         }
+        // 2. 解析来源，排除用户信息和片段
         try {
             URI referer = URI.create(referers.getFirst());
             return referer.getScheme() != null && referer.getHost() != null && referer.getRawUserInfo() == null
@@ -391,6 +398,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
      */
     @Bean
     public FilterRegistrationBean<CorsFilter> corsFilter(JsonMapper json) {
+        // 1. 检查后台和博客的来源隔离
         String adminOrigin = publicSiteProperties.origin("admin");
         String blogOrigin = publicSiteProperties.origin("blog");
         validateSessionOrigins(URI.create(adminOrigin), URI.create(blogOrigin));
@@ -398,6 +406,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         CorsConfiguration homeCors = publicCors(publicSiteProperties.origin("home"));
         CorsConfiguration cvCors = publicCors(publicSiteProperties.origin("cv"));
         CorsConfiguration denied = new CorsConfiguration();
+        // 2. 按站点和公开路由选择跨域规则
         CorsFilter cors = new CorsFilter(request -> {
             String path = request.getServletPath();
             boolean preflight = CorsUtils.isPreFlightRequest(request);
@@ -422,6 +431,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             }
             return denied;
         });
+        // 3. 统一跨域拒绝响应的格式
         cors.setCorsProcessor(new DefaultCorsProcessor() {
             /**
              * 返回跨域请求被拒绝的 JSON 结果。
@@ -437,7 +447,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             }
         });
 
-        // CORS 在鉴权和请求体处理前，合法预检不需要登录 Cookie。
+        // 4. 在鉴权前处理跨域，让合法预检免登录。
         FilterRegistrationBean<CorsFilter> filter = new FilterRegistrationBean<>(cors);
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         return filter;
@@ -456,12 +466,14 @@ public class AuthWebConfig implements WebMvcConfigurer {
 
     /** 启动时校验网页端来源隔离，只有开发环境的回环地址可用不同端口区分。 */
     private void validateSessionOrigins(URI admin, URI blog) {
+        // 1. 仅开发环境的回环地址允许使用明文连接
         boolean dev = environment.acceptsProfiles(Profiles.of("dev & !prd"));
         boolean localAdmin = dev && isLoopback(admin);
         boolean localBlog = dev && isLoopback(blog);
         if ((!localAdmin && !"https".equals(admin.getScheme())) || (!localBlog && !"https".equals(blog.getScheme()))) {
             throw new IllegalArgumentException("管理端和博客须使用HTTPS，dev允许回环HTTP");
         }
+        // 2. 同主机仅允许本地开发时用端口区分
         if (admin.getHost().equals(blog.getHost())
                 && !(localAdmin && localBlog && admin.getPort() != blog.getPort())) {
             throw new IllegalArgumentException("管理端和博客须使用不同主机名，dev回环地址可使用不同端口");

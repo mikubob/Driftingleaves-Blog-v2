@@ -35,9 +35,11 @@ public final class CommentVisibilityPolicy {
      * @return 可见的评论 ID 集合
      */
     public static Set<Long> visible(List<CommentNode> nodes, Long viewer) {
+        // 1. 按编号索引评论
         Map<Long, CommentNode> byId = new HashMap<>();
         nodes.forEach(node -> byId.put(node.getCommentId(), node));
         Map<Long, Boolean> visible = new HashMap<>();
+        // 2. 沿父链判断可见性并复用已有结论
         for (CommentNode start : nodes) {
             List<Long> path = new ArrayList<>();
             Set<Long> seen = new HashSet<>();
@@ -64,6 +66,7 @@ public final class CommentVisibilityPolicy {
                 visible.put(descendant, allowed);
             }
         }
+        // 3. 只收集允许展示的评论编号
         Set<Long> result = new HashSet<>();
         visible.forEach((id, allowed) -> {
             if (allowed) {

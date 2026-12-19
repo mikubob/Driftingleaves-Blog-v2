@@ -22,6 +22,7 @@ public final class DiscussionLocationUtils {
      * 查找顶层节点，父链断开或有环时无法定位。
      */
     public static <T> Long rootId(long id, Map<Long, T> nodes, Function<T, Long> parentId) {
+        // 1. 记录已访问节点，避免沿环路反复查找
         Set<Long> seen = new HashSet<>();
         Long currentId = id;
         while (seen.add(currentId)) {
@@ -29,6 +30,7 @@ public final class DiscussionLocationUtils {
             if (node == null) {
                 return null;
             }
+            // 2. 沿父链回溯到没有父节点的根
             Long parent = parentId.apply(node);
             if (parent == null) {
                 return currentId;
@@ -44,6 +46,7 @@ public final class DiscussionLocationUtils {
     public static <T> ConversationPage conversationPage(long id, List<T> nodes, Function<T, Long> nodeId,
                                                         Function<T, Long> parentId,
                                                         DiscussionConversationQueryDTO query) {
+        // 1. 建立节点和子回复索引
         Map<Long, T> byId = new HashMap<>();
         Map<Long, List<Long>> children = new HashMap<>();
         for (T node : nodes) {
@@ -52,11 +55,13 @@ public final class DiscussionLocationUtils {
             children.computeIfAbsent(parentId.apply(node), key -> new ArrayList<>()).add(currentId);
         }
 
+        // 2. 沿父链定位会话根节点
         Long root = rootId(id, byId, parentId);
         if (root == null) {
             return null;
         }
 
+        // 3. 收集根节点下的所有回复并去重
         Set<Long> selected = new HashSet<>();
         List<Long> descendants = new ArrayList<>(children.getOrDefault(root, List.of()));
         for (int index = 0; index < descendants.size(); index++) {
@@ -66,6 +71,7 @@ public final class DiscussionLocationUtils {
             }
         }
 
+        // 4. 保留原始顺序后截取目标页
         List<Long> ordered = nodes.stream().map(nodeId).filter(selected::contains).toList();
         int pageSize = query.getPageSize();
         int page = query.getPage() == null ? Math.max(0, ordered.indexOf(id)) / pageSize + 1 : query.getPage();

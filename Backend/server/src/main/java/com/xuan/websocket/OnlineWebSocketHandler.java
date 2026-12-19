@@ -100,9 +100,11 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      */
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
+        // 1. 限制单条消息大小并初始化连接状态
         session.setTextMessageSizeLimit(1024);
         session.setBinaryMessageSizeLimit(1024);
         Member member = new Member(new ConcurrentWebSocketSessionDecorator(session, 5000, SEND_BUFFER_BYTES), clock.millis());
+        // 2. 在锁内登记连接并安排加入超时检查
         lock.lock();
         try {
             if (!stopped) {
@@ -113,6 +115,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         } finally {
             lock.unlock();
         }
+        // 3. 服务已停止时在锁外关闭新连接
         close(member, CloseStatus.GOING_AWAY, null);
     }
 
@@ -247,10 +250,12 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             if (stopped) {
                 return;
             }
+            // 1. 遍历连接快照并检查存活状态
             long now = clock.millis();
             for (Member member : List.copyOf(members.values())) {
                 try {
                     requireAlive(member, now);
+                    // 2. 异步复核到期的登录身份
                     if (member.binding != null && member.binding.getUserId() != null && !member.checking
                             && now - member.checkedAt >= 25_000) {
                         member.checking = true;
@@ -262,6 +267,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                     fail(member, unavailable());
                 }
             }
+            // 3. 清理完成后更新在线人数
             publish(null);
         } finally {
             lock.unlock();
@@ -273,6 +279,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      */
     @PreDestroy
     public void stop() {
+        // 1. 在锁内停止接入并收集待关闭连接
         List<Member> closing;
         lock.lock();
         try {
@@ -290,6 +297,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         } finally {
             lock.unlock();
         }
+        // 2. 释放锁后逐个关闭连接
         for (Member member : closing) {
             close(member, CloseStatus.GOING_AWAY, null);
         }
@@ -353,6 +361,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 在成员锁外检查原会话与账号，完成时重查当前连接和心跳期限。
      */
     private void checkIdentity(Member member) {
+        // 1. 在锁外查询身份，记录校验失败原因
         BusinessException failure = null;
         try {
             onlineIdentityPolicy.requireActive(member.binding);
@@ -361,6 +370,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         } catch (RuntimeException error) {
             failure = unavailable();
         }
+        // 2. 重新加锁，忽略已移除或替换的连接
         lock.lock();
         try {
             if (members.get(member.session.getId()) != member) {
@@ -371,6 +381,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 fail(member, failure);
                 return;
             }
+            // 3. 确认连接仍存活后更新检查时间
             try {
                 requireAlive(member, clock.millis());
                 member.checkedAt = clock.millis();
@@ -415,6 +426,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 从仍登记的连接推导人数，不维护容易重复扣减的独立连接计数。
      */
     private Counts counts() {
+        // 1. 按用户和浏览器分别去重
         Set<Long> users = new HashSet<>();
         Set<String> guests = new HashSet<>();
         Set<String> loggedBrowsers = new HashSet<>();
@@ -430,6 +442,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 loggedBrowsers.add(binding.browserKey());
             }
         }
+        // 2. 已登录的浏览器不重复计为访客
         guests.removeAll(loggedBrowsers);
         return new Counts(users.size(), guests.size());
     }
@@ -439,22 +452,26 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      */
     private void publish(Member joining) {
         while (true) {
+            // 1. 人数未变且无人加入时跳过推送
             Counts current = counts();
             boolean changed = !published.equals(current);
             published = current;
             if (!changed && joining == null) {
                 return;
             }
+            // 2. 为本轮推送生成同一份人数快照
             Snapshot data = new Snapshot(Integer.toString(current.users + current.guests),
                     Integer.toString(current.users), Integer.toString(current.guests),
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             String message = envelope("online.count", ErrorCode.OK, RequestMessages.SUCCESS, data);
             boolean failed = false;
+            // 3. 人数变化时广播，否则只通知新成员
             for (Member member : List.copyOf(members.values())) {
                 if (member.binding != null && (changed || member == joining)) {
                     failed |= !enqueue(member, message);
                 }
             }
+            // 4. 入队失败会移除成员，需要重新统计
             joining = null;
             if (!failed) {
                 return;
@@ -466,11 +483,13 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 将消息放入当前连接队列，只允许一个发送任务，慢连接不阻塞其他成员。
      */
     private boolean enqueue(Member member, String message) {
+        // 1. 按待发送字节数限制积压
         TextMessage frame = new TextMessage(message);
         if (member.pendingBytes + frame.getPayloadLength() > SEND_BUFFER_BYTES) {
             discard(member, CloseStatus.SERVER_ERROR);
             return false;
         }
+        // 2. 消息入队后启动发送
         member.outbound.addLast(frame);
         member.pendingBytes += frame.getPayloadLength();
         startSending(member);
@@ -492,6 +511,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      */
     private void drain(Member member) {
         while (true) {
+            // 1. 在锁内取出消息并扣减待发送字节数
             TextMessage message;
             CloseStatus status;
             String error;
@@ -509,6 +529,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             } finally {
                 lock.unlock();
             }
+            // 2. 优先处理关闭请求，队列为空时退出
             if (status != null) {
                 close(member, status, error);
                 return;
@@ -516,12 +537,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             if (message == null) {
                 return;
             }
+            // 3. 在锁外发送，避免阻塞其他连接
             try {
                 if (!member.session.isOpen()) {
                     throw new IOException("连接已关闭");
                 }
                 member.session.sendMessage(message);
             } catch (IOException | RuntimeException failure) {
+                // 4. 发送失败时移除连接并更新人数
                 lock.lock();
                 try {
                     discard(member, CloseStatus.SERVER_ERROR);
@@ -551,9 +574,11 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 在成员锁内先移除并清空旧消息，再由该连接的发送任务关闭。
      */
     private void discard(Member member, CloseStatus status) {
+        // 1. 仅首次移除时清理连接状态
         if (!members.remove(member.session.getId(), member)) {
             return;
         }
+        // 2. 取消超时任务并丢弃待发送消息
         member.joinTimeout.cancel(false);
         member.outbound.clear();
         member.pendingBytes = 0;
@@ -565,6 +590,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 在成员锁外尽量发送错误包并关闭，传输损坏时仍完成状态清理。
      */
     private void close(Member member, CloseStatus status, String error) {
+        // 1. 连接仍可用时尝试发送错误提示
         try {
             if (error != null && member.session.isOpen()) {
                 member.session.sendMessage(new TextMessage(error));
@@ -572,6 +598,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         } catch (IOException | RuntimeException failure) {
             log.debug("在线连接错误消息发送失败，继续关闭连接，异常类型={}", failure.getClass().getName());
         }
+        // 2. 提示发送失败也要关闭连接
         try {
             member.session.close(status);
         } catch (IOException | RuntimeException failure) {

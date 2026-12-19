@@ -23,6 +23,7 @@ public class OssConfig {
      */
     @Bean(destroyMethod = "shutdown")
     public OSS oss(AliOssProperties properties) {
+        // 1. 校验存储配置并处理空令牌
         properties.validateEnabled();
         String securityToken = properties.getSecurityToken();
         // SDK 只在令牌为 null 时省略 STS 请求头。
@@ -30,6 +31,7 @@ public class OssConfig {
             securityToken = null;
         }
 
+        // 2. 指定签名版本，限制超时和重试
         ClientBuilderConfiguration config = new ClientBuilderConfiguration();
         config.setSignatureVersion(SignVersion.V4);
         config.setConnectionTimeout(2_000);

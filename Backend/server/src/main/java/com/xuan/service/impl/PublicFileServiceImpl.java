@@ -122,12 +122,14 @@ public class PublicFileServiceImpl implements IPublicFileService {
 
     /** 只识别规范相对路径、上传接口生成的地址和配置中的本站来源。 */
     private String localPath(String url) {
+        // 1. 识别已有本地路径，跳过无关链接
         if (url.startsWith(ROOT)) {
             return url;
         }
         if (!url.contains("/blog/")) {
             return "";
         }
+        // 2. 将配置的接口地址还原为本地路径
         String api = sites.getApiBaseUrl();
         if (api != null && !api.isBlank()) {
             String base = api.replaceFirst("/+$", "");
@@ -135,6 +137,7 @@ public class PublicFileServiceImpl implements IPublicFileService {
                 return "/api/v1" + url.substring(base.length());
             }
         }
+        // 3. 检查其他绝对地址能否直接提取路径
         try {
             URI uri = URI.create(url);
             if (uri.isAbsolute() && uri.getHost() != null && uri.getRawUserInfo() == null

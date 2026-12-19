@@ -126,6 +126,7 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class, ConstraintViolationException.class,
             HandlerMethodValidationException.class})
     public ResponseEntity<Result<Void>> invalid(Exception exception) {
+        // 1. 识别参数类型错误和缺失字段
         if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
             return validationErrors(List.of(new Result.FieldError(mismatch.getName(),
                     RequestMessages.INVALID_PARAMETER_FORMAT.formatted(RequestMessages.fieldName(mismatch.getName())))));
@@ -138,6 +139,7 @@ public class GlobalExceptionHandler {
             String field = RequestMessages.fieldName(missing.getHeaderName());
             return error(400, ErrorCode.VALIDATION_ERROR, RequestMessages.REQUIRED_HEADER.formatted(field));
         }
+        // 2. 提取约束校验失败的字段
         if (exception instanceof ConstraintViolationException violations) {
             List<Result.FieldError> errors = violations.getConstraintViolations().stream()
                     .map(violation -> new Result.FieldError(violation.getPropertyPath().toString(),
@@ -155,6 +157,7 @@ public class GlobalExceptionHandler {
             }
             return validationErrors(errors);
         }
+        // 3. 区分请求体解析错误和其他输入错误
         if (exception instanceof HttpMessageNotReadableException) {
             for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
                 if (cause instanceof BusinessException business) {
@@ -206,21 +209,24 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<Result<Void>> unique(DuplicateKeyException exception) {
-        // 驱动可能在SQLException下继续包装原因，不能只检查最深层异常。
+        // 沿异常链查找数据库错误，避免漏掉中间层。
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (!(cause instanceof SQLException sql) || sql.getErrorCode() != 1062 || sql.getMessage() == null) {
                 continue;
             }
+            // 1. 从数据库错误中提取唯一键名称
             Matcher match = UNIQUE_KEY.matcher(sql.getMessage());
             if (!match.find()) {
                 continue;
             }
+            // 2. 将已知唯一键映射为字段提示
             Result.FieldError field = duplicateField(match.group(1));
             if (field != null) {
                 return ResponseEntity.status(HttpStatus.CONFLICT.value()).contentType(MediaType.APPLICATION_JSON)
                         .body(new Result<>(ErrorCode.UNIQUE_CONFLICT, field.message(), null, List.of(field)));
             }
         }
+        // 3. 无法定位字段时只提示唯一性冲突
         return error(409, ErrorCode.UNIQUE_CONFLICT, RequestMessages.DUPLICATE_RECORD);
     }
 

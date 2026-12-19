@@ -66,7 +66,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill> implemen
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.SKILLS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SKILLS,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<SkillPublicVO> publicItems(DisplayQueryDTO query) {
         Page<CvSkill> page = new Page<>(query.getPage(), query.getPageSize());
         IPage<CvSkill> rows = skillMapper.resourcePage(page, query, true);

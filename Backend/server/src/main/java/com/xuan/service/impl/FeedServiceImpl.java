@@ -69,7 +69,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.RSS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.RSS, key = "'rss'", unless = "#result == null")
     public String rss() {
         // 1. 检查站点信息是否公开，再读取频道标题和简介。
         String base = publicSiteProperties.base("blog").toString();
@@ -125,7 +125,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.SITEMAP, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.SITEMAP, key = "'page:' + (#p0 ?: 1)", unless = "#result == null")
     public String sitemap(Integer requested) {
         // 1. 初始化分页收集器，先写入已配置的公开站点首页地址。
         int wanted = ObjectUtil.defaultIfNull(requested, 1);
@@ -210,10 +210,12 @@ public class FeedServiceImpl implements IFeedService {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
                     ArticleMessages.BODY_UNAVAILABLE);
         }
+        // 1. 选择正文来源并解析为文档
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? MarkdownUtils.sanitize(content.getHtmlContent())
                 : articleAttachmentPolicy.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
         Document document = Jsoup.parseBodyFragment(html, link);
+        // 2. 处理订阅阅读器中的资源链接
         for (Element element : document.select("a[href], img[src]")) {
             String attribute = element.normalName().equals("a") ? "href" : "src";
             String value = element.attr(attribute);
@@ -267,15 +269,18 @@ public class FeedServiceImpl implements IFeedService {
          * 追加一条网址，每页最多 50000 条，编码后不超过 50 MiB。
          */
         private void add(String link, LocalDateTime updated) {
+            // 1. 按编码后的字节数计算条目大小
             String location = tag("loc", link);
             String lastModified = updated == null ? "" : tag("lastmod", updated.atOffset(ZoneOffset.UTC).toString());
             String entry = "<url>" + location + lastModified + "</url>";
             int size = entry.getBytes(StandardCharsets.UTF_8).length;
+            // 2. 条目数或总大小达到限制时换页
             if (count == 50000 || bytes + size > 50 * 1024 * 1024) {
                 page++;
                 count = 0;
                 bytes = OPEN.getBytes(StandardCharsets.UTF_8).length + CLOSE.length();
             }
+            // 3. 只写入目标页，其他页仍累计大小
             if (page == wanted) {
                 body.append(entry);
             }

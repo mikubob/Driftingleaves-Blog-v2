@@ -187,6 +187,7 @@ public class RequestParamAdvice {
      * 校验文件上传请求，只允许单个 file 和可选的 usage 字段。
      */
     private void validateFileUpload(HttpServletRequest request) throws ServletException, IOException {
+        // 1. 检查上传大小和查询串
         if (request.getContentLengthLong() > HttpConstants.MAX_UPLOAD_REQUEST_BYTES) {
             throw new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE,
                     FileMessages.UPLOAD_REQUEST_TOO_LARGE);
@@ -198,12 +199,14 @@ public class RequestParamAdvice {
             throw invalidFileRequest();
         }
 
+        // 2. 核对表单字段及其取值数量
         Map<String, String[]> parameters = multipart.getParameterMap();
         if (!parameters.isEmpty()
                 && (parameters.size() != 1 || !parameters.containsKey("usage") || parameters.get("usage").length != 1)) {
             throw invalidFileRequest();
         }
 
+        // 3. 检查上传分段是否符合约定
         Collection<Part> parts = request.getParts();
         if (!parts.isEmpty()) {
             boolean unexpectedPart = parts.size() != 1 + parameters.size() || parts.stream().anyMatch(part ->

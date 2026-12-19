@@ -45,6 +45,7 @@ public final class DiscussionConfigPolicy {
         }
     }
 
+    /** 将讨论配置异常转换为服务不可用响应。 */
     private static BusinessException unavailable(String message) {
         return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, message);
     }

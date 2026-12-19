@@ -21,6 +21,7 @@ public final class IdUtils {
      * @return 解析后的 ID，未传时返回 null
      */
     public static Long parse(String value) {
+        // 1. 先检查空值和正整数字面格式
         if (ObjectUtil.isNull(value)) {
             return null;
         }
@@ -31,6 +32,7 @@ public final class IdUtils {
                 throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_OUT_OF_RANGE);
             }
         }
+        // 2. 格式错误和数值溢出统一报参数错误
         throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_INVALID);
     }
 }

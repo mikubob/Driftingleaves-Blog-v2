@@ -55,12 +55,14 @@ public final class SitePathUtils {
      * @return 清理后的来源地址
      */
     public static String referer(String value) {
+        // 1. 排除空值和不符合策略的地址
         if (ObjectUtil.isNull(value)) {
             return null;
         }
         if (!UrlPolicy.valid(value)) {
             throw invalid();
         }
+        // 2. 保留来源和路径，去掉查询串与片段
         try {
             URI uri = new URI(value);
             return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), null,

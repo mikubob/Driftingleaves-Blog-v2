@@ -186,9 +186,11 @@ public class SessionManager {
      */
     public List<MobileDevice> mobileDevices(long userId) {
         List<MobileDevice> devices = new ArrayList<>();
+        // 1. 筛选仍有效且属于该用户的手机会话
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             Instant issuedAt = mobileIssuedAt(token);
             if (issuedAt != null && belongsToUser(token, userId)) {
+                // 2. 仅展示令牌摘要和会话时间
                 devices.add(new MobileDevice(TokenUtils.digest(token),
                         LocalDateTime.ofInstant(issuedAt, ZoneOffset.UTC),
                         LocalDateTime.ofInstant(issuedAt.plusSeconds(MOBILE_TIMEOUT_SECONDS), ZoneOffset.UTC)));
@@ -204,6 +206,7 @@ public class SessionManager {
      * @param sessionId 手机会话的令牌摘要
      */
     public void revokeMobileDevice(long userId, String sessionId) {
+        // 1. 按摘要查找并复核归属和有效期
         for (String token : StpUtil.getTokenValueListByLoginId(userId)) {
             if (isMobileToken(token) && TokenUtils.digest(token).equals(sessionId)
                     && belongsToUser(token, userId) && mobileIssuedAt(token) != null) {
@@ -211,6 +214,7 @@ public class SessionManager {
                 return;
             }
         }
+        // 2. 失效会话与不存在的会话统一处理
         throw new BusinessException(HttpServletResponse.SC_NOT_FOUND, ErrorCode.NOT_FOUND, AuthMessages.MOBILE_SESSION_NOT_FOUND);
     }
 
@@ -281,6 +285,7 @@ public class SessionManager {
         throw loginRequired();
     }
 
+    /** 构造要求重新登录的业务异常。 */
     private BusinessException loginRequired() {
         return new BusinessException(HttpServletResponse.SC_UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
     }
@@ -323,6 +328,7 @@ public class SessionManager {
 
     /** 读取尚未超过固定有效期的手机签发时间。 */
     private Instant mobileIssuedAt(String token) {
+        // 1. 确认令牌对应有效的手机会话
         if (!isMobileToken(token)) {
             return null;
         }
@@ -330,6 +336,7 @@ public class SessionManager {
         if (session == null || !isMobileMethod(session.get(LOGIN_METHOD_KEY))) {
             return null;
         }
+        // 2. 读取认证时间并检查绝对过期时间
         if (!(session.get(AUTHENTICATED_AT_KEY) instanceof Number value)) {
             return null;
         }

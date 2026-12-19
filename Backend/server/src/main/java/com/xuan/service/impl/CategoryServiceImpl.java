@@ -70,7 +70,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.CATEGORIES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.CATEGORIES,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<CategoryPublicDetailVO> publicCategories(PageQueryDTO query) {
         Page<CategoryPublicDetailVO> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<CategoryPublicDetailVO> result = categoryMapper.publicPage(pagination, LocalDateTime.now(ZoneOffset.UTC));
@@ -85,7 +87,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.CATEGORIES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.CATEGORIES, key = "'detail:' + #p0", unless = "#result == null")
     public CategoryPublicDetailVO publicDetail(String slug) {
         CategoryPublicDetailVO value = categoryMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {

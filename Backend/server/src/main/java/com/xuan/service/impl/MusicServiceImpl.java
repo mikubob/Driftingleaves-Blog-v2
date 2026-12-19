@@ -86,7 +86,9 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.MUSIC, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.MUSIC,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query) {
         Page<MusicPublicVO> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<MusicPublicVO> result = musicMapper.publicPage(pagination);
@@ -269,9 +271,11 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * @param ids 收集到的附件 ID 集合
      */
     private void applyDefaults(MusicWriteDTO request, Long audioId, Set<Long> ids) {
+        // 1. 读取音频默认值和手动覆盖项
         List<String> overrides = request.getOverrideFields();
         AudioMetadataVO defaults = AudioMetadataVO.from(audioId,
                 audioId == null ? null : metadataMapper.selectById(audioId));
+        // 2. 只补齐未手动覆盖的曲目信息
         if (!overrides.contains("TITLE")) {
             if (defaults.title() == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
@@ -289,7 +293,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             request.setDurationSeconds(defaults.durationSeconds());
         }
 
-        // 仅登记实际生效的附件，歌词地址和格式一起替换。
+        // 3. 只登记生效的附件，歌词地址和格式一起替换。
         if (!overrides.contains("COVER") && defaults.coverFileId() != null) {
             ids.add(defaults.coverFileId());
             request.setCoverUrl(defaults.coverUrl());
@@ -324,12 +328,14 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private void validateFiles(String coverUrl, String audioUrl, String lyricUrl, String lyricType,
             boolean checkAvailability) {
+        // 1. 依次识别封面、音频和歌词的站内引用
         List<String> urls = Arrays.asList(coverUrl, audioUrl, lyricUrl);
         for (int index = 0; index < urls.size(); index++) {
             Long id = musicAttachmentPolicy.fileId(urls.get(index));
             if (id == null) {
                 continue;
             }
+            // 2. 按当前账号权限查找文件
             long actor = userService.requireCurrent();
             sessionManager.requireActive(sessionManager.currentToken(), actor);
             String scope = authorizationProvider.requireScope(actor, "blog:file:query");
@@ -337,6 +343,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             if (file == null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.REFERENCED_FILE_NOT_ACCESSIBLE);
             }
+            // 3. 根据引用位置检查类型和用途
             boolean typeMatches;
             if (index == 0) {
                 typeMatches = file.getMimeType().startsWith("image/");
@@ -348,6 +355,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             if (!typeMatches) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.MUSIC_FILE_TYPE_MISMATCH);
             }
+            // 4. 按需确认存储对象仍可访问
             if (checkAvailability) {
                 fileStore.requireAvailable(file);
             }
@@ -505,6 +513,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * @param sorted 按曲目 ID 升序排列的请求
      */
     private void lockBatchFiles(List<BatchItemDTO> sorted) {
+        // 1. 汇集本批曲目引用的文件
         Set<Long> fileIds = new TreeSet<>();
         for (BatchItemDTO item : sorted) {
             long id = IdUtils.parse(item.getId());
@@ -516,6 +525,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 }
             }
         }
+        // 2. 按编号顺序加锁，避免交叉等待
         for (long fileId : fileIds) {
             fileMapper.lockFile(fileId);
         }

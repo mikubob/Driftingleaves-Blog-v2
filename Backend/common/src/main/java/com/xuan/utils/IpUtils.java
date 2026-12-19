@@ -30,14 +30,17 @@ public final class IpUtils {
      * @return 客户端地址；容器未提供合法地址时返回 null
      */
     public static String clientIp(HttpServletRequest request, List<String> trustedProxies) {
+        // 1. 仅信任来自已配置代理的转发信息
         String remote = normalize(request.getRemoteAddr());
         if (remote == null || !trusted(remote, trustedProxies)) {
             return remote;
         }
+        // 2. 没有转发信息时使用直连地址
         String header = request.getHeader(HttpConstants.HEADER_X_FORWARDED_FOR);
         if (StrUtil.nullToEmpty(header).isBlank()) {
             return remote;
         }
+        // 3. 从右向左剥离可信代理地址
         String current = remote;
         String[] chain = header.split(",", -1);
         for (int index = chain.length - 1; index >= 0 && trusted(current, trustedProxies); index--) {
@@ -63,9 +66,11 @@ public final class IpUtils {
      * @return 标准化的 IP，无效时返回 null
      */
     public static String normalize(String value) {
+        // 1. 排除空地址和不支持的格式
         if (StrUtil.isEmpty(value) || value.length() > 45) {
             return null;
         }
+        // 2. 单独解析包含冒号的地址
         if (value.contains(":")) {
             if (!IPV6_CHARS.matcher(value).matches()) {
                 return null;
@@ -77,6 +82,7 @@ public final class IpUtils {
                 return null;
             }
         }
+        // 3. 逐段检查点分十进制地址
         String[] parts = value.split("\\.", -1);
         if (parts.length != 4) {
             return null;

@@ -62,9 +62,10 @@ public class AccessBlockFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         try {
+            // 1. 先按可信客户端地址检查限流
             String ip = IpUtils.clientIp(request, authProperties.getTrustedProxies());
             notFoundRateLimiter.check(ip);
-            // 手动封禁保留后台入口，管理员可以从同一网络解封；优先读取 Redis 封禁缓存并按到期时间判定。
+            // 2. 后台保留解封入口，其他请求核对封禁期限。
             if (!request.getServletPath().startsWith("/admin/")) {
                 IpBlockCache.IpBlockState state = ipBlockCache.getState(TokenUtils.digest(ip), ip);
                 if (state.isActiveAt(clock.millis())) {

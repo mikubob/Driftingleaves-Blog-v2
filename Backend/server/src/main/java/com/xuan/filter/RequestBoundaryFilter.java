@@ -142,10 +142,12 @@ public class RequestBoundaryFilter extends OncePerRequestFilter {
             if (length == 0) {
                 return 0;
             }
+            // 1. 根据剩余配额限制本次读取量
             long remaining = maxBytes - totalRead;
             // 最多多探测 1 字节即可确认超限，防止单次大数组读取过多数据。
             int allowed = (int) Math.min(length, remaining + 1);
             int read = delegate.read(buffer, offset, allowed);
+            // 2. 只累计实际读取的字节并检查上限
             if (read > 0) {
                 count(read);
             }

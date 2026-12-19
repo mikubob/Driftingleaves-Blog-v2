@@ -50,9 +50,11 @@ public class EmailCodeStore {
      * @param purpose 验证码用途
      */
     public void send(String email, String purpose) {
+        // 1. 按邮箱和用途保存验证码摘要
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         String key = key(email, purpose);
         stringRedisTemplate.opsForValue().set(key, TokenUtils.digest(code), Duration.ofMinutes(5));
+        // 2. 选择对应的邮件内容并发送
         try {
             String action = switch (purpose) {
                 case REGISTER -> "注册账号";
@@ -69,6 +71,7 @@ public class EmailCodeStore {
                     "您正在" + action + "，验证码：" + code + "。五分钟内仅用于本次操作，请勿向他人透露。若非本人操作，请忽略。",
                     EmailTemplateUtils.verificationCode(action, code));
         } catch (RuntimeException exception) {
+            // 3. 发送失败时撤销本次验证码
             stringRedisTemplate.delete(key);
             throw exception;
         }

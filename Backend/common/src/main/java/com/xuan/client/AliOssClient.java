@@ -71,11 +71,13 @@ public class AliOssClient {
      * @return 专属前缀/分类目录/随机文件名，只有确认上传成功才返回
      */
     public String upload(InputStream input, long contentLength, String extension, boolean publicImage) {
+        // 1. 按文件用途生成对象键
         if (input == null || contentLength <= 0 || contentLength > FileUtils.maxBytes(extension)) {
             throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, FileMessages.INVALID_OSS_UPLOAD);
         }
         String category = publicImage ? FileUtils.PUBLIC_IMAGE_CATEGORY : FileUtils.getFileCategory(extension);
         String key = prefix + category + "/" + TokenUtils.random() + "." + extension;
+        // 2. 设置长度、媒体类型和访问权限
         ObjectMetadata metadata = new ObjectMetadata();
         metadata.setContentLength(contentLength);
         metadata.setContentType(FileUtils.mimeType(extension));
@@ -130,14 +132,17 @@ public class AliOssClient {
      * @return 公开读取地址，无法生成时返回 null
      */
     public String publicReadUrl(String key, Duration ttl) {
+        // 1. 校验对象键并优先使用加速域名
         requireKey(key);
         if (cdnDomain != null && !cdnDomain.isEmpty()) {
             return "https://" + cdnDomain + "/" + key;
         }
+        // 2. 没有加速域名时仅允许公网端点
         if (!publicEndpoint) {
             return null;
         }
 
+        // 3. 生成短期签名地址，失败时回退到流读取
         try {
             // 阿里云默认公网域名禁止用查询参数覆盖响应头，依赖上传时已写入对象的 Content-Type。
             GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucket, key, HttpMethod.GET);

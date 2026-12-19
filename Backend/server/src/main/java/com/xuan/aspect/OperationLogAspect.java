@@ -278,12 +278,14 @@ public class OperationLogAspect {
      * 从已知的创建结果中获取目标 ID。
      */
     private Long createdId(Object value) {
+        // 1. 先解开资源版本包装
         if (value == null) {
             return null;
         }
         if (value instanceof ResourceVersion<?> resource) {
             return createdId(resource.getValue());
         }
+        // 2. 仅提取已知响应类型的主键
         return switch (value) {
             case UserAdminVO user -> user.getUserId();
             case RoleVO role -> role.getRoleId();
@@ -308,12 +310,14 @@ public class OperationLogAspect {
      * 获取可记录的错误码，只保留名单中的固定值，不保存异常原文。
      */
     private String safeError(Throwable error) {
+        // 1. 保留登录状态和白名单内的业务错误码
         if (error instanceof NotLoginException) {
             return ErrorCode.UNAUTHENTICATED;
         }
         if (error instanceof BusinessException business && SAFE_ERRORS.contains(business.getCode())) {
             return business.getCode();
         }
+        // 2. 其余异常只记录分类，避免泄露原文
         if (error instanceof DuplicateKeyException) {
             return ErrorCode.UNIQUE_CONFLICT;
         }

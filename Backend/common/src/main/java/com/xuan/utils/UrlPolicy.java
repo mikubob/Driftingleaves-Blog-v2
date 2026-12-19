@@ -103,6 +103,7 @@ public final class UrlPolicy {
      * @throws IllegalArgumentException 编码错误或解码后的路径无法解析
      */
     public static PathForms decodeAndNormalizePath(String rawPath) {
+        // 1. 逐层解码，直到路径不再变化
         String decoded = rawPath;
         String previous;
         do {
@@ -110,6 +111,7 @@ public final class UrlPolicy {
             decoded = URLDecoder.decode(decoded.replace("+", "%2B"), StandardCharsets.UTF_8);
         } while (!decoded.equals(previous) && decoded.contains("%"));
 
+        // 2. 统一斜杠后再规范化路径层级
         String slashNormalized = decoded.replace('\\', '/');
         String normalized = URI.create("/" + slashNormalized.replaceFirst("^/+", "")).normalize().getPath();
         return new PathForms(decoded, slashNormalized, normalized);

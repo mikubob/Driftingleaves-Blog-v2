@@ -31,6 +31,7 @@ public class FileUrlPolicy {
      * @return 本站附件原始路径，普通链接或外部地址返回 null
      */
     public String attachmentPath(String value) {
+        // 1. 解析地址并检查凭据和来源
         URI uri;
         try {
             uri = URI.create(value);
@@ -47,6 +48,7 @@ public class FileUrlPolicy {
         if (host != null && !siteOrigin(uri)) {
             return null;
         }
+        // 2. 解码并规范化路径以识别附件
         String raw = uri.getRawPath();
         if (raw == null) {
             return null;
@@ -64,6 +66,7 @@ public class FileUrlPolicy {
         if (!attachment) {
             return null;
         }
+        // 3. 拒绝用编码或路径变形绕过检查的地址
         if (!raw.equals(path.decoded()) || !raw.equals(path.normalized())
                 || uri.getRawQuery() != null || uri.getRawFragment() != null
                 || (uri.isAbsolute() && !("http".equalsIgnoreCase(uri.getScheme())

@@ -270,6 +270,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @param permission 已锁定且版本一致的权限
      */
     private void requireDeletable(SysPermission permission) {
+        // 1. 保护后台入口等关键权限
         String code = permission.getPermissionCode();
         if (AuthorizationProvider.ADMIN_PERMISSIONS.contains(code)
                 || AuthorizationProvider.ARTICLE_PERMISSIONS.contains(code)
@@ -281,6 +282,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_PERMISSION_CANNOT_DELETE);
         }
 
+        // 2. 检查菜单等关联引用
         if (permissionMapper.menuReferences(permission.getPermissionId()) != 0) {
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AccessManagementMessages.PERMISSION_IN_USE);
         }

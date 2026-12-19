@@ -50,7 +50,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.HOME, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.HOME, key = "'profile'", unless = "#result == null")
     public SiteOwnerProfilePublicVO publicProfile() {
         SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
         if (row == null) {

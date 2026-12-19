@@ -272,6 +272,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         if (attachment == null) {
             return;
         }
+        // 1. 按提取出的附件信息创建文件记录
         String extension = attachment.extension();
         BlogFile file = BlogFile.builder()
                 .uploaderId(uploader)
@@ -280,6 +281,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 .mimeType(FileUtils.mimeType(extension))
                 .sizeBytes(BigInteger.valueOf(attachment.bytes().length))
                 .build();
+        // 2. 通过临时文件入库，结束后清理临时文件
         Path temporary = fileStore.temporary();
         try {
             Files.write(temporary, attachment.bytes());
@@ -292,6 +294,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     /** 原文件先入库，保证派生文件 ID 更大，后续按相同顺序加锁。 */
     private void insertMetadata(long id, BlogAudioMetadata metadata, List<BlogFile> derived) {
+        // 1. 关联原音频和本次生成的附件
         metadata.setAudioFileId(id);
         Set<Long> ids = new TreeSet<>();
         for (BlogFile file : derived) {
@@ -303,6 +306,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 metadata.setCoverFileId(file.getFileId());
             }
         }
+        // 2. 保存元数据并同步文件引用
         metadataMapper.insert(metadata);
         references.replace(FileReferences.AUDIO_METADATA, id, ids);
     }
@@ -431,6 +435,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         if (old == null) {
             return Map.of();
         }
+        // 1. 汇集原封面和歌词编号
         Set<Long> ids = new TreeSet<>();
         if (old.getCoverFileId() != null) {
             ids.add(old.getCoverFileId());
@@ -438,6 +443,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         if (old.getLyricFileId() != null) {
             ids.add(old.getLyricFileId());
         }
+        // 2. 按编号顺序锁定派生文件
         return references.lockFiles(ids);
     }
 
@@ -475,10 +481,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent displayImage(long id) {
+        // 1. 确认文件允许公开展示
         BlogFile file = readOnly(() -> requireFile(fileMapper.scopedFile(id, null)));
         if (!fileStore.isPublicImage(file)) {
             throw missing();
         }
+        // 2. 按文件类型生成展示名称
         String name = switch (file.getMimeType()) {
             case "image/webp" -> "image.webp";
             case "image/png" -> "image.png";
@@ -540,7 +548,9 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             @Override
             public void afterCommit() {
                 try {
+                    // 1. 先删除存储对象
                     fileStore.delete(file);
+                    // 2. 另开事务清理已删除对象的记录
                     TransactionTemplate cleanup = new TransactionTemplate(transactionManager);
                     cleanup.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                     cleanup.executeWithoutResult(status -> fileMapper.removePendingDeletion(file.getFileId()));
@@ -593,6 +603,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      */
     @Override
     public FileContent musicAttachment(long fileId, boolean allowRedirect) {
+        // 1. 在只读事务内确认音乐附件可访问
         BlogFile file = readOnly(() -> {
             BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, null));
             if (!musicMapper.hasPublicFileReference(fileId)) {
@@ -600,6 +611,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             }
             return candidate;
         });
+        // 2. 根据调用方要求选择跳转或直接读取
         return allowRedirect ? fileStore.openPublicMusic(file) : content(file);
     }
 
@@ -607,6 +619,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 限量复制到临时文件，重解析时还需与存储记录的字节数完全一致。
      */
     private long copyBounded(InputStream input, Path temporary, long limit, boolean exact) throws IOException {
+        // 1. 边复制边检查累计大小
         byte[] buffer = new byte[8192];
         long total = 0;
         try (input; OutputStream output = Files.newOutputStream(temporary)) {
@@ -619,6 +632,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 output.write(buffer, 0, read);
             }
         }
+        // 2. 按需核对精确长度并拒绝空文件
         if (exact && total != limit) {
             throw unavailable();
         }

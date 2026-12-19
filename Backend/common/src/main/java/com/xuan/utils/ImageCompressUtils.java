@@ -31,12 +31,14 @@ public final class ImageCompressUtils {
             return original;
         }
 
+        // 1. 按最长边计算等比缩放比例
         String outputFormat = properties.getOutputFormat().toLowerCase(Locale.ROOT);
         long targetBytes = properties.getMaxSizeKb() * 1024L;
         int longest = Math.max(image.getWidth(), image.getHeight());
         double scale = longest > properties.getMaxDimension()
                 ? (double) properties.getMaxDimension() / longest : 1.0;
 
+        // 2. 先按初始质量编码，再判断是否需要降质
         float initialQuality = (float) properties.getQuality();
         byte[] result = encode(image, scale, outputFormat, initialQuality);
         boolean supportsLossy = "webp".equals(outputFormat) || "jpeg".equals(outputFormat);

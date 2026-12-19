@@ -78,7 +78,9 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.TAGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.TAGS,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize",
+            unless = "#result == null")
     public PageResult<TagPublicDetailVO> publicTags(PageQueryDTO query) {
         Page<TagPublicDetailVO> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<TagPublicDetailVO> result = tagMapper.publicPage(pagination, LocalDateTime.now(ZoneOffset.UTC));
@@ -93,7 +95,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.TAGS, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.TAGS, key = "'detail:' + #p0", unless = "#result == null")
     public TagPublicDetailVO publicDetail(String slug) {
         TagPublicDetailVO value = tagMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {

@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.annotation.PublicCacheRead;
 import com.xuan.annotation.RateLimit;
 import com.xuan.client.IpLocationResolver;
 import com.xuan.constant.AuthConstant;
@@ -154,7 +153,6 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @PublicCacheRead(CacheNames.MESSAGES)
     public PageResult<MessagePublicVO> publicMessages(MessagePublicQueryDTO query) {
         Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
         if (viewer == null && ANONYMOUS_HOME.equals(query)) {
@@ -169,7 +167,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * @return 匿名留言首页
      */
     @Override
-    @Cacheable(cacheNames = CacheNames.MESSAGES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)")
+    @Cacheable(cacheNames = CacheNames.MESSAGES, key = "'home'")
     public PageResult<MessagePublicVO> cachedAnonymousHome() {
         return loadPublicMessages(ANONYMOUS_HOME, null);
     }
@@ -189,6 +187,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 分页查询顶层可见根留言，仅按当前页根 ID 批量加载回复树统计可见回复数。
      */
     private PageResult<MessagePublicVO> loadPublicRoots(MessagePublicQueryDTO query, Long viewer) {
+        // 1. 先分页查询根留言
         IPage<MessageNode> rootPage = messageMapper.visibleRootPage(
                 new Page<>(query.getPage(), query.getPageSize()), viewer);
         List<MessageNode> roots = rootPage.getRecords();
@@ -197,10 +196,12 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                     Long.toString(rootPage.getTotal()), Long.toString(rootPage.getPages()), List.of());
         }
 
+        // 2. 批量加载本页留言的回复
         List<Long> rootIds = roots.stream().map(MessageNode::getMessageId).toList();
         List<MessageNode> nodes = new ArrayList<>(roots);
         nodes.addAll(messageMapper.nodesByRoots(rootIds));
 
+        // 3. 计算回复数并组装当前页
         TreeMetrics metrics = analyzeTree(nodes, MessageVisibilityPolicy.index(nodes), viewer);
         List<MessagePublicVO> rows = publicRows(rootIds, metrics, viewer);
         return new PageResult<>(query.getPage(), query.getPageSize(),
@@ -257,12 +258,14 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
 
     /** 复用父留言校验时建立的索引，按读者身份统计可见回复和可回复节点。 */
     private TreeMetrics analyzeTree(List<MessageNode> nodes, Map<Long, MessageNode> index, Long viewer) {
+        // 1. 建立留言父子索引
         Map<Long, List<Long>> children = new HashMap<>();
         for (MessageNode node : nodes) {
             if (MessageVisibilityPolicy.visible(node.getMessageId(), index, viewer)) {
                 children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node.getMessageId());
             }
         }
+        // 2. 按层展开并标记允许回复的节点
         List<Long> ordered = new ArrayList<>(children.getOrDefault(null, List.of()));
         Set<Long> replyable = new HashSet<>();
         for (int position = 0; position < ordered.size(); position++) {
@@ -273,6 +276,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             }
             ordered.addAll(children.getOrDefault(node.getMessageId(), List.of()));
         }
+        // 3. 从叶节点向上汇总回复数
         Map<Long, Long> replyCounts = new HashMap<>();
         for (int position = ordered.size() - 1; position >= 0; position--) {
             MessageNode node = index.get(ordered.get(position));
@@ -432,11 +436,13 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<MessagePrivateVO> adminMessages(MessageAdminQueryDTO query) {
+        // 1. 核对后台查询权限和时间范围
         long actor = requireAdmin("query");
         boolean rootOnly = query.getParentId() != null;
         LocalDateTime begin = QueryTimeUtils.parse(query.getBegin());
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
+        // 2. 分页查询并补充用户徽章
         IPage<MessageRow> page = messageMapper.adminPage(new Page<>(query.getPage(), query.getPageSize()),
                 IdUtils.parse(query.getUserId()), query.getStatus(), query.getIsSecret(), begin, end, rootOnly);
         applyBadges(page.getRecords());
@@ -628,6 +634,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
 
     /** 使用锁内读取的上级和目标留言检查可见性，不再查询其他分支。 */
     private boolean visiblePath(List<BlogMessage> path, long actor) {
+        // 1. 将路径转换为按编号索引的节点
         Map<Long, MessageNode> chain = new HashMap<>(path.size());
         for (BlogMessage row : path) {
             chain.put(row.getMessageId(), MessageNode.builder()
@@ -640,6 +647,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
                     .createTime(row.getCreateTime())
                     .build());
         }
+        // 2. 按留言可见性规则检查整条路径
         return MessageVisibilityPolicy.visible(path.getLast().getMessageId(), chain, actor);
     }
 
@@ -750,6 +758,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         if (CollUtil.isEmpty(rows)) {
             return;
         }
+        // 1. 批量查询去重后的用户徽章
         Set<Long> userIds = new HashSet<>();
         for (MessageRow row : rows) {
             userIds.add(row.getUserId());
@@ -758,6 +767,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         for (DiscussionBadge badge : authorizationMapper.discussionBadgesByUsers(userIds)) {
             badges.put(badge.getUserId(), badge);
         }
+        // 2. 将徽章回填到对应留言
         for (MessageRow row : rows) {
             DiscussionBadge badge = badges.get(row.getUserId());
             row.setSiteAuthor(badge != null && badge.isSiteAuthor());
@@ -816,12 +826,14 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 组装留言展示内容，纯文本转义并保留换行。
      */
     private MessagePublicVO publicView(MessageRow row, Long viewer) {
+        // 1. 根据正文格式生成展示内容
         String content = row.getContent();
         int format = row.getContentFormat();
         String html = format == ContentConstant.MESSAGE_MARKDOWN
                 ? MarkdownUtils.toHtml(content)
                 : "<p>" + content.replace("&", "&amp;").replace("<", "&lt;")
                         .replace(">", "&gt;").replace("\n", "<br>\n") + "</p>";
+        // 2. 组装公开字段和回复信息
         return MessagePublicVO.builder()
                 .messageId(row.getMessageId())
                 .parentId(row.getParentId())

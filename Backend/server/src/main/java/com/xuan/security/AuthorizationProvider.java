@@ -140,6 +140,7 @@ public class AuthorizationProvider implements StpInterface {
      * 直查数据库获取操作权限范围，确保锁内写操作复核权限不受缓存延迟影响；Mapper 仍需在 SQL 中限制归属。
      */
     public String requireScope(long userId, String permission) {
+        // 1. 汇总授予目标权限的有效范围
         String scope = null;
         for (AuthorizationMapper.Grant grant : authorizationMapper.grants(userId)) {
             if (!permission.equals(grant.getPermissionCode())) {
@@ -150,6 +151,7 @@ public class AuthorizationProvider implements StpInterface {
             }
             scope = AuthConstant.SCOPE_SELF;
         }
+        // 2. 没有对应授权时拒绝访问
         if (scope == null) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.OPERATION_FORBIDDEN);
         }
@@ -197,6 +199,7 @@ public class AuthorizationProvider implements StpInterface {
      * 优先从当前请求的 SaHolder 存储复用授权结果，未命中时再读取 Redis 授权缓存。
      */
     private CapabilitiesVO requestCapabilities(long userId) {
+        // 1. 仅在请求上下文内复用权限
         if (!SaHolder.getContext().isValid()) {
             return userAuthCache.loadCapabilities(userId);
         }
@@ -205,6 +208,7 @@ public class AuthorizationProvider implements StpInterface {
         if (cached instanceof CapabilitiesVO capabilities) {
             return capabilities;
         }
+        // 2. 首次读取后保存到当前请求
         CapabilitiesVO loaded = userAuthCache.loadCapabilities(userId);
         SaHolder.getStorage().set(key, loaded);
         return loaded;

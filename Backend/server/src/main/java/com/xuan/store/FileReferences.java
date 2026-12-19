@@ -43,6 +43,7 @@ public class FileReferences {
      */
     public static Set<Long> imageIds(String... fields) {
         Set<Long> ids = new TreeSet<>();
+        // 1. 逐字段匹配展示图片地址
         for (String field : fields) {
             if (field == null) {
                 continue;
@@ -50,6 +51,7 @@ public class FileReferences {
             Matcher matcher = DISPLAY_IMAGE.matcher(field);
             while (matcher.find()) {
                 String digits = matcher.group(1);
+                // 2. 只保留能用长整数表示的编号
                 if (digits.length() < 19 || digits.compareTo("9223372036854775807") <= 0) {
                     ids.add(Long.parseLong(digits));
                 }
@@ -106,11 +108,13 @@ public class FileReferences {
     public Set<Long> displayFiles(Set<Long> ids, Map<Long, BlogFile> locked) {
         Set<Long> images = new TreeSet<>();
         for (long id : ids) {
+            // 1. 确认引用已锁定且仍存在
             BlogFile file = locked.get(id);
             if (file == null) {
                 throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
                         FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
             }
+            // 2. 仅收集允许公开展示的图片
             if (fileStore.isPublicImage(file)) {
                 images.add(id);
             }

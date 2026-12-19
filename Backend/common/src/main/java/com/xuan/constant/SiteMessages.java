@@ -28,7 +28,6 @@ public final class SiteMessages {
     public static final String PROTECTION_ROLE_NOT_INITIALIZED = "管理员角色设置有误，请联系站点管理员。";
     public static final String INVALID_PROFILE_ICON = "请从可用图标中选择，或填写有效的外部图标链接。";
     public static final String INVALID_SOCIAL_URL = "社交地址无效，请填写有效的网站链接、邮件地址或电话号码。";
-    public static final String PUBLIC_CACHE_UNAVAILABLE = "暂时无法保存修改，请稍后重试。";
     public static final String REQUIRED_TEXT = "请填写%s。";
     public static final String TEXT_LENGTH_RANGE = "%s应为 %s 至 %s 个字符。";
 

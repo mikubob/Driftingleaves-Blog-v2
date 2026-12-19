@@ -67,7 +67,9 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.EXPERIENCES, key = "@publicCacheKeyGenerator.key(#root.methodName, #root.args)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheNames.EXPERIENCES,
+            key = "'page:' + #p0.page + ':' + #p0.pageSize + ':' + (#p0.experienceType ?: '')",
+            unless = "#result == null")
     public PageResult<ExperiencePublicVO> publicItems(ExperienceQueryDTO query) {
         Page<CvExperience> page = new Page<>(query.getPage(), query.getPageSize());
         IPage<CvExperience> rows = experienceMapper.resourcePage(page, query, true);

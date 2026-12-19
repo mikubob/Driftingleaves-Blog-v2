@@ -93,8 +93,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OperationLogDetailVO detail(long id) {
+        // 1. 核对全量查询权限并读取日志
         adminGuard.requireAll("sys:log:query");
         SysOperationLog row = required(operationLogMapper.selectById(id));
+        // 2. 仅在存在操作数据时解析详情
         Map<String, Object> data = null;
         if (row.getOperationData() != null) {
             data = jsonMapper.readValue(row.getOperationData(), new TypeReference<Map<String, Object>>() { });

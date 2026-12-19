@@ -82,10 +82,12 @@ public enum WebSession {
 
     /** 只读取本端登录 Cookie，遇到重名或格式不符的值时不建立登录身份。 */
     public String readToken(HttpServletRequest request) {
+        // 1. 没有登录凭据时按匿名请求处理
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
             return null;
         }
+        // 2. 只读取当前站点的登录凭据
         String token = null;
         for (Cookie cookie : cookies) {
             if (cookieName.equals(cookie.getName())) {

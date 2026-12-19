@@ -45,11 +45,11 @@ class StatisticsRangeTest {
     }
 
     @Test
-    void acceptsTenYearsAndRoutesToHistory() {
+    void acceptsTenYearRange() {
         service.viewTrend(query("2016-12-09", "2026-12-08"));
         LocalDate begin = LocalDate.parse("2016-12-09");
         LocalDate end = LocalDate.parse("2026-12-08");
-        verify(cache).viewTrend(new Range(begin, end), null, true);
+        verify(cache).viewTrend(new Range(begin, end), null);
     }
 
     @Test
@@ -72,7 +72,7 @@ class StatisticsRangeTest {
         service.viewTrend(query("2024-02-29", "2034-02-27"));
         service.viewTrend(query("9999-12-31", "9999-12-31"));
         LocalDate last = LocalDate.of(9999, 12, 31);
-        verify(cache).viewTrend(new Range(last, last), null, false);
+        verify(cache).viewTrend(new Range(last, last), null);
     }
 
     private StatisticsQueryDTO query(String begin, String end) {

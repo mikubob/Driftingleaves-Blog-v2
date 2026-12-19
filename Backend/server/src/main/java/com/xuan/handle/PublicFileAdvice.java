@@ -102,6 +102,7 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
     /** 遍历分页和嵌套作者资料，只转换资源字段，不替换标题、评论或代码中的文本。 */
     private void collect(JsonNode node, Set<String> urls, List<Consumer<Map<String, String>>> updates,
             Set<String> markdownLinks) {
+        // 1. 递归遍历数组，跳过标量
         if (node.isArray()) {
             for (JsonNode item : node) {
                 collect(item, urls, updates, null);
@@ -111,6 +112,7 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
         if (!(node instanceof ObjectNode object)) {
             return;
         }
+        // 2. 收集对象中的链接并暂存回填操作
         for (Map.Entry<String, JsonNode> field : object.properties()) {
             JsonNode child = field.getValue();
             if (child.isContainer()) {
@@ -139,12 +141,14 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
 
     /** 只附带本篇正文中通过公开检查的链接，保留 Markdown 原文。 */
     private void addFileUrls(ObjectNode object, Set<String> links, Map<String, String> targets) {
+        // 1. 只保留能解析出目标的链接
         ObjectNode mapped = json.createObjectNode();
         for (String link : links) {
             if (targets.containsKey(link)) {
                 mapped.put(link, targets.get(link));
             }
         }
+        // 2. 有映射时再补充文件地址
         if (!mapped.isEmpty()) {
             object.set("fileUrls", mapped);
         }
@@ -153,6 +157,7 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
     /** 仅替换 HTML 图片和链接属性，外链补齐防盗链所需的来源策略。 */
     private void collectHtml(ObjectNode object, String value, Set<String> urls,
             List<Consumer<Map<String, String>>> updates) {
+        // 1. 解析正文并收集候选链接
         Document document = Jsoup.parseBodyFragment(value);
         Set<String> links = new HashSet<>();
         for (Element element : document.select("img[src], a[href]")) {
@@ -172,6 +177,7 @@ public class PublicFileAdvice implements ResponseBodyAdvice<Object> {
                 }
             });
         }
+        // 2. 等批量查询完成后再改写正文
         urls.addAll(links);
         updates.add(targets -> {
             if (links.stream().anyMatch(targets::containsKey)) {

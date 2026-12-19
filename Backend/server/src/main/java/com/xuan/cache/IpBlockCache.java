@@ -4,29 +4,24 @@ import com.xuan.constant.CacheNames;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.Set;
 
 /**
- * 缓存访客 IP 手动封禁状态，读取回填带版本校验，后台封禁、解封或删除访客提交后按 IP 摘要精准失效。
+ * 缓存访客 IP 手动封禁状态，后台封禁、解封或删除访客提交后按 IP 摘要精准失效。
  */
 @Component
 @RequiredArgsConstructor
 public class IpBlockCache {
 
-    public static final Duration TTL = Duration.ofSeconds(60);
-
     private final VisitorMapper visitorMapper;
-    private final VersionedAccessCache versionedAccessCache;
+    private final CacheManager cacheManager;
     private final Clock clock;
 
     /**
@@ -36,60 +31,36 @@ public class IpBlockCache {
      * @param ip 可信客户端 IP
      * @return 当前 IP 封禁状态与到期时间
      */
+    @Cacheable(cacheNames = CacheNames.IP_BLOCK, key = "#ipDigest", unless = "#result == null")
     public IpBlockState getState(String ipDigest, String ip) {
-        return versionedAccessCache.getOrLoad(CacheNames.IP_BLOCK, ipDigest, TTL, IpBlockState.class, () -> loadState(ip));
-    }
-
-    /**
-     * 在当前事务提交后按 IP 摘要推进版本并精准失效封禁缓存；事务状态未知时也执行失效，无事务时立即失效。
-     *
-     * @param ips 封禁状态可能变化的 IP 集合
-     */
-    public void evictAfterCommit(Collection<String> ips) {
-        Set<String> digests = new LinkedHashSet<>();
-        if (ips != null) {
-            for (String ip : ips) {
-                if (ip != null && !ip.isBlank()) {
-                    digests.add(TokenUtils.digest(ip));
-                }
-            }
-        }
-        if (digests.isEmpty()) {
-            return;
-        }
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
-                }
-
-                @Override
-                public void afterCompletion(int status) {
-                    if (status == STATUS_UNKNOWN) {
-                        versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
-                    }
-                }
-            });
-            return;
-        }
-        versionedAccessCache.invalidate(CacheNames.IP_BLOCK, digests, TTL);
-    }
-
-    /**
-     * 直查数据库汇总指定 IP 当前有效的手动封禁状态。
-     */
-    private IpBlockState loadState(String ip) {
+        // 1. 按当前时间汇总仍生效的封禁
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         VisitorMapper.IpBlockSummary summary = visitorMapper.activeIpBlockSummary(ip, now);
         if (summary == null || summary.getActiveCount() <= 0) {
             return new IpBlockState(false, null);
         }
+        // 2. 永久封禁优先于限时封禁
         if (summary.getPermanentCount() > 0 || summary.getLatestUntil() == null) {
             return new IpBlockState(true, null);
         }
+        // 3. 限时封禁取最晚到期时间
         long untilMillis = summary.getLatestUntil().toInstant(ZoneOffset.UTC).toEpochMilli();
         return new IpBlockState(true, untilMillis);
+    }
+
+    /** 封禁状态变更提交后按 IP 摘要失效，无事务时立即生效。 */
+    public void evictAfterCommit(Collection<String> ips) {
+        if (ips == null || ips.isEmpty()) {
+            return;
+        }
+        // 1. 过滤空地址，去重后生成缓存键
+        var keys = ips.stream()
+                .filter(ip -> ip != null && !ip.isBlank())
+                .distinct()
+                .map(TokenUtils::digest)
+                .toList();
+        // 2. 提交后清理对应的封禁状态
+        new AccessCacheEviction(cacheManager.getCache(CacheNames.IP_BLOCK), keys).schedule();
     }
 
     /**
