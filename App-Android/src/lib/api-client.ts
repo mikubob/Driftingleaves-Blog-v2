@@ -157,7 +157,11 @@ export function parseReply<T>(json: string, expected = 200) {
 
 /** 判断错误是否意味着当前登录会话已失效、被停用或已切换账号。 */
 export function isSessionEnded(error: unknown) {
-  return error instanceof SessionError && ['UNAUTHENTICATED', 'ACCOUNT_DISABLED', 'SESSION_ACCOUNT_CHANGED'].includes(error.code);
+  return error instanceof SessionError && (
+    (error.status === 401 && error.code === 'UNAUTHENTICATED') ||
+    (error.status === 403 && error.code === 'ACCOUNT_DISABLED') ||
+    (error.status === 409 && error.code === 'SESSION_ACCOUNT_CHANGED')
+  );
 }
 
 /** 将会话与业务错误码转换为面向用户的中文提示文案。 */
@@ -167,6 +171,10 @@ export function sessionErrorText(error: unknown, fallback: string) {
   }
 
   switch (error.code) {
+    case 'REQUEST_AUTH_REJECTED':
+      return '当前账号仍已登录，此接口未接受手机凭据';
+    case 'SESSION_CHECK_FAILED':
+      return '暂时无法核实登录状态，请稍后重试';
     case 'AUTH_FAILED':
       return '用户名或密码错误';
     case 'CAPTCHA_INVALID':

@@ -25,17 +25,59 @@ const hooks = registerHooks({
     return { format: 'module', source: code, shortCircuit: true };
   },
 });
-const { hasNextPage, parseReply } = await import(client.href);
+const { hasNextPage, parseReply, isSessionEnded } = await import(client.href);
 const { failedSummary } = await import('./summary.ts');
 const { readGrantIds, submitSystemStatus } = await import('./system.ts');
 const { readConfigs, readSiteOwnerProfile } = await import('./config.ts');
-const { formatFileSize } = await import('./file.ts');
+const { formatFileSize, uploadAttachmentFile, readAudioMetadata } = await import('./file.ts');
+const { createMusic, musicDraft, musicFilePath, musicPayload, editMusicField } = await import('./music.ts');
 const { resolveImageUrl } = await import('../lib/image-preview-source.ts');
 hooks.deregister();
 
 function ok(data) {
   return JSON.stringify({ status: 200, code: 'OK', revision: '"r1"', data });
 }
+
+test('只有状态和错误码同时匹配才触发会话恢复', () => {
+  for (const [status, code, ended] of [
+    [401, 'UNAUTHENTICATED', true], [403, 'ACCOUNT_DISABLED', true], [409, 'SESSION_ACCOUNT_CHANGED', true],
+    [403, 'FORBIDDEN', false], [401, 'AUTH_FAILED', false], [401, 'SESSION_CHECK_FAILED', false],
+    [500, 'UNAUTHENTICATED', false], [409, 'ACCOUNT_DISABLED', false], [412, 'SESSION_ACCOUNT_CHANGED', false],
+  ]) {
+    assert.throws(() => parseReply(JSON.stringify({ status, code })), (error) => isSessionEnded(error) === ended);
+  }
+});
+
+test('音频上传后标签接口拒绝有效凭据，仍能用已上传的文件保存一次曲目', async (t) => {
+  const calls = [];
+  const fileId = '9007199254740993';
+  globalThis.contractSession = {
+    addListener: () => ({ remove() {} }),
+    uploadAdminFile(_base, generation, uri, endpoint, usage) {
+      calls.push([generation, uri, endpoint, usage]);
+      const data = { fileId, originalName: '秋日.mp3', mimeType: 'audio/mpeg', sizeBytes: '1024' };
+      return JSON.stringify({ status: 201, code: 'OK', data });
+    },
+    adminRequest(_base, generation, method, path, body, revision) {
+      calls.push([generation, method, path, body && JSON.parse(body), revision]);
+      if (method === 'GET') return JSON.stringify({ status: 401, code: 'REQUEST_AUTH_REJECTED' });
+      return JSON.stringify({ status: 201, code: 'OK', revision: 'r1', data: { ...JSON.parse(body), musicId: '42' } });
+    },
+  };
+  t.after(() => { delete globalThis.contractSession; });
+  const file = await uploadAttachmentFile('A', 'content://song', 'SONG', () => {});
+  await assert.rejects(readAudioMetadata('A', file.fileId), (error) =>
+    error.code === 'REQUEST_AUTH_REJECTED' && !isSessionEnded(error));
+  const draft = editMusicField(musicDraft(), 'TITLE', { title: '秋日' });
+  const payload = { ...musicPayload(draft, musicFilePath(file.fileId), 0), status: 1 };
+  const { music } = await createMusic('A', payload);
+  assert.equal(music.audioUrl, `/api/v1/blog/music/files/${fileId}/content`);
+  assert.deepEqual(calls, [
+    ['A', 'content://song', 'file', 'SONG'],
+    ['A', 'GET', `/files/${fileId}/audio-metadata`, null, null],
+    ['A', 'POST', '/music', payload, null],
+  ]);
+});
 
 test('离线时仅保留同一代次的摘要', () => {
   const saved = { generation: 'A', status: 'ready', pendingMessageCount: '12' };

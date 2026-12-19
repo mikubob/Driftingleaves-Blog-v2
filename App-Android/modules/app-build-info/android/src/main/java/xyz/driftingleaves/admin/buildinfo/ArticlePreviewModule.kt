@@ -184,7 +184,7 @@ internal class ArticlePreviewView(context: Context, appContext: AppContext) : Ex
     } else {
       val path = "/articles/${current.articleId}/files/$fileId/content"
       val reply = authenticatedRequest(context, current.site, current.generation, ApiNamespace.ADMIN, path, image = true)
-      if (reply.code in listOf("UNAUTHENTICATED", "ACCOUNT_DISABLED", "SESSION_ACCOUNT_CHANGED")) {
+      if (reply.endsSession) {
         post {
           if (snapshot === current) onSessionError(emptyMap<String, Any>())
         }

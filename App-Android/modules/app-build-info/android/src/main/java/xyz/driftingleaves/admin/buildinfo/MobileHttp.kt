@@ -344,6 +344,23 @@ private fun extensionForMime(mimeType: String): String = when (mimeType) {
   }
 }
 
+/** 共享接口可能未识别手机凭据。只读核验本人身份，不重放业务请求或返回本人资料。 */
+internal fun ApiReply.verifyAuthentication(
+  session: Credential,
+  readMe: (Credential) -> ApiReply = { request(it.origin, ApiNamespace.ADMIN, "/me", credential = it) }
+): ApiReply {
+  if (status != 401 || code != "UNAUTHENTICATED") return this
+
+  val check = readMe(session)
+  return when {
+    check.endsSession -> ApiReply(check.status, check.code)
+    // 本人接口拒绝后台入口时，按原来的会话失效流程清理。
+    check.status == 403 && check.code == "FORBIDDEN" -> this
+    check.status == 200 && check.code == "OK" -> ApiReply(status, "REQUEST_AUTH_REJECTED")
+    else -> ApiReply(status, "SESSION_CHECK_FAILED")
+  }
+}
+
 /** 封装图片 MIME 类型与二进制内容。 */
 internal data class ArticleImage(val mime: String, val bytes: ByteArray)
 

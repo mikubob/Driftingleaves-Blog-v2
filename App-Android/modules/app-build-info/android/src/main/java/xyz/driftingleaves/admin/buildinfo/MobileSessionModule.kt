@@ -307,7 +307,7 @@ class MobileSessionModule : Module() {
         val resolved = resolveUploadDescriptor(displayName, rawMime, endpoint == "display-image")
           ?: return@withContext ApiReply(400, "VALIDATION_ERROR").publicResult()
 
-        val reply = streamUpload(
+        val uploaded = streamUpload(
           origin = origin,
           path = targetPath,
           credential = session,
@@ -327,6 +327,7 @@ class MobileSessionModule : Module() {
             }
           }
         )
+        val reply = uploaded.verifyAuthentication(session)
         if (MobileCredentials.load(context).generation != generation) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
         }
@@ -349,13 +350,14 @@ class MobileSessionModule : Module() {
         }
 
         val targetDir = File(context.cacheDir, "admin-files/$generation")
-        val reply = streamFileToCache(
+        val downloaded = streamFileToCache(
           origin = origin,
           path = "/files/$fileId/content",
           credential = session,
           targetDir = targetDir,
           fileId = fileId
         )
+        val reply = downloaded.verifyAuthentication(session)
         if (MobileCredentials.load(context).generation != generation) {
           targetDir.deleteRecursively()
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
@@ -672,7 +674,12 @@ internal fun authenticatedRequest(
   }
 
   // 2. 请求结束后再核对代次，丢弃换号期间返回的结果。
-  val reply = request(origin, namespace, path, method, body, session, headers, multipart, image, onUploadProgress)
+  val response = request(origin, namespace, path, method, body, session, headers, multipart, image, onUploadProgress)
+  val reply = if (namespace == ApiNamespace.ADMIN && path != "/me") {
+    response.verifyAuthentication(session)
+  } else {
+    response
+  }
   if (MobileCredentials.load(context).generation != generation) {
     return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
   }

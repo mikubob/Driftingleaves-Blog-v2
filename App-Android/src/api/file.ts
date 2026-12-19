@@ -269,7 +269,7 @@ async function startAudio(play: (requestId: string) => Promise<string>, onEnded:
   try {
     const result = JSON.parse(await play(requestId)) as { playing: boolean; error?: string };
     if (!result.playing) {
-      if (result.error === 'SESSION_ACCOUNT_CHANGED') throw new SessionError(result.error);
+      if (result.error === 'SESSION_ACCOUNT_CHANGED') throw new SessionError(result.error, undefined, 409);
       subscription.remove();
     }
     return { ...result, playing: result.playing && !ended };
