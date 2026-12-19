@@ -42,7 +42,7 @@
         ORDER BY r.role_code
     </select>
 
-    <!-- 查询用户已分配的全部角色 ID（含禁用角色），用于计算用户整体版本 -->
+    <!-- 查询用户已分配的全部角色 ID（含禁用角色） -->
     <select id="roleIds" resultType="long">
         SELECT role_id
         FROM sys_user_role

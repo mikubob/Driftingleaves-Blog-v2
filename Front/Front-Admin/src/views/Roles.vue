@@ -31,7 +31,6 @@ const grantsDialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const permissions = ref([])
 const menus = ref([])
@@ -67,7 +66,6 @@ async function edit(row) {
   cancelEditLoad()
   if (!row) {
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     Object.assign(form, {
       roleCode: '',
@@ -79,7 +77,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
+  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -88,7 +86,6 @@ async function edit(row) {
       return
     }
     id.value = row.roleId
-    revision.value = result.revision
     const data = result.data
     initialStatus.value = data.status
     Object.assign(form, {
@@ -127,12 +124,11 @@ async function save() {
       body.status = form.status
       body.roleCode = form.roleCode
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await roleApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await roleApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(roleApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(roleApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -172,7 +168,6 @@ async function grant(row) {
       return
     }
     id.value = row.roleId
-    revision.value = current.revision
     permissions.value = dictionary
     menus.value = flattenMenus(menuResult.data)
     permissionIds.value = [...current.data.permissionIds]
@@ -200,7 +195,7 @@ async function saveGrants() {
     await roleApi.updateGrants(id.value, {
       permissionIds: [...permissionIds.value],
       menuIds: [...menuIds.value],
-    }, revision.value)
+    })
     grantsDialog.value = false
     ElMessage.success('角色授权已更新，受影响会话需重新登录')
     load()
@@ -233,7 +228,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(roleApi.resource, 'roleId', [row])
+    const payload = prepareBatch('roleId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await roleApi.deleteBatch(payload)
     ElMessage.success('角色已删除')

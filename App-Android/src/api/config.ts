@@ -80,7 +80,7 @@ function isValidOwnerProfile(value: unknown): value is SiteOwnerProfile {
 
 /** 读取后台站点配置列表。 */
 export async function readConfigs(generation: string): Promise<ConfigItem[]> {
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/configs', null, null);
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/configs', null);
   const { data } = parseReply<ConfigItem[]>(raw);
   if (!Array.isArray(data) || !data.every(isValidConfigItem)) {
     throw new SessionError('INVALID_RESPONSE');
@@ -88,34 +88,33 @@ export async function readConfigs(generation: string): Promise<ConfigItem[]> {
   return data;
 }
 
-/** 按配置键读取站点配置详情与 X-Revision。 */
+/** 按配置键读取站点配置详情。 */
 export async function readConfigDetail(
   generation: string,
   configKey: ConfigKey,
-): Promise<{ config: ConfigItem; revision: string }> {
+): Promise<{ config: ConfigItem }> {
   if (!isValidConfigKey(configKey)) {
     throw new SessionError('VALIDATION_ERROR');
   }
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/configs/${configKey}`, null, null);
-  const { data, revision } = parseReply<ConfigItem>(raw);
-  if (!isValidConfigItem(data) || data.configKey !== configKey || !revision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/configs/${configKey}`, null);
+  const { data } = parseReply<ConfigItem>(raw);
+  if (!isValidConfigItem(data) || data.configKey !== configKey) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { config: data, revision };
+  return { config: data };
 }
 
-/** 更新指定键的站点配置，保留原字段类型并携带 If-Revision。 */
+/** 更新指定键的站点配置，保留原字段类型。 */
 export async function updateConfig(
   generation: string,
   configKey: ConfigKey,
-  revision: string,
   payload: {
     configValue: SiteConfigValue | DiscussionConfigValue;
     description: string | null;
     isPublic: 0 | 1;
   },
-): Promise<{ config: ConfigItem; revision: string }> {
-  if (!isValidConfigKey(configKey) || !revision) {
+): Promise<{ config: ConfigItem }> {
+  if (!isValidConfigKey(configKey)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -128,39 +127,31 @@ export async function updateConfig(
       description: payload.description,
       isPublic: configKey === 'site' ? payload.isPublic : 0,
     }),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<ConfigItem>(raw);
-  if (!isValidConfigItem(data) || data.configKey !== configKey || !nextRevision) {
+  const { data } = parseReply<ConfigItem>(raw);
+  if (!isValidConfigItem(data) || data.configKey !== configKey) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { config: data, revision: nextRevision };
+  return { config: data };
 }
 
-/** 读取站长名片资料与 X-Revision。 */
+/** 读取站长名片资料。 */
 export async function readSiteOwnerProfile(
   generation: string,
-): Promise<{ profile: SiteOwnerProfile | null; revision: string }> {
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/home/profile', null, null);
-  const { data, revision } = parseReply<SiteOwnerProfile | null>(raw);
-  if (!revision) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
+): Promise<{ profile: SiteOwnerProfile | null }> {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/home/profile', null);
+  const { data } = parseReply<SiteOwnerProfile | null>(raw);
   if (data !== null && !isValidOwnerProfile(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { profile: data, revision };
+  return { profile: data };
 }
 
-/** 保存站长名片资料，携带 If-Revision。 */
+/** 保存站长名片资料。 */
 export async function saveSiteOwnerProfile(
   generation: string,
-  revision: string,
   payload: SiteOwnerProfilePayload,
-): Promise<{ profile: SiteOwnerProfile; revision: string }> {
-  if (!revision) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
+): Promise<{ profile: SiteOwnerProfile }> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
@@ -176,11 +167,10 @@ export async function saveSiteOwnerProfile(
       githubUrl: payload.githubUrl,
       location: payload.location,
     }),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<SiteOwnerProfile>(raw);
-  if (!isValidOwnerProfile(data) || !nextRevision) {
+  const { data } = parseReply<SiteOwnerProfile>(raw);
+  if (!isValidOwnerProfile(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { profile: data, revision: nextRevision };
+  return { profile: data };
 }

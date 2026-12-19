@@ -1,6 +1,6 @@
 package com.xuan.properties;
 
-import com.xuan.constant.FileMessages;
+import com.xuan.constant.MessageConstant;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -45,6 +45,6 @@ public class ImageProperties {
     /**
      * 目标输出格式，默认统一转码为 webp。
      */
-    @Pattern(regexp = "(?i)webp|png|jpeg", message = FileMessages.INVALID_IMAGE_OUTPUT_FORMAT)
+    @Pattern(regexp = "(?i)webp|png|jpeg", message = MessageConstant.INVALID_IMAGE_OUTPUT_FORMAT)
     private String outputFormat = "webp";
 }

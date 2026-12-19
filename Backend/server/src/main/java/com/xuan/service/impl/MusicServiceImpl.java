@@ -5,12 +5,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.FileMessages;
-import com.xuan.constant.SiteMessages;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.constant.StatusConstant;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
@@ -18,27 +16,23 @@ import com.xuan.entity.BlogFile;
 import com.xuan.entity.BlogMusic;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
-import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.result.PageResult;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IMusicService;
 import com.xuan.service.IUserService;
 import com.xuan.service.ManualOrderService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.FileReferences;
-import com.xuan.store.FileStore;
+import com.xuan.support.FileReferences;
+import com.xuan.support.FileStore;
+import com.xuan.support.MusicAttachmentResolver;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
 import com.xuan.vo.AudioMetadataVO;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.MusicPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -59,7 +53,7 @@ import java.util.TreeSet;
 
 /**
  * 音乐服务实现类，管理曲目、展示状态和排序。
- * 编辑时依次锁操作者、文件和曲目，等锁后复核权限和版本。曲目、附件引用、封面引用和成功日志一起提交。
+ * 编辑时依次锁操作者、文件和曲目，等锁后复核权限。曲目、附件引用、封面引用和成功日志一起提交。
  */
 @Service
 @RequiredArgsConstructor
@@ -72,7 +66,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
     private final JsonMapper jsonMapper;
-    private final MusicAttachmentPolicy musicAttachmentPolicy;
+    private final MusicAttachmentResolver musicAttachmentResolver;
     private final FileStore fileStore;
     private final FileMapper fileMapper;
     private final FileReferences fileReferences;
@@ -86,7 +80,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.MUSIC,
+    @Cacheable(cacheNames = CacheConstant.MUSIC,
             key = "'page:' + #p0.page + ':' + #p0.pageSize",
             unless = "#result == null")
     public PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query) {
@@ -112,14 +106,14 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     }
 
     /**
-     * 根据 ID 查询音乐详情及版本。
+     * 根据 ID 查询音乐详情。
      *
      * @param id 曲目 ID
-     * @return 曲目详情及当前版本
+     * @return 曲目详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ResourceVersion<BlogMusic> detail(long id) {
+    public BlogMusic detail(long id) {
         adminGuard.requireAll("blog:music:query");
         BlogMusic row = requireItem(musicMapper.selectById(id));
         return profile(row);
@@ -129,13 +123,13 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * 新增音乐，曲目和两类文件引用在同一事务内保存。
      *
      * @param request 曲目写入参数
-     * @return 创建后的曲目及版本
+     * @return 创建后的曲目
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.CREATE, target = "blog:music", permission = "blog:music:create")
-    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
-    public ResourceVersion<BlogMusic> create(MusicCreateDTO request) {
+    @CacheEvict(cacheNames = CacheConstant.MUSIC, allEntries = true)
+    public BlogMusic create(MusicCreateDTO request) {
         // 1. 规范文件地址，锁住操作者并检查创建权限。
         validate(request);
         adminGuard.lockActorAndRequireAll("blog:music:create");
@@ -152,25 +146,24 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         row.setStatus(request.getStatus());
         musicMapper.insert(row);
 
-        // 4. 分别登记媒体附件和展示图片引用，再回查曲目和版本。
+        // 4. 分别登记媒体附件和展示图片引用，再回查曲目。
         replaceReferences(row.getMusicId(), files);
         BlogMusic created = musicMapper.selectById(row.getMusicId());
         return profile(created);
     }
 
     /**
-     * 更新音乐，取得曲目锁后复核权限和版本，附件校验失败时整笔回滚。
+     * 更新音乐，取得曲目锁后复核权限，附件校验失败时整笔回滚。
      *
      * @param id 曲目 ID
      * @param request 曲目写入参数
-     * @param revision 客户端提交的版本
-     * @return 更新后的曲目及版本
+     * @return 更新后的曲目
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:music", permission = "blog:music:update", targetIdArgument = 0)
-    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
-    public ResourceVersion<BlogMusic> update(long id, MusicWriteDTO request, String revision) {
+    @CacheEvict(cacheNames = CacheConstant.MUSIC, allEntries = true)
+    public BlogMusic update(long id, MusicWriteDTO request) {
         // 1. 规范文件地址，先锁操作者和文件，再锁曲目。
         validate(request);
         adminGuard.lockActorAndRequireAll("blog:music:update");
@@ -178,9 +171,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         BlogMusic row = musicMapper.lockById(id);
         adminGuard.requireAll("blog:music:update");
 
-        // 2. 确认曲目和版本后检查附件，文件检查结束后再次复核权限。
+        // 2. 确认曲目后检查附件，文件检查结束后再次复核权限。
         requireItem(row);
-        RevisionUtils.check(profile(row).getRevision(), revision);
         validateFiles(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl(), request.getLyricType());
         adminGuard.requireAll("blog:music:update");
 
@@ -188,7 +180,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         assign(row, request);
         musicMapper.replace(row);
 
-        // 4. 替换两类文件引用，再回查曲目和版本。
+        // 4. 替换两类文件引用，再回查曲目。
         replaceReferences(row.getMusicId(), files);
         BlogMusic updated = musicMapper.selectById(id);
         return profile(updated);
@@ -211,9 +203,9 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      * @param request 曲目写入参数
      */
     private void validate(MusicWriteDTO request) {
-        request.setCoverUrl(musicAttachmentPolicy.normalizeUrl(request.getCoverUrl()));
-        request.setAudioUrl(musicAttachmentPolicy.normalizeUrl(request.getAudioUrl()));
-        request.setLyricUrl(musicAttachmentPolicy.normalizeUrl(request.getLyricUrl()));
+        request.setCoverUrl(musicAttachmentResolver.normalizeUrl(request.getCoverUrl()));
+        request.setAudioUrl(musicAttachmentResolver.normalizeUrl(request.getAudioUrl()));
+        request.setLyricUrl(musicAttachmentResolver.normalizeUrl(request.getLyricUrl()));
     }
 
     /** 区分音乐附件和封面展示图片，保存时分别登记引用。 */
@@ -238,7 +230,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         }
         Set<Long> ids = new TreeSet<>();
         for (String url : Arrays.asList(request.getCoverUrl(), request.getAudioUrl(), request.getLyricUrl())) {
-            Long id = musicAttachmentPolicy.fileId(url);
+            Long id = musicAttachmentResolver.fileId(url);
             if (id != null) {
                 ids.add(id);
             }
@@ -247,7 +239,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         TreeSet<Long> pending = new TreeSet<>(ids);
         pending.addAll(imageIds);
         Map<Long, BlogFile> locked = new HashMap<>();
-        Long audioId = musicAttachmentPolicy.fileId(request.getAudioUrl());
+        Long audioId = musicAttachmentResolver.fileId(request.getAudioUrl());
         // 2. 派生文件id总大于原音频，先锁到音频为止，再把新读到的附件并入剩余文件。
         if (audioId != null) {
             Set<Long> first = pending.headSet(audioId, true);
@@ -278,8 +270,8 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         // 2. 只补齐未手动覆盖的曲目信息
         if (!overrides.contains("TITLE")) {
             if (defaults.title() == null) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                        FileMessages.MUSIC_TITLE_REQUIRED);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                        MessageConstant.MUSIC_TITLE_REQUIRED);
             }
             request.setTitle(defaults.title());
         }
@@ -331,7 +323,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
         // 1. 依次识别封面、音频和歌词的站内引用
         List<String> urls = Arrays.asList(coverUrl, audioUrl, lyricUrl);
         for (int index = 0; index < urls.size(); index++) {
-            Long id = musicAttachmentPolicy.fileId(urls.get(index));
+            Long id = musicAttachmentResolver.fileId(urls.get(index));
             if (id == null) {
                 continue;
             }
@@ -341,7 +333,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             String scope = authorizationProvider.requireScope(actor, "blog:file:query");
             BlogFile file = fileMapper.scopedFile(id, AuthConstant.SCOPE_ALL.equals(scope) ? null : actor);
             if (file == null) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.REFERENCED_FILE_NOT_ACCESSIBLE);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.REFERENCED_FILE_NOT_ACCESSIBLE);
             }
             // 3. 根据引用位置检查类型和用途
             boolean typeMatches;
@@ -353,7 +345,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
                 typeMatches = "LYRIC".equals(file.getUploadUsage()) && file.getObjectKey().endsWith("." + lyricType);
             }
             if (!typeMatches) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, FileMessages.MUSIC_FILE_TYPE_MISMATCH);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.MUSIC_FILE_TYPE_MISMATCH);
             }
             // 4. 按需确认存储对象仍可访问
             if (checkAvailability) {
@@ -371,7 +363,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     private void assign(BlogMusic row, MusicWriteDTO request) {
         List<String> overrides = request.getOverrideFields();
         row.setAlbum(request.getAlbum());
-        row.setAudioFileId(musicAttachmentPolicy.fileId(request.getAudioUrl()));
+        row.setAudioFileId(musicAttachmentResolver.fileId(request.getAudioUrl()));
         row.setOverrideFields(MusicWriteDTO.FIELDS.stream().filter(overrides::contains).toList());
         row.setOverrideFieldsJson(jsonMapper.writeValueAsString(row.getOverrideFields()));
         row.setTitle(request.getTitle());
@@ -393,7 +385,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private BlogMusic lockMusic(long id, String operation) {
         return adminGuard.lockResource("blog:music:" + operation, true,
-                () -> musicMapper.lockById(id), SiteMessages.PROFILE_NOT_FOUND);
+                () -> musicMapper.lockById(id), MessageConstant.PROFILE_NOT_FOUND);
     }
 
     /**
@@ -404,7 +396,7 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      */
     private BlogMusic requireItem(BlogMusic row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, SiteMessages.PROFILE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.PROFILE_NOT_FOUND);
         }
         return row;
     }
@@ -421,37 +413,31 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     }
 
     /**
-     * 计算资料版本，不包含审计时间和前台生成的展示内容。
+     * 在同一事务中读取资料。
      *
      * @param row 曲目记录
-     * @return 曲目详情及版本
+     * @return 曲目详情
      */
-    private ResourceVersion<BlogMusic> profile(BlogMusic row) {
+    private BlogMusic profile(BlogMusic row) {
         loadOverrides(row);
-        List<Object> fields = Arrays.asList(row.getMusicId(), row.getTitle(), row.getArtist(), row.getDurationSeconds(),
-                row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl(), row.getLyricType(), row.getSortOrder(),
-                row.getStatus(), row.getAlbum(), row.getAudioFileId(), row.getOverrideFields());
-        String value = jsonMapper.writeValueAsString(fields);
-        String revision = RevisionUtils.formatDigest(value);
-        return new ResourceVersion<>(row, revision);
+        return row;
     }
 
     /**
      * 批量删除音乐，先加锁并检查全部目标，任一失败则整批回滚。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:music", permission = "blog:music:delete")
-    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
-    public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 按 ID 升序锁住曲目，逐项检查删除权限和版本。
+    @CacheEvict(cacheNames = CacheConstant.MUSIC, allEntries = true)
+    public void deleteBatch(List<String> items) {
+        // 1. 按 ID 升序锁住曲目，逐项检查删除权限。
         List<Long> lockedIds = new ArrayList<>(items.size());
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            long id = IdUtils.parse(item.getId());
-            BlogMusic row = lockMusic(id, "delete");
-            RevisionUtils.check(profile(row).getRevision(), item.getRevision());
+        for (long item : BatchUtils.ids(items)) {
+            long id = item;
+            lockMusic(id, "delete");
             lockedIds.add(id);
         }
 
@@ -464,30 +450,28 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     }
 
     /**
-     * 批量修改状态，先检查全部目标和版本，再仅写状态，新版本按请求顺序返回。
+     * 批量修改状态，先检查全部目标，再仅写状态。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      * @param status 目标状态
-     * @return 按请求顺序返回的最新版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:music", permission = "blog:music:update")
-    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+    @CacheEvict(cacheNames = CacheConstant.MUSIC, allEntries = true)
+    public void changeStatusBatch(List<String> items, int status) {
         // 1. 锁定操作者；启用音乐前先按顺序锁定引用的站内文件，避免与文件删除死锁。
         adminGuard.lockActorAndRequireAll("blog:music:update");
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> sorted = BatchUtils.ids(items);
         if (status == StatusConstant.ENABLED) {
             lockBatchFiles(sorted);
         }
 
-        // 2. 按 ID 升序锁定全部音乐记录，校验版本并在启用时复核文件引用有效性。
+        // 2. 按 ID 升序锁定全部音乐记录，在启用时复核文件引用有效性。
         List<BlogMusic> rows = new ArrayList<>();
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long id = item;
             BlogMusic row = lockMusic(id, "update");
-            RevisionUtils.check(profile(row).getRevision(), item.getRevision());
             if (status == StatusConstant.ENABLED) {
                 validateFiles(row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl(), row.getLyricType());
                 adminGuard.requireAll("blog:music:update");
@@ -495,16 +479,13 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
             rows.add(row);
         }
 
-        // 3. 批量写入状态并按原请求顺序返回新版本。
-        Map<Long, String> versions = new HashMap<>();
+        // 3. 批量写入状态。
         for (BlogMusic row : rows) {
             if (row.getStatus() != status) {
                 musicMapper.updateStatus(row.getMusicId(), status);
                 row.setStatus(status);
             }
-            versions.put(row.getMusicId(), profile(row).getRevision());
         }
-        return BatchUtils.versions(items, versions);
     }
 
     /**
@@ -512,14 +493,14 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
      *
      * @param sorted 按曲目 ID 升序排列的请求
      */
-    private void lockBatchFiles(List<BatchItemDTO> sorted) {
+    private void lockBatchFiles(List<Long> sorted) {
         // 1. 汇集本批曲目引用的文件
         Set<Long> fileIds = new TreeSet<>();
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long id = item;
             BlogMusic row = requireItem(musicMapper.selectById(id));
             for (String url : Arrays.asList(row.getCoverUrl(), row.getAudioUrl(), row.getLyricUrl())) {
-                Long fileId = musicAttachmentPolicy.fileId(url);
+                Long fileId = musicAttachmentResolver.fileId(url);
                 if (fileId != null) {
                     fileIds.add(fileId);
                 }
@@ -532,33 +513,32 @@ public class MusicServiceImpl extends ServiceImpl<MusicMapper, BlogMusic> implem
     }
 
     /**
-     * 查询全部音乐的顺序和排序版本，需同时具备查询和修改权限。
+     * 查询全部音乐的顺序，需同时具备查询和修改权限。
      *
-     * @return 完整顺序和排序版本
+     * @return 完整顺序
      */
     @Override
-    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
+    public List<ManualOrderRow> manualOrder() {
         adminGuard.requireAll("blog:music:query");
         adminGuard.requireAll("blog:music:update");
         return manualOrderService.snapshot(ManualOrderScope.MUSIC, null);
     }
 
     /**
-     * 保存音乐顺序，锁定排序记录后复核修改权限和排序版本。
+     * 保存音乐顺序，锁定排序记录后复核修改权限。
      *
      * @param orderedIds 按新顺序排列的完整 ID 列表
-     * @param revision 客户端提交的排序版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.SORT_ORDER, target = "blog:music", permission = "blog:music:update")
-    @CacheEvict(cacheNames = CacheNames.MUSIC, allEntries = true)
-    public void saveManualOrder(List<String> orderedIds, String revision) {
+    @CacheEvict(cacheNames = CacheConstant.MUSIC, allEntries = true)
+    public void saveManualOrder(List<String> orderedIds) {
         // 1. 锁住操作者，确认仍有修改权限。
         adminGuard.lockActorAndRequireAll("blog:music:update");
 
-        // 2. 锁定排序记录后通过回调复核权限，版本一致才更新顺序。
-        manualOrderService.save(ManualOrderScope.MUSIC, null, orderedIds, revision,
+        // 2. 锁定排序记录后通过回调复核权限，再更新顺序。
+        manualOrderService.save(ManualOrderScope.MUSIC, null, orderedIds,
                 () -> adminGuard.requireAll("blog:music:update"));
     }
 }

@@ -4,7 +4,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
+import lombok.experimental.SuperBuilder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -15,10 +15,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 不要求编辑版本的清理动作，只接收显式选择的ID。
+ * 批量操作只接收显式选择的 ID。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 public class BatchIdsDTO implements Serializable {
@@ -43,10 +43,19 @@ public class BatchIdsDTO implements Serializable {
         }
         Set<String> seen = new HashSet<String>();
         for (String id : ids) {
-            if (!BatchItemDTO.builder().id(id).build().isIdValid() || !seen.add(id)) {
+            if (!isIdValid(id) || !seen.add(id)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private boolean isIdValid(String id) {
+        try {
+            long value = Long.parseLong(id);
+            return value > 0 && Long.toString(value).equals(id);
+        } catch (NumberFormatException error) {
+            return false;
+        }
     }
 }

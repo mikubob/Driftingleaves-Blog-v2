@@ -1,10 +1,10 @@
 package com.xuan.controller.blog;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.constant.HttpConstants;
+import com.xuan.constant.HttpConstant;
 import com.xuan.model.FileContent;
 import com.xuan.service.IFileService;
-import com.xuan.utils.FileResponseUtils;
+import com.xuan.handle.FileResponseWriter;
 import com.xuan.utils.IdUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,7 +40,7 @@ public class FileController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取公开文章附件: articleId={}, fileId={}", articleId, fileId);
         FileContent content = fileService.attachment(IdUtils.parse(articleId), IdUtils.parse(fileId), false);
-        FileResponseUtils.inline(content, request, response);
+        FileResponseWriter.inline(content, request, response);
     }
 
     /**
@@ -59,15 +59,15 @@ public class FileController {
         if (content.getRedirectUrl() != null) {
             response.setStatus(HttpServletResponse.SC_FOUND);
             response.setHeader("Location", content.getRedirectUrl());
-            response.setHeader(HttpConstants.HEADER_CACHE_CONTROL, HttpConstants.CACHE_NO_STORE);
-            response.setHeader(HttpConstants.HEADER_CONTENT_TYPE_OPTIONS, HttpConstants.NOSNIFF);
+            response.setHeader(HttpConstant.HEADER_CACHE_CONTROL, HttpConstant.CACHE_NO_STORE);
+            response.setHeader(HttpConstant.HEADER_CONTENT_TYPE_OPTIONS, HttpConstant.NOSNIFF);
             // 覆盖过滤器默认策略，固定 CDN 地址需要来源，签名地址继续隐藏来源。
             String policy = content.getRedirectUrl().contains("?")
-                    ? HttpConstants.REFERRER_NO_REFERRER : "strict-origin-when-cross-origin";
-            response.setHeader(HttpConstants.HEADER_REFERRER_POLICY, policy);
+                    ? HttpConstant.REFERRER_NO_REFERRER : "strict-origin-when-cross-origin";
+            response.setHeader(HttpConstant.HEADER_REFERRER_POLICY, policy);
             return;
         }
-        FileResponseUtils.inline(content, request, response);
+        FileResponseWriter.inline(content, request, response);
     }
 
     /**
@@ -84,6 +84,6 @@ public class FileController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取公开展示图片: fileId={}", fileId);
         FileContent content = fileService.displayImage(IdUtils.parse(fileId));
-        FileResponseUtils.inline(content, request, response);
+        FileResponseWriter.inline(content, request, response);
     }
 }

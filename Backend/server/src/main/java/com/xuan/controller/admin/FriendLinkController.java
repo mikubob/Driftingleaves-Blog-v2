@@ -1,8 +1,8 @@
 package com.xuan.controller.admin;
 
+import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.LinkBatchStatusDTO;
 import com.xuan.dto.LinkCreateDTO;
 import com.xuan.dto.LinkQueryDTO;
@@ -14,10 +14,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.AdminLinkVO;
-import com.xuan.vo.BatchVersionsVO;
-import com.xuan.vo.LinkProfileVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +26,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -49,28 +45,26 @@ public class FriendLinkController {
     /**
      * 查询友情链接排序
      *
-     * @return 排序列表及 X-Revision 响应头
+     * @return 排序列表
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:link:update")
-    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+    public Result<List<ManualOrderRow>> manualOrder() {
         log.info("查询友情链接排序");
-        return ResponseUtils.okWithRevision(friendLinkService.manualOrder());
+        return Result.ok(friendLinkService.manualOrder());
     }
 
     /**
      * 保存友情链接排序
      *
      * @param body 调整后的完整顺序
-     * @param revision 请求头携带的 If-Revision 版本
      * @return 成功结果
      */
     @PutMapping("/sort-order")
     @SaCheckPermission("blog:link:update")
-    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存友情链接排序");
-        friendLinkService.saveManualOrder(body.ids(), revision);
+        friendLinkService.saveManualOrder(body.ids());
         return Result.ok(null);
     }
 
@@ -92,14 +86,13 @@ public class FriendLinkController {
      * 根据 ID 查询友情链接详情
      *
      * @param linkId 友链 ID
-     * @return 友链详情及 X-Revision 响应头
+     * @return 友链详情
      */
     @GetMapping("/{linkId}")
     @SaCheckPermission("blog:link:query")
-    public ResponseEntity<Result<AdminLinkVO>> detail(@PathVariable String linkId) {
+    public Result<AdminLinkVO> detail(@PathVariable String linkId) {
         log.info("根据 ID 查询友情链接详情: linkId={}", linkId);
-        LinkProfileVO<AdminLinkVO> profile = friendLinkService.detail(IdUtils.parse(linkId));
-        return ResponseUtils.okWithRevision(profile.getLink(), profile.getRevision());
+        return Result.ok(friendLinkService.detail(IdUtils.parse(linkId)));
     }
 
     /**
@@ -114,7 +107,7 @@ public class FriendLinkController {
         log.info("创建友情链接");
         BlogFriendLink link = friendLinkService.create(body);
         String location = "/api/v1/admin/links/" + link.getLinkId();
-        return ResponseUtils.created(location, link);
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(link));
     }
 
     /**
@@ -122,31 +115,28 @@ public class FriendLinkController {
      *
      * @param linkId 友链 ID
      * @param body 友链更新参数
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的友链详情及新 X-Revision 响应头
+     * @return 更新后的友链详情
      */
     @PutMapping("/{linkId}")
     @SaCheckPermission("blog:link:update")
-    public ResponseEntity<Result<BlogFriendLink>> update(@PathVariable String linkId,
-            @Validated(LinkWriteDTO.Replace.class) @RequestBody LinkWriteDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<BlogFriendLink> update(@PathVariable String linkId,
+            @Validated(LinkWriteDTO.Replace.class) @RequestBody LinkWriteDTO body) {
         log.info("更新友情链接: linkId={}", linkId);
-        LinkProfileVO<BlogFriendLink> profile = friendLinkService.update(IdUtils.parse(linkId), body, revision);
-        return ResponseUtils.okWithRevision(profile.getLink(), profile.getRevision());
+        return Result.ok(friendLinkService.update(IdUtils.parse(linkId), body));
     }
 
     /**
      * 批量修改友情链接状态
      *
      * @param body 批量状态变更参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("blog:link:update")
-    public Result<BatchVersionsVO> status(@Valid @RequestBody LinkBatchStatusDTO body) {
-        log.info("批量修改友情链接状态: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = friendLinkService.changeStatusBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> status(@Valid @RequestBody LinkBatchStatusDTO body) {
+        log.info("批量修改友情链接状态: count={}, status={}", body.getIds().size(), body.getStatus());
+        friendLinkService.changeStatusBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**
@@ -157,9 +147,9 @@ public class FriendLinkController {
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("blog:link:delete")
-    public Result<Void> delete(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量删除友情链接: count={}", body.getItems().size());
-        friendLinkService.deleteBatch(body.getItems());
+    public Result<Void> delete(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量删除友情链接: count={}", body.getIds().size());
+        friendLinkService.deleteBatch(body.getIds());
         return Result.ok(null);
     }
 }

@@ -10,7 +10,6 @@ import {
   batchDeleteLinks,
   batchUpdateLinkStatus,
   createLink,
-  prepareLinkBatchItems,
   readLinkDetail,
   readLinks,
   readLinkSortOrder,
@@ -39,7 +38,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
-import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseLinks, hasPermission, useSession } from '@/session/session';
 
@@ -91,11 +90,10 @@ export default function LinksScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ link: LinkItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ link: LinkItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [editInitialStatus, setEditInitialStatus] = useState<LinkStatus>(0);
   const [linkNameInput, setLinkNameInput] = useState('');
   const [urlInput, setUrlInput] = useState('');
@@ -115,7 +113,6 @@ export default function LinksScreen() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -273,7 +270,7 @@ export default function LinksScreen() {
     setApplicantFilter('');
   }
 
-  /** 打开友链详情抽屉并读取最新详情与并发版本号。 */
+  /** 打开友链详情抽屉并读取最新详情。 */
   const openDetail = useCallback(
     async (id: string) => {
       if (!generation) return;
@@ -309,7 +306,6 @@ export default function LinksScreen() {
   function openCreate() {
     setEditorMode('create');
     setEditId(null);
-    setEditRevision(null);
     setLinkNameInput('');
     setUrlInput('');
     setAvatarInput('');
@@ -319,15 +315,13 @@ export default function LinksScreen() {
     setEditInitialStatus(0);
     setApplicantIdInput('');
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 根据友链详情与版本号打开编辑表单。 */
-  function openEdit(link: LinkItem, revision: string) {
+  /** 根据友链详情打开编辑表单。 */
+  function openEdit(link: LinkItem) {
     setDetailId(null);
     setEditorMode('edit');
     setEditId(link.linkId);
-    setEditRevision(revision);
     setLinkNameInput(link.linkName);
     setUrlInput(link.url);
     setAvatarInput(link.avatar ?? '');
@@ -337,7 +331,6 @@ export default function LinksScreen() {
     setEditInitialStatus(link.status);
     setApplicantIdInput(link.applicant?.userId ?? '');
     setFormError('');
-    setFormConflict(false);
   }
 
   /** 选择本地图片并上传为友链公开展示头像。 */
@@ -358,25 +351,6 @@ export default function LinksScreen() {
       else setFormError(sessionErrorText(failure, '头像上传失败'));
     } finally {
       setUploadingAvatar(false);
-    }
-  }
-
-  /** 发生 412 版本冲突后重新读取最新友链版本号，保留当前表单输入。 */
-  async function reloadEditRevision() {
-    if (!generation || !editId) return;
-    setSaving(true);
-    try {
-      const latest = await readLinkDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setEditInitialStatus(latest.link.status);
-      setFormConflict(false);
-      setFormError('');
-      setNotice({ text: `已读取最新友链（${latest.link.linkName}），请核对后重新保存`, tone: 'warning' });
-    } catch (failure) {
-      if (isSessionEnded(failure)) void restore();
-      else setFormError(sessionErrorText(failure, '重读友链失败'));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -408,10 +382,9 @@ export default function LinksScreen() {
     }
     const applicantId = applicantRaw ? applicantRaw : null;
 
-    // 2. 按当前模式提交创建或带版本号的更新请求，并刷新列表与详情。
+    // 2. 按当前模式提交创建或更新请求，并刷新列表与详情。
     setSaving(true);
     setFormError('');
-    setFormConflict(false);
     try {
       if (editorMode === 'create') {
         const created = await createLink(generation, {
@@ -427,8 +400,8 @@ export default function LinksScreen() {
         setNotice({ text: '友链已创建', tone: 'success' });
         await load(1, true);
         await openDetail(created.linkId);
-      } else if (editId && editRevision) {
-        const updated = await updateLink(generation, editId, editRevision, {
+      } else if (editId) {
+        const updated = await updateLink(generation, editId, {
           linkName,
           url,
           avatar,
@@ -436,9 +409,8 @@ export default function LinksScreen() {
           sortOrder,
           applicantId,
         });
-        setEditRevision(updated.revision);
         if (statusInput !== editInitialStatus) {
-          await batchUpdateLinkStatus(generation, [{ id: editId, revision: updated.revision }], statusInput);
+          await batchUpdateLinkStatus(generation, [editId], statusInput);
           setEditInitialStatus(statusInput);
         }
         setEditorMode(null);
@@ -447,13 +419,10 @@ export default function LinksScreen() {
         await openDetail(updated.link.linkId);
       }
     } catch (failure) {
-      // 3. 区分会话失效、412 并发冲突与普通保存错误。
+      // 3. 区分会话失效与普通保存错误。
       if (isSessionEnded(failure)) {
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该友链已被其他人修改，请重读最新版本后再提交');
       } else {
         setFormError(sessionErrorText(failure, '保存友链失败'));
       }
@@ -462,15 +431,13 @@ export default function LinksScreen() {
     }
   }
 
-  /** 批量更新指定友链的展示状态，提交前先补齐每条记录的最新版本号。 */
+  /** 批量更新指定友链的展示状态。 */
   async function executeBatchStatus(ids: string[], targetStatus: LinkStatus) {
     if (!generation || ids.length === 0) return;
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取待操作友链的最新版本号并提交批量状态更新。
-      const items = await prepareLinkBatchItems(generation, ids, () => op !== requestNumber.current);
-      await batchUpdateLinkStatus(generation, items, targetStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateLinkStatus(generation, ids, targetStatus);
       // 2. 清理多选态，按需刷新当前详情并重载列表。
       setNotice({ text: `已将 ${ids.length} 条友链设为“${statusLabels[targetStatus]}”`, tone: 'success' });
       setSelectedIds([]);
@@ -480,7 +447,6 @@ export default function LinksScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '更新友链状态失败'), tone: 'error' });
     } finally {
@@ -493,12 +459,10 @@ export default function LinksScreen() {
     if (!generation || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
     const ids = confirmDeleteIds;
     setConfirmDeleteIds(null);
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 获取待删除友链的最新版本号并执行批量删除。
-      const items = await prepareLinkBatchItems(generation, ids, () => op !== requestNumber.current);
-      await batchDeleteLinks(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteLinks(generation, ids);
       // 2. 提示结果、清理多选与已删除详情，再刷新列表。
       setNotice({ text: `已删除 ${ids.length} 条友链`, tone: 'warning' });
       setSelectedIds([]);
@@ -509,7 +473,6 @@ export default function LinksScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除友链失败'), tone: 'error' });
     } finally {
@@ -777,7 +740,7 @@ export default function LinksScreen() {
                 {canUpdate && (
                   <ActionButton
                     label="编辑资料/绑定"
-                    onPress={() => openEdit(detailData.link, detailData.revision)}
+                    onPress={() => openEdit(detailData.link)}
                     style={styles.sheetBtn}
                   />
                 )}
@@ -946,16 +909,6 @@ export default function LinksScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict && (
-                <ActionButton
-                  label="重读最新版本"
-                  variant="secondary"
-                  loading={saving}
-                  disabled={saving}
-                  onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              )}
               <ActionButton
                 label="保存"
                 loading={saving}

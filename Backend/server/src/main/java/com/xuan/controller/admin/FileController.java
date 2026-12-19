@@ -1,18 +1,17 @@
 package com.xuan.controller.admin;
 
+import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
-import com.xuan.constant.HttpConstants;
-import com.xuan.constant.RateLimitDefaults;
+import com.xuan.constant.RateLimitConstant;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.model.FileContent;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFileService;
-import com.xuan.utils.FileResponseUtils;
+import com.xuan.handle.FileResponseWriter;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
 import com.xuan.vo.FileVO;
@@ -28,7 +27,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -77,28 +75,26 @@ public class FileController {
      * 查询音频元数据，无缓存时返回默认值
      *
      * @param fileId 文件 ID
-     * @return 音频元数据及 X-Revision 响应头
+     * @return 音频元数据
      */
     @GetMapping("/admin/files/{fileId}/audio-metadata")
     @SaCheckPermission("blog:file:query")
-    public ResponseEntity<Result<AudioMetadataVO>> audioMetadata(@PathVariable String fileId) {
+    public Result<AudioMetadataVO> audioMetadata(@PathVariable String fileId) {
         log.info("查询音频元数据");
-        return ResponseUtils.okWithRevision(fileService.audioMetadata(IdUtils.parse(fileId)));
+        return Result.ok(fileService.audioMetadata(IdUtils.parse(fileId)));
     }
 
     /**
-     * 按版本重新解析音频元数据
+     * 重新解析音频元数据
      *
      * @param fileId 文件 ID
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的音频元数据及 X-Revision 响应头
+     * @return 更新后的音频元数据
      */
     @PostMapping("/admin/files/{fileId}/audio-metadata/reparse")
     @SaCheckPermission({"blog:file:query", "blog:file:upload"})
-    public ResponseEntity<Result<AudioMetadataVO>> reparse(@PathVariable String fileId,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
-        log.info("按版本重新解析音频元数据");
-        return ResponseUtils.okWithRevision(fileService.reparse(IdUtils.parse(fileId), revision));
+    public Result<AudioMetadataVO> reparse(@PathVariable String fileId) {
+        log.info("重新解析音频元数据");
+        return Result.ok(fileService.reparse(IdUtils.parse(fileId)));
     }
 
     /**
@@ -110,14 +106,14 @@ public class FileController {
      */
     @PostMapping(value = "/admin/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SaCheckPermission("blog:file:upload")
-    @RateLimit(value = RateLimitDefaults.FILE_UPLOAD, limit = RateLimitDefaults.FILE_UPLOAD_LIMIT,
+    @RateLimit(value = RateLimitConstant.FILE_UPLOAD, limit = RateLimitConstant.FILE_UPLOAD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<FileVO>> upload(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
         log.info("上传文件");
         FileVO value = fileService.upload(file, false, usage);
         String location = "/api/v1/admin/files/" + value.getFileId();
-        return ResponseUtils.created(location, value);
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(value));
     }
 
     /**
@@ -129,13 +125,13 @@ public class FileController {
      */
     @PostMapping(value = "/admin/files/display-images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SaCheckPermission("blog:file:upload")
-    @RateLimit(value = RateLimitDefaults.FILE_UPLOAD, limit = RateLimitDefaults.FILE_UPLOAD_LIMIT,
+    @RateLimit(value = RateLimitConstant.FILE_UPLOAD, limit = RateLimitConstant.FILE_UPLOAD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public ResponseEntity<Result<String>> uploadDisplayImage(@RequestParam("file") MultipartFile file,
             @RequestParam(value = "usage", required = false) String usage) {
         log.info("上传公开展示图片");
         String url = fileService.uploadDisplayImage(file, usage).toString();
-        return ResponseUtils.created(url, url);
+        return ResponseEntity.created(URI.create(url)).body(Result.ok(url));
     }
 
     /**
@@ -152,7 +148,7 @@ public class FileController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取原文件内容: fileId={}", fileId);
         FileContent content = fileService.original(IdUtils.parse(fileId));
-        FileResponseUtils.inline(content, request, response);
+        FileResponseWriter.inline(content, request, response);
     }
 
     /**
@@ -184,6 +180,6 @@ public class FileController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("读取后台文章附件: articleId={}, fileId={}", articleId, fileId);
         FileContent content = fileService.attachment(IdUtils.parse(articleId), IdUtils.parse(fileId), true);
-        FileResponseUtils.inline(content, request, response);
+        FileResponseWriter.inline(content, request, response);
     }
 }

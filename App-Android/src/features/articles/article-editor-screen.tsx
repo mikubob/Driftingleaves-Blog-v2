@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   pickArticleImage,
-  publishArticle,
+  batchUpdateArticleStatus,
   readArticle,
   saveArticle,
   uploadArticleImage,
@@ -34,7 +34,6 @@ import { FileUploadProgress } from '@/components/file-upload-progress';
 import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { useSession } from '@/session/session';
 
-import { ArticleConflict } from './article-conflict';
 import { ArticlePreview, readBodySelection } from './article-preview';
 import { ArticleSettings } from './article-settings';
 import { ArticleSheet } from './article-sheet';
@@ -55,7 +54,7 @@ const emptyFields: ArticleFields = {
   tagIds: [],
 };
 
-type SavedArticle = { data: ArticleDetail; revision: string };
+type SavedArticle = { data: ArticleDetail };
 type ImageSelection = { uri: string; cover: boolean };
 
 /** 从文章详情中提取可编辑的表单字段。 */
@@ -98,7 +97,7 @@ export default function ArticleEditorRoute() {
   return <ArticleEditor key={`${state.account.generation}:${id ?? 'new'}`} id={id} />;
 }
 
-/** 文章编辑器主体：支持新建草稿、编辑保存、并发冲突合并、插图上传、原生预览与发布。 */
+/** 文章编辑器主体：支持新建草稿、编辑保存、插图上传、原生预览与发布。 */
 function ArticleEditor({ id }: { id?: string }) {
   const colors = useTheme();
   const isDark = colors.isDark;
@@ -120,10 +119,6 @@ function ArticleEditor({ id }: { id?: string }) {
   const [confirmLive, setConfirmLive] = useState(false);
   const [confirmPublish, setConfirmPublish] = useState(false);
   const [retryPublish, setRetryPublish] = useState(false);
-  const [refreshRequired, setRefreshRequired] = useState(false);
-  const [conflict, setConflict] = useState<SavedArticle>();
-  const [showConflict, setShowConflict] = useState(false);
-  const [conflictPublish, setConflictPublish] = useState(false);
   const [uploading, setUploading] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [failedImage, setFailedImage] = useState<ImageSelection>();
@@ -374,43 +369,14 @@ function ArticleEditor({ id }: { id?: string }) {
     }
   }
 
-  /** 读取服务器最新文章版本并打开冲突合并抽屉，保留当前编辑输入。 */
-  async function openConflict(articleId: string) {
-    if (!generation) return;
-    setRefreshRequired(true);
-    try {
-      setConflict(await readArticle(generation, articleId));
-      Keyboard.dismiss();
-      setShowConflict(true);
-      setNotice({ text: '服务器版本已变化，当前输入已保留', error: true });
-    } catch (error) {
-      handleSessionError(error);
-      setNotice({ text: '最新版本读取失败，当前输入已保留。再次保存可重试读取。', error: true });
-    }
-  }
-
-  /** 保存草稿或发布文章，内置并发防重、版本冲突处理及发布结果回读核对。 */
-  async function save(publish = false, resolution?: { base: SavedArticle; fields: ArticleFields }) {
-    // 1. 先处理并发提交和版本冲突。创建结果未确认时先去列表核对，避免重复建稿。
+  /** 保存草稿或发布文章，内置并发防重及发布结果回读核对。 */
+  async function save(publish = false) {
+    // 1. 先处理并发提交。创建结果未确认时先去列表核对，避免重复建稿。
     if (!generation || createUncertain || inFlight.current || (!editable && !(publish && canPublish && !dirty))) {
       return;
     }
-    if (!resolution && conflict) {
-      Keyboard.dismiss();
-      setShowConflict(true);
-      return;
-    }
-    if (!resolution && refreshRequired && saved) {
-      inFlight.current = true;
-      setSaving(true);
-      await openConflict(saved.data.articleId);
-      inFlight.current = false;
-      setSaving(false);
-      return;
-    }
-
     // 2. 固定本次提交的表单内容。请求期间继续输入的内容仍留在编辑器里。
-    const submitted = resolution?.fields ?? fields;
+    const submitted = fields;
     const title = submitted.title.trim();
     const slug = submitted.slug.trim();
     if (!title || !/^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/.test(slug)) {
@@ -434,22 +400,13 @@ function ArticleEditor({ id }: { id?: string }) {
     }
 
     const snapshot = { ...submitted, title, slug };
-    let confirmed = resolution?.base ?? saved;
+    let confirmed = saved;
     let publishing = false;
-    if (resolution) {
-      setHistory({ undo: [], redo: [] });
-      setFields(submitted);
-      setSaved(resolution.base);
-      setSavedFields(editableFields(resolution.base.data));
-      setConflict(undefined);
-      setShowConflict(false);
-      setRefreshRequired(false);
-    }
     inFlight.current = true;
     setSaving(true);
     setNotice(undefined);
     try {
-      // 3. 上次发布结果不明时，先回读服务端版本，确认是否已经发布。
+      // 3. 上次发布结果不明时，先回读文章详情，确认是否已经发布。
       if (publish && retryPublish && confirmed) {
         const latest = await readArticle(generation, confirmed.data.articleId);
         if (
@@ -462,17 +419,10 @@ function ArticleEditor({ id }: { id?: string }) {
           setNotice({ text: '服务器已确认文章发布' });
           return;
         }
-        if (latest.revision !== confirmed.revision) {
-          setConflict(latest);
-          setRefreshRequired(true);
-          setShowConflict(true);
-          setNotice({ text: '请先核对服务器最新文章状态', error: true });
-          return;
-        }
       }
-      // 4. 新草稿先创建，已有文章带版本完整保存，并更新本地保存基准。
+      // 4. 新草稿先创建，已有文章完整保存，并更新本地保存基准。
       if (!publish || !confirmed || dirty || (editable && !retryPublish)) {
-        const target = confirmed ? { id: confirmed.data.articleId, revision: confirmed.revision } : null;
+        const target = confirmed ? { id: confirmed.data.articleId } : null;
         confirmed = await saveArticle(generation, snapshot, target);
         const currentSaved = editableFields(confirmed.data);
         setSaved(confirmed);
@@ -486,22 +436,14 @@ function ArticleEditor({ id }: { id?: string }) {
           return resultFields;
         });
       }
-      // 5. 用服务端确认的文章 ID 和版本发布；失败后仍可针对同一篇草稿重试。
+      // 5. 用服务端确认的文章 ID 发布；失败后仍可针对同一篇草稿重试。
       if (publish) {
         publishing = true;
-        const revision = await publishArticle(generation, confirmed.data.articleId, confirmed.revision);
-        setSaved({ revision, data: { ...confirmed.data, status: 1 } });
+        await batchUpdateArticleStatus(generation, [confirmed.data.articleId], 1);
+        setSaved({ data: { ...confirmed.data, status: 1 } });
         setRetryPublish(false);
         try {
           const latest = await readArticle(generation, confirmed.data.articleId);
-          if (latest.revision !== revision) {
-            setConflict(latest);
-            setRefreshRequired(true);
-            Keyboard.dismiss();
-            setShowConflict(true);
-            setNotice({ text: '文章已发布，详情有更新，请核对当前输入', error: true });
-            return;
-          }
           setSaved(latest);
           setSavedFields(editableFields(latest.data));
         } catch (error) {
@@ -517,10 +459,7 @@ function ArticleEditor({ id }: { id?: string }) {
     } catch (error) {
       handleSessionError(error);
       if (publishing) setRetryPublish(true);
-      if (confirmed && error instanceof SessionError && error.status === 412) {
-        setConflictPublish(publish);
-        await openConflict(confirmed.data.articleId);
-      } else if (publishing) {
+      if (publishing) {
         const detail =
           error instanceof SessionError && error.status === 403
             ? '缺少发布权限'
@@ -537,7 +476,7 @@ function ArticleEditor({ id }: { id?: string }) {
           text: '创建结果未确认。请先返回文章列表按标题核对草稿。当前输入仍在此页。',
           error: true,
         });
-      } else if ((resolution?.base.data.status === 1 || online) && error instanceof SessionError && error.status === 403) {
+      } else if (online && error instanceof SessionError && error.status === 403) {
         setNotice({ text: '更新线上文章需要发布权限，当前输入已保留', error: true });
       } else {
         setNotice({ text: sessionErrorText(error, '保存失败，请核对标题、Slug 和文章设置'), error: true });
@@ -984,26 +923,6 @@ function ArticleEditor({ id }: { id?: string }) {
             />
           </View>
         </ArticleSheet>
-      )}
-
-      {showConflict && conflict && (
-        <ArticleConflict
-          base={savedFields}
-          local={fields}
-          latest={editableFields(conflict.data)}
-          online={conflict.data.status === 1}
-          banner={notice?.error ? notice.text : undefined}
-          close={() => {
-            setShowConflict(false);
-            setConflictPublish(false);
-          }}
-          confirm={(merged) => {
-            const shouldPublish = conflictPublish;
-            setShowConflict(false);
-            setConflictPublish(false);
-            void save(shouldPublish, { base: conflict, fields: merged });
-          }}
-        />
       )}
 
       {leave && !allowLeave && (

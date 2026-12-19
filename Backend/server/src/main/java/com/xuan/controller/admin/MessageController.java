@@ -10,8 +10,6 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMessageService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.DiscussionConversationVO;
 import com.xuan.vo.MessagePrivateVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,27 +71,27 @@ public class MessageController {
      * 根据 ID 查询留言详情
      *
      * @param id 留言 ID
-     * @return 留言详情及 X-Revision 响应头
+     * @return 留言详情
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:message:query")
-    public ResponseEntity<Result<MessagePrivateVO>> detail(@PathVariable String id) {
+    public Result<MessagePrivateVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询后台留言详情: id={}", id);
-        return ResponseUtils.okWithRevision(messageService.adminDetail(IdUtils.parse(id)));
+        return Result.ok(messageService.adminDetail(IdUtils.parse(id)));
     }
 
     /**
      * 批量审核留言
      *
      * @param body 批量审核参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-review")
     @SaCheckPermission("blog:message:review")
-    public Result<BatchVersionsVO> review(@Valid @RequestBody BatchStatusDTO body) {
-        log.info("批量审核留言: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = messageService.reviewBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> review(@Valid @RequestBody BatchStatusDTO body) {
+        log.info("批量审核留言: count={}, status={}", body.getIds().size(), body.getStatus());
+        messageService.reviewBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**

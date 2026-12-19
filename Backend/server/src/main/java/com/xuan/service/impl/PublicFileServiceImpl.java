@@ -1,13 +1,13 @@
 package com.xuan.service.impl;
 
 import cn.hutool.core.collection.ListUtil;
-import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.FileMapper.ArticleFile;
 import com.xuan.mapper.FileMapper.PublicFile;
-import com.xuan.policy.FileUrlPolicy;
+import com.xuan.mapper.FileMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.service.IPublicFileService;
+import com.xuan.support.FileUrlResolver;
 import com.xuan.utils.FileUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,7 +39,7 @@ public class PublicFileServiceImpl implements IPublicFileService {
     private final FileMapper fileMapper;
     private final AliOssProperties oss;
     private final PublicSiteProperties sites;
-    private final FileUrlPolicy policy;
+    private final FileUrlResolver policy;
     private final Clock clock;
 
     /**

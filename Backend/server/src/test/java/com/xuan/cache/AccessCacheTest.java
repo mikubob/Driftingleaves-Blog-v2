@@ -1,7 +1,7 @@
 package com.xuan.cache;
 
 import com.xuan.config.RedisCacheConfig;
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.properties.AuthProperties;
@@ -97,11 +97,11 @@ class AccessCacheTest {
     }
 
     static class Evictions {
-        @CacheEvict(cacheNames = CacheNames.IP_BLOCK, key = "#p0")
+        @CacheEvict(cacheNames = CacheConstant.IP_BLOCK, key = "#p0")
         public void evict(String key) {
         }
 
-        @CacheEvict(cacheNames = CacheNames.IP_BLOCK, allEntries = true)
+        @CacheEvict(cacheNames = CacheConstant.IP_BLOCK, allEntries = true)
         public void clear() {
         }
     }

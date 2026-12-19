@@ -9,15 +9,11 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICommentService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CommentAdminVO;
-import com.xuan.vo.CommentProfileVO;
 import com.xuan.vo.DiscussionConversationVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -72,28 +68,27 @@ public class CommentController {
      * 根据 ID 查询评论详情
      *
      * @param commentId 评论 ID
-     * @return 评论详情及 X-Revision 响应头
+     * @return 评论详情
      */
     @GetMapping("/{commentId}")
     @SaCheckPermission("blog:comment:query")
-    public ResponseEntity<Result<CommentAdminVO>> detail(@PathVariable String commentId) {
+    public Result<CommentAdminVO> detail(@PathVariable String commentId) {
         log.info("根据 ID 查询后台评论详情: commentId={}", commentId);
-        CommentProfileVO profile = commentService.detail(IdUtils.parse(commentId));
-        return ResponseUtils.okWithRevision(profile.getComment(), profile.getRevision());
+        return Result.ok(commentService.detail(IdUtils.parse(commentId)));
     }
 
     /**
      * 批量审核评论
      *
      * @param body 批量审核参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-review")
     @SaCheckPermission("blog:comment:review")
-    public Result<BatchVersionsVO> review(@Valid @RequestBody BatchStatusDTO body) {
-        log.info("批量审核评论: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = commentService.reviewBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> review(@Valid @RequestBody BatchStatusDTO body) {
+        log.info("批量审核评论: count={}, status={}", body.getIds().size(), body.getStatus());
+        commentService.reviewBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**

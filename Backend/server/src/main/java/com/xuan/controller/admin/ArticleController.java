@@ -1,20 +1,17 @@
 package com.xuan.controller.admin;
 
+import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.AdminArticleQueryDTO;
 import com.xuan.dto.ArticleWriteDTO;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IArticleService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.ArticleAdminDetailVO;
 import com.xuan.vo.ArticleAdminVO;
-import com.xuan.vo.ArticleProfileVO;
-import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +23,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,29 +55,28 @@ public class ArticleController {
      * 根据 ID 查询文章详情
      *
      * @param articleId 文章 ID
-     * @return 文章详情及 X-Revision 响应头
+     * @return 文章详情
      */
     @GetMapping("/{articleId}")
     @SaCheckPermission("blog:article:query")
-    public ResponseEntity<Result<ArticleAdminDetailVO>> detail(@PathVariable String articleId) {
+    public Result<ArticleAdminDetailVO> detail(@PathVariable String articleId) {
         log.info("根据 ID 查询后台文章详情: articleId={}", articleId);
-        ArticleProfileVO profile = articleService.detail(IdUtils.parse(articleId));
-        return ResponseUtils.okWithRevision(profile.getArticle(), profile.getRevision());
+        return Result.ok(articleService.detail(IdUtils.parse(articleId)));
     }
 
     /**
      * 创建文章草稿
      *
      * @param body 文章写入参数
-     * @return 201 响应、Location 及 X-Revision 响应头
+     * @return 201 响应及 Location 响应头
      */
     @PostMapping
     @SaCheckPermission("blog:article:create")
     public ResponseEntity<Result<ArticleAdminDetailVO>> create(@Valid @RequestBody ArticleWriteDTO body) {
         log.info("创建文章草稿");
-        ArticleProfileVO result = articleService.create(body);
-        String location = "/api/v1/admin/articles/" + result.getArticle().getArticleId();
-        return ResponseUtils.createdWithRevision(location, result.getArticle(), result.getRevision());
+        ArticleAdminDetailVO result = articleService.create(body);
+        String location = "/api/v1/admin/articles/" + result.getArticleId();
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
     }
 
     /**
@@ -89,31 +84,28 @@ public class ArticleController {
      *
      * @param articleId 文章 ID
      * @param body 完整文章内容参数
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的文章详情及新 X-Revision 响应头
+     * @return 更新后的文章详情
      */
     @PutMapping("/{articleId}")
     @SaCheckPermission("blog:article:update")
-    public ResponseEntity<Result<ArticleAdminDetailVO>> update(@PathVariable String articleId,
-            @Validated(ArticleWriteDTO.Replace.class) @RequestBody ArticleWriteDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<ArticleAdminDetailVO> update(@PathVariable String articleId,
+            @Validated(ArticleWriteDTO.Replace.class) @RequestBody ArticleWriteDTO body) {
         log.info("更新文章: articleId={}", articleId);
-        ArticleProfileVO profile = articleService.update(IdUtils.parse(articleId), body, revision);
-        return ResponseUtils.okWithRevision(profile.getArticle(), profile.getRevision());
+        return Result.ok(articleService.update(IdUtils.parse(articleId), body));
     }
 
     /**
      * 批量发布或下架文章
      *
      * @param body 批量状态变更参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("blog:article:publish")
-    public Result<BatchVersionsVO> status(@Valid @RequestBody BatchStatusDTO body) {
-        log.info("批量修改文章发布状态: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = articleService.changeStatusBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> status(@Valid @RequestBody BatchStatusDTO body) {
+        log.info("批量修改文章发布状态: count={}, status={}", body.getIds().size(), body.getStatus());
+        articleService.changeStatusBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**
@@ -124,9 +116,9 @@ public class ArticleController {
      */
     @PostMapping("/batch-recycle")
     @SaCheckPermission("blog:article:delete")
-    public Result<Void> recycle(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量移入回收站: count={}", body.getItems().size());
-        articleService.recycleBatch(body.getItems());
+    public Result<Void> recycle(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量移入回收站: count={}", body.getIds().size());
+        articleService.recycleBatch(body.getIds());
         return Result.ok(null);
     }
 
@@ -134,14 +126,14 @@ public class ArticleController {
      * 批量恢复回收站文章
      *
      * @param body 批量操作参数
-     * @return 恢复后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PostMapping("/batch-restore")
     @SaCheckPermission("blog:article:restore")
-    public Result<BatchVersionsVO> restore(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量恢复回收站文章: count={}", body.getItems().size());
-        BatchVersionsVO versions = articleService.restoreBatch(body.getItems());
-        return Result.ok(versions);
+    public Result<Void> restore(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量恢复回收站文章: count={}", body.getIds().size());
+        articleService.restoreBatch(body.getIds());
+        return Result.ok(null);
     }
 
     /**
@@ -152,9 +144,9 @@ public class ArticleController {
      */
     @PostMapping("/batch-permanent-delete")
     @SaCheckPermission({"blog:article:delete", "blog:article:purge"})
-    public Result<Void> purge(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量永久删除文章: count={}", body.getItems().size());
-        articleService.purgeBatch(body.getItems());
+    public Result<Void> purge(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量永久删除文章: count={}", body.getIds().size());
+        articleService.purgeBatch(body.getIds());
         return Result.ok(null);
     }
 }

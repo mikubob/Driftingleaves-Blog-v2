@@ -7,19 +7,15 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.UserProfileCacheEvict;
 import com.xuan.cache.UserAuthCache;
-import com.xuan.client.IpLocationResolver;
-import com.xuan.client.OAuthProviderClient;
-import com.xuan.constant.AccessManagementMessages;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
 import com.xuan.dto.LoginDTO;
@@ -33,36 +29,33 @@ import com.xuan.entity.SysUser;
 import com.xuan.entity.SysUserOauth;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.AuthRateLimiter;
+import com.xuan.integration.IpLocationResolver;
+import com.xuan.integration.JustAuthClient;
+import com.xuan.integration.SessionManager.MobileDevice;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.OAuthBindingMapper;
 import com.xuan.mapper.SubscriptionMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.model.LoginSession;
 import com.xuan.properties.AuthProperties;
-import com.xuan.ratelimit.AuthRateLimiter;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager.MobileDevice;
-import com.xuan.session.SessionManager;
-import com.xuan.store.EmailCodeStore;
-import com.xuan.store.FileReferences;
+import com.xuan.support.EmailCodeStore;
+import com.xuan.support.FileReferences;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.IdUtils;
 import com.xuan.utils.IpUtils;
-import com.xuan.utils.RevisionUtils;
-import com.xuan.utils.UrlPolicy;
-import com.xuan.vo.AdminUserProfileVO;
-import com.xuan.vo.BatchVersionsVO;
+import com.xuan.utils.UrlUtils;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.OAuthBindingVO;
 import com.xuan.vo.SessionVO;
 import com.xuan.vo.UserAdminVO;
-import com.xuan.vo.UserProfileVO;
 import com.xuan.vo.UserRoleVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -76,11 +69,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -106,8 +97,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private final UserAuthCache userAuthCache;
     private final BCryptPasswordEncoder bcryptPasswordEncoder;
     private final SessionManager sessionManager;
-    private final OAuthProviderClient oauthProviderClient;
-    private final JsonMapper jsonMapper;
+    private final JustAuthClient justAuthClient;
     private final Clock clock;
     private final EmailCodeStore emailCodeStore;
     private final AuthRateLimiter authRateLimiter;
@@ -153,16 +143,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 根据 ID 查询用户详情，在同一个只读事务中读取资料和角色，确保返回的资料与版本一致。
+     * 根据 ID 查询用户详情，在同一个只读事务中读取资料和角色。
      *
      * @param userId 全局目标用户 ID，不作为操作者身份
-     * @return 脱敏详情及带引号版本；不存在返回 404
+     * @return 脱敏详情；不存在返回 404
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public AdminUserProfileVO adminDetail(long userId) {
+    public UserAdminVO adminDetail(long userId) {
         adminGuard.getObject().requireScope("sys:user:query");
-        return adminProfile(requireUser(userMapper.selectById(userId)));
+        return adminView(requireUser(userMapper.selectById(userId)));
     }
 
     /**
@@ -208,7 +198,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     public UserAdminVO adminCreate(AdminUserCreateDTO request) {
         // 1. 管理写入先拿保护锁，再锁操作者，锁内重新检查身份和权限。
         lockAdminTarget(sessionManager.currentUserId(), "sys:user:create");
-        UrlPolicy.requireValid(request.getAvatar());
+        UrlUtils.requireValid(request.getAvatar());
 
         // 2. 写入允许创建的字段，角色通过单独的授权操作分配。
         SysUser user = SysUser.builder()
@@ -232,18 +222,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      *
      * @param userId 目标用户 ID
      * @param request 已校验的完整资料，不含密码、用户名和角色
-     * @param revision 详情整体版本，缺失、格式错误和过期分别返回 428、400、412
-     * @return 更新后的资料及版本；写入失败时整笔回滚
+     * @return 更新后的资料；写入失败时整笔回滚
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "sys:user", permission = "sys:user:update", targetIdArgument = 0)
     @UserProfileCacheEvict
-    public AdminUserProfileVO adminUpdate(long userId, AdminUserUpdateDTO request, String revision) {
-        // 1. 先拿管理员保护锁，再按 ID 锁用户，复核操作权限和资料版本。
+    public UserAdminVO adminUpdate(long userId, AdminUserUpdateDTO request) {
+        // 1. 先拿管理员保护锁，再按 ID 锁用户，复核操作权限。
         SysUser user = lockAdminTarget(userId, "sys:user:update");
-        checkRevision(user, revision);
-        UrlPolicy.requireValid(request.getAvatar());
+        UrlUtils.requireValid(request.getAvatar());
         updateVerifiedEmail(user, request.getEmail(), request.getEmailCode());
 
         // 2. 只替换资料，保留当前状态，用户名、密码和已有角色关联都不改。
@@ -260,7 +248,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         fileReferences.images("USER", user.getUserId(), user.getAvatar());
         retireSubscriptionForEmailChange(user);
         SysUser updated = userMapper.selectById(userId);
-        return adminProfile(updated);
+        return adminView(updated);
     }
 
     /**
@@ -283,17 +271,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      *
      * @param userId 目标用户 ID
      * @param request 已校验且不重复的角色 ID，空集合表示清空
-     * @param revision 用户整体版本，角色变更与本人资料共用此版本
-     * @return 新资料及版本；保护检查或 Redis 撤销失败使替换整笔回滚
+     * @return 新资料；保护检查或 Redis 撤销失败使替换整笔回滚
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = {CacheNames.COMMENTS, CacheNames.MESSAGES}, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.MESSAGES}, allEntries = true)
     @OperationLog(type = OperationLogType.GRANT, target = "sys:user", permission = "sys:user:assignRole", targetIdArgument = 0)
-    public AdminUserProfileVO adminAssignRoles(long userId, UserRolesDTO request, String revision) {
-        // 1. 先拿固定保护锁和升序用户锁，再查当前权限及整体版本。
+    public UserAdminVO adminAssignRoles(long userId, UserRolesDTO request) {
+        // 1. 先拿固定保护锁和升序用户锁，再查当前权限。
         SysUser user = lockAdminTarget(userId, "sys:user:assignRole");
-        checkRevision(user, revision);
         List<Long> next = request.getRoleIds().stream().sorted().toList();
 
         // 2. 用户锁之后按 ID 升序锁角色，全部存在且启用才允许分配。
@@ -305,36 +291,32 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             replaceRoles(user, previous, next);
         }
         SysUser updated = userMapper.selectById(userId);
-        return adminProfile(updated);
+        return adminView(updated);
     }
 
     /**
-     * 批量启用或禁用用户，全部版本校验完成后再写状态，结果版本在撤销操作者会话前计算。
+     * 批量启用或禁用用户，全部目标校验完成后再写状态，实际禁用时撤销会话。
      *
-     * @param items 待操作的用户 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      * @param status 目标启用状态
-     * @return 按请求顺序排列的用户 ID 和新版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:user", permission = "sys:user:update")
     @UserProfileCacheEvict
-    public BatchVersionsVO adminSetStatusBatch(List<BatchItemDTO> items, int status) {
-        // 1. 锁定管理员保护检查点、操作者及全部目标用户，复核权限与逐项版本。
+    public void adminSetStatusBatch(List<String> items, int status) {
+        // 1. 锁定管理员保护检查点、操作者及全部目标用户，复核权限。
         Map<Long, SysUser> targets = lockAdminTargets(items, "sys:user:update");
 
-        // 2. 只更新状态发生变化的用户，记录本次禁用的账号并计算整批版本。
-        List<Long> revoked = new ArrayList<>();
-        Map<Long, String> versions = new HashMap<>();
+        // 2. 只更新状态发生变化的用户，记录本次禁用的账号。
+        List<Long> changed = new ArrayList<>();
         for (SysUser user : targets.values()) {
             if (user.getStatus() != status) {
-                user.setStatus(status);
-                userMapper.updateStatus(user.getUserId(), status);
-                if (status == StatusConstant.DISABLED) {
-                    revoked.add(user.getUserId());
-                }
+                changed.add(user.getUserId());
             }
-            versions.put(user.getUserId(), profile(user).getRevision());
+        }
+        if (!changed.isEmpty()) {
+            userMapper.updateStatus(changed, status);
         }
 
         // 3. 整批禁用后仍须保留有效管理员，否则回滚本次修改。
@@ -344,49 +326,40 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 4. 提交前撤销本次禁用账号的会话，提交后清理所有目标用户的授权缓存。
         // 主动撤销本人的会话后不再复核当前 Token，否则合法的自我禁用会必然回滚。
-        for (long userId : revoked) {
-            sessionManager.revokeAll(userId);
+        if (status == StatusConstant.DISABLED) {
+            changed.forEach(sessionManager::revokeAll);
         }
         userAuthCache.evictAfterCommit(targets.keySet());
-        return BatchUtils.versions(items, versions);
     }
 
     /**
      * 批量删除用户，先锁住用户并检查内容引用，再清理关联。
      *
-     * @param items 待操作的用户 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:user", permission = "sys:user:delete")
-    @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
-    public void adminDeleteBatch(List<BatchItemDTO> items) {
-        // 1. 先锁用户并逐项核对版本，仍有文章、评论、文件或留言引用时整批拒绝。
+    @CacheEvict(cacheNames = CacheConstant.STATISTICS, allEntries = true)
+    public void adminDeleteBatch(List<String> items) {
+        // 1. 先锁用户并复核权限，仍有文章、评论、文件或留言引用时整批拒绝。
         Map<Long, SysUser> targets = lockAdminTargets(items, "sys:user:delete");
-        for (long userId : targets.keySet()) {
-            if (userMapper.hasContentReferences(userId)) {
-                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE, AuthMessages.USER_IN_USE);
-            }
+        List<Long> ids = List.copyOf(targets.keySet());
+        if (userMapper.hasContentReferences(ids)) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.RESOURCE_IN_USE, MessageConstant.USER_IN_USE);
         }
 
-        // 2. 逐个清理关联并删除账号，任一步失败都回滚整批修改。
-        for (long userId : targets.keySet()) {
-            // 2.1 删除用户角色、平台绑定、点赞、友链额度和订阅。
-            userMapper.deleteRoles(userId);
-            userMapper.deleteOAuthBindings(userId);
-            userMapper.deleteArticleLikes(userId);
-            userMapper.deleteLinkQuota(userId);
-            userMapper.deleteSubscription(userId);
-
-            // 2.2 将友链申请人、浏览记录和操作日志中的用户 ID 置为 NULL，保留历史。
-            userMapper.clearLinkApplicant(userId);
-            userMapper.clearPageViewUser(userId);
-            userMapper.clearAuditUser(userId);
-
-            // 2.3 删除账号并清理头像文件引用。
-            userMapper.deleteById(userId);
-            fileReferences.clear("USER", userId);
-        }
+        // 2. 清理账号关联，历史记录仅解除用户引用。
+        userMapper.deleteRoles(ids);
+        userMapper.deleteOAuthBindings(ids);
+        userMapper.deleteArticleLikes(ids);
+        userMapper.deleteLinkQuota(ids);
+        userMapper.deleteSubscription(ids);
+        userMapper.clearLinkApplicant(ids);
+        userMapper.clearPageViewUser(ids);
+        userMapper.clearAuditUser(ids);
+        userMapper.deleteByIds(ids);
+        fileReferences.clearBatch("USER", ids);
 
         // 3. 确认还有有效管理员，再撤销被删用户的会话。授权缓存等事务提交后再清理。
         requireRemainingAdmin();
@@ -426,7 +399,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 使用用户名和密码登录，锁定用户后验证凭据，事务未提交时撤销新会话。
+     * 使用用户名和密码登录，锁前验证密码，锁后复核凭据，事务未提交时撤销新会话。
      *
      * @param request 已完成入口校验的本站登录凭据
      * @param timeoutSeconds 登录端决定的本站会话有效秒数
@@ -436,16 +409,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LoginSession login(LoginDTO request, int timeoutSeconds, boolean mobile) {
-        // 1. 先锁用户再验凭据，避免旧密码验证通过后越过并发退出登录的时点又发 Token。
-        SysUser user = userMapper.lockByUsername(request.getUsername());
-
-        // 2. 用户不存在、没密码或密码输错统一报失败，不能透露账号类型。
-        if (user == null || user.getPasswordHash() == null
-                || !bcryptPasswordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.INVALID_CREDENTIALS);
+        // 1. 锁前验证密码，账号不存在、未设置密码或密码错误统一报失败。
+        SysUser candidate = userMapper.loginCredentials(request.getUsername());
+        if (candidate == null || candidate.getPasswordHash() == null
+                || !bcryptPasswordEncoder.matches(request.getPassword(), candidate.getPasswordHash())) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.AUTH_FAILED, MessageConstant.INVALID_CREDENTIALS);
         }
 
-        // 3. 凭据确认后再查账号启用状态，然后发会话、更新登录时间。
+        // 2. 等锁期间账号可能被替换或改密，确认仍是同一账号和凭据后再发会话。
+        SysUser user = userMapper.lockByUsername(request.getUsername());
+        if (user == null || !candidate.getUserId().equals(user.getUserId())
+                || !candidate.getPasswordHash().equals(user.getPasswordHash())) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.AUTH_FAILED, MessageConstant.INVALID_CREDENTIALS);
+        }
         enabled(user);
         String method = AuthConstant.LOGIN_PASSWORD;
         if (mobile || timeoutSeconds == SessionManager.ADMIN_TIMEOUT_SECONDS) {
@@ -550,14 +526,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 同一用户锁事务里取本人资料和全部角色关联，再计算对应整体版本。
+     * 从同一只读快照取本人资料、全部角色关联。
      *
-     * @return 脱敏资料及带引号的 X-Revision 值
+     * @return 脱敏资料
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public UserProfileVO me() {
-        return profile(lockCurrent());
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public MeVO me() {
+        long userId = sessionManager.currentUserId();
+        SysUser user = userMapper.selectById(userId);
+        enabled(user);
+        sessionManager.requireActive(sessionManager.currentToken(), userId);
+        return view(user);
     }
 
     /**
@@ -574,29 +554,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 修改本人资料，锁定账号后核对版本，换绑邮箱时验证新邮箱。
+     * 修改本人资料，锁定账号后复核身份，换绑邮箱时验证新邮箱。
      *
      * @param request 已完成入口校验并保留字段出现性的 PATCH 请求
-     * @param revision 客户端原样提交的 If-Revision，缺失时返回 428
-     * @return 更新后的脱敏资料及新整体版本
-     * @throws BusinessException 版本格式错误、版本过期或头像 URL 不合法
+     * @return 更新后的脱敏资料
+     * @throws BusinessException 头像 URL 不合法
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @UserProfileCacheEvict
-    public UserProfileVO patch(ProfilePatchDTO request, String revision) {
-        // 1. 先确认本人身份并锁住用户，再读取这次写入要检查的版本。
+    public MeVO patch(ProfilePatchDTO request) {
+        // 1. 先确认本人身份并锁住用户。
         SysUser user = lockCurrent();
 
-        // 2. 分清没传、格式不对和版本过期，不能悄悄覆盖别人的资料修改。
-        checkRevision(user, revision);
-
-        // 3. 只改客户端传来的字段，头像和简介可清空。
+        // 2. 只改客户端传来的字段，头像和简介可清空。
         if (request.hasNickname()) {
             user.setNickname(request.getNickname());
         }
         if (request.hasAvatar()) {
-            UrlPolicy.requireValid(request.getAvatar());
+            UrlUtils.requireValid(request.getAvatar());
             user.setAvatar(request.getAvatar());
         }
         if (request.hasIntro()) {
@@ -606,20 +582,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             updateVerifiedEmail(user, request.getEmail(), request.getEmailCode());
         }
 
-        // 4. 保存资料，账号或邮箱冲突时返回对应字段的错误。
+        // 3. 保存资料，账号或邮箱冲突时返回对应字段的错误。
         try {
             userMapper.updateProfile(user);
         } catch (DuplicateKeyException exception) {
             throw identityConflict(user, exception);
         }
 
-        // 5. 同步头像引用和旧邮箱订阅，再回查最新资料及版本。
+        // 4. 同步头像引用和旧邮箱订阅，再回查最新资料。
         fileReferences.images("USER", user.getUserId(), user.getAvatar());
         if (request.hasEmail()) {
             retireSubscriptionForEmailChange(user);
         }
         SysUser updated = userMapper.selectById(user.getUserId());
-        return profile(updated);
+        return view(updated);
     }
 
     /**
@@ -637,7 +613,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 按原来有没有密码分别检查，已有密码时不能靠漏传旧密码绕过验证。
         if (user.getPasswordHash() == null) {
             if (request.hasCurrentPassword()) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.CURRENT_PASSWORD_UNEXPECTED);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.CURRENT_PASSWORD_UNEXPECTED);
             }
         } else {
             verifyPassword(user, request.getCurrentPassword());
@@ -661,13 +637,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         SysUser user = lockCurrent();
         sessionManager.requireRecent(sessionManager.currentToken(), user.getUserId(), false);
         if (user.getPasswordHash() == null) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AuthMessages.PASSWORD_NOT_SET);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT, MessageConstant.PASSWORD_NOT_SET);
         }
         verifyPassword(user, request.getCurrentPassword());
 
         // 2. 只有配置可用的平台绑定才算其他登录方式，不能清掉最后一种。
         if (!hasAvailableBinding(user.getUserId(), null)) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", AuthMessages.LOGIN_METHOD_REQUIRED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", MessageConstant.LOGIN_METHOD_REQUIRED);
         }
 
         // 3. 密码要真正清成 NULL，数据库提交前再撤销全部本站会话。
@@ -685,7 +661,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         long userId = requireCurrent();
         List<SysUserOauth> bindings = oauthBindingMapper.findByUser(userId);
         return bindings.stream()
-                .filter(binding -> oauthProviderClient.enabledSources().contains(binding.getSource()))
+                .filter(binding -> justAuthClient.enabledSources().contains(binding.getSource()))
                 .map(binding -> OAuthBindingVO.builder()
                         .source(binding.getSource())
                         .createTime(binding.getCreateTime())
@@ -702,17 +678,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unbind(String source) {
         // 1. 先看平台是否可用，再锁本人并检查最近认证。
-        oauthProviderClient.requireEnabled(source);
+        justAuthClient.requireEnabled(source);
         SysUser user = lockCurrent();
         sessionManager.requireRecent(sessionManager.currentToken(), user.getUserId(), false);
 
         // 2. 锁内确认绑定还在，移除后也得有可用登录方式。
         List<SysUserOauth> bindings = oauthBindingMapper.findByUser(user.getUserId());
         if (bindings.stream().noneMatch(binding -> source.equals(binding.getSource()))) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.OAUTH_BINDING_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.OAUTH_BINDING_NOT_FOUND);
         }
         if (user.getPasswordHash() == null && !hasAvailableBinding(user.getUserId(), source)) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", AuthMessages.LOGIN_METHOD_REQUIRED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "LAST_LOGIN_METHOD", MessageConstant.LOGIN_METHOD_REQUIRED);
         }
 
         // 3. 用户和平台一起限制删除目标，全部会话撤销成功后才能提交。
@@ -733,7 +709,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 1. 仅按平台和已验证的身份标识查找绑定。
         SysUserOauth existing = oauthBindingMapper.findIdentity(source, uuid);
         if (existing == null) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), "OAUTH_NOT_BOUND", AuthMessages.OAUTH_REGISTRATION_REQUIRED);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), "OAUTH_NOT_BOUND", MessageConstant.OAUTH_REGISTRATION_REQUIRED);
         }
 
         // 2. 锁住用户后重查绑定归属，防止等待期间已经解绑。
@@ -741,7 +717,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         enabled(user);
         SysUserOauth current = oauthBindingMapper.findIdentity(source, uuid);
         if (current == null || !current.getUserId().equals(user.getUserId())) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AuthMessages.OAUTH_BINDING_CHANGED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT, MessageConstant.OAUTH_BINDING_CHANGED);
         }
         return user.getUserId();
     }
@@ -775,14 +751,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                         .createTime(binding.getCreateTime())
                         .build();
             }
-            throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", AuthMessages.OAUTH_IDENTITY_ALREADY_BOUND);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", MessageConstant.OAUTH_IDENTITY_ALREADY_BOUND);
         }
 
         // 3. 数据库唯一键防止身份转移，冲突就报绑定失败并回滚。
         try {
             insertBinding(userId, source, uuid);
         } catch (DuplicateKeyException exception) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", AuthMessages.OAUTH_IDENTITY_ALREADY_BOUND);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "OAUTH_BIND_CONFLICT", MessageConstant.OAUTH_IDENTITY_ALREADY_BOUND);
         }
 
         // 4. 只返回平台和数据库生成的绑定时间，不带 uuid。
@@ -817,7 +793,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 再查原身份是否仍属于这个用户，旧票据不能恢复已经解绑的身份。
         SysUserOauth binding = oauthBindingMapper.findIdentity(source, uuid);
         if (binding == null || !binding.getUserId().equals(userId)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "OAUTH_STATE_INVALID", AuthMessages.OAUTH_IDENTITY_UNBOUND);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), "OAUTH_STATE_INVALID", MessageConstant.OAUTH_IDENTITY_UNBOUND);
         }
 
         // 3. 后台登录还要检查后台入口权限，认证时间以平台验证成功为准。
@@ -853,7 +829,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private void lockAdminGuard() {
         if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
-                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+                    ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.ADMIN_ROLE_NOT_INITIALIZED);
         }
     }
 
@@ -865,7 +841,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private SysUser requireUser(SysUser user) {
         if (user == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AuthMessages.USER_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.USER_NOT_FOUND);
         }
         return user;
     }
@@ -881,7 +857,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
         List<SysRole> roles = userMapper.lockRoles(roleIds);
         if (roles.size() != roleIds.size() || roles.stream().anyMatch(role -> role.getStatus() != StatusConstant.ENABLED)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.INVALID_ROLE_IDS);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_ROLE_IDS);
         }
     }
 
@@ -895,7 +871,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private void replaceRoles(SysUser user, List<Long> previous, List<Long> next) {
         // 1. 用新角色集合替换原授权
         long userId = user.getUserId();
-        userMapper.deleteRoles(userId);
+        userMapper.deleteRoles(List.of(userId));
         if (!next.isEmpty()) {
             userMapper.insertRoles(userId, next);
         }
@@ -911,24 +887,23 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 固定保护锁后升序锁操作者及全部目标，等待结束后复核权限、存在性和逐项版本。
+     * 固定保护锁后升序锁操作者及全部目标，等待结束后复核权限和存在性。
      *
-     * @param items 入口已校验的显式目标及各自版本
+     * @param items 选中的记录 ID
      * @param permission 本次操作的业务权限
      * @return 按数值升序排列的已锁定用户，任一校验失败均不写入
      */
-    private Map<Long, SysUser> lockAdminTargets(List<BatchItemDTO> items, String permission) {
+    private Map<Long, SysUser> lockAdminTargets(List<String> items, String permission) {
         // 1. 锁定管理员保护检查点，并将操作者与全部目标用户按 ID 升序加锁。
+        adminGuard.getObject().requireScope(permission);
         lockAdminGuard();
-        List<Long> ids = items.stream().map(item -> IdUtils.parse(item.getId())).toList();
+        List<Long> ids = BatchUtils.ids(items);
         Map<Long, SysUser> locked = lockUsers(ids, permission);
 
-        // 2. 逐项检查目标存在性与编辑版本，全部通过后再返回给调用方写入。
+        // 2. 逐项检查目标存在性，全部通过后再返回给调用方写入。
         Map<Long, SysUser> targets = new LinkedHashMap<>();
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            long userId = IdUtils.parse(item.getId());
+        for (long userId : ids) {
             SysUser user = requireUser(locked.get(userId));
-            checkRevision(user, item.getRevision());
             targets.put(userId, user);
         }
         return targets;
@@ -960,8 +935,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         Set<Long> ids = new TreeSet<>(targetIds);
         ids.add(sessionManager.currentUserId());
         Map<Long, SysUser> locked = new HashMap<>();
-        for (long id : ids) {
-            locked.put(id, userMapper.lockById(id));
+        for (SysUser user : userMapper.lockUsers(List.copyOf(ids))) {
+            locked.put(user.getUserId(), user);
         }
         // 2. 锁定后复核操作权限
         adminGuard.getObject().requireScope(permission);
@@ -975,31 +950,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void requireRemainingAdmin() {
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.LAST_ADMIN, MessageConstant.LAST_ADMIN_REQUIRED);
         }
-    }
-
-    /**
-     * 目标用户锁内先查整体版本，再改状态或撤销 Redis 会话。
-     *
-     * @param user 已锁定的当前用户
-     * @param revision 客户端原样携带的版本
-     */
-    private void checkRevision(SysUser user, String revision) {
-        RevisionUtils.check(profile(user).getRevision(), revision);
-    }
-
-    /**
-     * 同一个只读事务或用户行锁内读取后台资料，版本和本人资料接口共用。
-     *
-     * @param user 当前内部实体
-     * @return 脱敏资料及仅由业务字段和完整角色集合生成的版本
-     */
-    private AdminUserProfileVO adminProfile(SysUser user) {
-        return AdminUserProfileVO.builder()
-                .user(adminView(user))
-                .revision(profile(user).getRevision())
-                .build();
     }
 
     /**
@@ -1047,7 +999,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @return 按凭据失败计数的认证异常
      */
     private BusinessException unregisteredEmail() {
-        return new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.EMAIL_NOT_REGISTERED);
+        return new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.AUTH_FAILED, MessageConstant.EMAIL_NOT_REGISTERED);
     }
 
     /**
@@ -1062,7 +1014,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         String currentEmail = user.getEmail();
         if (email == null) {
             if (currentEmail != null) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.NEW_EMAIL_REQUIRED);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.NEW_EMAIL_REQUIRED);
             }
             return;
         }
@@ -1073,7 +1025,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
         // 3. 验证新邮箱的验证码后再更新
         if (code == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.EMAIL_CODE_INVALID, AuthMessages.NEW_EMAIL_CODE_REQUIRED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.EMAIL_CODE_INVALID, MessageConstant.NEW_EMAIL_CODE_REQUIRED);
         }
         emailCodeStore.verify(newEmail, emailChangePurpose(user.getUserId()), code);
         user.setEmail(newEmail);
@@ -1140,7 +1092,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 只分配启用的 member，初始化不完整就让整个注册失败。
         if (userMapper.assignMember(user.getUserId()) != 1) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, AuthMessages.MEMBER_ROLE_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.MEMBER_ROLE_UNAVAILABLE);
         }
     }
 
@@ -1161,17 +1113,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 2. 按字段生成错误提示
         List<Result.FieldError> errors = new ArrayList<>();
         if (fields.contains("username")) {
-            errors.add(new Result.FieldError("username", AuthMessages.USERNAME_ALREADY_USED));
+            errors.add(new Result.FieldError("username", MessageConstant.USERNAME_ALREADY_USED));
         }
         if (fields.contains("email")) {
-            errors.add(new Result.FieldError("email", AuthMessages.EMAIL_ALREADY_USED));
+            errors.add(new Result.FieldError("email", MessageConstant.EMAIL_ALREADY_USED));
         }
         // 3. 同时冲突时合并提示
         String message = errors.getFirst().message();
         if (errors.size() == 2) {
-            message = AuthMessages.USERNAME_AND_EMAIL_ALREADY_USED;
+            message = MessageConstant.USERNAME_AND_EMAIL_ALREADY_USED;
         }
-        return new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.UNIQUE_CONFLICT, message, null, errors);
+        return new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.UNIQUE_CONFLICT, message, null, errors);
     }
 
     /**
@@ -1202,7 +1154,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         List<SysUserOauth> bindings = oauthBindingMapper.findByUser(userId);
         for (SysUserOauth binding : bindings) {
             String source = binding.getSource();
-            if (!source.equals(excludingSource) && oauthProviderClient.enabledSources().contains(source)) {
+            if (!source.equals(excludingSource) && justAuthClient.enabledSources().contains(source)) {
                 return true;
             }
         }
@@ -1218,10 +1170,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void verifyPassword(SysUser user, String password) {
         if (password == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.CURRENT_PASSWORD_REQUIRED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.CURRENT_PASSWORD_REQUIRED);
         }
         if (!bcryptPasswordEncoder.matches(password, user.getPasswordHash())) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.AUTH_FAILED, AuthMessages.INVALID_CREDENTIALS);
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.AUTH_FAILED, MessageConstant.INVALID_CREDENTIALS);
         }
     }
 
@@ -1233,10 +1185,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private void enabled(SysUser user) {
         if (user == null) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
         }
         if (user.getStatus() != StatusConstant.ENABLED) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.ACCOUNT_DISABLED, AuthMessages.ACCOUNT_DISABLED);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.ACCOUNT_DISABLED, MessageConstant.ACCOUNT_DISABLED);
         }
     }
 
@@ -1270,25 +1222,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         return LoginSession.builder()
                 .token(token)
                 .response(response)
-                .build();
-    }
-
-    /**
-     * 用户锁内用资料、状态和升序的全部角色 ID 算整体版本，密码、审计时间和最近登录时间都不算进去。
-     *
-     * @param user 当前用户内部实体
-     * @return 脱敏资料与带引号的 SHA-256 版本摘要
-     */
-    private UserProfileVO profile(SysUser user) {
-        // 1. 字段和角色 ID 顺序固定后再算摘要，排除密码、审计时间和登录时间。
-        String canonical = jsonMapper.writeValueAsString(Arrays.asList(user.getUserId(), user.getUsername(),
-                user.getNickname(), user.getEmail(), user.getAvatar(), user.getIntro(), user.getStatus(),
-                authorizationMapper.roleIds(user.getUserId())));
-
-        // 2. 版本要保留引号，客户端用 If-Revision 原样带回来。
-        return UserProfileVO.builder()
-                .user(view(user))
-                .revision(RevisionUtils.formatDigest(canonical))
                 .build();
     }
 

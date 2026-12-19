@@ -1,22 +1,19 @@
 package com.xuan.controller.admin;
 
+import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBinaryStatusDTO;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.ExperienceCreateDTO;
 import com.xuan.dto.ExperienceQueryDTO;
 import com.xuan.dto.ExperienceWriteDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.CvExperience;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IExperienceService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +24,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,28 +43,26 @@ public class ExperienceController {
     /**
      * 查询经历排序
      *
-     * @return 排序列表及 X-Revision 响应头
+     * @return 排序列表
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("cv:experience:update")
-    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+    public Result<List<ManualOrderRow>> manualOrder() {
         log.info("查询经历排序");
-        return ResponseUtils.okWithRevision(experienceService.manualOrder());
+        return Result.ok(experienceService.manualOrder());
     }
 
     /**
      * 保存经历排序
      *
      * @param body 调整后的完整顺序
-     * @param revision 请求头携带的 If-Revision 版本
      * @return 成功结果
      */
     @PutMapping("/sort-order")
     @SaCheckPermission("cv:experience:update")
-    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存经历排序");
-        experienceService.saveManualOrder(body.ids(), revision);
+        experienceService.saveManualOrder(body.ids());
         return Result.ok(null);
     }
 
@@ -90,28 +84,28 @@ public class ExperienceController {
      * 根据 ID 查询经历详情
      *
      * @param id 经历 ID
-     * @return 经历详情及 X-Revision 响应头
+     * @return 经历详情
      */
     @GetMapping("/{id}")
     @SaCheckPermission("cv:experience:query")
-    public ResponseEntity<Result<CvExperience>> detail(@PathVariable String id) {
+    public Result<CvExperience> detail(@PathVariable String id) {
         log.info("根据 ID 查询经历详情: id={}", id);
-        return ResponseUtils.okWithRevision(experienceService.detail(IdUtils.parse(id)));
+        return Result.ok(experienceService.detail(IdUtils.parse(id)));
     }
 
     /**
      * 新增经历
      *
      * @param request 经历创建参数
-     * @return 201 响应、Location 及 X-Revision 响应头
+     * @return 201 响应及 Location 响应头
      */
     @PostMapping
     @SaCheckPermission("cv:experience:create")
     public ResponseEntity<Result<CvExperience>> create(@Valid @RequestBody ExperienceCreateDTO request) {
         log.info("新增经历");
-        ResourceVersion<CvExperience> result = experienceService.create(request);
-        String location = "/api/v1/admin/cv/experiences/" + result.getValue().getExperienceId();
-        return ResponseUtils.createdWithRevision(location, result);
+        CvExperience result = experienceService.create(request);
+        String location = "/api/v1/admin/cv/experiences/" + result.getExperienceId();
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
     }
 
     /**
@@ -119,30 +113,28 @@ public class ExperienceController {
      *
      * @param id 经历 ID
      * @param request 经历更新参数
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的经历详情及新 X-Revision 响应头
+     * @return 更新后的经历详情
      */
     @PutMapping("/{id}")
     @SaCheckPermission("cv:experience:update")
-    public ResponseEntity<Result<CvExperience>> update(@PathVariable String id,
-            @Valid @RequestBody ExperienceWriteDTO request,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<CvExperience> update(@PathVariable String id,
+            @Valid @RequestBody ExperienceWriteDTO request) {
         log.info("更新经历: id={}", id);
-        return ResponseUtils.okWithRevision(experienceService.update(IdUtils.parse(id), request, revision));
+        return Result.ok(experienceService.update(IdUtils.parse(id), request));
     }
 
     /**
      * 批量修改经历展示状态
      *
      * @param body 批量状态变更参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("cv:experience:update")
-    public Result<BatchVersionsVO> status(@Valid @RequestBody BatchBinaryStatusDTO body) {
-        log.info("批量修改经历状态: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = experienceService.changeStatusBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> status(@Valid @RequestBody BatchBinaryStatusDTO body) {
+        log.info("批量修改经历状态: count={}, status={}", body.getIds().size(), body.getStatus());
+        experienceService.changeStatusBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**
@@ -153,9 +145,9 @@ public class ExperienceController {
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("cv:experience:delete")
-    public Result<Void> delete(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量删除经历: count={}", body.getItems().size());
-        experienceService.deleteBatch(body.getItems());
+    public Result<Void> delete(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量删除经历: count={}", body.getIds().size());
+        experienceService.deleteBatch(body.getIds());
         return Result.ok(null);
     }
 }

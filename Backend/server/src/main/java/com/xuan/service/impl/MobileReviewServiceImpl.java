@@ -3,13 +3,13 @@ package com.xuan.service.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.CommunityMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.MobileReviewMapper;
-import com.xuan.policy.MobileReviewScope;
 import com.xuan.result.PageResult;
 import com.xuan.security.AuthorizationProvider;
+import com.xuan.security.MobileReviewScope;
 import com.xuan.service.IMobileReviewService;
 import com.xuan.service.IUserService;
 import com.xuan.vo.MobileReviewItemVO;
@@ -46,7 +46,7 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
         String queryScope = scopes.get("blog:comment:query");
         if (queryScope == null) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(),
-                    ErrorCode.FORBIDDEN, CommunityMessages.REVIEW_COMMENT_QUERY_FORBIDDEN);
+                    ErrorCodeConstant.FORBIDDEN, MessageConstant.REVIEW_COMMENT_QUERY_FORBIDDEN);
         }
 
         // 2. 有审核权限时取查询与审核范围的交集，否则只允许查看。
@@ -75,7 +75,7 @@ public class MobileReviewServiceImpl implements IMobileReviewService {
         Map<String, String> scopes = authorizationProvider.capabilities(userId).getDataScopes();
         if (!AuthConstant.SCOPE_ALL.equals(scopes.get("blog:message:query"))) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(),
-                    ErrorCode.FORBIDDEN, CommunityMessages.REVIEW_MESSAGE_QUERY_FORBIDDEN);
+                    ErrorCodeConstant.FORBIDDEN, MessageConstant.REVIEW_MESSAGE_QUERY_FORBIDDEN);
         }
 
         // 2. 单独判断审核权限，允许只有查询权限的账号查看列表。

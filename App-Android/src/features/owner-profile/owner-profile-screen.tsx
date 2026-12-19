@@ -18,7 +18,7 @@ import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { apiBaseUrl, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseOwnerProfile, hasAllScope, hasPermission, useSession } from '@/session/session';
 
 /** 将站长头像地址解析为可供 Image 组件预览的完整 URL。 */
@@ -30,7 +30,7 @@ function resolvePreviewUrl(url: string) {
   return '';
 }
 
-/** 站长公开资料页面，支持头像上传、基础信息编辑与 412 并发冲突重读。 */
+/** 站长公开资料页面，支持头像上传、基础信息编辑。 */
 export default function OwnerProfileScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;
@@ -44,7 +44,6 @@ export default function OwnerProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [revision, setRevision] = useState<string | null>(null);
 
   const [nickname, setNickname] = useState('');
   const [tagline, setTagline] = useState('');
@@ -60,7 +59,6 @@ export default function OwnerProfileScreen() {
   const { progress, trackUpload } = useUploadProgress();
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
-  const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
 
   const requestNumber = useRef(0);
@@ -83,9 +81,9 @@ export default function OwnerProfileScreen() {
     setLocation(profile?.location ?? '');
   }
 
-  /** 读取站长公开资料与并发版本号，支持下拉刷新及冲突时保留当前输入。 */
+  /** 读取站长公开资料，支持下拉刷新。 */
   const load = useCallback(
-    async (options?: { pullRefresh?: boolean; keepInputs?: boolean }) => {
+    async (options?: { pullRefresh?: boolean }) => {
       if (!generation) return;
       // 1. 递增请求序号并重置错误状态。
       const attempt = ++requestNumber.current;
@@ -94,17 +92,10 @@ export default function OwnerProfileScreen() {
       setError('');
       setFormError('');
       try {
-        // 2. 拉取最新站长资料；保留输入模式下仅更新版本号，否则覆盖表单。
+        // 2. 拉取最新站长资料。
         const result = await readSiteOwnerProfile(generation);
         if (attempt !== requestNumber.current) return;
-        setRevision(result.revision);
-        if (!options?.keepInputs) {
-          fillForm(result.profile);
-          setConflict(false);
-        } else {
-          setConflict(false);
-          setNotice({ text: '已同步最新版本，已保留当前编辑内容', tone: 'neutral' });
-        }
+        fillForm(result.profile);
       } catch (failure) {
         if (attempt !== requestNumber.current) return;
         if (isSessionEnded(failure)) void restore();
@@ -152,9 +143,9 @@ export default function OwnerProfileScreen() {
     }
   }
 
-  /** 校验并保存站长资料，遇到 412 版本冲突时引导重读最新版本。 */
+  /** 校验并保存站长资料。 */
   async function submitSave() {
-    if (!generation || !revision || saving || uploadingAvatar) return;
+    if (!generation || saving || uploadingAvatar) return;
     // 1. 校验必填的公开昵称长度及可选链接、邮箱格式。
     const trimmedNickname = nickname.trim();
     const trimmedWebsite = website.trim();
@@ -176,11 +167,11 @@ export default function OwnerProfileScreen() {
       setFormError('请输入有效的公开联系邮箱');
       return;
     }
-    // 2. 携带版本号提交站长资料更新，并同步最新快照与表单状态。
+    // 2. 提交站长资料更新，并同步最新快照与表单状态。
     setFormError('');
     setSaving(true);
     try {
-      const saved = await saveSiteOwnerProfile(generation, revision, {
+      const saved = await saveSiteOwnerProfile(generation, {
         nickname: trimmedNickname,
         tagline: tagline.trim(),
         description: description.trim() || null,
@@ -190,17 +181,12 @@ export default function OwnerProfileScreen() {
         githubUrl: githubUrl.trim() || null,
         location: location.trim() || null,
       });
-      setRevision(saved.revision);
       fillForm(saved.profile);
-      setConflict(false);
       setNotice({ text: '站长资料已保存', tone: 'success' });
     } catch (failure) {
-      // 3. 区分会话失效、412 版本冲突与普通保存错误。
+      // 3. 区分会话失效与普通保存错误。
       if (isSessionEnded(failure)) void restore();
-      else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setConflict(true);
-        setFormError('站长资料已被其他端修改，请读取最新版本后再保存。');
-      } else {
+      else {
         setFormError(sessionErrorText(failure, '保存站长资料失败'));
       }
     } finally {
@@ -220,13 +206,13 @@ export default function OwnerProfileScreen() {
         refreshing={refreshing}
         onRefresh={() => void load({ pullRefresh: true })}>
 
-      {loading && !revision ? <ResourceListSkeleton count={2} /> : null}
+      {loading && !refreshing ? <ResourceListSkeleton count={2} /> : null}
 
       {!loading && error ? (
         <ResourceErrorCard message={error} onRetry={() => void load()} />
       ) : null}
 
-      {!error && revision ? (
+      {!error && (!loading || refreshing) ? (
         <View
           style={[
             styles.card,
@@ -410,28 +396,12 @@ export default function OwnerProfileScreen() {
             </ThemedText>
           ) : null}
 
-          {conflict ? (
-            <View style={styles.conflictActions}>
-              <ActionButton
-                label="读取最新并保留输入"
-                variant="secondary"
-                onPress={() => void load({ keepInputs: true })}
-                disabled={saving}
-              />
-              <ActionButton
-                label="放弃修改并重置"
-                variant="ghost"
-                onPress={() => void load({ keepInputs: false })}
-                disabled={saving}
-              />
-            </View>
-          ) : null}
 
           {canUpdate ? (
             <ActionButton
               label={saving ? '保存中…' : '保存站长资料'}
               onPress={() => void submitSave()}
-              disabled={saving || uploadingAvatar || !revision}
+              disabled={saving || uploadingAvatar}
             />
           ) : (
             <ThemedText type="small" themeColor="textMuted">
@@ -518,8 +488,5 @@ const styles = StyleSheet.create({
   multiline: {
     minHeight: 88,
     textAlignVertical: 'top',
-  },
-  conflictActions: {
-    gap: 8,
   },
 });

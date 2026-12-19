@@ -79,7 +79,6 @@ export async function readStatisticsOverview(
     'GET',
     `/statistics/overview${query}`,
     null,
-    null,
   );
   const { data } = parseReply<StatisticsOverview>(raw);
   if (
@@ -111,7 +110,6 @@ export async function readViewTrend(
     'GET',
     `/statistics/page-views${query}`,
     null,
-    null,
   );
   const { data } = parseReply<ViewTrendRow[]>(raw);
   if (
@@ -134,7 +132,6 @@ export async function readVisitorTrend(
     generation,
     'GET',
     `/statistics/visitors${query}`,
-    null,
     null,
   );
   const { data } = parseReply<VisitorTrendRow[]>(raw);
@@ -165,7 +162,6 @@ export async function readProvinceMetrics(
     'GET',
     `/statistics/provinces${query}`,
     null,
-    null,
   );
   const { data } = parseReply<ProvinceMetricRow[]>(raw);
   if (!Array.isArray(data) || !data.every((row) => row && isCountString(row.visitorCount))) {
@@ -185,7 +181,6 @@ export async function readArticleMetrics(
     generation,
     'GET',
     `/statistics/articles${query}`,
-    null,
     null,
   );
   const { data } = parseReply<ArticleMetricRow[]>(raw);
@@ -220,7 +215,6 @@ export async function readRefererMetrics(
     generation,
     'GET',
     `/statistics/referers${query}`,
-    null,
     null,
   );
   const { data } = parseReply<RefererMetricRow[]>(raw);

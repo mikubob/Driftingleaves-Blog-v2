@@ -58,7 +58,6 @@ const roleDialog = ref(false)
 const saving = ref(false)
 const uploading = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const initialEmail = ref('')
 const roles = ref([])
@@ -104,7 +103,6 @@ async function edit(row) {
   form.emailCode = ''
   if (!row) {
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     initialEmail.value = ''
     Object.assign(form, {
@@ -119,7 +117,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
+  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -128,7 +126,6 @@ async function edit(row) {
       return
     }
     id.value = row.userId
-    revision.value = result.revision
     const user = result.data
     initialStatus.value = user.status
     initialEmail.value = user.email || ''
@@ -177,18 +174,16 @@ async function save() {
     } else if (form.emailCode) {
       body.emailCode = form.emailCode
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await userApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    const saved = await userApi.save(id.value, body)
     initialEmail.value = saved.data.email || ''
     form.email = initialEmail.value
     form.emailCode = ''
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
+      // 2. 状态有变化才单独更新。
       await syncRowStatus(
         userApi.resource,
         id.value,
-        saved.revision,
         form.status === 1 ? 'batch-enable' : 'batch-disable',
       )
       initialStatus.value = form.status
@@ -228,7 +223,6 @@ async function assignRoles(row) {
       return
     }
     id.value = row.userId
-    revision.value = current.revision
     cancelRoles()
     rolesError.value = ''
     roles.value = options
@@ -253,7 +247,7 @@ async function saveRoles() {
   formError.value = ''
   saving.value = true
   try {
-    await userApi.updateRoles(id.value, { roleIds: [...roleIds.value] }, revision.value)
+    await userApi.updateRoles(id.value, { roleIds: [...roleIds.value] })
     roleDialog.value = false
     ElMessage.success('用户角色已更新，受影响会话需重新登录')
     load()
@@ -265,7 +259,7 @@ async function saveRoles() {
 }
 
 /**
- * 单个删除也使用批量接口，先取得版本再确认，失败时保留当前列表。
+ * 单个删除也使用批量接口，确认，失败时保留当前列表。
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
@@ -275,7 +269,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    const body = await prepareBatch(userApi.resource, 'userId', [row])
+    const body = prepareBatch('userId', [row])
     try {
       // 1. 确认删除对象及影响范围。
       await ElMessageBox.confirm(

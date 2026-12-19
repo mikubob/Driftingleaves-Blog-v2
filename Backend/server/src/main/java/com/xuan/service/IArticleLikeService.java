@@ -2,6 +2,8 @@ package com.xuan.service;
 
 import com.xuan.vo.LikeStateVO;
 
+import java.util.List;
+
 /**
  * 文章点赞业务接口，查询本人状态、点赞和取消点赞，重复操作保持相同结果，不单独生成点赞id。
  */
@@ -34,7 +36,7 @@ public interface IArticleLikeService {
     /**
      * 永久删除文章时清理点赞。调用方须已锁定目标记录。
      *
-     * @param articleId 待清理的文章 ID
+     * @param articleIds 待清理的文章 ID
      */
-    void deleteByArticle(long articleId);
+    void deleteByArticle(List<Long> articleIds);
 }

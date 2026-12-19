@@ -26,14 +26,14 @@
 | 后台按作者查询文章 | `GET /api/v1/admin/articles?authorId=12&page=1&pageSize=10` | 需要 `blog:article:query`，SELF 查其他作者返回空页，不能扩大范围 |
 | 管理本人草稿 | `GET /api/v1/admin/articles?status=0&trash=0&page=1&pageSize=10` | SELF 自动限定本人，ALL 角色可追加 `authorId` 定位作者 |
 | 查看下架文章 | `GET /api/v1/admin/articles?status=2&trash=0&page=1&pageSize=10` | 受 query 范围限制，前台不展示 |
-| 删除文章 | `POST /api/v1/admin/articles/batch-recycle` | [统一回收](API_ADMIN.md#api-45)，Body 提交 items（含 id=101 和详情 revision），移入回收站 |
+| 删除文章 | `POST /api/v1/admin/articles/batch-recycle` | [统一回收](API_ADMIN.md#api-45)，提交 `{"ids":["101"]}`，移入回收站 |
 | 查询回收站 | `GET /api/v1/admin/articles?trash=1&page=1&pageSize=10` | 仍按 query 范围过滤，不与正常文章混查 |
-| 恢复文章 | `POST /api/v1/admin/articles/batch-restore` | [统一恢复](API_ADMIN.md#api-46)，Body 提交 items（含 id=101 和回收站详情 revision），恢复为下架，不自动公开 |
+| 恢复文章 | `POST /api/v1/admin/articles/batch-restore` | [统一恢复](API_ADMIN.md#api-46)，提交 `{"ids":["101"]}`，恢复为下架，不自动公开 |
 | 后台预览草稿或下架内容 | `GET /api/v1/admin/articles/101` | [后台详情](API_ADMIN.md#api-41) 返回 Markdown 与安全 HTML，公开详情不会因 Token 放宽可见性 |
-| 阅读上下篇和同分类推荐 | `GET /api/v1/blog/articles/first-leaf` | [文章详情](#api-38) 返回 prevArticle、nextArticle、relatedArticles，同分类推荐最多 6 条；详情成功会增加阅读量 |
+| 阅读上下篇和同分类推荐 | `GET /api/v1/blog/articles/first-leaf` | [文章详情](#api-38) 返回 prevArticle、nextArticle、relatedArticles，同分类推荐最多 6 条；详情成功后尝试记录阅读量 |
 | 前台按作者查询公开文章 | `GET /api/v1/blog/articles?authorId=12&page=1&pageSize=10` | [按作者筛选](#article-author-query)，与其他筛选按 AND 组合 |
 
-回收和恢复都要先取详情的 `X-Revision`，将 ID 和版本放入 `items`。缺版本返回 428，版本过期返回 412。回收期间保留 slug，恢复后仍为下架状态。见[永久删除](API_ADMIN.md#api-159)。
+回收和恢复只提交文章 ID 数组。回收期间保留 slug，恢复后仍为下架状态。见[永久删除](API_ADMIN.md#api-159)。
 
 直接打开 `/categories/{slug}` 或 `/tags/{slug}` 时，先查询[分类详情](#api-156)或[标签详情](#api-157)获取 ID。
 
@@ -742,8 +742,6 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 > 接口描述：查询本人资料
 >
 > 访问权限：登录本人
->
-> 版本校验：响应返回 `X-Revision`（string）
 
 #### 请求参数
 
@@ -776,9 +774,6 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 | `updateTime` | UTC 时间 | 是 | 修改时间 |
 
 响应数据样例：
-```http
-X-Revision: "<current-revision>"
-```
 ```json
 {
   "code": "OK", "msg": "成功",
@@ -803,8 +798,6 @@ X-Revision: "<current-revision>"
 > 接口描述：修改本人资料
 >
 > 访问权限：登录本人
->
-> 版本校验：请求须用 `If-Revision` 原样提交详情的 `X-Revision`，响应返回 `X-Revision`（string）
 
 #### 请求参数
 
@@ -814,14 +807,13 @@ X-Revision: "<current-revision>"
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `If-Revision` | string | 是 | [Header] 原样携带详情 X-Revision |
 | `nickname` | string | 否 | 提供时不可为 null，1~64 字符 |
 | `email` | string | 否 | 去首尾空白（空白串转为 `null`），合法邮箱，≤254 字符，唯一；已绑定时不能传 `null` 或空白值（否则返回 `400/VALIDATION_ERROR`） |
 | `emailCode` | string | 更换或首次绑定时必填 | 新邮箱收到的六位验证码 |
 | `avatar` | string | 否 | 去首尾空白（空白串转为 `null`），外部 http(s) URL ≤2048 字符；`null` 或空白串清空 |
 | `intro` | string | 否 | 去首尾空白（空白串转为 `null`），纯文本 ≤500 字符；`null` 或空白串清空；四项至少提供一项 |
 
-请求参数样例：`If-Revision: "<revision-from-detail>"`
+请求参数样例：
 
 ```json
 {"nickname":"新落叶","email":"new@example.test","emailCode":"012345","avatar":null,"intro":null}
@@ -850,9 +842,6 @@ X-Revision: "<current-revision>"
 | `updateTime` | UTC 时间 | 是 | 修改时间 |
 
 响应数据样例：
-```http
-X-Revision: "<current-revision>"
-```
 ```json
 {
   "code": "OK", "msg": "成功",
@@ -1426,7 +1415,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 每次成功读取增加一次 `view_count`，失败不计数。即使命中缓存，也会检查文章是否公开并执行[公开 GET 限流](API.md#request-protection)，不按访客去重。直链在返回时核对引用。通过本站接口读取时，引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
+- 公开详情回源时校验公开状态，命中时复用完整快照。成功读取后通过 Redis 记录一次阅读，列表和详情合并待同步计数，约每分钟同步到数据库。Redis 故障时仍可阅读，本次可能不计数。所有请求均执行[公开 GET 限流](API.md#request-protection)，不按访客去重。直链在返回时核对引用。通过本站接口读取时，引用与存储可用性由[公开文章附件接口](#api-85)在读取附件时独立校验。
 - 私密、草稿、下架、回收站或未到发布时间均返回 404，携带 Token 也一样。上下篇和推荐只含公开文章，见[导航与阅读统计](API_CONTRACT.md#model-12-15)。
 - 详情必须含字符串 `markdownContent`，空串有效，缺失或类型错误应拒绝响应。列表不含正文。网页渲染原文后须清理 HTML，排版偏好只保存在浏览器。写入只接受 Markdown，拒绝 `htmlContent`，见[接口开发约定](API_CONTRACT.md)。
 
@@ -2289,7 +2278,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 #### 补充说明
 
 - 不存在返回 `404/NOT_FOUND`；已存在但没有公开文章返回详情及 articleCount="0"。
-- 取得 ID 后调用 `GET /api/v1/blog/articles?tagId=1`；文章数与该列表一致，只统计公开文章。slug 改名后旧值 404。分类/标签详情都不返回后台 X-Revision 或非公开文章计数。
+- 取得 ID 后调用 `GET /api/v1/blog/articles?tagId=1`；文章数与该列表一致，只统计公开文章。slug 改名后旧值 404。分类/标签详情都不返回非公开文章计数。
 
 <a id="blog-group-6"></a>
 
@@ -2571,8 +2560,6 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 > 接口描述：读取本人发表的单条评论，文章下架后仍可查看
 >
 > 访问权限：登录本人，无额外查询权限要求
->
-> 版本校验：响应返回 `X-Revision`（string）
 
 #### 请求参数
 
@@ -2777,8 +2764,6 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 > 接口描述：查询本人留言详情
 >
 > 访问权限：登录本人
->
-> 版本校验：响应返回 `X-Revision`（string）
 
 #### 请求参数
 
@@ -2829,9 +2814,6 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 | `siteAdmin` | 布尔值 | 是 | 本接口固定为 `false` |
 
 响应数据样例：
-```http
-X-Revision: "<current-revision>"
-```
 ```json
 {
   "code": "OK", "msg": "成功",
@@ -2846,7 +2828,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 他人留言一律404；只读查询保留X-Revision响应头，不提供修改接口。
+- 他人留言一律404；不提供修改接口。
 
 <a id="api-114"></a>
 
@@ -2887,7 +2869,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 无需 `If-Revision`。删除本人留言时，会一并永久删除所有层级的回复，包括他人的回复、私密回复和各审核状态的回复，不保留占位。上级留言和其他分支保留。删除他人留言、目标不存在或重复删除时返回 404。
+- 删除本人留言时，会一并永久删除所有层级的回复，包括他人的回复、私密回复和各审核状态的回复，不保留占位。上级留言和其他分支保留。删除他人留言、目标不存在或重复删除时返回 404。
 
 <a id="blog-group-9"></a>
 
@@ -3112,7 +3094,7 @@ X-Revision: "<current-revision>"
 - 订阅邮箱只读，保存和发信使用规范化后的账号邮箱。请求邮箱不符返回 `400/VALIDATION_ERROR`，账号未设邮箱返回 `409/STATE_CONFLICT`。两者均不改订阅、不发信，请先完善个人资料。
 - 账号邮箱更换时，同时停用旧订阅、清除旧邮箱验证并释放订阅邮箱占用。用户须用当前账号邮箱重新申请并收信确认。
 - 首次申请或重新申请后，`status=0`，`verifiedAt`、`subscribeTime`、`unsubscribeTime` 均为 `null`。已激活的同一邮箱不会重复收信。待验证的邮箱再次申请会收到新的确认邮件，超出频率限制返回 429。
-- 确认票据24小时有效，绑定用户、subscriptionId、当前email及本次申请版本。SMTP/Redis失败503，已提交待验证记录可保留，通过重发恢复；不返回已激活成功。待验证或已订阅记录的邮箱唯一冲突返回409，不挪用其他用户订阅。
+- 确认票据24小时有效，绑定用户、subscriptionId、当前email及本次申请轮次。SMTP/Redis失败503，已提交待验证记录可保留，通过重发恢复；不返回已激活成功。待验证或已订阅记录的邮箱唯一冲突返回409，不挪用其他用户订阅。
 
 <a id="api-128"></a>
 
@@ -3177,7 +3159,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 允许同一账号跨浏览器确认。订阅须待验证，申请版本、邮箱及规范化的账号邮箱须匹配。消费票据后写入 verifiedAt、subscribeTime 和 status=1。
+- 允许同一账号跨浏览器确认。订阅须待验证，申请轮次、邮箱及规范化的账号邮箱须匹配。消费票据后写入 verifiedAt、subscribeTime 和 status=1。
 - 票据过期、复用、账号不符、邮箱已变或申请被替换均返回 `400/SUBSCRIPTION_TICKET_INVALID`。数据库失败回滚，票据已消费须重新申请。
 
 <a id="api-129"></a>
@@ -3215,7 +3197,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 只能退订当前登录账号，即使有后台 `ALL` 权限也一样。无需 `If-Revision`。成功后 `status=2`，`unsubscribeTime` 记录退订时间。没有记录或已退订也返回 200。保留已验证的邮箱信息，重新订阅仍需申请并确认。
+- 只能退订当前登录账号，即使有后台 `ALL` 权限也一样。成功后 `status=2`，`unsubscribeTime` 记录退订时间。没有记录或已退订也返回 200。保留已验证的邮箱信息，重新订阅仍需申请并确认。
 
 <a id="blog-group-11"></a>
 
@@ -3454,7 +3436,7 @@ X-Revision: "<current-revision>"
 
 #### 补充说明
 
-- 无查询参数、请求体和 `If-Revision`。各审核状态均可删除，展示中的友链会从公开列表移除。
+- 无查询参数、请求体。各审核状态均可删除，展示中的友链会从公开列表移除。
 - 记录不存在或未绑定本人返回 `404/NOT_FOUND`。重复删除旧 ID 不影响后来创建的申请。
 
 <a id="blog-group-12"></a>
@@ -4103,7 +4085,7 @@ X-Revision: "<current-revision>"
 
 参数格式：`application/json`
 
-外层结构见 [通用响应与分页](API.md#pagination)。`Cache-Control: no-store`，无版本头。
+外层结构见 [通用响应与分页](API.md#pagination)。`Cache-Control: no-store`。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|

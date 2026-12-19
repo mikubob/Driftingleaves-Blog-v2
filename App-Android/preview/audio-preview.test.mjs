@@ -35,23 +35,22 @@ const tags = {
   durationSeconds: 0, coverUrl: musicFilePath('603'), lyricUrl: musicFilePath('602'), lyricType: 'lrc',
 }
 
-test('查询和重新解析使用文件版本，拒绝错配的文件和缺失版本', async () => {
+test('查询和重新解析使用文件 ID，拒绝错配的文件', async () => {
   const calls = []
   globalThis.audioTestSession = {
     adminRequest(...args) {
       calls.push(args.slice(1))
-      return JSON.stringify({ data: tags, revision: calls.length < 4 ? 'r1' : undefined })
+      return JSON.stringify({ data: tags })
     },
   }
   const result = await readAudioMetadata('g', '601')
   assert.deepEqual(result.data, tags)
-  await reparseAudioMetadata('g', '601', result.revision)
+  await reparseAudioMetadata('g', '601')
   assert.deepEqual(calls, [
-    ['g', 'GET', '/files/601/audio-metadata', null, null],
-    ['g', 'POST', '/files/601/audio-metadata/reparse', null, 'r1'],
+    ['g', 'GET', '/files/601/audio-metadata', null],
+    ['g', 'POST', '/files/601/audio-metadata/reparse', null],
   ])
   await assert.rejects(readAudioMetadata('g', '602'), /INVALID_RESPONSE/)
-  await assert.rejects(readAudioMetadata('g', '601'), /INVALID_RESPONSE/)
   await assert.rejects(readAudioMetadata('g', '../601'), /VALIDATION_ERROR/)
 })
 

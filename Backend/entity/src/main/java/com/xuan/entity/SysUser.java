@@ -77,4 +77,5 @@ public class SysUser implements Serializable {
     // 修改记录时数据库自动更新时间，应用不用赋值
     @TableField("update_time")
     private LocalDateTime updateTime;
+
 }

@@ -1,25 +1,21 @@
 package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.constant.HttpConstants;
-import com.xuan.constant.RateLimitDefaults;
+import com.xuan.constant.RateLimitConstant;
 import com.xuan.dto.EmailChangeCodeDTO;
 import com.xuan.dto.PasswordClearDTO;
 import com.xuan.dto.PasswordSetDTO;
 import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.result.Result;
 import com.xuan.service.IUserService;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.OAuthBindingVO;
-import com.xuan.vo.UserProfileVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,7 +23,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,30 +40,26 @@ public class MeController {
     private final IUserService userService;
 
     /**
-     * 查询当前用户资料及版本
+     * 查询当前用户资料
      *
-     * @return 本人资料及 X-Revision 响应头
+     * @return 本人资料
      */
     @GetMapping
-    public ResponseEntity<Result<MeVO>> me() {
+    public Result<MeVO> me() {
         log.info("查询当前用户资料");
-        UserProfileVO profile = userService.me();
-        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
+        return Result.ok(userService.me());
     }
 
     /**
      * 修改当前用户资料
      *
      * @param body 修改的资料字段
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的本人资料及 X-Revision 响应头
+     * @return 更新后的本人资料
      */
     @PatchMapping("/profile")
-    public ResponseEntity<Result<MeVO>> patch(@Valid @RequestBody ProfilePatchDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<MeVO> patch(@Valid @RequestBody ProfilePatchDTO body) {
         log.info("修改当前用户资料");
-        UserProfileVO profile = userService.patch(body, revision);
-        return ResponseUtils.okWithRevision(profile.getUser(), profile.getRevision());
+        return Result.ok(userService.patch(body));
     }
 
     /**
@@ -92,7 +83,7 @@ public class MeController {
      * @return 成功结果
      */
     @PutMapping("/password")
-    @RateLimit(value = RateLimitDefaults.OWN_PASSWORD, limit = RateLimitDefaults.OWN_PASSWORD_LIMIT,
+    @RateLimit(value = RateLimitConstant.OWN_PASSWORD, limit = RateLimitConstant.OWN_PASSWORD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<Void> password(@Valid @RequestBody PasswordSetDTO body) {
         log.info("设置或修改当前用户密码");
@@ -107,7 +98,7 @@ public class MeController {
      * @return 成功结果
      */
     @DeleteMapping("/password")
-    @RateLimit(value = RateLimitDefaults.OWN_PASSWORD, limit = RateLimitDefaults.OWN_PASSWORD_LIMIT,
+    @RateLimit(value = RateLimitConstant.OWN_PASSWORD, limit = RateLimitConstant.OWN_PASSWORD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<Void> clearPassword(@Valid @RequestBody PasswordClearDTO body) {
         log.info("清除当前用户密码");

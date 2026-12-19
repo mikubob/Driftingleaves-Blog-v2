@@ -1,9 +1,10 @@
 package com.xuan.service.impl;
 
+import cn.hutool.captcha.CaptchaUtil;
 import cn.hutool.captcha.CircleCaptcha;
+import cn.hutool.captcha.generator.RandomGenerator;
+import com.xuan.integration.CaptchaStore;
 import com.xuan.service.ICaptchaService;
-import com.xuan.store.CaptchaStore;
-import com.xuan.utils.CaptchaUtils;
 import com.xuan.vo.ArithmeticCaptchaVO;
 import com.xuan.vo.CaptchaVO;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
     @Override
     public CaptchaVO createCaptcha(boolean mobile) {
         // 1. 从同一个验证码中取得图片和答案。
-        CircleCaptcha captcha = CaptchaUtils.create();
+        CircleCaptcha captcha = CaptchaUtil.createCircleCaptcha(200, 80, new RandomGenerator("0123456789", 6), 20);
         String image = captcha.getImageBase64Data();
         String code = captcha.getCode();
 

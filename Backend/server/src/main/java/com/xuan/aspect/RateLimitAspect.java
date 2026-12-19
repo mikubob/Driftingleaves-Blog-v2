@@ -1,13 +1,13 @@
 package com.xuan.aspect;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.constant.RateLimitDefaults;
+import com.xuan.constant.RateLimitConstant;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.MessagePublicQueryDTO;
+import com.xuan.integration.RedisRateLimiter;
+import com.xuan.integration.SessionManager;
 import com.xuan.properties.AuthProperties;
-import com.xuan.ratelimit.RedisRateLimiter;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.IpUtils;
 import com.xuan.utils.TokenUtils;
@@ -103,7 +103,7 @@ public class RateLimitAspect {
     private void hitIp(String operation, int limit, HttpServletRequest request) {
         String clientIp = String.valueOf(IpUtils.clientIp(request, authProperties.getTrustedProxies()));
         String key = authProperties.getRedisPrefix() + "rate:interface:" + operation + ":ip:" + TokenUtils.digest(clientIp);
-        redisRateLimiter.hit(List.of(key), RateLimitDefaults.WINDOW_SECONDS, limit);
+        redisRateLimiter.hit(List.of(key), RateLimitConstant.WINDOW_SECONDS, limit);
     }
 
     /**

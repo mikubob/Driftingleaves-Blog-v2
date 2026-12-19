@@ -22,8 +22,6 @@ export type SubscriptionPage = {
   records: SubscriptionItem[];
 };
 
-export type SubscriptionRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -61,7 +59,6 @@ export async function readSubscriptions(
     'GET',
     `/rss-subscriptions?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<SubscriptionPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidSubscription)) {
@@ -70,11 +67,11 @@ export async function readSubscriptions(
   return data;
 }
 
-/** 查询邮件订阅详情及 X-Revision。 */
+/** 查询邮件订阅详情。 */
 export async function readSubscriptionDetail(
   generation: string,
   subscriptionId: string,
-): Promise<{ subscription: SubscriptionItem; revision: string }> {
+): Promise<{ subscription: SubscriptionItem }> {
   if (!isValidId(subscriptionId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
@@ -84,69 +81,41 @@ export async function readSubscriptionDetail(
     'GET',
     `/rss-subscriptions/${subscriptionId}`,
     null,
-    null,
   );
-  const { data, revision } = parseReply<SubscriptionItem>(raw);
-  if (!isValidSubscription(data) || !revision) {
+  const { data } = parseReply<SubscriptionItem>(raw);
+  if (!isValidSubscription(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { subscription: data, revision };
+  return { subscription: data };
 }
 
 /** 批量切换邮件订阅状态（1 已订阅 / 2 已退订）。 */
 export async function batchUpdateSubscriptionStatus(
   generation: string,
-  items: readonly SubscriptionRevisionTarget[],
+  ids: readonly string[],
   status: 1 | 2,
-): Promise<SubscriptionRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/rss-subscriptions/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: SubscriptionRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除邮件订阅。 */
 export async function batchDeleteSubscriptions(
   generation: string,
-  items: readonly SubscriptionRevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/rss-subscriptions/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
-}
-
-/** 顺序读取所选订阅的最新版本。 */
-export async function prepareSubscriptionBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<SubscriptionRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: SubscriptionRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readSubscriptionDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
 }

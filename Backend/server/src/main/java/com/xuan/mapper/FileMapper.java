@@ -168,4 +168,11 @@ public interface FileMapper extends BaseMapper<BlogFile> {
      * @return 是否存在引用关系
      */
     boolean hasArticleFileReference(@Param("articleId") long articleId, @Param("fileId") long fileId);
+
+    /** 仅返回当前公开文章实际引用的附件。 */
+    BlogFile publicAttachment(@Param("articleId") long articleId, @Param("fileId") long fileId,
+            @Param("now") LocalDateTime now);
+
+    /** 按来源批量清理文件引用。 */
+    void clearSources(@Param("type") String type, @Param("keys") List<String> keys);
 }

@@ -9,7 +9,7 @@ const props = defineProps({
   targetLabel: { type: String, default: '这条记录' },
   disabled: Boolean,
 })
-// 行内按钮与多选按钮共用确认、详情版本读取和批量请求。
+// 行内按钮与多选按钮共用确认和批量请求。
 const actions = computed(() => props.actions.flatMap((action) => {
   const targetStatus = action.path === 'batch-status' ? action.body?.status : action.targetStatus
   if (targetStatus === undefined || targetStatus === props.row.status) {

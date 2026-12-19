@@ -26,8 +26,6 @@ export type VisitorPage = {
   records: VisitorItem[];
 };
 
-export type VisitorRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -91,7 +89,6 @@ export async function readVisitors(
     'GET',
     `/visitors?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<VisitorPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidVisitor)) {
@@ -100,11 +97,11 @@ export async function readVisitors(
   return data;
 }
 
-/** 查询访客详情与 X-Revision。 */
+/** 查询访客详情。 */
 export async function readVisitorDetail(
   generation: string,
   visitorId: string,
-): Promise<{ visitor: VisitorItem; revision: string }> {
+): Promise<{ visitor: VisitorItem }> {
   if (!isValidId(visitorId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
@@ -114,91 +111,62 @@ export async function readVisitorDetail(
     'GET',
     `/visitors/${visitorId}`,
     null,
-    null,
   );
-  const { data, revision } = parseReply<VisitorItem>(raw);
-  if (!isValidVisitor(data) || !revision) {
+  const { data } = parseReply<VisitorItem>(raw);
+  if (!isValidVisitor(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { visitor: data, revision };
+  return { visitor: data };
+}
+
+/** 按选中的访客 ID 提交封禁或解封。 */
+function restrictionTargets(visitors: readonly VisitorItem[]) {
+  const ids = visitors.map((visitor) => visitor.visitorId);
+  return { ids };
 }
 
 /** 批量封禁访客 IP，blockedUntil 为 null 表示永久封禁。 */
 export async function batchBlockVisitors(
   generation: string,
-  items: readonly VisitorRevisionTarget[],
+  visitors: readonly VisitorItem[],
   blockedUntil: string | null,
-): Promise<VisitorRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/visitors/batch-block',
-    JSON.stringify({ items, blockedUntil }),
-    null,
+    JSON.stringify({ ...restrictionTargets(visitors), blockedUntil }),
   );
-  const { data } = parseReply<{ items?: VisitorRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量解除访客封禁。 */
 export async function batchUnblockVisitors(
   generation: string,
-  items: readonly VisitorRevisionTarget[],
-): Promise<VisitorRevisionTarget[]> {
+  visitors: readonly VisitorItem[],
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/visitors/batch-unblock',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify(restrictionTargets(visitors)),
   );
-  const { data } = parseReply<{ items?: VisitorRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除访客统计记录（浏览明细保留，visitorId 置空）。 */
 export async function batchDeleteVisitors(
   generation: string,
-  items: readonly VisitorRevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/visitors/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
-}
-
-/** 顺序读取所选访客的最新详情和版本，支持按目标状态校验。 */
-export async function prepareVisitorBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<{ items: VisitorRevisionTarget[]; details: VisitorItem[] }> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: VisitorRevisionTarget[] = [];
-  const details: VisitorItem[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { visitor, revision } = await readVisitorDetail(generation, id);
-    items.push({ id, revision });
-    details.push(visitor);
-  }
-  return { items, details };
 }

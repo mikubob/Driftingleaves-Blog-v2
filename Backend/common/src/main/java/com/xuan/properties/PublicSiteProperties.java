@@ -1,11 +1,10 @@
 package com.xuan.properties;
 
 import cn.hutool.core.util.StrUtil;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.SiteMessages;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
-import com.xuan.utils.UrlPolicy;
+import com.xuan.utils.UrlUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -48,7 +47,7 @@ public class PublicSiteProperties {
             default -> null;
         };
         try {
-            if (value == null || !UrlPolicy.valid(value)) {
+            if (value == null || !UrlUtils.valid(value)) {
                 throw new IllegalArgumentException();
             }
             URI uri = URI.create(value);
@@ -58,7 +57,7 @@ public class PublicSiteProperties {
             }
             return URI.create(value.replaceAll("/+$", ""));
         } catch (IllegalArgumentException error) {
-            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE, SiteMessages.INVALID_PUBLIC_BASE_URL);
+            throw new BusinessException(HttpServletResponse.SC_SERVICE_UNAVAILABLE, ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.INVALID_PUBLIC_BASE_URL);
         }
     }
 
@@ -103,7 +102,7 @@ public class PublicSiteProperties {
                 throw new IllegalArgumentException();
             }
         } catch (IllegalArgumentException error) {
-            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.FORBIDDEN, TrafficMessages.ANALYTICS_ORIGIN_FORBIDDEN);
+            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCodeConstant.FORBIDDEN, MessageConstant.ANALYTICS_ORIGIN_FORBIDDEN);
         }
         base(code);
         String sourceOrigin = originOf(source);
@@ -125,8 +124,8 @@ public class PublicSiteProperties {
                 if (prefix.length() == longest) {
                     throw new BusinessException(
                             HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                            ErrorCode.SERVICE_UNAVAILABLE,
-                            SiteMessages.OVERLAPPING_SITE_ROUTES);
+                            ErrorCodeConstant.SERVICE_UNAVAILABLE,
+                            MessageConstant.OVERLAPPING_SITE_ROUTES);
                 }
                 if (prefix.length() > longest) {
                     longest = prefix.length();
@@ -135,7 +134,7 @@ public class PublicSiteProperties {
             }
         }
         if (!code.equals(match)) {
-            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCode.FORBIDDEN, TrafficMessages.ANALYTICS_SITE_ORIGIN_MISMATCH);
+            throw new BusinessException(HttpServletResponse.SC_FORBIDDEN, ErrorCodeConstant.FORBIDDEN, MessageConstant.ANALYTICS_SITE_ORIGIN_MISMATCH);
         }
     }
 

@@ -64,8 +64,10 @@
     </update>
 
     <!-- 按文件 ID 查引用，再检查对应曲目是否公开 -->
-    <select id="hasPublicFileReference" resultType="boolean">
-        SELECT EXISTS (
+    <select id="publicFile" resultType="com.xuan.entity.BlogFile">
+        SELECT <include refid="com.xuan.mapper.FileMapper.fileColumns"/>
+        FROM blog_file
+        WHERE file_id = #{id} AND EXISTS (
             SELECT 1
             FROM blog_file_reference r
             JOIN blog_music m ON m.music_id = CAST(r.source_key AS UNSIGNED)

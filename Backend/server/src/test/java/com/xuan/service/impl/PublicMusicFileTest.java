@@ -4,17 +4,17 @@ import com.aliyun.oss.OSS;
 import com.aliyun.oss.model.GeneratePresignedUrlRequest;
 import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.OSSObject;
-import com.xuan.client.AliOssClient;
 import com.xuan.config.OssConfig;
 import com.xuan.constant.ContentConstant;
 import com.xuan.controller.blog.FileController;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.AliOssClient;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
-import com.xuan.store.FileStore;
+import com.xuan.support.FileStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,7 +67,7 @@ class PublicMusicFileTest {
         file.setOriginalName("测试 音频.mp3");
         file.setMimeType("audio/mpeg");
         file.setSizeBytes(BigInteger.TWO);
-        when(music.hasPublicFileReference(1L)).thenReturn(true);
+        when(music.publicFile(1L)).thenReturn(file);
     }
 
     /** 使用生产配置的 SDK 离线生成 V4 签名，检查地址和跳转头。 */
@@ -124,7 +124,7 @@ class PublicMusicFileTest {
     /** 验证无公开引用时直接返回 404，不能签名或打开对象。 */
     @Test
     void hidden() {
-        when(music.hasPublicFileReference(1L)).thenReturn(false);
+        when(music.publicFile(1L)).thenReturn(null);
         assertEquals(404, assertThrows(BusinessException.class, () -> read(oss)).getStatus());
         verifyNoInteractions(oss);
     }
@@ -183,9 +183,8 @@ class PublicMusicFileTest {
         beans.addBean("oss", new AliOssClient(sdk, properties));
         FileStore store = new FileStore(local, properties, beans.getBeanProvider(AliOssClient.class));
         FileMapper files = mock(FileMapper.class);
-        when(files.scopedFile(1L, null)).thenReturn(file);
         FileServiceImpl service = new FileServiceImpl(null, files, null, music, null, null,
-                null, store, null, null, mock(PlatformTransactionManager.class), null, null, null, null);
+                null, store, null, null, mock(PlatformTransactionManager.class), null, null, null);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/blog/music/files/1/content");
         request.addHeader("Range", "bytes=1-");
         MockHttpServletResponse response = new MockHttpServletResponse();

@@ -1,11 +1,11 @@
 package com.xuan.utils;
 
 import com.xuan.constant.ContentConstant;
-import com.xuan.constant.HttpConstants;
+import com.xuan.constant.HttpConstant;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.FileProperties;
-import com.xuan.store.FileStore;
+import com.xuan.support.FileStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,7 +40,7 @@ class FileUtilsTest {
         assertEquals(0, FileUtils.maxBytes("mp4"));
         assertEquals(10 * 1024 * 1024, FileUtils.maxBytes("png"));
         assertEquals(1024 * 1024, FileUtils.maxBytes("lrc"));
-        assertEquals(129L * 1024 * 1024, HttpConstants.MAX_UPLOAD_REQUEST_BYTES);
+        assertEquals(129L * 1024 * 1024, HttpConstant.MAX_UPLOAD_REQUEST_BYTES);
     }
 
     /** 用临时文件验证本地读取允许恰好 128 MiB，超出一字节即拒绝。 */

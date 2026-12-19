@@ -1,6 +1,6 @@
 package com.xuan.config;
 
-import com.xuan.constant.ValidationMessages;
+import com.xuan.validation.ValidationMessages;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ResourceBundleMessageSource;

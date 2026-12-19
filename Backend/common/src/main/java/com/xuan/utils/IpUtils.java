@@ -1,7 +1,7 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.StrUtil;
-import com.xuan.constant.HttpConstants;
+import com.xuan.constant.HttpConstant;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.InetAddress;
@@ -36,7 +36,7 @@ public final class IpUtils {
             return remote;
         }
         // 2. 没有转发信息时使用直连地址
-        String header = request.getHeader(HttpConstants.HEADER_X_FORWARDED_FOR);
+        String header = request.getHeader(HttpConstant.HEADER_X_FORWARDED_FOR);
         if (StrUtil.nullToEmpty(header).isBlank()) {
             return remote;
         }

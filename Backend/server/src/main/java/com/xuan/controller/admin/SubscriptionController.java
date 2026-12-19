@@ -1,7 +1,7 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BatchStatusDTO;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.entity.BlogRssSubscription;
@@ -9,12 +9,9 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISubscriptionService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,27 +50,27 @@ public class SubscriptionController {
      * 根据 ID 查询订阅详情
      *
      * @param id 订阅 ID
-     * @return 订阅详情及 X-Revision 响应头
+     * @return 订阅详情
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:rss:query")
-    public ResponseEntity<Result<BlogRssSubscription>> detail(@PathVariable String id) {
+    public Result<BlogRssSubscription> detail(@PathVariable String id) {
         log.info("根据 ID 查询订阅详情: id={}", id);
-        return ResponseUtils.okWithRevision(subscriptionService.detail(IdUtils.parse(id)));
+        return Result.ok(subscriptionService.detail(IdUtils.parse(id)));
     }
 
     /**
      * 批量修改订阅状态
      *
      * @param body 批量状态变更参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("blog:rss:update")
-    public Result<BatchVersionsVO> status(@Valid @RequestBody BatchStatusDTO body) {
-        log.info("批量修改订阅状态: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = subscriptionService.changeStatusBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> status(@Valid @RequestBody BatchStatusDTO body) {
+        log.info("批量修改订阅状态: count={}, status={}", body.getIds().size(), body.getStatus());
+        subscriptionService.changeStatusBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**
@@ -84,9 +81,9 @@ public class SubscriptionController {
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("blog:rss:delete")
-    public Result<Void> delete(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量删除订阅: count={}", body.getItems().size());
-        subscriptionService.deleteBatch(body.getItems());
+    public Result<Void> delete(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量删除订阅: count={}", body.getIds().size());
+        subscriptionService.deleteBatch(body.getIds());
         return Result.ok(null);
     }
 }

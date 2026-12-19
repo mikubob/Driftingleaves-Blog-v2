@@ -25,7 +25,7 @@ public interface AuthorizationMapper {
     List<String> roleCodes(@Param("userId") long userId);
 
     /**
-     * 查询用户已分配的全部角色 ID 列表（含禁用角色，用于计算用户整体版本），按 ID 升序排列。
+     * 查询用户已分配的全部角色 ID 列表（含禁用角色），按 ID 升序排列。
      *
      * @param userId 用户 ID
      * @return 角色 ID 列表

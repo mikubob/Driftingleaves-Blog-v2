@@ -224,7 +224,7 @@ async function sendEmailChangeCode() {
 }
 
 /**
- * 提交个人资料修改并保留并发版本校验。
+ * 提交个人资料修改。
  * @returns {Promise<void>}
  */
 async function saveProfile() {
@@ -232,11 +232,7 @@ async function saveProfile() {
     return
   }
   formError.value = ''
-  // 1. 先确认资料版本可用，再校验昵称和头像。
-  if (!me.data?.revision) {
-    formError.value = '缺少资料版本，请重新获取资料。'
-    return
-  }
+  // 1. 校验昵称和头像。
   if (!form.nickname.trim() || [...form.nickname.trim()].length > 64
     || (form.avatar && !isWebUrl(form.avatar))) {
     formError.value = '请填写有效昵称，头像仅支持 HTTP(S) 地址。'
@@ -249,15 +245,15 @@ async function saveProfile() {
   }
   busy.value = true
   try {
-    // 2. 原样提交当前版本，保留未修改的字段。
-    const result = await updateProfile(changes, me.data.revision)
-    // 3. 同步账号资料和新版本，供下次编辑使用。
+    // 2. 提交变更字段，保留未修改的字段。
+    const result = await updateProfile(changes)
+    // 3. 同步账号资料，供下次编辑使用。
     session.user = result.data
     me.data = result
     closeSheets()
     ElMessage.success('个人资料已更新。')
   } catch (failure) {
-    if (failure.fields?.length || [412, 428].includes(failure.status)) {
+    if (failure.fields?.length) {
       formError.value = failure.fields?.[0]?.message || failure.message
       return
     }

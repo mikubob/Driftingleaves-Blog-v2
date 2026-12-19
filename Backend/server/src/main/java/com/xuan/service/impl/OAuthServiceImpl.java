@@ -1,19 +1,19 @@
 package com.xuan.service.impl;
 
 import cn.hutool.core.util.StrUtil;
-import com.xuan.client.OAuthProviderClient;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.OAuthAuthorizeDTO.Operation;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.JustAuthClient;
+import com.xuan.integration.RedisOAuthStore;
+import com.xuan.integration.SessionManager;
 import com.xuan.model.OAuthFlow;
 import com.xuan.model.OAuthTicket;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.security.WebSession;
 import com.xuan.service.IOAuthService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.RedisOAuthStore;
 import com.xuan.utils.TokenUtils;
 import com.xuan.vo.OAuthAuthorizeVO;
 import com.xuan.vo.OAuthBindResultVO;
@@ -40,7 +40,7 @@ public class OAuthServiceImpl implements IOAuthService {
 
     private static final System.Logger LOGGER = System.getLogger(OAuthServiceImpl.class.getName());
 
-    private final OAuthProviderClient oauthProviderClient;
+    private final JustAuthClient justAuthClient;
     private final RedisOAuthStore redisOAuthStore;
     private final IUserService userService;
     private final SessionManager sessionManager;
@@ -61,10 +61,10 @@ public class OAuthServiceImpl implements IOAuthService {
     @Override
     public OAuthAuthorizeVO authorize(WebSession side, String source, Operation operation, String browser) {
         // 1. 先确认平台配置齐全，才能发起授权。
-        oauthProviderClient.requireEnabled(source);
+        justAuthClient.requireEnabled(source);
         if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(),
-                    ErrorCode.NOT_FOUND, AuthMessages.OAUTH_HTTPS_REQUIRED);
+                    ErrorCodeConstant.NOT_FOUND, MessageConstant.OAUTH_HTTPS_REQUIRED);
         }
 
         Long userId = null;
@@ -92,7 +92,7 @@ public class OAuthServiceImpl implements IOAuthService {
                 .build();
 
         // 4. JustAuth 的 state 缓存照常保留，另存 300 秒有效的本站一次性流程。
-        String url = oauthProviderClient.authorize(source, state);
+        String url = justAuthClient.authorize(source, state);
         redisOAuthStore.save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
         return OAuthAuthorizeVO.builder()
                 .authorizationUrl(url)
@@ -116,7 +116,7 @@ public class OAuthServiceImpl implements IOAuthService {
     @Override
     public String callback(WebSession side, String source, String state, String code, String error, String browser) {
         // 1. 校验授权平台、发起站点和回调来源。
-        String registeredPath = oauthProviderClient.callbackPath(source);
+        String registeredPath = justAuthClient.callbackPath(source);
         String raw = redisOAuthStore.read("state", state);
         OAuthFlow flow = json.readValue(raw, OAuthFlow.class);
         if (!source.equals(flow.getSource()) || flow.getSite() == null) {
@@ -166,13 +166,13 @@ public class OAuthServiceImpl implements IOAuthService {
             // 4. 平台取消也要消耗这次流程，失败后重新发起。
             if (error != null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
-                        "OAUTH_DENIED", AuthMessages.OAUTH_CANCELLED);
+                        "OAUTH_DENIED", MessageConstant.OAUTH_CANCELLED);
             }
 
             // 5. 向平台换取身份，数据访问异常交给外层处理，其他异常统一返回平台错误。
-            OAuthProviderClient.Identity identity;
+            JustAuthClient.Identity identity;
             try {
-                identity = oauthProviderClient.verify(source, state, code);
+                identity = justAuthClient.verify(source, state, code);
             } catch (DataAccessException exception) {
                 throw exception;
             } catch (Exception exception) {
@@ -180,14 +180,14 @@ public class OAuthServiceImpl implements IOAuthService {
                 LOGGER.log(System.Logger.Level.WARNING, "第三方授权验证失败，平台={0}，异常类型={1}，原因类型={2}",
                         source, exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
                 throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
-                        "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_FAILED);
+                        "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_FAILED);
             }
 
             // 5.1 校验平台用户标识，保留原始大小写和空白。
             if (identity == null || StrUtil.nullToEmpty(identity.uuid()).isBlank()
                     || identity.uuid().codePointCount(0, identity.uuid().length()) > 255) {
                 throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
-                        "OAUTH_UPSTREAM_ERROR", AuthMessages.OAUTH_IDENTITY_INVALID);
+                        "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_IDENTITY_INVALID);
             }
 
             // 6. 取得平台身份时记下认证时间，再执行本站身份识别或绑定事务。

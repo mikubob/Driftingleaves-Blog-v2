@@ -1,7 +1,7 @@
 package com.xuan.controller.common;
 
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.result.Result;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +31,7 @@ public class HttpErrorController implements ErrorController {
         int status = value instanceof Integer code ? code : HttpStatus.INTERNAL_SERVER_ERROR.value();
         String code = mapErrorCode(status);
         log.warn("容器错误处理: status={}, code={}", status, code);
-        return ResponseEntity.status(status).body(Result.error(code, RequestMessages.PROCESSING_FAILED));
+        return ResponseEntity.status(status).body(Result.error(code, MessageConstant.PROCESSING_FAILED));
     }
 
     /**
@@ -42,20 +42,20 @@ public class HttpErrorController implements ErrorController {
      */
     private String mapErrorCode(int status) {
         if (status == HttpStatus.BAD_REQUEST.value()) {
-            return ErrorCode.VALIDATION_ERROR;
+            return ErrorCodeConstant.VALIDATION_ERROR;
         }
         if (status == HttpStatus.NOT_FOUND.value()) {
-            return ErrorCode.NOT_FOUND;
+            return ErrorCodeConstant.NOT_FOUND;
         }
         if (status == HttpStatus.METHOD_NOT_ALLOWED.value()) {
-            return ErrorCode.METHOD_NOT_ALLOWED;
+            return ErrorCodeConstant.METHOD_NOT_ALLOWED;
         }
         if (status == HttpStatus.CONTENT_TOO_LARGE.value()) {
-            return ErrorCode.PAYLOAD_TOO_LARGE;
+            return ErrorCodeConstant.PAYLOAD_TOO_LARGE;
         }
         if (status == HttpStatus.UNSUPPORTED_MEDIA_TYPE.value()) {
-            return ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            return ErrorCodeConstant.UNSUPPORTED_MEDIA_TYPE;
         }
-        return ErrorCode.INTERNAL_ERROR;
+        return ErrorCodeConstant.INTERNAL_ERROR;
     }
 }

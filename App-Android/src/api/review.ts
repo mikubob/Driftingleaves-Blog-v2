@@ -37,7 +37,6 @@ export type ReviewPage = {
   canReview: boolean;
   items: { page: number; pageSize: number; total: string; totalPages: string; records: ReviewItem[] };
 };
-export type ReviewRevisionTarget = { id: string; revision: string };
 
 /** 分页查询待审评论或留言队列。 */
 export async function readReviewPage(generation: string, queue: ReviewQueue, page: number) {
@@ -54,13 +53,13 @@ export function reviewNodeId(node: ReviewNode) {
   return node.commentId ?? node.messageId;
 }
 
-/** 查询单条评论或留言详情、版本号及所属完整对话树。 */
+/** 查询单条评论或留言详情及所属完整对话树。 */
 export async function readReviewDetail(generation: string, queue: ReviewQueue, id: string) {
-  // 1. 读取选中节点及其版本，供后续审核提交。
+  // 1. 读取选中节点，供后续审核提交。
   const native = nativeSession();
   const path = `review/${queue}/${id}` as const;
-  const { data: selected, revision } = parseReply<ReviewNode>(await native.read(apiBaseUrl, generation, path));
-  if (!selected || reviewNodeId(selected) !== id || !revision) {
+  const { data: selected } = parseReply<ReviewNode>(await native.read(apiBaseUrl, generation, path));
+  if (!selected || reviewNodeId(selected) !== id) {
     throw new SessionError('INVALID_RESPONSE');
   }
 
@@ -84,14 +83,9 @@ export async function readReviewDetail(generation: string, queue: ReviewQueue, i
       break;
     }
   }
-  // 3. 在列表中使用与审核版本配套的选中节点。
+  // 3. 在列表中使用选中节点。
   nodes.set(id, selected);
-  return { selected, revision, nodes: [...nodes.values()] };
-}
-
-/** 提交单条评论或留言的审核结果（1 通过 / 2 驳回）。 */
-export async function submitReview(generation: string, queue: ReviewQueue, id: string, revision: string, status: 1 | 2) {
-  parseReply(await nativeSession().submitReview(apiBaseUrl, generation, queue, id, revision, status));
+  return { selected, nodes: [...nodes.values()] };
 }
 
 /** 分页查询后台全部评论列表，支持状态、文章 ID、用户 ID 和父级 ID 筛选。 */
@@ -121,7 +115,6 @@ export async function readAdminComments(
     generation,
     'GET',
     `/comments?${query.toString()}`,
-    null,
     null,
   );
   const { data } = parseReply<AdminDiscussionPage>(raw);
@@ -165,7 +158,6 @@ export async function readAdminMessages(
     'GET',
     `/messages?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<AdminDiscussionPage>(raw);
   if (!data || !Array.isArray(data.records)) {
@@ -178,22 +170,17 @@ export async function readAdminMessages(
 export async function batchSubmitReview(
   generation: string,
   queue: ReviewQueue,
-  items: readonly ReviewRevisionTarget[],
+  ids: readonly string[],
   status: 1 | 2,
-): Promise<ReviewRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     `/${queue}/batch-review`,
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: ReviewRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除评论或留言分支（含全部子回复），单条同样走此接口。 */
@@ -208,35 +195,8 @@ export async function batchDeleteDiscussion(
     'POST',
     `/${queue}/batch-delete`,
     JSON.stringify({ ids }),
-    null,
   );
   parseReply(raw);
-}
-
-/** 顺序读取所选评论或留言的最新版本，用于批量审核。 */
-export async function prepareReviewBatchItems(
-  generation: string,
-  queue: ReviewQueue,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<ReviewRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: ReviewRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/${queue}/${id}`, null, null);
-    const { revision } = parseReply<ReviewNode>(raw);
-    if (!revision) {
-      throw new SessionError('INVALID_RESPONSE');
-    }
-    items.push({ id, revision });
-  }
-  return items;
 }
 
 /** 在后台直接回复指定留言。 */

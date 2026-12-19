@@ -6,7 +6,6 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import {
   batchDeleteTags,
   createTag,
-  prepareTagBatchItems,
   readTagDetail,
   readTags,
   updateTag,
@@ -24,12 +23,12 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseTags, hasPermission, useSession } from '@/session/session';
 
 const SLUG_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 
-/** 标签管理页面：支持标签查询、详情查看、新建、编辑（含 412 冲突重读）及批量删除。 */
+/** 标签管理页面：支持标签查询、详情查看、新建、编辑及批量删除。 */
 export default function TagsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;
@@ -61,15 +60,13 @@ export default function TagsScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ tag: TagItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ tag: TagItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState('');
   const [slugInput, setSlugInput] = useState('');
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -199,47 +196,22 @@ export default function TagsScreen() {
   function openCreate() {
     setEditorMode('create');
     setEditId(null);
-    setEditRevision(null);
     setNameInput('');
     setSlugInput('');
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 打开编辑标签表单并回填当前标签信息与版本号。 */
-  function openEdit(tag: TagItem, revision: string) {
+  /** 打开编辑标签表单并回填当前标签信息。 */
+  function openEdit(tag: TagItem) {
     setDetailId(null);
     setEditorMode('edit');
     setEditId(tag.tagId);
-    setEditRevision(revision);
     setNameInput(tag.tagName);
     setSlugInput(tag.slug);
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 编辑发生 412 版本冲突后，重读最新标签版本号以便重新保存。 */
-  async function reloadEditRevision() {
-    if (!generation || !editId) return;
-    setSaving(true);
-    try {
-      const latest = await readTagDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setFormConflict(false);
-      setFormError('');
-      setNotice({
-        text: `已读取最新标签（${latest.tag.tagName} / ${latest.tag.slug}），请核对后重新保存`,
-        tone: 'warning',
-      });
-    } catch (failure) {
-      if (isSessionEnded(failure)) void restore();
-      else setFormError(sessionErrorText(failure, '重新读取标签失败'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  /** 校验标签名称与 Slug 并提交新建或更新请求，冲突时提示重读版本。 */
+  /** 校验标签名称与 Slug 并提交新建或更新请求。 */
   async function submitForm() {
     if (!generation || !editorMode) return;
     // 1. 校验标签名称与 URL 标识格式。
@@ -257,25 +229,21 @@ export default function TagsScreen() {
     // 2. 按新建或编辑模式提交请求并刷新列表首页。
     setSaving(true);
     setFormError('');
-    setFormConflict(false);
     try {
       if (editorMode === 'create') {
         await createTag(generation, { tagName, slug });
         setNotice({ text: '标签已创建', tone: 'success' });
-      } else if (editId && editRevision) {
-        await updateTag(generation, editId, editRevision, { tagName, slug });
+      } else if (editId) {
+        await updateTag(generation, editId, { tagName, slug });
         setNotice({ text: '标签已更新', tone: 'success' });
       }
       setEditorMode(null);
       await load(1, true);
     } catch (failure) {
-      // 3. 处理会话失效与 412 版本冲突提示。
+      // 3. 处理会话失效和提交错误。
       if (isSessionEnded(failure)) {
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该标签已被其他人修改，请先重新读取最新版本再提交');
       } else {
         setFormError(sessionErrorText(failure, '保存标签失败'));
       }
@@ -284,17 +252,15 @@ export default function TagsScreen() {
     }
   }
 
-  /** 批量删除选中的标签，提交前先拉取各标签最新版本。 */
+  /** 批量删除选中的标签。 */
   async function executeDelete() {
     if (!generation || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
     const ids = confirmDeleteIds;
     setConfirmDeleteIds(null);
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取目标标签最新版本并提交批量删除请求。
-      const items = await prepareTagBatchItems(generation, ids, () => op !== requestNumber.current);
-      await batchDeleteTags(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteTags(generation, ids);
       // 2. 清理多选与关联详情状态，随后刷新列表首页。
       setNotice({ text: `已删除 ${ids.length} 个标签`, tone: 'warning' });
       setSelectedIds([]);
@@ -305,7 +271,6 @@ export default function TagsScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除标签失败'), tone: 'error' });
     } finally {
@@ -486,7 +451,7 @@ export default function TagsScreen() {
                 {canUpdate && (
                   <ActionButton
                     label="编辑"
-                    onPress={() => openEdit(detailData.tag, detailData.revision)}
+                    onPress={() => openEdit(detailData.tag)}
                     style={styles.sheetBtn}
                   />
                 )}
@@ -546,16 +511,6 @@ export default function TagsScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict && (
-                <ActionButton
-                  label="重读最新版本"
-                  variant="secondary"
-                  loading={saving}
-                  disabled={saving}
-                  onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              )}
               <ActionButton
                 label="保存"
                 loading={saving}

@@ -82,27 +82,27 @@ public interface UserMapper extends BaseMapper<SysUser> {
     /**
      * 更新用户启用状态。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      * @param status 目标启用状态
      * @return 受影响行数
      */
-    int updateStatus(@Param("id") long id, @Param("status") int status);
+    int updateStatus(@Param("ids") List<Long> ids, @Param("status") int status);
 
     /**
      * 检查用户是否存在文章、文件、评论或留言等内容引用。
      *
-     * @param userId 用户 ID
+     * @param ids 用户 ID
      * @return 是否存在引用
      */
-    boolean hasContentReferences(@Param("userId") long userId);
+    boolean hasContentReferences(@Param("ids") List<Long> ids);
 
     /**
      * 清空指定用户的全部角色关联。
      *
-     * @param userId 用户 ID
+     * @param ids 用户 ID
      * @return 删除行数
      */
-    int deleteRoles(@Param("userId") long userId);
+    int deleteRoles(@Param("ids") List<Long> ids);
 
     /**
      * 批量插入用户与角色的复合主键关联。
@@ -120,6 +120,9 @@ public interface UserMapper extends BaseMapper<SysUser> {
      * @return 有效管理员人数
      */
     long effectiveAdminCount(@Param("permissions") List<String> permissions);
+
+    /** 不加锁读取登录账号及密码哈希，供锁前校验。 */
+    SysUser loginCredentials(@Param("username") String username);
 
     /**
      * 按用户名使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
@@ -203,49 +206,52 @@ public interface UserMapper extends BaseMapper<SysUser> {
     /**
      * 根据用户 ID 删除第三方账号绑定。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void deleteOAuthBindings(@Param("id") long id);
+    void deleteOAuthBindings(@Param("ids") List<Long> ids);
 
     /**
      * 根据用户 ID 删除点赞。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void deleteArticleLikes(@Param("id") long id);
+    void deleteArticleLikes(@Param("ids") List<Long> ids);
 
     /**
      * 根据用户 ID 删除友链申请额度。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void deleteLinkQuota(@Param("id") long id);
+    void deleteLinkQuota(@Param("ids") List<Long> ids);
 
     /**
      * 根据用户 ID 删除订阅。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void deleteSubscription(@Param("id") long id);
+    void deleteSubscription(@Param("ids") List<Long> ids);
 
     /**
      * 保留友链并清除申请人引用。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void clearLinkApplicant(@Param("id") long id);
+    void clearLinkApplicant(@Param("ids") List<Long> ids);
 
     /**
      * 保留浏览明细并清除用户引用。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void clearPageViewUser(@Param("id") long id);
+    void clearPageViewUser(@Param("ids") List<Long> ids);
 
     /**
      * 保留操作日志并清除用户引用。
      *
-     * @param id 用户 ID
+     * @param ids 用户 ID
      */
-    void clearAuditUser(@Param("id") long id);
+    void clearAuditUser(@Param("ids") List<Long> ids);
+
+    /** 按主键升序锁住操作者和目标账号。 */
+    List<SysUser> lockUsers(@Param("ids") List<Long> ids);
 }

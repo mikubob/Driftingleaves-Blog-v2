@@ -16,7 +16,7 @@ export function getDirectoryPage(type, params, signal) {
  * @param {string} type 列表类型
  * @param {string} slug 路径别名
  * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function getTaxonomy(type, slug, signal) {
   return request(`/blog/${type}/${encodeURIComponent(slug)}`, { signal })
@@ -26,7 +26,7 @@ export function getTaxonomy(type, slug, signal) {
  * 获取作者资料。
  * @param {string} userId 作者ID
  * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function getAuthor(userId, signal) {
   return request(`/blog/authors/${userId}`, { signal })

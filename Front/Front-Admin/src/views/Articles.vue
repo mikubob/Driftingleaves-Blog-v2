@@ -134,13 +134,11 @@ async function action(row, operation) {
     return
   }
   try {
-    // 2. 确认后读取最新版本，按操作分别提交状态或回收站请求。
-    const current = await articleApi.getDetail(row.articleId)
-    const items = [{ id: row.articleId, revision: current.revision }]
+    const ids = [row.articleId]
     if (operation === 'publish' || operation === 'unpublish') {
-      await articleApi.updateStatus({ items, status: operation === 'publish' ? 1 : 2 })
+      await articleApi.updateStatus({ ids, status: operation === 'publish' ? 1 : 2 })
     } else {
-      await articleApi.manageTrash(operation, items)
+      await articleApi.manageTrash(operation, ids)
     }
     ElMessage.success(`${titles[operation]}成功`)
     load()

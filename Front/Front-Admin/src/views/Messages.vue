@@ -93,7 +93,7 @@ async function review(row, status) {
   }
   busy.value = true
   try {
-    const payload = await prepareBatch(messageApi.resource, 'messageId', [row])
+    const payload = prepareBatch('messageId', [row])
     await messageApi.review({ ...payload, status })
     ElMessage.success('审核状态已更新')
     await load()
@@ -195,7 +195,6 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量删除',
       path: 'batch-delete',
-      revision: false,
       danger: true,
       warning: '所选留言及其全部层级回复（包括悄悄话）都会删除，无法恢复。',
     })

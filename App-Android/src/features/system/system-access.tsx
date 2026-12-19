@@ -46,16 +46,16 @@ export function UserRoles({ generation, id, onSaved, onToast }: AccessProps) {
       readSystemDetail(generation, 'users', id),
       readSystemDictionary(generation, 'roles'),
     ]);
-    return { roleIds: readGrantIds(detail.data.roleIds), revision: detail.revision, dictionary };
+    return { roleIds: readGrantIds(detail.data.roleIds), dictionary };
   }, [generation, id]);
   const result = useSystemRead(read);
   if (!result.data) return <LoadState {...result} />;
-  return <UserRolesForm key={result.data.revision ?? 'none'} {...{ generation, id, onSaved, onToast }} detail={result.data} reload={result.reload} />;
+  return <UserRolesForm key={id} {...{ generation, id, onSaved, onToast }} detail={result.data} reload={result.reload} />;
 }
 
-type AssignmentDetail = { revision?: string; dictionary: SystemRecord[] };
+type AssignmentDetail = { dictionary: SystemRecord[] };
 
-/** 用户角色分配表单，支持勾选可用角色并携带版本号提交。 */
+/** 用户角色分配表单，支持勾选可用角色并提交。 */
 function UserRolesForm({
   generation, id, onSaved, onToast, detail, reload,
 }: AccessProps & { detail: AssignmentDetail & { roleIds: string[] }; reload: () => void }) {
@@ -65,8 +65,8 @@ function UserRolesForm({
   /** 提交用户角色分配，并重新校验当前账号权限。 */
   function save() {
     void action.run(async () => {
-      // 1. 携带详情版本号全量提交角色 ID 列表。
-      await systemRequest(generation, 'PUT', `/users/${id}/roles`, { roleIds }, detail.revision);
+      // 1. 全量提交角色 ID 列表。
+      await systemRequest(generation, 'PUT', `/users/${id}/roles`, { roleIds });
       // 2. 刷新当前会话权限并通知外层更新。
       await revalidateAccount();
       onSaved('角色分配已保存');
@@ -100,7 +100,6 @@ export function RoleGrants({ generation, id, onSaved, onToast }: AccessProps) {
       readSystemList<SystemMenu>(generation, '/menus'),
     ]);
     return {
-      revision: detail.revision,
       permissionIds: readGrantIds(detail.data.permissionIds),
       menuIds: readGrantIds(detail.data.menuIds),
       dataScope: detail.data.dataScope,
@@ -110,7 +109,7 @@ export function RoleGrants({ generation, id, onSaved, onToast }: AccessProps) {
   }, [generation, id]);
   const result = useSystemRead(read);
   if (!result.data) return <LoadState {...result} />;
-  return <RoleGrantsForm key={result.data.revision ?? 'none'} {...{ generation, id, onSaved, onToast }} detail={result.data} reload={result.reload} />;
+  return <RoleGrantsForm key={id} {...{ generation, id, onSaved, onToast }} detail={result.data} reload={result.reload} />;
 }
 
 /** 角色授权表单，支持在菜单树和权限字典之间切换勾选并保存。 */
@@ -126,8 +125,8 @@ function RoleGrantsForm({
   /** 提交角色的权限与菜单授权，并重新校验当前账号权限。 */
   function save() {
     void action.run(async () => {
-      // 1. 携带版本号提交权限 ID 与菜单 ID 集合。
-      await systemRequest(generation, 'PUT', `/roles/${id}/grants`, { permissionIds, menuIds }, detail.revision);
+      // 1. 提交权限 ID 与菜单 ID 集合。
+      await systemRequest(generation, 'PUT', `/roles/${id}/grants`, { permissionIds, menuIds });
       // 2. 刷新当前会话权限并触发外层刷新。
       await revalidateAccount();
       onSaved('角色授权已更新');

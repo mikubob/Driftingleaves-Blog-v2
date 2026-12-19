@@ -1,26 +1,25 @@
 package com.xuan.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.xuan.config.RedisCacheConfig;
 import com.xuan.config.WebJsonConfig;
 import com.xuan.controller.blog.ArticleController;
 import com.xuan.controller.blog.MusicController;
+import com.xuan.entity.BlogArticleContent;
 import com.xuan.handle.PublicFileAdvice;
 import com.xuan.mapper.ArticleMapper;
-import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.FileMapper.ArticleFile;
 import com.xuan.mapper.FileMapper.PublicFile;
+import com.xuan.mapper.FileMapper;
 import com.xuan.model.ArticleRow;
-import com.xuan.policy.FileUrlPolicy;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.PageResult;
 import com.xuan.service.IArticleService;
 import com.xuan.service.IMusicService;
+import com.xuan.support.FileUrlResolver;
 import com.xuan.utils.MarkdownUtils;
 import com.xuan.vo.ArticleAdminDetailVO;
-import com.xuan.vo.ArticleProfileVO;
 import com.xuan.vo.ArticlePublicDetailVO;
 import com.xuan.vo.MusicPublicVO;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +40,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -115,16 +115,19 @@ class PublicFileUrlTest {
     @Test
     void cachedMarkdown() throws Exception {
         String markdown = "[附件](" + ATTACHMENT + ")\n\n```\n![图](" + IMAGE + ")\n```";
-        ArticleServiceImpl service = new ArticleServiceImpl(mock(ArticleMapper.class), null, null, null,
-                null, null, null, null, null, null, null, null, null, json, null, files);
+        ArticleMapper mapper = mock(ArticleMapper.class);
+        ArticleServiceImpl service = new ArticleServiceImpl(mapper, null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
         ArticleRow row = new ArticleRow();
         row.setArticleId(7L);
-        ArticlePublicDetailVO cached = service.cachedPublicDetail(row, markdown);
+        when(mapper.publicBySlug(eq("cached"), any())).thenReturn(row);
+        when(mapper.content(7L)).thenReturn(BlogArticleContent.builder().markdownContent(markdown).build());
+        ArticlePublicDetailVO cached = service.publicDetail("cached");
         var serializer = new RedisCacheConfig().cacheSerializer();
         cached = (ArticlePublicDetailVO) serializer.deserialize(serializer.serialize(cached));
         assertEquals(Set.of(ATTACHMENT), cached.getMarkdownLinks());
-        ArticlePublicDetailVO detail = BeanUtil.copyProperties(cached, ArticlePublicDetailVO.class);
-        detail.setMarkdownContent(markdown);
+        ArticlePublicDetailVO detail = cached;
+        assertEquals(markdown, detail.getMarkdownContent());
         when(articles.publicDetail("cached")).thenReturn(detail);
         when(files.publicArticleFiles(eq(List.of(new ArticleFile(7, 2))), eq("test"), any()))
                 .thenReturn(List.of(new PublicFile(2, "site/image/b.png", 7L)));
@@ -165,7 +168,7 @@ class PublicFileUrlTest {
         ArticleAdminDetailVO draft = new ArticleAdminDetailVO();
         draft.setCoverUrl(IMAGE);
         draft.setMarkdownContent("![图](" + ATTACHMENT + ")");
-        when(articles.detail(7L)).thenReturn(new ArticleProfileVO(draft, "v1"));
+        when(articles.detail(7L)).thenReturn(draft);
         JsonNode data = read("/admin/articles/7");
         assertEquals(IMAGE, data.path("coverUrl").asString());
         assertFalse(data.has("fileUrls"));
@@ -220,10 +223,14 @@ class PublicFileUrlTest {
             String wrong = "/api/v1/blog/articles/" + other + "/files/" + id + "/content";
             String image = "/api/v1/blog/display-images/" + id;
             assertEquals(Set.of(path), service.publicUrls(Set.of(path, wrong, image)).keySet());
+            LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+            assertEquals(id, mapper.publicAttachment(article, id, now).getFileId());
+            assertNull(mapper.publicAttachment(other, id, now));
             db.fileReferences().replace("ARTICLE", other, Set.of(id));
             assertEquals(1, mapper.publicArticleFiles(
                     List.of(new ArticleFile(article, id)), "test", LocalDateTime.now(ZoneOffset.UTC)).size());
             jdbc.update("UPDATE blog_article SET visibility = 2 WHERE article_id = ?", article);
+            assertNull(mapper.publicAttachment(article, id, now));
             assertTrue(service.publicUrls(Set.of(path)).isEmpty());
             jdbc.update("INSERT INTO blog_music (title, audio_url, status) VALUES ('测试', 'https://example.org/a.mp3', 0)");
             long musicId = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
@@ -250,7 +257,7 @@ class PublicFileUrlTest {
         PublicSiteProperties sites = new PublicSiteProperties();
         sites.setApiBaseUrl("https://blog.example.com/api/v1");
         return new PublicFileServiceImpl(mapper, oss, sites,
-                new FileUrlPolicy(new FileProperties(), oss), Clock.systemUTC());
+                new FileUrlResolver(new FileProperties(), oss), Clock.systemUTC());
     }
 
     /** 读取真实序列化的响应数据。 */

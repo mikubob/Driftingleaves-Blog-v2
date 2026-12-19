@@ -311,8 +311,8 @@ export default function SystemScreen({ resource, account, title }: { resource: S
 
   const orderParent = sheet?.type === 'order' ? sheet.parentId : null;
   const loadOrder = useCallback((generation: string) => readMenuOrder(generation, orderParent), [orderParent]);
-  const saveOrder = useCallback((generation: string, ids: string[], revision: string) =>
-    saveMenuOrder(generation, orderParent, ids, revision), [orderParent]);
+  const saveOrder = useCallback((generation: string, ids: string[]) =>
+    saveMenuOrder(generation, orderParent, ids), [orderParent]);
 
   /** 应用筛选条件并重置页码与多选态，同时关闭筛选抽屉。 */
   function applyFilters(next: Values) {

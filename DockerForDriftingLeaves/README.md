@@ -41,6 +41,8 @@ docker-compose ps
 
 ### 已有 V2 库升级
 
+从旧版 V2 数据库升级前先做好全库备份，再执行 [upgrade_add_comment_count.sql](../sql/upgrade_add_comment_count.sql) 为 `blog_article` 新增并回填 `comment_count` 字段。
+
 ## 配置可信代理
 
 Nginx 启动后，查询它在同一个 Docker 网络上的地址：
@@ -73,7 +75,7 @@ OSS 验收需执行一次上传、读取和删除，确认私有对象经本站�
 
 在 `FILE_PUBLIC_ORIGINS` 中用逗号分隔提供本站附件的来源（协议、主机和可选端口），用于识别正文中的绝对附件地址。
 
-手机后台使用同一管理站 HTTPS 源。登录、退出、摘要和待审队列使用 `/api/v1/mobile-admin/`。其他操作通过  `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id`、`If-Revision`、`X-Revision` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。
+手机后台使用同一管理站 HTTPS 源。登录、退出、摘要和待审队列使用 `/api/v1/mobile-admin/`。其他操作通过  `/api/v1/admin/` 反代调用[已登记的共享接口](../docs/API_MOBILE_ADMIN.md#mobile-reuse)。验证代理双向保留 `Authorization`、`X-Expected-User-Id` 和 `Cache-Control`，并核对附件响应字节和 MIME 类型。
 
 ```bash
 docker-compose exec nginx nginx -t && docker-compose exec nginx nginx -s reload

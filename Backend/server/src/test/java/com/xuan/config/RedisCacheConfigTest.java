@@ -1,7 +1,7 @@
 package com.xuan.config;
 
 import com.xuan.cache.IpBlockCache.IpBlockState;
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogCategory;
 import com.xuan.properties.AuthProperties;
@@ -68,6 +68,8 @@ class RedisCacheConfigTest {
     @Test
     void restoresAccessStateAndOrderedScopes() {
         var state = new IpBlockState(true, 1234567890123L);
+        // Redis 多态 JSON 使用完整类型名，重构包时须保持可读。
+        assertEquals("com.xuan.cache.IpBlockCache$IpBlockState", state.getClass().getName());
         assertEquals(state, roundTrip(state));
         var capabilities = CapabilitiesVO.builder()
                 .roleCodes(List.of("author"))
@@ -94,7 +96,7 @@ class RedisCacheConfigTest {
                 new AuthProperties(), config.cacheSerializer());
         manager.afterPropertiesSet();
         assertFalse(manager.isTransactionAware());
-        for (String name : List.of(CacheNames.STATISTICS, CacheNames.ADMIN_STATS)) {
+        for (String name : List.of(CacheConstant.STATISTICS, CacheConstant.ADMIN_STATS)) {
             var ttl = manager.getCacheConfigurations().get(name).getTtlFunction();
             assertEquals(Duration.ofMinutes(5), ttl.getTimeToLive("stats", null));
         }

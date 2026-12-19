@@ -5,13 +5,13 @@ import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.handle.GlobalExceptionHandler;
 import com.xuan.handle.RequestParamAdvice;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.service.impl.OperationLogServiceImpl;
-import com.xuan.session.SessionManager;
 import com.xuan.vo.OperationLogTypeVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,8 +122,8 @@ class OperationLogTypeTest {
         BusinessException denied = assertThrows(BusinessException.class, () -> service.deleteBatch(List.of("9")));
 
         assertEquals(403, denied.getStatus());
-        verify(logs).lockById(9L);
-        verify(logs, never()).deleteById(9L);
+        verify(logs).lockIds(List.of(9L));
+        verify(logs, never()).deleteLocked(List.of(9L));
     }
 
     /** 拒绝查询参数和请求体。 */
@@ -175,5 +175,18 @@ class OperationLogTypeTest {
     /** 读取 MVC 响应中的 JSON。 */
     private JsonNode responseBody(MvcResult result) {
         return json.readTree(result.getResponse().getContentAsByteArray());
+    }
+
+    /** 所有目标存在时按升序锁定，一次删除整批日志。 */
+    @Test
+    void deletesLogsTogether() {
+        when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("ALL");
+        List<Long> ids = List.of(4L, 9L);
+        when(logs.lockIds(ids)).thenReturn(ids);
+
+        service.deleteBatch(List.of("9", "4"));
+
+        verify(logs).lockIds(ids);
+        verify(logs).deleteLocked(ids);
     }
 }

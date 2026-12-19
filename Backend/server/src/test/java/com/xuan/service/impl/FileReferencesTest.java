@@ -1,15 +1,15 @@
 package com.xuan.service.impl;
 
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.FileReferences;
-import com.xuan.store.FileStore;
+import com.xuan.support.FileReferences;
+import com.xuan.support.FileStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -64,14 +64,14 @@ class FileReferencesTest {
             references.images("MUSIC_IMAGE", musicId, url);
             assertTrue(files.hasReference(id));
             assertFalse(files.hasArticleFileReference(musicId, id));
-            assertFalse(music.hasPublicFileReference(id));
+            assertNull(music.publicFile(id));
 
             references.replace("MUSIC", musicId, Set.of(id));
-            assertFalse(music.hasPublicFileReference(id));
+            assertNull(music.publicFile(id));
             jdbc.update("UPDATE blog_music SET status = 1 WHERE music_id = ?", musicId);
-            assertTrue(music.hasPublicFileReference(id));
+            assertNotNull(music.publicFile(id));
             references.clear("MUSIC", musicId);
-            assertFalse(music.hasPublicFileReference(id));
+            assertNull(music.publicFile(id));
 
             references.images("ARTICLE_IMAGE", musicId, "https://example.org/image.png");
             assertTrue(files.hasReference(id));
@@ -119,7 +119,7 @@ class FileReferencesTest {
         AdminGuard guard = new AdminGuard(userMapper, users, session, mock(AuthorizationProvider.class));
         FileServiceImpl service = new FileServiceImpl(null, files, null, null, guard, session,
                 null, store, null, null,
-                transaction.getTransactionManager(), null, null, null, null);
+                transaction.getTransactionManager(), null, null, null);
         TransactionTemplate writer = new TransactionTemplate(transaction.getTransactionManager());
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         writer.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);

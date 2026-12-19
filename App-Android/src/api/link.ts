@@ -50,8 +50,6 @@ export type LinkUpdatePayload = {
   applicantId?: string | null;
 };
 
-export type LinkRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -93,7 +91,7 @@ export async function readLinks(
   if (params.source) query.set('source', params.source);
   if (params.applicantId?.trim()) query.set('applicantId', params.applicantId.trim());
 
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/links?${query.toString()}`, null, null);
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/links?${query.toString()}`, null);
   const { data } = parseReply<LinkPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidLink)) {
     throw new SessionError('INVALID_RESPONSE');
@@ -101,20 +99,20 @@ export async function readLinks(
   return data;
 }
 
-/** 查询友链详情及 X-Revision（含来源与绑定申请人）。 */
+/** 查询友链详情（含来源与绑定申请人）。 */
 export async function readLinkDetail(
   generation: string,
   linkId: string,
-): Promise<{ link: LinkItem; revision: string }> {
+): Promise<{ link: LinkItem }> {
   if (!isValidId(linkId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/links/${linkId}`, null, null);
-  const { data, revision } = parseReply<LinkItem>(raw);
-  if (!isValidLink(data) || !revision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/links/${linkId}`, null);
+  const { data } = parseReply<LinkItem>(raw);
+  if (!isValidLink(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { link: data, revision };
+  return { link: data };
 }
 
 /** 创建友链，可选绑定申请人账号。 */
@@ -136,7 +134,6 @@ export async function createLink(generation: string, payload: LinkCreatePayload)
     'POST',
     '/links',
     JSON.stringify(body),
-    null,
   );
   const { data, location } = parseReply<LinkItem>(raw, 201);
   if (!isValidLink(data)) {
@@ -148,14 +145,13 @@ export async function createLink(generation: string, payload: LinkCreatePayload)
   return data;
 }
 
-/** 更新友链资料及申请人绑定，携带 If-Revision。 */
+/** 更新友链资料及申请人绑定。 */
 export async function updateLink(
   generation: string,
   linkId: string,
-  revision: string,
   payload: LinkUpdatePayload,
-): Promise<{ link: LinkItem; revision: string }> {
-  if (!isValidId(linkId) || !revision) {
+): Promise<{ link: LinkItem }> {
+  if (!isValidId(linkId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   // 显式保留 avatar、description、sortOrder 满足后台完整替换校验。
@@ -175,95 +171,65 @@ export async function updateLink(
     'PUT',
     `/links/${linkId}`,
     JSON.stringify(body),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<LinkItem>(raw);
-  if (!isValidLink(data) || !nextRevision) {
+  const { data } = parseReply<LinkItem>(raw);
+  if (!isValidLink(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { link: data, revision: nextRevision };
+  return { link: data };
 }
 
 /** 批量切换友链状态（0待审 / 1展示 / 2驳回下架）。 */
 export async function batchUpdateLinkStatus(
   generation: string,
-  items: readonly LinkRevisionTarget[],
+  ids: readonly string[],
   status: LinkStatus,
-): Promise<LinkRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/links/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: LinkRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除友链。 */
-export async function batchDeleteLinks(generation: string, items: readonly LinkRevisionTarget[]): Promise<void> {
+export async function batchDeleteLinks(generation: string, ids: readonly string[]): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/links/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选友链的最新版本。 */
-export async function prepareLinkBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<LinkRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: LinkRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readLinkDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取友链完整排序列表与 X-Revision。 */
+/** 读取友链完整排序列表。 */
 export async function readLinkSortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/links/sort-order', null, null);
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+): Promise<{ items: ManualOrderItem[] }> {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/links/sort-order', null);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((item) => isValidId(item?.id) && typeof item.label === 'string' && typeof item.sortOrder === 'number')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 保存友链完整顺序与 If-Revision。 */
-export async function saveLinkSortOrder(generation: string, ids: string[], revision: string): Promise<void> {
+/** 保存友链完整顺序。 */
+export async function saveLinkSortOrder(generation: string, ids: string[]): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/links/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

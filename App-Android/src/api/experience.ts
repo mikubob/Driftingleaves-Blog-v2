@@ -50,8 +50,6 @@ export type ExperienceUpdatePayload = {
   sortOrder: number;
 };
 
-export type ExperienceRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -99,7 +97,6 @@ export async function readExperiences(
     'GET',
     `/cv/experiences?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<ExperiencePage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidExperience)) {
@@ -108,11 +105,11 @@ export async function readExperiences(
   return data;
 }
 
-/** 查询简历经历详情及 X-Revision。 */
+/** 查询简历经历详情。 */
 export async function readExperienceDetail(
   generation: string,
   experienceId: string,
-): Promise<{ experience: ExperienceItem; revision: string }> {
+): Promise<{ experience: ExperienceItem }> {
   if (!isValidId(experienceId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
@@ -122,13 +119,12 @@ export async function readExperienceDetail(
     'GET',
     `/cv/experiences/${experienceId}`,
     null,
-    null,
   );
-  const { data, revision } = parseReply<ExperienceItem>(raw);
-  if (!isValidExperience(data) || !revision) {
+  const { data } = parseReply<ExperienceItem>(raw);
+  if (!isValidExperience(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { experience: data, revision };
+  return { experience: data };
 }
 
 /** 新建简历经历。 */
@@ -152,7 +148,6 @@ export async function createExperience(
       sortOrder: payload.sortOrder,
       status: payload.status,
     }),
-    null,
   );
   const { data, location } = parseReply<ExperienceItem>(raw, 201);
   if (!isValidExperience(data)) {
@@ -164,14 +159,13 @@ export async function createExperience(
   return data;
 }
 
-/** 更新简历经历，携带 If-Revision。 */
+/** 更新简历经历。 */
 export async function updateExperience(
   generation: string,
   experienceId: string,
-  revision: string,
   payload: ExperienceUpdatePayload,
-): Promise<{ experience: ExperienceItem; revision: string }> {
-  if (!isValidId(experienceId) || !revision) {
+): Promise<{ experience: ExperienceItem }> {
+  if (!isValidId(experienceId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -189,103 +183,72 @@ export async function updateExperience(
       endDate: payload.endDate,
       sortOrder: payload.sortOrder,
     }),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<ExperienceItem>(raw);
-  if (!isValidExperience(data) || !nextRevision) {
+  const { data } = parseReply<ExperienceItem>(raw);
+  if (!isValidExperience(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { experience: data, revision: nextRevision };
+  return { experience: data };
 }
 
 /** 批量切换简历经历展示状态。 */
 export async function batchUpdateExperienceStatus(
   generation: string,
-  items: readonly ExperienceRevisionTarget[],
+  ids: readonly string[],
   status: ExperienceStatus,
-): Promise<ExperienceRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/cv/experiences/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: ExperienceRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除简历经历。 */
 export async function batchDeleteExperiences(
   generation: string,
-  items: readonly ExperienceRevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/cv/experiences/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选简历经历的最新版本。 */
-export async function prepareExperienceBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<ExperienceRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: ExperienceRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readExperienceDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取简历经历完整排序列表与 X-Revision。 */
+/** 读取简历经历完整排序列表。 */
 export async function readExperienceSortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
+): Promise<{ items: ManualOrderItem[] }> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'GET',
     '/cv/experiences/sort-order',
     null,
-    null,
   );
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((row) => row && typeof row.id === 'string' && typeof row.label === 'string')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 保存简历经历完整顺序，携带 If-Revision。 */
+/** 保存简历经历完整顺序。 */
 export async function saveExperienceSortOrder(
   generation: string,
   ids: readonly string[],
-  revision: string,
 ): Promise<void> {
-  if (!revision || ids.length === 0 || !ids.every(isValidId)) {
+  if (ids.length === 0 || !ids.every(isValidId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -294,7 +257,6 @@ export async function saveExperienceSortOrder(
     'PUT',
     '/cv/experiences/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

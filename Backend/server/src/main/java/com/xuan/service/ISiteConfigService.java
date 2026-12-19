@@ -3,7 +3,6 @@ package com.xuan.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.entity.BlogSiteConfig;
-import com.xuan.vo.ConfigProfileVO;
 import com.xuan.vo.ConfigVO;
 
 import java.util.List;
@@ -28,20 +27,19 @@ public interface ISiteConfigService extends IService<BlogSiteConfig> {
     List<ConfigVO> listConfigs();
 
     /**
-     * 根据配置键查询站点配置及版本，未知或不存在的键返回 404，资料和版本在同一个只读事务中读取。
+     * 根据配置键查询站点配置，未知或不存在的键返回 404，资料在同一个只读事务中读取。
      *
      * @param key 配置键
-     * @return 站点配置详情及当前版本
+     * @return 站点配置详情
      */
-    ConfigProfileVO detail(String key);
+    ConfigVO detail(String key);
 
     /**
-     * 根据配置键更新站点配置，先锁住操作者和配置，再重新检查身份、权限和版本；配置值和成功日志一起提交。
+     * 根据配置键更新站点配置，先锁住操作者和配置，再重新检查身份、权限；配置值和成功日志一起提交。
      *
      * @param key 配置键
      * @param request 站点配置写入参数
-     * @param revision 客户端提交的版本
-     * @return 更新后的站点配置及版本
+     * @return 更新后的站点配置
      */
-    ConfigProfileVO update(String key, ConfigWriteDTO request, String revision);
+    ConfigVO update(String key, ConfigWriteDTO request);
 }

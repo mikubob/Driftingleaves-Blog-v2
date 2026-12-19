@@ -4,11 +4,10 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.EscapeUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
-import com.xuan.constant.ArticleMessages;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.SiteConfigKeys;
-import com.xuan.constant.SiteMessages;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
+import com.xuan.constant.SiteConfigConstant;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogSiteConfig;
@@ -17,9 +16,9 @@ import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.FeedMapper;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.model.SitemapRow;
-import com.xuan.policy.ArticleAttachmentPolicy;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.service.IFeedService;
+import com.xuan.support.ArticleAttachmentResolver;
 import com.xuan.utils.MarkdownUtils;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
@@ -56,7 +55,7 @@ public class FeedServiceImpl implements IFeedService {
 
     private final FeedMapper feedMapper;
     private final ArticleMapper articleMapper;
-    private final ArticleAttachmentPolicy articleAttachmentPolicy;
+    private final ArticleAttachmentResolver articleAttachmentResolver;
     private final SiteConfigMapper siteConfigMapper;
     private final PublicSiteProperties publicSiteProperties;
     private final JsonMapper jsonMapper;
@@ -69,14 +68,14 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.RSS, key = "'rss'", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.RSS, key = "'rss'", unless = "#result == null")
     public String rss() {
         // 1. 检查站点信息是否公开，再读取频道标题和简介。
         String base = publicSiteProperties.base("blog").toString();
-        BlogSiteConfig config = siteConfigMapper.selectById(SiteConfigKeys.SITE);
-        if (config == null || config.getIsPublic() != SiteConfigKeys.PUBLIC) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
-                    SiteMessages.PUBLIC_SITE_CONFIG_UNAVAILABLE);
+        BlogSiteConfig config = siteConfigMapper.selectById(SiteConfigConstant.SITE);
+        if (config == null || config.getIsPublic() != SiteConfigConstant.PUBLIC) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
+                    MessageConstant.PUBLIC_SITE_CONFIG_UNAVAILABLE);
         }
         JsonNode value = jsonMapper.readTree(config.getConfigValue());
 
@@ -125,7 +124,7 @@ public class FeedServiceImpl implements IFeedService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.SITEMAP, key = "'page:' + (#p0 ?: 1)", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.SITEMAP, key = "'page:' + (#p0 ?: 1)", unless = "#result == null")
     public String sitemap(Integer requested) {
         // 1. 初始化分页收集器，先写入已配置的公开站点首页地址。
         int wanted = ObjectUtil.defaultIfNull(requested, 1);
@@ -162,8 +161,8 @@ public class FeedServiceImpl implements IFeedService {
 
         // 3. 单页或明确指定页码时返回具体 urlset，多页且未指定页码时返回 sitemapindex。
         if (wanted > pages.page) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
-                    SiteMessages.SITEMAP_PAGE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                    MessageConstant.SITEMAP_PAGE_NOT_FOUND);
         }
         if (requested != null || pages.page == 1) {
             return OPEN + pages.body + CLOSE;
@@ -207,13 +206,13 @@ public class FeedServiceImpl implements IFeedService {
      */
     private String articleHtml(BlogArticle row, BlogArticleContent content, String link) {
         if (content == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
-                    ArticleMessages.BODY_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
+                    MessageConstant.BODY_UNAVAILABLE);
         }
         // 1. 选择正文来源并解析为文档
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? MarkdownUtils.sanitize(content.getHtmlContent())
-                : articleAttachmentPolicy.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
+                : articleAttachmentResolver.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
         Document document = Jsoup.parseBodyFragment(html, link);
         // 2. 处理订阅阅读器中的资源链接
         for (Element element : document.select("a[href], img[src]")) {

@@ -30,9 +30,9 @@ public interface IPageViewService extends IService<BlogPageView> {
     /**
      * 永久删除文章时保留浏览记录并清空文章 ID。调用方须已锁定目标记录。
      *
-     * @param articleId 文章 ID
+     * @param articleIds 文章 ID
      */
-    void clearArticle(long articleId);
+    void clearArticle(List<Long> articleIds);
 
     /**
      * 删除访客时保留浏览记录并清空访客 ID。调用方须已锁定目标记录。

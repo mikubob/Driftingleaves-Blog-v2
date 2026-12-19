@@ -1,13 +1,14 @@
 package com.xuan.websocket;
 
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
+import com.xuan.constant.StatusConstant;
+import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
-import com.xuan.interceptor.OnlineHandshakeInterceptor;
+import com.xuan.integration.OnlineTicketStore;
+import com.xuan.integration.SessionManager;
+import com.xuan.mapper.UserMapper;
 import com.xuan.model.OnlineBinding;
-import com.xuan.policy.OnlineIdentityPolicy;
-import com.xuan.store.OnlineTicketStore;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,8 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     private static final int SEND_BUFFER_BYTES = 16 * 1024;
 
     private final OnlineTicketStore onlineTicketStore;
-    private final OnlineIdentityPolicy onlineIdentityPolicy;
+    private final SessionManager sessionManager;
+    private final UserMapper userMapper;
     private final JsonMapper jsonMapper;
     private final Clock clock;
     private final ExecutorService executor;
@@ -71,15 +73,18 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 初始化在线连接，专用执行器由容器在本组件停止后关闭。
      *
      * @param onlineTicketStore 在线票据存储
-     * @param onlineIdentityPolicy 连接身份校验策略
+     * @param sessionManager 原会话校验
+     * @param userMapper 账号状态查询
      * @param jsonMapper JSON 编解码器
      * @param clock 业务时钟
      * @param executor 专用任务执行器
      */
-    public OnlineWebSocketHandler(OnlineTicketStore onlineTicketStore, OnlineIdentityPolicy onlineIdentityPolicy,
+    public OnlineWebSocketHandler(OnlineTicketStore onlineTicketStore, SessionManager sessionManager,
+            UserMapper userMapper,
             JsonMapper jsonMapper, Clock clock, @Qualifier("onlineExecutor") ExecutorService executor) {
         this.onlineTicketStore = onlineTicketStore;
-        this.onlineIdentityPolicy = onlineIdentityPolicy;
+        this.sessionManager = sessionManager;
+        this.userMapper = userMapper;
         this.jsonMapper = jsonMapper;
         this.clock = clock;
         this.executor = executor;
@@ -147,7 +152,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                     member.messages = 0;
                 }
                 if (++member.messages > 30) {
-                    throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS.value(), ErrorCode.RATE_LIMITED, TrafficMessages.ONLINE_RATE_LIMITED);
+                    throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS.value(), ErrorCodeConstant.RATE_LIMITED, MessageConstant.ONLINE_RATE_LIMITED);
                 }
 
                 // 2. 解析消息类型并分派：join 交由虚拟线程异步核验票据，ping 刷新心跳并回发 pong。
@@ -165,7 +170,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 }
                 if ("ping".equals(type) && member.binding != null && body.size() == 1) {
                     member.lastSeen = now;
-                    if (!enqueue(member, envelope("pong", ErrorCode.OK, RequestMessages.SUCCESS, null))) {
+                    if (!enqueue(member, envelope("pong", ErrorCodeConstant.OK, MessageConstant.SUCCESS, null))) {
                         publish(null);
                     }
                     return;
@@ -317,7 +322,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                     || !binding.getSiteCode().equals(member.session.getAttributes().get(OnlineHandshakeInterceptor.SITE_ATTRIBUTE))) {
                 throw OnlineTicketStore.invalid();
             }
-            onlineIdentityPolicy.requireActive(binding);
+            requireActive(binding);
             onlineTicketStore.consume(ticket, value);
         } catch (BusinessException error) {
             failure = error;
@@ -364,7 +369,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         // 1. 在锁外查询身份，记录校验失败原因
         BusinessException failure = null;
         try {
-            onlineIdentityPolicy.requireActive(member.binding);
+            requireActive(member.binding);
         } catch (BusinessException error) {
             failure = error;
         } catch (RuntimeException error) {
@@ -401,9 +406,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             throw invalidMessage();
         }
         if (member.binding != null && now - member.lastSeen >= 75_000) {
-            discard(member, new CloseStatus(4000, TrafficMessages.HEARTBEAT_CLOSE_REASON));
+            discard(member, new CloseStatus(4000, MessageConstant.HEARTBEAT_CLOSE_REASON));
             publish(null);
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.HEARTBEAT_EXPIRED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.HEARTBEAT_EXPIRED);
         }
     }
 
@@ -463,7 +468,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             Snapshot data = new Snapshot(Integer.toString(current.users + current.guests),
                     Integer.toString(current.users), Integer.toString(current.guests),
                     LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-            String message = envelope("online.count", ErrorCode.OK, RequestMessages.SUCCESS, data);
+            String message = envelope("online.count", ErrorCodeConstant.OK, MessageConstant.SUCCESS, data);
             boolean failed = false;
             // 3. 人数变化时广播，否则只通知新成员
             for (Member member : List.copyOf(members.values())) {
@@ -617,14 +622,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * 返回协议错误，不回显客户端发送内容。
      */
     private BusinessException invalidMessage() {
-        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PROTOCOL_INVALID);
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.ONLINE_PROTOCOL_INVALID);
     }
 
     /**
      * 返回依赖错误，不暴露连接或身份信息。
      */
     private BusinessException unavailable() {
-        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE, TrafficMessages.ONLINE_UNAVAILABLE);
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.ONLINE_UNAVAILABLE);
     }
 
     /**
@@ -673,6 +678,27 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             openedAt = now;
             lastSeen = now;
             windowAt = now;
+        }
+    }
+
+    /**
+     * 检查在线用户，重新查询原会话和账号启用状态，查询失败时不能改为访客继续。
+     *
+     * @param binding 连接绑定的原始身份
+     */
+    private void requireActive(OnlineBinding binding) {
+        // 1. 匿名连接无需检查账号
+        if (binding.getUserId() == null) {
+            return;
+        }
+        // 2. 核对原会话及账号当前状态
+        sessionManager.requireOriginalActive(binding.getUserId(), binding.getTokenHash(), binding.getExpiresAt());
+        SysUser user = userMapper.selectById(binding.getUserId());
+        if (user == null) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
+        }
+        if (user.getStatus() != StatusConstant.ENABLED) {
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.ACCOUNT_DISABLED, MessageConstant.ACCOUNT_DISABLED);
         }
     }
 }

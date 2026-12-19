@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { transformSync } from 'esbuild';
 
-// 仅替换 Expo 桥接，使用真实的响应解析、版本提交和会话逻辑。
+// 仅替换 Expo 桥接，使用真实的响应解析、批量提交和会话逻辑。
 const client = new URL('../lib/api-client.ts', import.meta.url);
 const hooks = registerHooks({
   resolve(name, context, next) {
@@ -25,24 +25,26 @@ const hooks = registerHooks({
     return { format: 'module', source: code, shortCircuit: true };
   },
 });
-const { hasNextPage, parseReply, isSessionEnded } = await import(client.href);
+const { hasNextPage, parseReply, isSessionEnded, sessionErrorText } = await import(client.href);
 const { failedSummary } = await import('./summary.ts');
-const { readGrantIds, submitSystemStatus } = await import('./system.ts');
+const { readGrantIds, submitSystemBatch, submitSystemStatus } = await import('./system.ts');
 const { readConfigs, readSiteOwnerProfile } = await import('./config.ts');
 const { formatFileSize, uploadAttachmentFile, readAudioMetadata } = await import('./file.ts');
 const { createMusic, musicDraft, musicFilePath, musicPayload, editMusicField } = await import('./music.ts');
 const { resolveImageUrl } = await import('../lib/image-preview-source.ts');
+const { batchBlockVisitors, batchUnblockVisitors, batchDeleteVisitors } = await import('./visitor.ts');
+const { batchUpdateArticleStatus } = await import('./article.ts');
 hooks.deregister();
 
 function ok(data) {
-  return JSON.stringify({ status: 200, code: 'OK', revision: '"r1"', data });
+  return JSON.stringify({ status: 200, code: 'OK', data });
 }
 
 test('只有状态和错误码同时匹配才触发会话恢复', () => {
   for (const [status, code, ended] of [
     [401, 'UNAUTHENTICATED', true], [403, 'ACCOUNT_DISABLED', true], [409, 'SESSION_ACCOUNT_CHANGED', true],
     [403, 'FORBIDDEN', false], [401, 'AUTH_FAILED', false], [401, 'SESSION_CHECK_FAILED', false],
-    [500, 'UNAUTHENTICATED', false], [409, 'ACCOUNT_DISABLED', false], [412, 'SESSION_ACCOUNT_CHANGED', false],
+    [500, 'UNAUTHENTICATED', false], [409, 'ACCOUNT_DISABLED', false], [400, 'SESSION_ACCOUNT_CHANGED', false],
   ]) {
     assert.throws(() => parseReply(JSON.stringify({ status, code })), (error) => isSessionEnded(error) === ended);
   }
@@ -58,10 +60,10 @@ test('音频上传后标签接口拒绝有效凭据，仍能用已上传的文�
       const data = { fileId, originalName: '秋日.mp3', mimeType: 'audio/mpeg', sizeBytes: '1024' };
       return JSON.stringify({ status: 201, code: 'OK', data });
     },
-    adminRequest(_base, generation, method, path, body, revision) {
-      calls.push([generation, method, path, body && JSON.parse(body), revision]);
+    adminRequest(_base, generation, method, path, body) {
+      calls.push([generation, method, path, body && JSON.parse(body)]);
       if (method === 'GET') return JSON.stringify({ status: 401, code: 'REQUEST_AUTH_REJECTED' });
-      return JSON.stringify({ status: 201, code: 'OK', revision: 'r1', data: { ...JSON.parse(body), musicId: '42' } });
+      return JSON.stringify({ status: 201, code: 'OK', data: { ...JSON.parse(body), musicId: '42' } });
     },
   };
   t.after(() => { delete globalThis.contractSession; });
@@ -74,8 +76,8 @@ test('音频上传后标签接口拒绝有效凭据，仍能用已上传的文�
   assert.equal(music.audioUrl, `/api/v1/blog/music/files/${fileId}/content`);
   assert.deepEqual(calls, [
     ['A', 'content://song', 'file', 'SONG'],
-    ['A', 'GET', `/files/${fileId}/audio-metadata`, null, null],
-    ['A', 'POST', '/music', payload, null],
+    ['A', 'GET', `/files/${fileId}/audio-metadata`, null],
+    ['A', 'POST', '/music', payload],
   ]);
 });
 
@@ -86,25 +88,41 @@ test('离线时仅保留同一代次的摘要', () => {
   assert.deepEqual(failedSummary('B'), { generation: 'B', status: 'failed' });
 });
 
-test('连续保存使用原版本，冲突时不重新取版本覆盖，缺少版本不写入', async (t) => {
+test('唯一性冲突提示修改名称或标识，不清理会话', () => {
+  assert.throws(() => parseReply(JSON.stringify({ status: 409, code: 'UNIQUE_CONFLICT' })), (error) => {
+    assert.equal(isSessionEnded(error), false);
+    assert.match(sessionErrorText(error, '保存失败'), /已存在/);
+    return true;
+  });
+});
+
+test('批量操作不预取详情，单条和批量操作只传 ID 列表及业务字段', async (t) => {
   const calls = [];
   globalThis.contractSession = {
-    adminRequest(...args) {
-      calls.push(args.slice(1));
-      return JSON.stringify({ status: 412, code: 'REVISION_CONFLICT' });
+    adminRequest(_base, _generation, method, path, body) {
+      calls.push([method, path, JSON.parse(body)]);
+      return JSON.stringify({ status: 200, code: 'OK', data: null });
     },
   };
   t.after(() => { delete globalThis.contractSession; });
-  const items = [{ id: '9007199254740993', revision: '"r1"' }];
-  await assert.rejects(submitSystemStatus('A', 'roles', items, false), /REVISION_CONFLICT/);
-  await assert.rejects(submitSystemStatus('A', 'users', [{ id: '1' }], true), /INVALID_RESPONSE/);
-  assert.deepEqual(calls, [['A', 'PUT', '/roles/batch-status', JSON.stringify({ items, status: 0 }), null]]);
-  globalThis.contractSession.adminRequest = (...args) => {
-    calls.push(args.slice(1));
-    return ok({ items });
-  };
-  await submitSystemStatus('A', 'users', items, true);
-  assert.deepEqual(calls[1], ['A', 'PUT', '/users/batch-enable', JSON.stringify({ items }), null]);
+  const ids = ['9007199254740993', '2'];
+  const visitors = ids.map((visitorId) => ({ visitorId }));
+  await submitSystemBatch('A', 'users', ids, 'enable');
+  await submitSystemBatch('A', 'roles', ids, 'delete');
+  await submitSystemStatus('A', 'roles', ['2'], false);
+  await batchUpdateArticleStatus('A', ['2'], 1);
+  await batchBlockVisitors('A', visitors, null);
+  await batchUnblockVisitors('A', visitors);
+  await batchDeleteVisitors('A', ids);
+  assert.deepEqual(calls, [
+    ['PUT', '/users/batch-enable', { ids }],
+    ['POST', '/roles/batch-delete', { ids }],
+    ['PUT', '/roles/batch-status', { ids: ['2'], status: 0 }],
+    ['PUT', '/articles/batch-status', { ids: ['2'], status: 1 }],
+    ['PUT', '/visitors/batch-block', { ids, blockedUntil: null }],
+    ['PUT', '/visitors/batch-unblock', { ids }],
+    ['POST', '/visitors/batch-delete', { ids }],
+  ]);
 });
 
 test('明确的空授权可以提交，缺失和非法 ID 不会被降级为空', () => {

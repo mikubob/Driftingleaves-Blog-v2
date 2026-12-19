@@ -1,21 +1,19 @@
 package com.xuan.controller.blog;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.CommentOwnQueryDTO;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICommentService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.CommentOwnVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -52,12 +50,12 @@ public class MyCommentController {
      * 根据 ID 查询本人评论详情
      *
      * @param commentId 评论 ID
-     * @return 本人评论详情及 X-Revision 响应头
+     * @return 本人评论详情
      */
     @GetMapping("/{commentId}")
-    public ResponseEntity<Result<CommentOwnVO>> detail(@PathVariable String commentId) {
+    public Result<CommentOwnVO> detail(@PathVariable String commentId) {
         log.info("根据 ID 查询本人评论详情: commentId={}", commentId);
-        return ResponseUtils.okWithRevision(commentService.ownDetail(IdUtils.parse(commentId)));
+        return Result.ok(commentService.ownDetail(IdUtils.parse(commentId)));
     }
 
     /**
@@ -72,7 +70,7 @@ public class MyCommentController {
     public Result<Void> delete(@PathVariable String commentId, @RequestBody(required = false) String body) {
         log.info("删除本人评论: commentId={}", commentId);
         if (body != null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.BODY_NOT_ALLOWED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.BODY_NOT_ALLOWED);
         }
         commentService.deleteOwn(IdUtils.parse(commentId));
         return Result.ok(null);

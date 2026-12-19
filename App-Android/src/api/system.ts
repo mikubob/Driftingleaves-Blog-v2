@@ -19,11 +19,10 @@ export async function systemRequest<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: object,
-  revision?: string,
   expected = 200,
 ) {
   const raw = await nativeSession().adminRequest(
-    apiBaseUrl, generation, method, path, body ? JSON.stringify(body) : null, revision ?? null,
+    apiBaseUrl, generation, method, path, body ? JSON.stringify(body) : null,
   );
   return parseReply<T>(raw, expected);
 }
@@ -57,11 +56,11 @@ export function readOperationLogTypes(generation: string) {
   return readSystemList<OperationLogType>(generation, '/operation-logs/types');
 }
 
-/** 读取单条系统管理记录详情及其 X-Revision（操作日志无版本号）。 */
+/** 读取单条系统管理记录详情。 */
 export async function readSystemDetail(generation: string, resource: SystemResource, id: string) {
-  const { data, revision } = await systemRequest<SystemRecord>(generation, 'GET', `/${resource}/${id}`);
-  if (!data || (resource !== 'operation-logs' && !revision)) throw new SessionError('INVALID_RESPONSE');
-  return { data, revision };
+  const { data } = await systemRequest<SystemRecord>(generation, 'GET', `/${resource}/${id}`);
+  if (!data) throw new SessionError('INVALID_RESPONSE');
+  return { data };
 }
 
 /**
@@ -74,46 +73,34 @@ export function readGrantIds(value: unknown): string[] {
   return value;
 }
 
-/** 批量操作前回读每条目标的版本，日志清理只提交 ID。 */
+/** 按目标 ID 批量删除或变更状态。 */
 export async function submitSystemBatch(
   generation: string, resource: SystemResource, ids: readonly string[], action: 'delete' | 'enable' | 'disable',
 ) {
   const path = `/${resource}/batch-`;
-  // 1. 操作日志无并发版本，直接批量删除。
-  if (resource === 'operation-logs') {
-    await systemRequest(generation, 'POST', path + 'delete', { ids });
-    return;
-  }
-
-  // 2. 逐条读取最新 X-Revision 后按资源类型提交批量删除或启停请求。
-  const items = [];
-  for (const id of ids) {
-    const { revision } = await readSystemDetail(generation, resource, id);
-    items.push({ id, revision });
-  }
   if (action === 'delete') {
-    await systemRequest(generation, 'POST', path + action, { items });
+    await systemRequest(generation, 'POST', path + action, { ids });
     return;
   }
-  await submitSystemStatus(generation, resource, items, action === 'enable');
+  await submitSystemStatus(generation, resource, ids, action === 'enable');
 }
 
-/** 按调用方已确认的版本更新状态，避免连续写入之间覆盖他人的修改。 */
+/** 按资源类型提交启停或状态变更。 */
 export async function submitSystemStatus(
   generation: string,
   resource: SystemResource,
-  items: readonly { id: string; revision?: string }[],
+  ids: readonly string[],
   enabled: boolean,
 ) {
-  if (!items.length || items.some((item) => !isResourceId(item.id) || !item.revision)) {
+  if (!ids.length || !ids.every(isResourceId)) {
     throw new SessionError('INVALID_RESPONSE');
   }
   const path = '/' + resource + '/batch-';
   if (resource === 'users') {
-    await systemRequest(generation, 'PUT', path + (enabled ? 'enable' : 'disable'), { items });
+    await systemRequest(generation, 'PUT', path + (enabled ? 'enable' : 'disable'), { ids });
     return;
   }
-  await systemRequest(generation, 'PUT', path + 'status', { items, status: enabled ? 1 : 0 });
+  await systemRequest(generation, 'PUT', path + 'status', { ids, status: enabled ? 1 : 0 });
 }
 
 /** 分页读取系统选项，供筛选、关联和授权使用。 */
@@ -136,14 +123,14 @@ function menuOrderPath(parentId: string | null) {
   return parentId ? `/menus/sort-order?parentId=${parentId}` : '/menus/sort-order';
 }
 
-/** 读取指定父节点下的同级菜单排序列表与 X-Revision。 */
+/** 读取指定父节点下的同级菜单排序列表。 */
 export async function readMenuOrder(generation: string, parentId: string | null) {
-  const { data, revision } = await systemRequest<ManualOrderItem[]>(generation, 'GET', menuOrderPath(parentId));
-  if (!Array.isArray(data) || !revision) throw new SessionError('INVALID_RESPONSE');
-  return { items: data, revision };
+  const { data } = await systemRequest<ManualOrderItem[]>(generation, 'GET', menuOrderPath(parentId));
+  if (!Array.isArray(data)) throw new SessionError('INVALID_RESPONSE');
+  return { items: data };
 }
 
-/** 提交调整后的同级菜单 ID 顺序与 If-Revision。 */
-export async function saveMenuOrder(generation: string, parentId: string | null, ids: string[], revision: string) {
-  await systemRequest(generation, 'PUT', menuOrderPath(parentId), { ids }, revision);
+/** 提交调整后的同级菜单 ID 顺序。 */
+export async function saveMenuOrder(generation: string, parentId: string | null, ids: string[]) {
+  await systemRequest(generation, 'PUT', menuOrderPath(parentId), { ids });
 }

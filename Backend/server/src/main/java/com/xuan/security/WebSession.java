@@ -1,11 +1,11 @@
 package com.xuan.security;
 
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.HttpConstants;
+import com.xuan.constant.HttpConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.model.LoginSession;
 import com.xuan.result.Result;
-import com.xuan.session.SessionManager;
 import com.xuan.vo.SessionVO;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +23,7 @@ public enum WebSession {
     BLOG("blog", "__Host-dl-blog-session", SessionManager.BLOG_TIMEOUT_SECONDS);
 
     /** 页面发起操作时使用的账号，仅供与当前会话比对。 */
-    public static final String EXPECTED_USER = HttpConstants.HEADER_X_EXPECTED_USER_ID;
+    public static final String EXPECTED_USER = HttpConstant.HEADER_X_EXPECTED_USER_ID;
     /** 保存服务端已核对的请求来源，供后续授权流程使用。 */
     public static final String VERIFIED_ORIGIN = "com.xuan.security.WebSession.origin";
 
@@ -52,7 +52,7 @@ public enum WebSession {
      */
     public static void requireExpectedUser(String expectedUserId, Object currentUserId) {
         if (!currentUserId.toString().equals(expectedUserId)) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), "SESSION_ACCOUNT_CHANGED", AuthMessages.SESSION_ACCOUNT_CHANGED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), "SESSION_ACCOUNT_CHANGED", MessageConstant.SESSION_ACCOUNT_CHANGED);
         }
     }
 

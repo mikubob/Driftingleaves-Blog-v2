@@ -1,6 +1,6 @@
 package com.xuan.annotation;
 
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import org.springframework.cache.annotation.CacheEvict;
 
 import java.lang.annotation.Documented;
@@ -16,8 +16,8 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @CacheEvict(cacheNames = {
-        CacheNames.AUTHORS, CacheNames.ARTICLES, CacheNames.SEARCH,
-        CacheNames.ARTICLE_DETAIL, CacheNames.COMMENTS, CacheNames.MESSAGES
+        CacheConstant.AUTHORS, CacheConstant.ARTICLES, CacheConstant.SEARCH,
+        CacheConstant.ARTICLE_DETAIL, CacheConstant.COMMENTS, CacheConstant.MESSAGES
 }, allEntries = true)
 public @interface UserProfileCacheEvict {
 }

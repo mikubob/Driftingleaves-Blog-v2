@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
-import { syncRowStatus } from '../src/utils/batch.js'
+import { prepareBatch, syncRowStatus } from '../src/utils/batch.js'
 import { publicContentUrl } from '../src/api/file.js'
 import * as articleApi from '../src/api/article.js'
 import * as authApi from '../src/api/auth.js'
@@ -26,29 +26,28 @@ function respond(status, data, headers = {}) {
   http.defaults.adapter = async (config) => ({ config, status, data, headers })
 }
 
-test('提交时保留账号、验证码和带引号的编辑版本', async () => {
+test('提交时保留账号和验证码', async () => {
   let sent
   http.defaults.adapter = async (config) => {
     sent = config
-    return { config, status: 200, data: JSON.stringify(success), headers: { 'x-revision': '"2"' } }
+    return { config, status: 200, data: JSON.stringify(success), headers: {} }
   }
   const captcha = { captchaId: 'a'.repeat(43), code: '001234' }
   const result = await request('/admin/articles', {
-    method: 'PATCH', body: { title: null }, expectedUserId: '42', revision: '"1"', captcha,
+    method: 'PATCH', body: { title: null }, expectedUserId: '42', captcha,
   })
-  assert.deepEqual(result, { data: success.data, revision: '"2"' })
+  assert.deepEqual(result, { data: success.data })
   assert.equal(sent.baseURL, '/api/v1')
   assert.equal(sent.withCredentials, true)
   assert.equal(sent.timeout, 300000)
   assert.equal(sent.headers.get('Accept'), 'application/json')
   assert.equal(sent.headers.get('Cache-Control'), 'no-cache')
-  assert.equal(sent.headers.get('If-Revision'), '"1"')
   assert.equal(sent.headers.get('X-Expected-User-Id'), '42')
   assert.equal(sent.headers.get('X-Captcha-Code'), captcha.code)
   assert.equal(sent.headers.get('X-Captcha-Id'), captcha.captchaId)
   assert.deepEqual(JSON.parse(sent.data), { title: null })
   respond(200, success)
-  assert.equal((await request('/admin/articles')).revision, null)
+  assert.equal((await request('/admin/articles')).data.id, success.data.id)
   respond(200, { ...success, data: { id: 42 } })
   await assert.rejects(request('/admin/articles'), /记录信息异常/)
 })
@@ -136,11 +135,10 @@ test('登录失效和账号变化只处理当前会话，下载错误也能读�
   assert.deepEqual(events, [401, 409])
 })
 
-test('版本冲突和缺少版本分别提示合并和重新加载', async () => {
-  respond(412, { code: 'CONFLICT' })
-  await assert.rejects(request('/admin/articles'), /合并修改/)
-  respond(428, { code: 'REQUIRED' })
-  await assert.rejects(request('/admin/articles'), /缺少编辑版本/)
+test('文章标识重复时保留业务提示和当前会话', async () => {
+  bindSessionState(() => '42', assert.fail, assert.fail)
+  respond(409, { code: 'UNIQUE_CONFLICT', msg: 'Slug 已存在' })
+  await assert.rejects(articleApi.save(success.data.id, { slug: 'leaf' }), /Slug 已存在/)
 })
 
 test('异常响应按 HTTP 状态上报，站点封禁始终上报', async () => {
@@ -165,25 +163,23 @@ test('下载只接受白名单中的文件类型', async () => {
   await assert.rejects(request('/admin/files', { blob: true }), /无法读取此文件/)
 })
 
-test('文章新增忽略旧版本，编辑和发布使用各自最新版本', async () => {
+test('文章新增、编辑和发布使用对应写入接口', async () => {
   const sent = []
   http.defaults.adapter = async (config) => {
     sent.push(config)
-    return { config, status: 200, data: success, headers: { 'x-revision': '"2"' } }
+    return { config, status: 200, data: success, headers: {} }
   }
   const body = { title: '测试' }
   const id = success.data.id
-  await articleApi.save(null, body, '"old"')
-  const saved = await articleApi.save(id, body, '"1"')
-  await articleApi.updateStatus({ items: [{ id, revision: saved.revision }], status: 1 })
+  await articleApi.save(null, body)
+  await articleApi.save(id, body)
+  await articleApi.updateStatus({ ids: [id], status: 1 })
   assert.deepEqual(sent.map(({ method, url }) => [method, url]), [
     ['post', '/admin/articles'],
     ['put', `/admin/articles/${id}`],
     ['put', '/admin/articles/batch-status'],
   ])
-  assert.equal(sent[0].headers.has('If-Revision'), false)
-  assert.equal(sent[1].headers.get('If-Revision'), '"1"')
-  assert.deepEqual(JSON.parse(sent[2].data), { items: [{ id, revision: '"2"' }], status: 1 })
+  assert.deepEqual(JSON.parse(sent[2].data), { ids: [id], status: 1 })
 })
 
 test('第三方绑定使用发起账号，平台名称按路径段编码', async () => {
@@ -199,31 +195,27 @@ test('第三方绑定使用发起账号，平台名称按路径段编码', async
   assert.deepEqual(JSON.parse(sent.data), { operation: 'BIND' })
 })
 
-test('重新解析只使用音频缓存版本，保留字符串 ID 和最新版本', async () => {
+test('重新解析音频保留字符串 ID', async () => {
   const audioFileId = '9223372036854775807'
   const path = `/admin/files/${audioFileId}/audio-metadata`
-  const versions = ['a', 'b'].map((value) => `"${value.repeat(64)}"`)
   const calls = []
   http.defaults.adapter = async (config) => {
-    const revision = versions[calls.length]
     calls.push(config)
     return {
       config,
       status: 200,
       data: { ...success, data: { audioFileId, parseStatus: 'READY' } },
-      headers: { 'x-revision': revision }
+      headers: {}
     }
   }
 
-  const initial = await getAudioMetadata(audioFileId)
-  const updated = await reparseAudioMetadata(audioFileId, initial.revision)
+  await getAudioMetadata(audioFileId)
+  const updated = await reparseAudioMetadata(audioFileId)
   assert.equal(calls[0].method, 'get')
   assert.equal(calls[0].url, path)
   assert.equal(calls[1].method, 'post')
   assert.equal(calls[1].url, `${path}/reparse`)
   assert.equal(calls[1].data, undefined)
-  assert.equal(calls[1].headers.get('If-Revision'), versions[0])
-  assert.equal(updated.revision, versions[1])
   assert.equal(updated.data.audioFileId, audioFileId)
 })
 
@@ -242,23 +234,19 @@ test('受保护写入没有有效账号不发送，切号后丢弃成功响应�
   assert.equal(calls, 1)
 })
 
-test('修改状态仅用本次保存版本，缺失或冲突时不读取新版本重试', async () => {
-  const revision = '"' + 'a'.repeat(64) + '"'
+test('单条状态变更直接提交一项 ID，失败不重试', async () => {
   const id = success.data.id
   const calls = []
   http.defaults.adapter = async (config) => {
     calls.push(config)
-    return { config, status: 412, data: { code: 'CONFLICT' }, headers: {} }
+    return { config, status: 409, data: { code: 'STATE_CONFLICT', msg: '状态已变化' }, headers: {} }
   }
-  await assert.rejects(syncRowStatus('/admin/roles', id, null, 'batch-status'), /重新加载/)
-  assert.equal(calls.length, 0)
-  await assert.rejects(syncRowStatus('/admin/roles', id, revision, 'batch-status', { status: 0 }), /合并/)
+  await assert.rejects(syncRowStatus('/admin/roles', id, 'batch-status', { status: 0 }), /状态已变化/)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].method, 'put')
   assert.equal(calls[0].url, '/admin/roles/batch-status')
-  assert.deepEqual(JSON.parse(calls[0].data), { items: [{ id, revision }], status: 0 })
+  assert.deepEqual(JSON.parse(calls[0].data), { ids: [id], status: 0 })
   assert.equal(calls[0].headers.get('X-Expected-User-Id'), '42')
-  assert.equal(calls[0].headers.has('If-Revision'), false)
 })
 
 test('第三方登录方式区分空列表、错误响应和无效字段', async () => {
@@ -275,4 +263,10 @@ test('管理端拒绝算术验证码，附件路径只拼接一次版本并保�
   await assert.rejects(authApi.login(false, {}, { captchaId, code: '12' }), /六位数字/)
   assert.equal(publicContentUrl('8', success.data.id), '/api/v1/blog/articles/9223372036854775807/files/8/content')
   assert.equal(publicContentUrl('8'), '/api/v1/blog/music/files/8/content')
+})
+
+test('批量操作同步生成 ID 请求，无需读取详情', () => {
+  const rows = [{ id: '2' }, { id: '1' }]
+  assert.deepEqual(prepareBatch('id', rows), { ids: ['2', '1'] })
+  assert.throws(() => prepareBatch('id', [...rows, rows[0]]))
 })

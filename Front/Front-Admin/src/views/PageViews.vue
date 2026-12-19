@@ -94,7 +94,6 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量清理',
       path: 'batch-delete',
-      revision: false,
       danger: true,
       warning: '清理会影响基于明细的PV/UV报表，不扣减文章累计阅读数。',
     })

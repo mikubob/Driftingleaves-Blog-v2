@@ -8,7 +8,6 @@ import {
   batchDeleteSocialLinks,
   batchUpdateSocialLinkStatus,
   createSocialLink,
-  prepareSocialLinkBatchItems,
   readSocialLinkDetail,
   readSocialLinks,
   readSocialLinkSortOrder,
@@ -36,7 +35,7 @@ import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
 import { IconPreview } from '@/components/icon-preview';
-import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseSocials, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -86,11 +85,10 @@ export default function SocialsScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ social: SocialLinkItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ social: SocialLinkItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [initialStatus, setInitialStatus] = useState<SocialStatus>(1);
   const [nameInput, setNameInput] = useState('');
   const [urlInput, setUrlInput] = useState('');
@@ -100,7 +98,6 @@ export default function SocialsScreen() {
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -207,7 +204,7 @@ export default function SocialsScreen() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  /** 打开社交链接详情抽屉并拉取最新详情与并发版本号。 */
+  /** 打开社交链接详情抽屉并拉取最新详情。 */
   async function openDetail(socialId: string) {
     if (!generation) return;
     // 1. 递增详情请求序号并重置旧详情状态。
@@ -238,7 +235,6 @@ export default function SocialsScreen() {
   function openCreate() {
     setEditorMode('create');
     setEditId(null);
-    setEditRevision(null);
     setInitialStatus(1);
     setNameInput('');
     setUrlInput('');
@@ -246,15 +242,13 @@ export default function SocialsScreen() {
     setSortInput('0');
     setStatusInput(1);
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 根据详情快照与版本号打开社交链接编辑表单。 */
-  function openEditFromDetail(data: { social: SocialLinkItem; revision: string }) {
+  /** 根据详情快照打开社交链接编辑表单。 */
+  function openEditFromDetail(data: { social: SocialLinkItem }) {
     setDetailId(null);
     setEditorMode('edit');
     setEditId(data.social.socialId);
-    setEditRevision(data.revision);
     setInitialStatus(data.social.status);
     setNameInput(data.social.name);
     setUrlInput(data.social.url);
@@ -262,39 +256,6 @@ export default function SocialsScreen() {
     setSortInput(String(data.social.sortOrder));
     setStatusInput(data.social.status);
     setFormError('');
-    setFormConflict(false);
-  }
-
-  /** 发生 412 版本冲突后重新读取最新社交链接版本，可选保留输入或重置表单。 */
-  async function reloadEditVersion(keepInputs: boolean) {
-    if (!generation || !editId) return;
-    try {
-      // 1. 拉取服务端最新版本并更新本地版本号与初始状态基准。
-      const latest = await readSocialLinkDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setInitialStatus(latest.social.status);
-      // 2. 非保留输入模式下用服务端字段重置表单，随后清除冲突提示。
-      if (!keepInputs) {
-        setNameInput(latest.social.name);
-        setUrlInput(latest.social.url);
-        setIconInput(latest.social.icon ?? '');
-        setSortInput(String(latest.social.sortOrder));
-        setStatusInput(latest.social.status);
-      }
-      setFormConflict(false);
-      setFormError('');
-      setNotice({
-        text: keepInputs ? '已同步最新版本并保留当前输入' : '已重置为服务端最新内容',
-        tone: 'neutral',
-      });
-    } catch (failure) {
-      if (isSessionEnded(failure)) {
-        setEditorMode(null);
-        void restore();
-      } else {
-        setFormError(sessionErrorText(failure, '重新读取最新版本失败'));
-      }
-    }
   }
 
   /** 选择本地图片并上传为社交链接图标，回填图标地址输入框。 */
@@ -320,7 +281,7 @@ export default function SocialsScreen() {
     }
   }
 
-  /** 校验并提交社交链接表单；编辑时若展示状态变化则使用最新版本号同步调用状态接口。 */
+  /** 校验并提交社交链接表单；编辑时若展示状态变化则同步调用状态接口。 */
   async function submitEditor() {
     if (!generation || !editorMode || saving || uploadingIcon) return;
     // 1. 校验平台名称、链接地址与排序权重。
@@ -356,16 +317,15 @@ export default function SocialsScreen() {
         setNotice({ text: '社交链接已创建', tone: 'success' });
         resetPaging();
         void load(1);
-      } else if (editId && editRevision) {
-        const saved = await updateSocialLink(generation, editId, editRevision, {
+      } else if (editId) {
+        await updateSocialLink(generation, editId, {
           name,
           icon: iconInput.trim() || null,
           url,
           sortOrder,
         });
-        setEditRevision(saved.revision);
         if (statusInput !== initialStatus) {
-          await batchUpdateSocialLinkStatus(generation, [{ id: editId, revision: saved.revision }], statusInput);
+          await batchUpdateSocialLinkStatus(generation, [editId], statusInput);
           setInitialStatus(statusInput);
         }
         setEditorMode(null);
@@ -374,13 +334,10 @@ export default function SocialsScreen() {
         void load(1);
       }
     } catch (failure) {
-      // 3. 区分会话失效、412 版本冲突与普通保存错误。
+      // 3. 区分会话失效与普通保存错误。
       if (isSessionEnded(failure)) {
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该社交链接已被其他端修改，请读取最新版本后重新保存。');
       } else {
         setFormError(sessionErrorText(failure, '保存社交链接失败'));
       }
@@ -389,18 +346,13 @@ export default function SocialsScreen() {
     }
   }
 
-  /** 批量更新指定社交链接的展示状态，提交前先补齐最新版本号。 */
+  /** 批量更新指定社交链接的展示状态。 */
   async function runBatchStatus(ids: string[], nextStatus: SocialStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取待更新记录的最新版本号并提交批量状态更新。
-      const items = await prepareSocialLinkBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchUpdateSocialLinkStatus(generation, items, nextStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateSocialLinkStatus(generation, ids, nextStatus);
       // 2. 清理多选与详情抽屉，提示结果并重新加载列表。
       setSelectedIds([]);
       setSelecting(false);
@@ -409,9 +361,6 @@ export default function SocialsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -422,15 +371,10 @@ export default function SocialsScreen() {
   /** 执行确认后的社交链接批量删除，并同步清理多选与详情状态。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 获取待删除记录的最新版本号并执行批量删除。
-      const items = await prepareSocialLinkBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchDeleteSocialLinks(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteSocialLinks(generation, ids);
       // 2. 关闭确认弹窗与详情抽屉、清理多选并重新加载列表。
       setConfirmDeleteIds(null);
       setSelectedIds([]);
@@ -440,9 +384,6 @@ export default function SocialsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除社交链接失败'), tone: 'error' });
     } finally {
@@ -746,22 +687,6 @@ export default function SocialsScreen() {
               </ThemedText>
             ) : null}
 
-            {formConflict ? (
-              <View style={styles.conflictActions}>
-                <ActionButton
-                  label="读取最新并保留输入"
-                  variant="secondary"
-                  onPress={() => void reloadEditVersion(true)}
-                  disabled={saving}
-                />
-                <ActionButton
-                  label="放弃修改并重置"
-                  variant="ghost"
-                  onPress={() => void reloadEditVersion(false)}
-                  disabled={saving}
-                />
-              </View>
-            ) : null}
 
             <ActionButton
               label={saving ? '保存中…' : '保存社交链接'}
@@ -848,6 +773,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.control,
     padding: 12,
   },
-  conflictActions: { gap: 8 },
   confirmBox: { gap: 14, paddingBottom: 12 },
 });

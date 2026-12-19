@@ -1,6 +1,6 @@
 package com.xuan.cache;
 
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.mapper.StatisticsMapper;
 import com.xuan.vo.AdminStatisticsVO;
 import com.xuan.vo.ArticleViewMetricVO;
@@ -54,7 +54,7 @@ public class AdminStatisticsCache {
      * @param now 当前 UTC 时间
      * @return 后台内容及访问统计总览
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
     public AdminStatisticsVO overview(Range range, String siteCode, LocalDateTime now) {
         return statisticsMapper.overview(range.lower(), range.upper(), siteCode, now);
     }
@@ -66,7 +66,7 @@ public class AdminStatisticsCache {
      * @param siteCode 站点编码，未指定时统计全部站点
      * @return 按周期补零的浏览量和访客数
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
     public List<ViewTrendVO> viewTrend(Range range, String siteCode) {
         // 1. 按查询跨度选择统计周期
         LocalDate begin = range.begin();
@@ -97,7 +97,7 @@ public class AdminStatisticsCache {
      * @param siteCode 站点编码，未指定时统计全部站点
      * @return 各周期新增及区间累计访客数
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
     public List<VisitorTrendVO> visitorTrend(Range range, String siteCode) {
         // 1. 按查询跨度选择统计周期
         LocalDate begin = range.begin();
@@ -166,7 +166,7 @@ public class AdminStatisticsCache {
      * @param siteCode 站点编码，未指定时统计全部站点
      * @return 按省份统计的去重访客数
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = SITE_KEY, unless = "#result == null")
     public List<ProvinceMetricVO> provinces(Range range, String siteCode) {
         return statisticsMapper.provinces(range.lower(), range.upper(), siteCode);
     }
@@ -178,7 +178,7 @@ public class AdminStatisticsCache {
      * @param limit 排行条数上限
      * @return 博客文章访问排行
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = ARTICLE_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = ARTICLE_KEY, unless = "#result == null")
     public List<ArticleViewMetricVO> articles(Range range, int limit) {
         return statisticsMapper.articles(range.lower(), range.upper(), limit);
     }
@@ -191,7 +191,7 @@ public class AdminStatisticsCache {
      * @param limit 排行条数上限
      * @return 访问来源排行
      */
-    @Cacheable(cacheNames = CacheNames.ADMIN_STATS, key = REFERER_KEY, unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.ADMIN_STATS, key = REFERER_KEY, unless = "#result == null")
     public List<RefererMetricVO> referers(Range range, String siteCode, int limit) {
         return statisticsMapper.referers(range.lower(), range.upper(), siteCode, limit);
     }

@@ -62,8 +62,8 @@ async function change(row, status) {
     return
   }
   try {
-    // 2. 重新取得版本后提交状态变更。
-    const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
+    // 2. 提交状态变更。
+    const payload = prepareBatch('subscriptionId', [row])
     await subscriptionApi.updateStatus({ ...payload, status })
     ElMessage.success('订阅状态已更新')
     load()
@@ -95,7 +95,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(subscriptionApi.resource, 'subscriptionId', [row])
+    const payload = prepareBatch('subscriptionId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await subscriptionApi.deleteBatch(payload)
     ElMessage.success('订阅已删除')

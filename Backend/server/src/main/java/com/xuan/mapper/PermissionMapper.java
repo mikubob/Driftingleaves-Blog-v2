@@ -71,4 +71,5 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
      * @param id 权限 ID
      */
     void deleteRoleGrants(@Param("id") long id);
+
 }

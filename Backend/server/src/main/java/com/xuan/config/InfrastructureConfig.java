@@ -5,12 +5,13 @@ import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.xuan.properties.AuthProperties;
-import com.xuan.utils.RedisScripts;
+import com.xuan.utils.RedisScriptUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
@@ -23,11 +24,12 @@ import java.util.concurrent.Executors;
  * 配置 Redis 会话、分页、密码编码、UTC 时钟和虚拟线程执行器，让操作审计在业务事务内执行。
  */
 @Configuration
+@EnableScheduling
 @EnableTransactionManagement(order = 100)
 public class InfrastructureConfig {
 
     private static final DefaultRedisScript<Long> SET_KEEP_TTL =
-            RedisScripts.load("lua/session/set-keep-ttl.lua", Long.class);
+            RedisScriptUtils.load("lua/session/set-keep-ttl.lua", Long.class);
 
     /**
      * 配置 Redis 会话存储，复用官方 DAO 并添加本站前缀，避免与其他应用混用。
@@ -104,5 +106,14 @@ public class InfrastructureConfig {
     public ExecutorService onlineExecutor() {
         return Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
                 .name("online-", 0).inheritInheritableThreadLocals(false).factory());
+    }
+
+    /**
+     * 配置邮件线程池，异步发送邮件，关闭时等待已接收的任务完成。
+     */
+    @Bean(name = "mailExecutor", destroyMethod = "close", defaultCandidate = false)
+    public ExecutorService mailExecutor() {
+        return Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+                .name("mail-", 0).inheritInheritableThreadLocals(false).factory());
     }
 }

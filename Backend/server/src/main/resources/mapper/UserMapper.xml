@@ -2,6 +2,13 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.UserMapper">
 
+    <!-- 入口已校验的非空批量目标 -->
+    <sql id="batchIds">
+        <foreach collection="ids" item="id" open="(" separator=", " close=")">
+            #{id}
+        </foreach>
+    </sql>
+
     <!-- 后台展示的角色字段，保留禁用角色 -->
     <sql id="assignedRoleColumns">
         r.role_id, r.role_code, r.role_name, r.status
@@ -124,21 +131,21 @@
     <update id="updateStatus">
         UPDATE sys_user
         SET status = #{status}
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </update>
 
     <!-- 检查用户是否被文章、评论、文件或留言引用 -->
     <select id="hasContentReferences" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id = #{userId})
-            OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id = #{userId})
-            OR EXISTS (SELECT 1 FROM blog_file WHERE uploader_id = #{userId})
-            OR EXISTS (SELECT 1 FROM blog_message WHERE user_id = #{userId})
+        SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id IN <include refid="batchIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id IN <include refid="batchIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_file WHERE uploader_id IN <include refid="batchIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_message WHERE user_id IN <include refid="batchIds"/>)
     </select>
 
     <!-- 清空指定用户的全部角色关联 -->
     <delete id="deleteRoles">
         DELETE FROM sys_user_role
-        WHERE user_id = #{userId}
+        WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 批量插入用户与角色的复合主键关联 -->
@@ -171,6 +178,13 @@
                     #{code}
                 </foreach>
           ) = #{requiredCount}
+    </select>
+
+    <!-- BCrypt 校验期间不占用用户行锁 -->
+    <select id="loginCredentials" resultType="com.xuan.entity.SysUser">
+        SELECT user_id, password_hash
+        FROM sys_user
+        WHERE username = #{username}
     </select>
 
     <!-- 按用户名加行锁查询用户记录 -->
@@ -238,45 +252,53 @@
     <!-- 删除账号前解除第三方账号绑定 -->
     <delete id="deleteOAuthBindings">
         DELETE FROM sys_user_oauth
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 删除账号前清理该用户的文章点赞 -->
     <delete id="deleteArticleLikes">
         DELETE FROM blog_article_like
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 删除账号前清理该用户的友链申请额度 -->
     <delete id="deleteLinkQuota">
         DELETE FROM blog_friend_link_quota
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 删除账号前清理该用户的 RSS 订阅 -->
     <delete id="deleteSubscription">
         DELETE FROM blog_rss_subscription
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 删除账号前清空友链申请人，保留友链 -->
     <update id="clearLinkApplicant">
         UPDATE blog_friend_link
         SET applicant_id = NULL, update_time = update_time
-        WHERE applicant_id = #{id}
+        WHERE applicant_id IN <include refid="batchIds"/>
     </update>
 
     <!-- 删除账号前清空浏览明细中的用户 ID，保留浏览记录 -->
     <update id="clearPageViewUser">
         UPDATE blog_page_view
         SET user_id = NULL
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </update>
 
     <!-- 删除账号前清空操作日志中的用户 ID，保留审计记录 -->
     <update id="clearAuditUser">
         UPDATE sys_operation_log
         SET user_id = NULL
-        WHERE user_id = #{id}
+        WHERE user_id IN <include refid="batchIds"/>
     </update>
+
+    <!-- 按主键升序锁住操作者和目标账号。 -->
+    <select id="lockUsers" resultType="com.xuan.entity.SysUser">
+        SELECT <include refid="lockedUserColumns"/>
+        FROM sys_user FORCE INDEX (PRIMARY)
+        WHERE user_id IN <include refid="batchIds"/>
+        ORDER BY user_id FOR UPDATE
+    </select>
 </mapper>

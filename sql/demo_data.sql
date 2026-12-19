@@ -369,6 +369,19 @@ JOIN dl_demo_article_seed a ON a.seed_key = s.article_seed
 JOIN blog_comment c ON c.article_id = a.article_id AND c.user_id = u.user_id AND c.content = s.content
 WHERE s.kind = 'C' AND s.depth = 2;
 
+-- 演示数据直接写表，沿审核通过的父链初始化公开评论数。
+WITH RECURSIVE visible_comments AS (
+  SELECT article_id, comment_id FROM blog_comment WHERE parent_id IS NULL AND status = 1
+  UNION ALL
+  SELECT c.article_id, c.comment_id FROM blog_comment c
+  JOIN visible_comments p ON c.article_id = p.article_id AND c.parent_id = p.comment_id
+  WHERE c.status = 1
+)
+UPDATE blog_article a
+JOIN dl_demo_article_seed s ON s.article_id = a.article_id
+SET a.comment_count = (SELECT COUNT(*) FROM visible_comments v WHERE v.article_id = a.article_id),
+    a.update_time = a.update_time;
+
 -- 私密回复沿用上级留言的私密标记，显示时仍要检查全部上级留言。
 INSERT INTO blog_message (user_id, parent_id, root_id, content, location, user_agent_os, user_agent_browser,
   content_format, is_secret, notify_reply, status, create_time, update_time)

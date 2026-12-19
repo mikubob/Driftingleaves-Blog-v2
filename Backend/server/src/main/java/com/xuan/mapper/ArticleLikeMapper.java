@@ -4,6 +4,8 @@ import com.xuan.vo.LikeStateVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 文章点赞数据访问接口。
  */
@@ -38,7 +40,7 @@ public interface ArticleLikeMapper {
     /**
      * 根据文章 ID 删除点赞。
      *
-     * @param id 文章 ID
+     * @param ids 文章 ID
      */
-    void deleteByArticle(@Param("id") long id);
+    void deleteByArticle(@Param("ids") List<Long> ids);
 }

@@ -75,7 +75,6 @@ function isSameForm(current, snapshot) {
 const route = useRoute()
 const router = useRouter()
 const id = ref(route.params.id || '')
-const revision = ref('')
 const status = ref(0)
 const { run, loading, error } = useLatestRequest()
 loading.value = true
@@ -129,13 +128,12 @@ const editable = computed(() => {
 })
 
 /**
- * 同步文章标识和编辑版本。
+ * 同步文章标识。
  * @param {Object} result 文章接口响应
  * @returns {void}
  */
-function updateVersion(result) {
+function applyArticleState(result) {
   id.value = result.data.articleId
-  revision.value = result.revision
   status.value = result.data.status
   preview.value = result.data.markdownContent
 }
@@ -147,7 +145,7 @@ function updateVersion(result) {
  */
 function applyDetail(result) {
   const data = result.data
-  updateVersion(result)
+  applyArticleState(result)
   Object.assign(form, {
     title: data.title,
     slug: data.slug,
@@ -177,7 +175,7 @@ function load() {
       if (articleId && !isId(articleId)) {
         throw new Error('文章 ID 格式不正确，请从文章列表重新进入。')
       }
-      // 按权限查询字典，同一次加载的详情、版本和选项一起生效。
+      // 按权限查询字典，同一次加载的详情和选项一起生效。
       return Promise.all([
         articleId ? articleApi.getDetail(articleId, signal) : null,
         can('blog:category:query') ? categoryApi.getOptionsList(signal) : [],
@@ -236,14 +234,13 @@ async function save(publish = false, { navigate = true } = {}) {
   }
   saving.value = true
   try {
-    const result = await articleApi.save(id.value, body, revision.value)
-    updateVersion(result)
+    const result = await articleApi.save(id.value, body)
+    applyArticleState(result)
     saved.value = snapshot
 
-    // 2. 使用保存返回的版本发布，失败保留草稿及 ID，重试不会重复创建。
+    // 2. 保存成功后发布，失败保留草稿及 ID，重试不会重复创建。
     if (publish) {
-      const published = await articleApi.updateStatus({ items: [{ id: id.value, revision: revision.value }], status: 1 })
-      revision.value = published.data.items[0].revision
+      await articleApi.updateStatus({ ids: [id.value], status: 1 })
       status.value = 1
     }
     ElMessage.success(publish ? '文章已保存并发布' : '文章已保存')
@@ -420,7 +417,6 @@ onBeforeRouteUpdate(async (to) => {
     return false
   }
   id.value = nextId
-  revision.value = ''
   status.value = 0
   Object.assign(form, initialForm, { tagIds: [] })
   saved.value = createFormSnapshot(form)

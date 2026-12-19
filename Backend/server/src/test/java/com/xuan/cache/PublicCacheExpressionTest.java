@@ -1,14 +1,14 @@
 package com.xuan.cache;
 
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.SiteConfigConstant;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.ExperienceQueryDTO;
+import com.xuan.dto.MessagePublicQueryDTO;
 import com.xuan.dto.PageQueryDTO;
-import com.xuan.model.ArticleRow;
 import com.xuan.service.impl.ArticleServiceImpl;
 import com.xuan.service.impl.CategoryServiceImpl;
 import com.xuan.service.impl.CommentServiceImpl;
@@ -46,7 +46,7 @@ class PublicCacheExpressionTest {
         assertKey("profile", SiteOwnerProfileServiceImpl.class.getMethod("publicProfile"));
         assertKey("all", SocialServiceImpl.class.getMethod("publicItems"));
         assertKey("all", SiteConfigServiceImpl.class.getMethod("publicConfigs"));
-        assertKey("home", MessageServiceImpl.class.getMethod("cachedAnonymousHome"));
+        assertKey("home", MessageServiceImpl.class.getMethod("publicMessages", MessagePublicQueryDTO.class), new MessagePublicQueryDTO());
         assertKey("stats", StatisticsServiceImpl.class.getMethod("publicStatistics"));
         assertKey("rss", FeedServiceImpl.class.getMethod("rss"));
         Method sitemap = FeedServiceImpl.class.getMethod("sitemap", Integer.class);
@@ -57,11 +57,8 @@ class PublicCacheExpressionTest {
 
     @Test
     void preservesSlugCaseAndIgnoresMarkdownInDetailKey() throws Exception {
-        Method detail = ArticleServiceImpl.class.getMethod("cachedPublicDetail", ArticleRow.class, String.class);
-        ArticleRow row = new ArticleRow();
-        row.setSlug("Hello-World");
-        assertKey("Hello-World", detail, row, "a:b");
-        assertKey("Hello-World", detail, row, "updated");
+        Method detail = ArticleServiceImpl.class.getMethod("publicDetail", String.class);
+        assertKey("Hello-World", detail, "Hello-World");
         assertKey("detail:Java", CategoryServiceImpl.class.getMethod("publicDetail", String.class), "Java");
         assertKey("detail:Java", TagServiceImpl.class.getMethod("publicDetail", String.class), "Java");
         assertKey("detail:42", ArticleServiceImpl.class.getMethod("publicAuthor", long.class), 42L);
@@ -90,7 +87,7 @@ class PublicCacheExpressionTest {
 
     @Test
     void distinguishesRootCommentsAndReplies() throws Exception {
-        Method method = CommentServiceImpl.class.getMethod("cachedPublicComments", long.class, CommentPublicQueryDTO.class);
+        Method method = CommentServiceImpl.class.getMethod("publicComments", long.class, CommentPublicQueryDTO.class);
         var query = CommentPublicQueryDTO.builder().page(2).pageSize(20).build();
         assertKey("42:2:20:", method, 42L, query);
         query.setParentId("17");
@@ -104,7 +101,7 @@ class PublicCacheExpressionTest {
 
     @Test
     void includesAllArticleFiltersInBothKeys() throws Exception {
-        Method method = ArticleServiceImpl.class.getMethod("cachedPublicArticles", ArticleQueryDTO.class);
+        Method method = ArticleServiceImpl.class.getMethod("publicArticles", ArticleQueryDTO.class);
         var query = ArticleQueryDTO.builder().page(2).pageSize(20)
                 .categoryId("3").tagId("4").authorId("5").month("2026-01").keyword("A:B").build();
         for (Cacheable rule : method.getAnnotation(Caching.class).cacheable()) {
@@ -116,16 +113,16 @@ class PublicCacheExpressionTest {
 
     @Test
     void distinguishesListAndSearchPageLimits() throws Exception {
-        assertEquals(Set.of(CacheNames.ARTICLES), domains(null, 10, 20));
+        assertEquals(Set.of(CacheConstant.ARTICLES), domains(null, 10, 20));
         assertEquals(Set.of(), domains(null, 11, 20));
-        assertEquals(Set.of(CacheNames.SEARCH), domains("java", 3, 20));
+        assertEquals(Set.of(CacheConstant.SEARCH), domains("java", 3, 20));
         assertEquals(Set.of(), domains("java", 4, 20));
         assertEquals(Set.of(), domains("java", 1, 21));
         assertEquals(Set.of(), domains(null, 1, 21));
     }
 
     private Set<String> domains(String keyword, int page, int size) throws Exception {
-        Method method = ArticleServiceImpl.class.getMethod("cachedPublicArticles", ArticleQueryDTO.class);
+        Method method = ArticleServiceImpl.class.getMethod("publicArticles", ArticleQueryDTO.class);
         var query = ArticleQueryDTO.builder().keyword(keyword).page(page).pageSize(size).build();
         var context = arguments(method, query);
         Set<String> result = new HashSet<>();
@@ -139,12 +136,12 @@ class PublicCacheExpressionTest {
 
     @Test
     void evictsOnlyForSiteSettings() throws Exception {
-        Method method = SiteConfigServiceImpl.class.getMethod("update", String.class, ConfigWriteDTO.class, String.class);
+        Method method = SiteConfigServiceImpl.class.getMethod("update", String.class, ConfigWriteDTO.class);
         CacheEvict rule = method.getAnnotation(CacheEvict.class);
-        assertEquals(Set.of(CacheNames.CONFIGS, CacheNames.RSS, CacheNames.SITEMAP), Set.of(rule.cacheNames()));
+        assertEquals(Set.of(CacheConstant.CONFIGS, CacheConstant.RSS, CacheConstant.SITEMAP), Set.of(rule.cacheNames()));
         var condition = parser.parseExpression(rule.condition());
-        assertEquals(true, condition.getValue(arguments(method, SiteConfigKeys.SITE, null, null)));
-        assertEquals(false, condition.getValue(arguments(method, SiteConfigKeys.COMMENT, null, null)));
+        assertEquals(true, condition.getValue(arguments(method, SiteConfigConstant.SITE, null)));
+        assertEquals(false, condition.getValue(arguments(method, SiteConfigConstant.COMMENT, null)));
     }
 
     private MethodBasedEvaluationContext arguments(Method method, Object... args) {

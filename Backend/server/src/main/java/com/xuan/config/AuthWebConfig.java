@@ -5,19 +5,17 @@ import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
-import com.xuan.client.OAuthProviderClient;
-import com.xuan.constant.AccessManagementMessages;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.HttpConstants;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.HttpConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.JustAuthClient;
+import com.xuan.integration.SessionManager;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.Result;
 import com.xuan.security.WebSession;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -162,7 +160,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "GET /admin/me/oauth-bindings", "DELETE /admin/me/oauth-bindings/{source}");
     private final IUserService userService;
     private final SessionManager sessionManager;
-    private final OAuthProviderClient oauthProviderClient;
+    private final JustAuthClient justAuthClient;
     private final PublicSiteProperties publicSiteProperties;
     private final Environment environment;
     private final ObjectProvider<HttpServletRequest> requests;
@@ -210,8 +208,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
                 if (isAdminBusinessPath(request.getServletPath()) && handler instanceof HandlerMethod method
                         && !AnnotatedElementUtils.hasAnnotation(method.getMethod(), SaCheckPermission.class)
                         && !AnnotatedElementUtils.hasAnnotation(method.getBeanType(), SaCheckPermission.class)) {
-                    throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
-                            AccessManagementMessages.ADMIN_ENDPOINT_PERMISSION_UNDECLARED);
+                    throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.FORBIDDEN,
+                            MessageConstant.ADMIN_ENDPOINT_PERMISSION_UNDECLARED);
                 }
                 return true;
             }
@@ -239,7 +237,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         if (path.startsWith("/admin/") && request.getHeader(HttpHeaders.AUTHORIZATION) != null
                 && isMobileAdminRoute(method, request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE))) {
             if (WebSession.hasLoginCookie(request)) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AuthMessages.MIXED_CREDENTIALS);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.MIXED_CREDENTIALS);
             }
             guardMobile(request, method);
             return;
@@ -256,7 +254,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
 
         boolean callback = path.matches("/(admin|blog)/auth/oauth/[^/]+/callback");
         if (callback && "HEAD".equals(method)) {
-            throw new BusinessException(HttpStatus.METHOD_NOT_ALLOWED.value(), ErrorCode.METHOD_NOT_ALLOWED, RequestMessages.METHOD_NOT_ALLOWED);
+            throw new BusinessException(HttpStatus.METHOD_NOT_ALLOWED.value(), ErrorCodeConstant.METHOD_NOT_ALLOWED, MessageConstant.METHOD_NOT_ALLOWED);
         }
         if ("GET".equals(method) && ONLINE_SOCKETS.contains(path)) {
             return;
@@ -291,7 +289,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
         // 4. 第三方授权发起与回调只检查平台是否启用，具体流程由业务层处理。
         boolean authorize = "POST".equals(method) && path.matches("/(admin|blog)/auth/oauth/[^/]+/authorize");
         if (authorize || (callback && "GET".equals(method))) {
-            oauthProviderClient.requireEnabled(path.split("/")[4]);
+            justAuthClient.requireEnabled(path.split("/")[4]);
             return;
         }
 
@@ -363,7 +361,7 @@ public class AuthWebConfig implements WebMvcConfigurer {
             return;
         }
         if (!origins.isEmpty() || !matchesReferer(request, trustedOrigin)) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, RequestMessages.ORIGIN_NOT_ALLOWED);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.FORBIDDEN, MessageConstant.ORIGIN_NOT_ALLOWED);
         }
     }
 
@@ -440,8 +438,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
             protected void rejectRequest(ServerHttpResponse response) throws IOException {
                 response.setStatusCode(HttpStatus.FORBIDDEN);
                 response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-                response.getHeaders().setCacheControl(HttpConstants.CACHE_NO_STORE);
-                response.getBody().write(json.writeValueAsString(Result.error(ErrorCode.FORBIDDEN, RequestMessages.CORS_NOT_ALLOWED))
+                response.getHeaders().setCacheControl(HttpConstant.CACHE_NO_STORE);
+                response.getBody().write(json.writeValueAsString(Result.error(ErrorCodeConstant.FORBIDDEN, MessageConstant.ORIGIN_NOT_ALLOWED))
                         .getBytes(StandardCharsets.UTF_8));
                 response.flush();
             }

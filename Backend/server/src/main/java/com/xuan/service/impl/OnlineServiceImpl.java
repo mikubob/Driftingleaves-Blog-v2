@@ -1,18 +1,17 @@
 package com.xuan.service.impl;
 
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.OnlineTicketCreateDTO;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.OnlineTicketStore;
+import com.xuan.integration.RedisRateLimiter;
+import com.xuan.integration.SessionManager;
 import com.xuan.model.OnlineBinding;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
-import com.xuan.ratelimit.RedisRateLimiter;
 import com.xuan.service.IOnlineService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.OnlineTicketStore;
 import com.xuan.utils.IpUtils;
 import com.xuan.utils.SitePathUtils;
 import com.xuan.utils.TokenUtils;
@@ -56,7 +55,7 @@ public class OnlineServiceImpl implements IOnlineService {
         // 1. 拒绝通过当前端的接口为其他站点申请票据。
         if (!expectedSiteCode.equals(request.getSiteCode())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
-                    ErrorCode.VALIDATION_ERROR, TrafficMessages.SITE_MISMATCH);
+                    ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.SITE_MISMATCH);
         }
 
         // 2. 根据可信代理配置解析客户端 IP，供签票时限流。
@@ -77,7 +76,7 @@ public class OnlineServiceImpl implements IOnlineService {
         // 1. 校验页面路径与所属站点来源是否匹配。
         if (request.getPagePath().contains("?") || request.getPagePath().contains("#")) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
-                    ErrorCode.VALIDATION_ERROR, TrafficMessages.ONLINE_PATH_WITH_QUERY_OR_FRAGMENT);
+                    ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.ONLINE_PATH_WITH_QUERY_OR_FRAGMENT);
         }
         publicSiteProperties.requireSite(request.getSiteCode(), origin,
                 SitePathUtils.path(request.getPagePath()));
@@ -93,7 +92,7 @@ public class OnlineServiceImpl implements IOnlineService {
             long remaining = sessionManager.remainingSeconds(token);
             if (remaining <= 0) {
                 throw new BusinessException(HttpStatus.UNAUTHORIZED.value(),
-                        ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+                        ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
             }
             tokenHash = TokenUtils.digest(token);
             expiresAt = clock.millis() + remaining * 1000;

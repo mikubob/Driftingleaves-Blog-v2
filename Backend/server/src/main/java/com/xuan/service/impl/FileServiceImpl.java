@@ -6,39 +6,34 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.FileMessages;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogAudioMetadata;
 import com.xuan.entity.BlogFile;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.model.ArticleRow;
 import com.xuan.model.FileContent;
-import com.xuan.model.ResourceVersion;
-import com.xuan.policy.AudioMetadataExtractor.Attachment;
-import com.xuan.policy.AudioMetadataExtractor.Extraction;
-import com.xuan.policy.AudioMetadataExtractor;
-import com.xuan.policy.FileContentPolicy;
-import com.xuan.policy.FileUploadUsagePolicy;
 import com.xuan.properties.ImageProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.PageResult;
 import com.xuan.security.AdminGuard;
 import com.xuan.service.IFileService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.FileReferences;
-import com.xuan.store.FileStore;
+import com.xuan.support.AudioMetadataExtractor.Attachment;
+import com.xuan.support.AudioMetadataExtractor.Extraction;
+import com.xuan.support.AudioMetadataExtractor;
+import com.xuan.support.FileContentValidator;
+import com.xuan.support.FileReferences;
+import com.xuan.support.FileStore;
 import com.xuan.utils.FileUtils;
 import com.xuan.utils.IdUtils;
 import com.xuan.utils.ImageCompressUtils;
-import com.xuan.utils.RevisionUtils;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultVO;
 import com.xuan.vo.BatchFileResultsVO;
@@ -58,7 +53,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -71,7 +65,6 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -94,7 +87,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private final MusicMapper musicMapper;
     private final AdminGuard adminGuard;
     private final SessionManager sessionManager;
-    private final FileContentPolicy fileContentPolicy;
+    private final FileContentValidator fileContentValidator;
     private final FileStore fileStore;
     private final ImageProperties imageProperties;
     private final PublicSiteProperties publicSiteProperties;
@@ -102,7 +95,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private final AudioMetadataExtractor extractor;
     private final AudioMetadataMapper metadataMapper;
     private final FileReferences references;
-    private final JsonMapper jsonMapper;
 
     /**
      * 分页查询文件，在同一个只读事务中查询文件资料和总数，筛选上传者不能扩大查询权限的 SELF 范围。
@@ -122,7 +114,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 根据 ID 查询文件详情，不返回编辑版本或存储目录。
+     * 根据 ID 查询文件详情，不返回存储目录。
      *
      * @param id 文件 ID
      * @return 权限范围内的文件资料
@@ -164,19 +156,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         String name = upload.getOriginalFilename();
         name = name == null ? "" : name.replaceAll("[/\\\\\\p{Cc}]", "").strip();
         if (name.isEmpty() || name.codePointCount(0, name.length()) > 255 || upload.isEmpty()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    FileMessages.INVALID_FILENAME_OR_EMPTY_FILE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.INVALID_FILENAME_OR_EMPTY_FILE);
         }
         String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         int limit = FileUtils.maxBytes(extension);
         if (name.lastIndexOf('.') < 0 || limit == 0) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    FileMessages.UNSUPPORTED_FILE_TYPE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.UNSUPPORTED_FILE_TYPE);
         }
         String mime = FileUtils.mimeType(extension);
         if (publicImage && !mime.startsWith("image/")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    FileMessages.PNG_OR_JPEG_REQUIRED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.PNG_OR_JPEG_REQUIRED);
         }
         if (upload.getSize() > limit) {
             throw tooLarge();
@@ -190,7 +182,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
         try {
             long sizeBytes = copyBounded(upload.getInputStream(), temporary, limit, false);
             if (mime.startsWith("image/")) {
-                BufferedImage image = fileContentPolicy.validateImage(temporary, extension);
+                BufferedImage image = fileContentValidator.validateImage(temporary, extension);
                 byte[] originalBytes = Files.readAllBytes(temporary);
                 byte[] compressed = ImageCompressUtils.compress(originalBytes, image, extension, imageProperties);
                 if (imageProperties.isEnabled()) {
@@ -202,16 +194,16 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                     sizeBytes = compressed.length;
                 }
             } else if (mime.startsWith("audio/")) {
-                fileContentPolicy.validateAudio(temporary, sizeBytes, extension);
+                fileContentValidator.validateAudio(temporary, sizeBytes, extension);
             } else {
-                fileContentPolicy.validateLyrics(Files.readAllBytes(temporary), extension);
+                fileContentValidator.validateLyrics(Files.readAllBytes(temporary), extension);
             }
 
             // 3. 用当前账号和处理后的文件信息写入存储。
             row.setUploaderId(sessionManager.currentUserId());
             row.setOriginalName(name);
             row.setMimeType(mime);
-            row.setUploadUsage(FileUploadUsagePolicy.resolve(usage, mime));
+            row.setUploadUsage(resolveUsage(usage, mime));
             row.setSizeBytes(BigInteger.valueOf(sizeBytes));
             BlogAudioMetadata metadata = null;
             if ("SONG".equals(row.getUploadUsage())) {
@@ -315,13 +307,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 读取同一快照下的文件和缓存，查询不会生成派生文件。
      *
      * @param id 文件 ID
-     * @return 音频解析结果及缓存版本
+     * @return 音频解析结果
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ResourceVersion<AudioMetadataVO> audioMetadata(long id) {
+    public AudioMetadataVO audioMetadata(long id) {
         requireAudio(id, ownerScope("blog:file:query"));
-        return metadataVersion(id, metadataMapper.selectById(id));
+        return AudioMetadataVO.from(id, metadataMapper.selectById(id));
     }
 
     /** 重新解析要求查询和上传权限，任一范围为 SELF 时仅允许操作本人文件。 */
@@ -335,37 +327,22 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     private BlogFile requireAudio(long id, Long scope) {
         BlogFile row = requireFile(fileMapper.scopedFile(id, scope));
         if (!"SONG".equals(row.getUploadUsage()) || !row.getMimeType().startsWith("audio/")) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    FileMessages.INVALID_UPLOAD_USAGE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.INVALID_UPLOAD_USAGE);
         }
         return row;
     }
 
-    /** 排除时间和展示地址，缓存缺失与解析为空分别计算版本。 */
-    private ResourceVersion<AudioMetadataVO> metadataVersion(long id, BlogAudioMetadata metadata) {
-        AudioMetadataVO value = AudioMetadataVO.from(id, metadata);
-        List<Object> fields = Arrays.asList(id, metadata != null, value.parseStatus(), value.parserVersion(),
-                value.errorCode(), value.title(), value.artist(), value.album(), value.durationMs(),
-                value.coverFileId(), value.lyricFileId(), value.lyricType());
-        String revision = RevisionUtils.formatDigest(jsonMapper.writeValueAsString(fields));
-        return new ResourceVersion<>(value, revision);
-    }
-
     /**
-     * 在事务外限量复制并重新解析，版本冲突或提交失败时仅清理新对象。
+     * 在事务外限量复制并重新解析，提交失败时仅清理新对象。
      *
      * @param id 文件 ID
-     * @param revision 客户端持有的音频缓存版本
-     * @return 重新解析后的音频资料及版本
+     * @return 重新解析后的音频资料
      */
     @Override
-    public ResourceVersion<AudioMetadataVO> reparse(long id, String revision) {
-        // 1. 提前拒绝无权或已经过期的请求，避免无效下载。
-        BlogFile audio = readOnly(() -> {
-            BlogFile row = requireReparse(id, adminGuard.requireScope("blog:file:query"));
-            RevisionUtils.check(metadataVersion(id, metadataMapper.selectById(id)).getRevision(), revision);
-            return row;
-        });
+    public AudioMetadataVO reparse(long id) {
+        // 1. 提前拒绝无权的请求，避免无效下载。
+        BlogFile audio = readOnly(() -> requireReparse(id, adminGuard.requireScope("blog:file:query")));
         FileContent source = content(audio);
         String key = audio.getObjectKey();
         String extension = key.substring(key.lastIndexOf('.') + 1);
@@ -380,8 +357,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
             // 3. 解析完成后才通过代理进入写事务。
             BlogAudioMetadata metadata = extractAndStore(temporary, extension, audio.getUploaderId(), derived);
-            ResourceVersion<AudioMetadataVO> result = fileService.getObject()
-                    .commitReparse(id, revision, metadata, derived);
+            AudioMetadataVO result = fileService.getObject()
+                    .commitReparse(id, metadata, derived);
             committed = true;
             return result;
         } catch (IOException failure) {
@@ -403,31 +380,29 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 只替换文件缓存和引用，不修改任何曲目。
      *
      * @param id 文件 ID
-     * @param revision 客户端持有的音频缓存版本
      * @param metadata 音频解析结果
      * @param derived 已保存的派生文件
-     * @return 更新后的音频资料及版本
+     * @return 更新后的音频资料
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:file", permission = "blog:file:upload",
             targetIdArgument = 0)
-    public ResourceVersion<AudioMetadataVO> commitReparse(long id, String revision,
+    public AudioMetadataVO commitReparse(long id,
             BlogAudioMetadata metadata, List<BlogFile> derived) {
-        // 1. 与删除共用原文件锁，等派生文件锁后再检查两项权限和版本。
+        // 1. 与删除共用原文件锁，等派生文件锁后再检查两项权限。
         String queryScope = adminGuard.lockActorAndRequireScope("blog:file:query");
         requireReparse(id, queryScope);
         fileMapper.lockFile(id);
         BlogAudioMetadata old = metadataMapper.selectById(id);
         Map<Long, BlogFile> locked = lockDerived(old);
         requireReparse(id, adminGuard.requireScope("blog:file:query"));
-        RevisionUtils.check(metadataVersion(id, old).getRevision(), revision);
 
         // 2. 整行替换以清空失效字段，失败时由事务恢复旧引用。
         metadataMapper.deleteById(id);
         insertMetadata(id, metadata, derived);
         recycleDerived(locked);
-        return metadataVersion(id, metadataMapper.selectById(id));
+        return AudioMetadataVO.from(id, metadataMapper.selectById(id));
     }
 
     /** 原文件已锁定，按 ID 升序锁定旧封面和歌词。 */
@@ -518,8 +493,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
         // 3. 首次删除和重试都要确认没有引用，重试只需安排提交后的清理。
         if (fileMapper.hasReference(id)) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.RESOURCE_IN_USE,
-                    FileMessages.FILE_IN_USE);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.RESOURCE_IN_USE,
+                    MessageConstant.FILE_IN_USE);
         }
         if (retry) {
             deleteAfterCommit(row, false);
@@ -577,10 +552,12 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     public FileContent attachment(long articleId, long fileId, boolean admin) {
         // 1. 在只读事务内核对文件、文章和附件关联。
         BlogFile file = readOnly(() -> {
-            Long scope = admin ? ownerScope("blog:file:query") : null;
+            if (!admin) {
+                return requireFile(fileMapper.publicAttachment(articleId, fileId, LocalDateTime.now(ZoneOffset.UTC)));
+            }
+            Long scope = ownerScope("blog:file:query");
             BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, scope));
-            ArticleRow article = admin ? articleMapper.scoped(articleId, ownerScope("blog:article:query"), false)
-                    : articleMapper.publicById(articleId, LocalDateTime.now(ZoneOffset.UTC));
+            ArticleRow article = articleMapper.scoped(articleId, ownerScope("blog:article:query"), false);
             if (article == null) {
                 throw missing();
             }
@@ -604,13 +581,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     @Override
     public FileContent musicAttachment(long fileId, boolean allowRedirect) {
         // 1. 在只读事务内确认音乐附件可访问
-        BlogFile file = readOnly(() -> {
-            BlogFile candidate = requireFile(fileMapper.scopedFile(fileId, null));
-            if (!musicMapper.hasPublicFileReference(fileId)) {
-                throw missing();
-            }
-            return candidate;
-        });
+        BlogFile file = readOnly(() -> requireFile(musicMapper.publicFile(fileId)));
         // 2. 根据调用方要求选择跳转或直接读取
         return allowRedirect ? fileStore.openPublicMusic(file) : content(file);
     }
@@ -637,7 +608,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             throw unavailable();
         }
         if (total == 0) {
-            throw fileContentPolicy.invalid();
+            throw fileContentValidator.invalid();
         }
         return total;
     }
@@ -702,24 +673,24 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
      * 返回文件超过对应类型大小限制的错误。
      */
     private BusinessException tooLarge() {
-        return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE,
-                FileMessages.FILE_TOO_LARGE);
+        return new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCodeConstant.PAYLOAD_TOO_LARGE,
+                MessageConstant.FILE_TOO_LARGE);
     }
 
     /**
      * 统一返回文件或引用不存在，避免透露私密资源状态。
      */
     private BusinessException missing() {
-        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
-                FileMessages.FILE_OR_REFERENCE_NOT_FOUND);
+        return new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                MessageConstant.FILE_OR_REFERENCE_NOT_FOUND);
     }
 
     /**
      * 返回文件存储不可用的错误。
      */
     private BusinessException unavailable() {
-        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
-                FileMessages.FILE_STORAGE_UNAVAILABLE);
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
+                MessageConstant.FILE_STORAGE_UNAVAILABLE);
     }
 
     /**
@@ -745,7 +716,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             }
             try {
                 fileService.getObject().delete(id);
-                results.add(deleteResult(id, 200, ErrorCode.OK, RequestMessages.SUCCESS));
+                results.add(deleteResult(id, 200, ErrorCodeConstant.OK, MessageConstant.SUCCESS));
             } catch (BusinessException error) {
                 results.add(deleteResult(id, error.getStatus(), error.getCode(), error.getMessage()));
                 if (error.getStatus() == HttpStatus.UNAUTHORIZED.value()
@@ -753,13 +724,13 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                     stopped = error;
                 }
             } catch (NotLoginException error) {
-                stopped = new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCode.UNAUTHENTICATED,
-                        AuthMessages.LOGIN_REQUIRED);
+                stopped = new BusinessException(HttpStatus.UNAUTHORIZED.value(), ErrorCodeConstant.UNAUTHENTICATED,
+                        MessageConstant.LOGIN_REQUIRED);
                 results.add(deleteResult(id, 401, stopped.getCode(), stopped.getMessage()));
             } catch (DataAccessException | TransactionException error) {
-                results.add(deleteResult(id, 503, ErrorCode.SERVICE_UNAVAILABLE, FileMessages.FILE_SERVICE_UNAVAILABLE));
+                results.add(deleteResult(id, 503, ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.FILE_SERVICE_UNAVAILABLE));
             } catch (RuntimeException error) {
-                results.add(deleteResult(id, 500, ErrorCode.INTERNAL_ERROR, FileMessages.FILE_CLEANUP_FAILED));
+                results.add(deleteResult(id, 500, ErrorCodeConstant.INTERNAL_ERROR, MessageConstant.FILE_CLEANUP_FAILED));
             }
         }
         return BatchFileResultsVO.builder().results(results).build();
@@ -773,5 +744,39 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                 .code(code)
                 .msg(message)
                 .build();
+    }
+
+    /**
+     * 校验指定用途是否与文件类型匹配，未指定时返回该类型的默认用途。
+     *
+     * @param usage 文件用途
+     * @param mimeType 文件媒体类型
+     * @return 校验后的上传用途
+     */
+    private static String resolveUsage(String usage, String mimeType) {
+        // 1. 按媒体类型确定默认用途
+        String defaultUsage;
+        if (mimeType.startsWith("image/")) {
+            defaultUsage = "IMAGE";
+        } else if (mimeType.startsWith("audio/")) {
+            defaultUsage = "SONG";
+        } else if ("text/plain".equals(mimeType) || "application/json".equals(mimeType)) {
+            defaultUsage = "LYRIC";
+        } else {
+            defaultUsage = "ATTACHMENT";
+        }
+        // 2. 显式指定用途时校验与文件类型的匹配性
+        if (usage == null) {
+            return defaultUsage;
+        }
+        boolean allowed = switch (usage) {
+            case "ARTICLE_COVER", "ARTICLE_IMAGE", "MUSIC_COVER", "AVATAR", "LINK_AVATAR",
+                 "EXPERIENCE_LOGO", "ICON" -> "IMAGE".equals(defaultUsage);
+            default -> defaultUsage.equals(usage);
+        };
+        if (!allowed) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_UPLOAD_USAGE);
+        }
+        return usage;
     }
 }

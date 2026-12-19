@@ -7,7 +7,7 @@
 - 原生客户端通过 HTTPS 访问手机专用接口和已登记的管理端共享接口，只向预设管理站发送凭据。响应均使用 `Cache-Control: no-store`。
 - 除公开入口外，发送 `Authorization: Bearer <手机会话令牌>`。只接受手机后台签发的令牌，固定有效七天，读取不会续期。服务端每次检查账号启用状态及 `admin:access`。
 - 已登录写请求必须带 `X-Expected-User-Id`，读取时可选，提供即核对。Android 请求待审列表及文章列表、详情时均发送该头。账号和资源 ID 一律保留十进制字符串。
-- 默认成功为 `200/OK`，创建为 `201/OK`。JSON 响应样例只展示 `data`，部分样例只列出主要字段。详情返回的 `X-Revision` 含双引号，提交时原样保留。
+- 默认成功为 `200/OK`，创建为 `201/OK`。JSON 响应样例只展示 `data`，部分样例只列出主要字段。
 
 | HTTP | [错误码](API.md#errors) | 原因 |
 | --- | --- | --- |
@@ -16,8 +16,6 @@
 | 403 | `ACCOUNT_DISABLED` | 账号停用 |
 | 403 | `FORBIDDEN` | 失去后台访问权或业务权限不足 |
 | 409 | `SESSION_ACCOUNT_CHANGED` | 写入缺少预期账号，或所传账号与会话不符 |
-| 412 | `REVISION_CONFLICT` | 提交的版本已过期 |
-| 428 | `PRECONDITION_REQUIRED` | 需要版本校验的请求缺少版本（格式错误返回 `400/VALIDATION_ERROR`，过期返回 `412/REVISION_CONFLICT`） |
 
 ## 1. 认证与会话
 
@@ -561,21 +559,21 @@ null
 
 | 功能 | 方法与完整路径 | 调用说明 |
 | --- | --- | --- |
-| 查询本人资料 | `GET /api/v1/admin/me` | 保留详情版本。 |
+| 查询本人资料 | `GET /api/v1/admin/me` | 返回本人资料。 |
 | 查询本人有效角色与权限 | `GET /api/v1/admin/me/capabilities` | 保留逐项 ALL/SELF 范围。 |
 | 查询本人可访问菜单树 | `GET /api/v1/admin/me/menus` | 沿用本人可见菜单树。 |
-| 查询评论详情 | `GET /api/v1/admin/comments/{commentId}` | 保留详情版本和文章作者范围。 |
+| 查询评论详情 | `GET /api/v1/admin/comments/{commentId}` | 保留文章作者范围。 |
 | 查询评论对话 | `GET /api/v1/admin/comments/{commentId}/conversation` | 保留当前节点定位及分页。 |
-| 查询留言详情 | `GET /api/v1/admin/messages/{id}` | 保留详情版本和私密留言权限。 |
+| 查询留言详情 | `GET /api/v1/admin/messages/{id}` | 保留私密留言权限。 |
 | 查询留言对话 | `GET /api/v1/admin/messages/{id}/conversation` | 保留当前节点定位及分页。 |
 | 审核评论 | `PUT /api/v1/admin/comments/batch-review` | 服务端同时核对查询、审核权限及文章范围。 |
 | 审核留言 | `PUT /api/v1/admin/messages/batch-review` | 查询和审核均须 ALL。 |
 | 回复留言 | `POST /api/v1/admin/messages/{id}/replies` | 查询和审核均须 ALL，保留私密范围与回复超时核对。 |
 | 分页查询文章 | `GET /api/v1/admin/articles` | 正常列表传 trash=0，回收站传 trash=1。可组合提交 keyword、status、visibility、categoryId、tagId、authorId。 |
-| 读取文章详情 | `GET /api/v1/admin/articles/{articleId}` | 保留 X-Revision 和访问范围。 |
+| 读取文章详情 | `GET /api/v1/admin/articles/{articleId}` | 保留访问范围。 |
 | 创建草稿 | `POST /api/v1/admin/articles` | 使用后台返回的 Location 和草稿 ID。 |
-| 保存文章 | `PUT /api/v1/admin/articles/{articleId}` | 完整提交正文及 If-Revision；线上更新复核发布权。 |
-| 发布或下架文章 | `PUT /api/v1/admin/articles/batch-status` | 单条也按 items 提交，保留逐项版本。 |
+| 保存文章 | `PUT /api/v1/admin/articles/{articleId}` | 完整提交正文；线上更新复核发布权。 |
+| 发布或下架文章 | `PUT /api/v1/admin/articles/batch-status` | 提交 `ids` 和 `status`。 |
 | 上传文章图片 | `POST /api/v1/admin/files` | 正文插图通过编辑器上传，封面通过文章设置上传。提交 file 和 ARTICLE_IMAGE 或 ARTICLE_COVER，保留图片校验和共享限流。 |
 | 读取文章附件 | `GET /api/v1/admin/articles/{articleId}/files/{fileId}/content` | 核对文章及文件权限、引用关系，同源读取并禁止重定向。 |
 | 查询分类选项 | `GET /api/v1/admin/categories` | 按分页读取分类。 |
@@ -595,7 +593,7 @@ null
   - 评论与留言：`GET /comments`、`POST /comments/batch-delete`、`GET /messages`、`POST /messages/batch-delete`。两个列表仅在筛选根节点时传 `parentId=0`，其余情况省略该参数。
   - 友链管理：`GET/POST /links`、`GET/PUT /links/{linkId}`、`PUT /links/batch-status`、`POST /links/batch-delete`、`GET/PUT /links/sort-order`
   - 文件管理：`GET /files`、`GET /files/{fileId}`、`POST /files/display-images`、`GET /files/{fileId}/content`、`POST /files/batch-delete`
-    - 上传 SONG 后用文件 ID [查询音频缓存](API_ADMIN.md#audio-metadata)（`GET /files/{fileId}/audio-metadata`，需 `blog:file:query`）。[重新解析](API_ADMIN.md#audio-metadata-reparse)（`POST /files/{fileId}/audio-metadata/reparse`）还需 `blog:file:upload`，用 `If-Revision` 携带缓存版本，412 后重新查询并确认。
+    - 上传 SONG 后用文件 ID [查询音频缓存](API_ADMIN.md#audio-metadata)（`GET /files/{fileId}/audio-metadata`，需 `blog:file:query`）。[重新解析](API_ADMIN.md#audio-metadata-reparse)（`POST /files/{fileId}/audio-metadata/reparse`）还需 `blog:file:upload`
     - 试听本站音频使用 `GET /api/v1/admin/files/{fileId}/content`，每次分段请求都携带手机 Bearer 和 `Range`。响应头包含 `Accept-Ranges: bytes`。按 206 的 `Content-Range` 定位音频，200 表示完整文件，416 表示当前范围不可读。不要向外链发送管理站凭据。
   - 背景音乐：`GET/POST /music`、`GET/PUT /music/{id}`、`PUT /music/batch-status`、`POST /music/batch-delete`、`GET/PUT /music/sort-order`
     - 列表和详情返回可空的 `album`、只读的 `audioFileId` 和数组 `overrideFields`。创建和修改都须提交 `album`（可为 null）和完整的 `overrideFields` 数组，详见[覆盖规则](API_ADMIN.md#music-overrides)。
@@ -616,7 +614,7 @@ null
 
 ### 4.3 系统管理与本人设置
 
-以下路径均从 `/api/v1/admin` 起算。手机沿用共享 Bearer、预期账号、业务权限和响应版本规则。创建返回 201，资料及完整授权更新提交详情返回的 `If-Revision`，批量状态和删除按统一操作提交显式目标。
+以下路径均从 `/api/v1/admin` 起算。手机沿用共享 Bearer、预期账号、业务权限规则。创建返回 201，批量操作遵循[统一约定](API_ADMIN.md#admin-batch)。普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。
 
 | 页面 | 本步共享入口 |
 | --- | --- |
@@ -632,7 +630,7 @@ null
 
 [用户会话](API_ADMIN.md#admin-user-sessions)三个接口均要求 `sys:user:update` 权限，使用服务端返回的会话摘要定位单台设备（目标会话不存在返回 `404/NOT_FOUND`），按设备或全账号撤销后重新查询。
 
-角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，按角色版本提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。
+角色的 ALL/SELF 通过角色资料保存。授权页分别读取角色详情、菜单树和权限字典，提交完整的 `permissionIds` 与 `menuIds`。同父节点排序的读写都传相同 `parentId`，根级省略。
 
 清理操作日志只发送 `ids`，清理事务另记本次审计。其他字段、权限及失败语义见[管理端接口](API_ADMIN.md)与[后台统一操作](API_ADMIN.md#admin-batch)。
 

@@ -1,26 +1,27 @@
 package com.xuan.service.impl;
 
 import com.xuan.cache.UserAuthCache;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.ArticleWriteDTO;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.TagWriteDTO;
 import com.xuan.dto.UserRolesDTO;
+import com.xuan.entity.BlogTag;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.OAuthBindingMapper;
+import com.xuan.mapper.OperationLogMapper;
+import com.xuan.mapper.PageViewMapper;
 import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.policy.ArticleAttachmentPolicy;
-import com.xuan.policy.ArticleAttachmentPolicy.References;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.vo.TagProfileVO;
+import com.xuan.support.ArticleAttachmentResolver.References;
+import com.xuan.support.ArticleAttachmentResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -89,8 +90,8 @@ class RelationCleanupTest {
         }
         jdbc.update("INSERT INTO blog_comment (article_id, user_id, content) VALUES (?, ?, '用户删除引用测试')",
                 articleId, referenced);
-        List<BatchItemDTO> items = List.of(new BatchItemDTO(Long.toString(free), service.adminDetail(free).getRevision()),
-                new BatchItemDTO(Long.toString(referenced), service.adminDetail(referenced).getRevision()));
+        List<String> items = List.of(Long.toString(free),
+                Long.toString(referenced));
 
         // 2. 尝试批量删除，确认只要还有一个内容引用，两人的数据都保留。
         BusinessException blocked = assertThrows(BusinessException.class,
@@ -141,15 +142,15 @@ class RelationCleanupTest {
         SessionManager sessions = actor(1L);
         UserServiceImpl service = userService(database, sessions);
         long other = createUser(jdbc, "relations-admin-protection");
-        List<BatchItemDTO> items = List.of(
-                new BatchItemDTO(Long.toString(other), service.adminDetail(other).getRevision()),
-                new BatchItemDTO("1", service.adminDetail(1L).getRevision()));
+        List<String> items = List.of(
+                Long.toString(other),
+                "1");
 
         BusinessException blocked = assertThrows(BusinessException.class,
                 () -> database.transaction().executeWithoutResult(
                         status -> service.adminSetStatusBatch(items, StatusConstant.DISABLED)));
 
-        assertEquals(ErrorCode.LAST_ADMIN, blocked.getCode());
+        assertEquals(ErrorCodeConstant.LAST_ADMIN, blocked.getCode());
         assertEquals(2, count(jdbc, "SELECT COUNT(*) FROM sys_user WHERE user_id IN (1, ?) AND status = 1", other));
         verify(sessions, never()).revokeAll(1L);
         verify(sessions, never()).revokeAll(other);
@@ -161,15 +162,13 @@ class RelationCleanupTest {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         SessionManager sessions = actor(1L);
         UserServiceImpl service = userService(database, sessions);
-        String revision = service.adminDetail(1L).getRevision();
         UserRolesDTO clearRoles = new UserRolesDTO(List.of());
 
         BusinessException blocked = assertThrows(BusinessException.class,
                 () -> database.transaction().executeWithoutResult(
-                        status -> service.adminAssignRoles(1L, clearRoles, revision)));
+                        status -> service.adminAssignRoles(1L, clearRoles)));
 
-        assertEquals(ErrorCode.LAST_ADMIN, blocked.getCode());
-        assertEquals(revision, service.adminDetail(1L).getRevision());
+        assertEquals(ErrorCodeConstant.LAST_ADMIN, blocked.getCode());
         verify(sessions, never()).revokeAll(1L);
     }
 
@@ -179,20 +178,19 @@ class RelationCleanupTest {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         UserServiceImpl service = userService(database, actor(1L));
         long id = createUser(database.jdbc(), "relations-grant");
-        String revision = service.adminDetail(id).getRevision();
         UserRolesDTO roles = new UserRolesDTO(List.of(3L));
-        var cache = caches.getCache(CacheNames.USER_AUTHZ);
+        var cache = caches.getCache(CacheConstant.USER_AUTHZ);
         cache.put(id, List.of());
         cache.put(1L, List.of("admin"));
 
         database.transaction().executeWithoutResult(status -> {
-            service.adminAssignRoles(id, roles, revision);
+            service.adminAssignRoles(id, roles);
             status.setRollbackOnly();
         });
         assertNotNull(cache.get(id));
 
         database.transaction().executeWithoutResult(status -> {
-            service.adminAssignRoles(id, roles, revision);
+            service.adminAssignRoles(id, roles);
             assertNotNull(cache.get(id));
         });
         assertNull(cache.get(id));
@@ -208,7 +206,7 @@ class RelationCleanupTest {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         OAuthBindingMapper bindings = database.sessions().getMapper(OAuthBindingMapper.class);
         UserServiceImpl service = new UserServiceImpl(users, null, bindings, grants, authorization,
-                cache, null, sessions, null, JsonMapper.builder().build(), null, null, null, null, null,
+                cache, null, sessions, null, null, null, null, null, null,
                 database.fileReferences(), beans.getBeanProvider(AdminGuard.class));
         beans.addBean("adminGuard", new AdminGuard(users, service, sessions, authorization));
         return service;
@@ -231,9 +229,9 @@ class RelationCleanupTest {
         });
     }
 
-    /** 修改标签时由数据库维护时间，旧版本不能覆盖已保存的资料。 */
+    /** 修改标签时由数据库维护时间。 */
     @Test
-    void tagUpdateLeavesTimestampsToDatabaseAndRejectsStaleRevision() throws Exception {
+    void tagUpdateLeavesTimestampsToDatabase() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         JdbcTemplate jdbc = database.jdbc();
         SessionManager session = actor(1L);
@@ -242,7 +240,7 @@ class RelationCleanupTest {
         AdminGuard guard = new AdminGuard(database.sessions().getMapper(UserMapper.class),
                 userService(database, session), session, authorization);
         TagServiceImpl tags = new TagServiceImpl(database.sessions().getMapper(TagMapper.class),
-                guard, JsonMapper.builder().build());
+                guard);
         database.transaction().executeWithoutResult(status -> {
             status.setRollbackOnly();
             jdbc.update("""
@@ -250,21 +248,16 @@ class RelationCleanupTest {
                     VALUES ('待修改标签', 'tag-before', '2000-01-01', '2000-01-02')
                     """);
             long id = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'tag-before'", Long.class);
-            TagProfileVO before = tags.detail(id);
+            BlogTag before = tags.detail(id);
             TagWriteDTO request = new TagWriteDTO();
             request.setTagName("修改后的标签");
             request.setSlug("tag-after");
-            TagProfileVO saved = tags.update(id, request, before.getRevision());
-            assertEquals(request.getTagName(), saved.getTag().getTagName());
-            assertEquals(request.getSlug(), saved.getTag().getSlug());
-            assertEquals(before.getTag().getCreateTime(), saved.getTag().getCreateTime());
-            assertTrue(saved.getTag().getUpdateTime().isAfter(before.getTag().getUpdateTime()));
+            BlogTag saved = tags.update(id, request);
+            assertEquals(request.getTagName(), saved.getTagName());
+            assertEquals(request.getSlug(), saved.getSlug());
+            assertEquals(before.getCreateTime(), saved.getCreateTime());
+            assertTrue(saved.getUpdateTime().isAfter(before.getUpdateTime()));
 
-            request.setSlug("tag-stale");
-            BusinessException conflict = assertThrows(BusinessException.class,
-                    () -> tags.update(id, request, before.getRevision()));
-            assertEquals(ErrorCode.REVISION_CONFLICT, conflict.getCode());
-            assertEquals(saved.getRevision(), tags.detail(id).getRevision());
         });
     }
 
@@ -284,18 +277,18 @@ class RelationCleanupTest {
         AuthorizationProvider authorization = mock(AuthorizationProvider.class);
         when(authorization.requireScope(1L, "blog:article:create")).thenReturn("ALL");
         AdminGuard deleterGuard = new AdminGuard(users, deleterIdentity, actor(deleter), authorization);
-        TagServiceImpl tags = new TagServiceImpl(tagMapper, deleterGuard, json);
+        TagServiceImpl tags = new TagServiceImpl(tagMapper, deleterGuard);
         SessionManager writerSession = actor(1L);
         AdminGuard writerGuard = new AdminGuard(users, writerIdentity, writerSession, authorization);
-        ArticleAttachmentPolicy attachments = mock(ArticleAttachmentPolicy.class);
+        ArticleAttachmentResolver attachments = mock(ArticleAttachmentResolver.class);
         when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
         ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
                 tags, null, null, writerGuard, null, null, writerIdentity, writerSession, authorization,
-                attachments, null, json, database.fileReferences(), null);
+                attachments, null, database.fileReferences());
 
         jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");
         long tagId = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'relations-concurrent-tag'", Long.class);
-        BatchItemDTO item = new BatchItemDTO(Long.toString(tagId), tags.detail(tagId).getRevision());
+        String item = Long.toString(tagId);
         ArticleWriteDTO request = new ArticleWriteDTO();
         request.setTitle("标签并发测试");
         request.setSlug("relations-concurrent-article");
@@ -308,7 +301,7 @@ class RelationCleanupTest {
         try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
             // 1. 保存文章后暂停提交，让写入事务继续持有标签的共享锁。
             Future<?> saving = workers.submit(() -> database.transaction().executeWithoutResult(status -> {
-                savedArticle.complete(articles.create(request).getArticle().getArticleId());
+                savedArticle.complete(articles.create(request).getArticleId());
                 awaitCommit(commitArticle);
             }));
             Future<?> deleting;
@@ -382,5 +375,26 @@ class RelationCleanupTest {
     /** 读取断言所需的记录数。 */
     private int count(JdbcTemplate jdbc, String sql, Object... parameters) {
         return jdbc.queryForObject(sql, Integer.class, parameters);
+    }
+
+    /** 在隔离库核对批量锁顺序和实际删除数量，回滚后保留演示数据。 */
+    @Test
+    void locksAndDeletesLogAndViewBatches() throws Exception {
+        RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
+        OperationLogMapper logs = database.sessions().getMapper(OperationLogMapper.class);
+        PageViewMapper views = database.sessions().getMapper(PageViewMapper.class);
+        database.transaction().executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            List<Long> logIds = database.jdbc().queryForList(
+                    "SELECT log_id FROM sys_operation_log ORDER BY log_id LIMIT 2", Long.class);
+            List<Long> viewIds = database.jdbc().queryForList(
+                    "SELECT view_id FROM blog_page_view ORDER BY view_id LIMIT 2", Long.class);
+            assertEquals(logIds, logs.lockIds(logIds.reversed()));
+            assertEquals(viewIds, views.lockIds(viewIds.reversed()));
+            assertEquals(2, logs.deleteLocked(logIds));
+            assertEquals(2, views.deleteLocked(viewIds));
+            assertTrue(logs.lockIds(logIds).isEmpty());
+            assertTrue(views.lockIds(viewIds).isEmpty());
+        });
     }
 }

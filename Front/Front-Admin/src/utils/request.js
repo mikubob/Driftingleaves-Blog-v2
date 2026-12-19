@@ -102,16 +102,16 @@ function validateNumbers(value, key = '') {
 }
 
 /**
- * 发送后台请求，统一处理登录状态、Result 响应、版本和限流提示；失败后不自动重试。
+ * 发送后台请求，统一处理登录状态、Result 响应和限流提示；失败后不自动重试。
  * @param {string} path 请求路径
- * @param {Object} [options] 请求体、版本、验证码及传输选项
- * @returns {Promise<Object>} 响应数据及可用的编辑版本
+ * @param {Object} [options] 请求体、验证码及传输选项
+ * @returns {Promise<Object>} 响应数据
  */
 export async function request(path, {
-  body, revision, captcha, expectedUserId = sessionUserId(), blob = false, rateLimitInForm = false,
+  body, captcha, expectedUserId = sessionUserId(), blob = false, rateLimitInForm = false,
   fatalFailure = false, onUploadProgress, ...options
 } = {}) {
-  // 1. 校验验证码和编辑版本，带上发起请求时的账号。
+  // 1. 校验验证码，带上发起请求时的账号。
   const headers = new AxiosHeaders({ 'Cache-Control': 'no-cache' })
   if (blob) {
     headers.set('Accept', '*/*')
@@ -125,12 +125,6 @@ export async function request(path, {
       throw new Error('未取得当前账号，请重新登录并确认操作。')
     }
     headers.set('X-Expected-User-Id', expectedUserId)
-  }
-  if (revision !== undefined) {
-    if (typeof revision !== 'string' || !/^"[^"\r\n]+"$/.test(revision)) {
-      throw new Error('未取得有效编辑版本，请重新加载详情。')
-    }
-    headers.set('If-Revision', revision)
   }
   const multipart = body instanceof FormData
   if (body !== undefined && !multipart) {
@@ -207,7 +201,7 @@ export async function request(path, {
       ? reportRequestFailure(error, { fatal: fatalFailure })
       : error
   }
-  // 4. 仅让同一会话的失败响应清理登录状态，版本冲突交给用户处理。
+  // 4. 仅让同一会话的失败响应清理登录状态。
   if (!ok || result.code !== 'OK') {
     let message =
       typeof result.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
@@ -226,18 +220,12 @@ export async function request(path, {
         onAccountChanged()
       }
     }
-    if (response.status === 412) {
-      message = '内容已被其他人修改。请保留当前输入，重新获取详情后合并修改。'
-    }
-    if (response.status === 428) {
-      message = '缺少编辑版本，请重新加载详情后操作。'
-    }
     const error = new ApiError(message, response.status, result.code, errors)
     throw response.status >= 500 || result.code === 'ACCESS_BLOCKED'
       ? reportRequestFailure(error, { fatal: fatalFailure })
       : error
   }
-  // 5. 校验成功响应的字段和计数，再把原始版本交给编辑页。
+  // 5. 校验成功响应的字段和计数。
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
   }
@@ -253,7 +241,7 @@ export async function request(path, {
     validateCaptcha(result.data)
   }
   validateNumbers(result.data)
-  return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
+  return { data: result.data }
 }
 
 /**
@@ -356,7 +344,7 @@ export async function getImage(path, signal) {
   return URL.createObjectURL(data)
 }
 
-/** 下载已预览的外链图片或临时地址，禁止把后台账号和版本头带到外站。 */
+/** 下载已预览的外链图片或临时地址，禁止把后台账号带到外站。 */
 export async function downloadImage(url, signal) {
   const { data } = await axios.get(url, { responseType: 'blob', signal })
   if (!data.type.startsWith('image/')) {

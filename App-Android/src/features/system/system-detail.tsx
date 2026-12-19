@@ -73,7 +73,7 @@ export function SystemDetail({
   if (!result.data) return <LoadState {...result} />;
 
   const spec = resources[resource];
-  const { data, revision } = result.data;
+  const { data } = result.data;
   const canAssign = resource === 'users' && hasPermission(account, 'sys:user:assignRole') &&
     hasPermission(account, 'sys:role:query');
   const canGrant = resource === 'roles' && ['sys:role:grant', 'sys:menu:query', 'sys:permission:query']
@@ -92,10 +92,8 @@ export function SystemDetail({
         <ActionButton label="返回详情" variant="ghost" onPress={() => setSection('detail')} />
         {editing && (
           <SystemEditor
-            key={revision ?? 'none'}
             {...{ account, resource, id, onSaved, onToast, menuTree }}
             original={data}
-            revision={revision}
             reload={result.reload}
           />
         )}
@@ -121,10 +119,9 @@ export function SystemDetail({
 
 /** 系统资源新建与编辑表单，处理菜单类型字段联动、修改邮箱验证码以及保存后权限刷新。 */
 export function SystemEditor({
-  account, resource, id, onSaved, onToast, menuTree, original = {}, revision, reload, parentId, parentMenuType,
+  account, resource, id, onSaved, onToast, menuTree, original = {}, reload, parentId, parentMenuType,
 }: EditorProps & {
   original?: SystemRecord;
-  revision?: string;
   reload?: () => void;
   parentId?: string | null;
   parentMenuType?: string;
@@ -148,7 +145,6 @@ export function SystemEditor({
       status: recordText(original.status) || '1',
     };
   });
-  const [currentRevision, setCurrentRevision] = useState(revision);
   const [savedStatus, setSavedStatus] = useState(() => recordText(original.status) || '1');
   const action = useSystemAction(onToast);
   const fields = editFields(resource, creating, values.menuType);
@@ -177,16 +173,13 @@ export function SystemEditor({
   /** 组装请求体并提交新建或修改；编辑时状态变化同步调用状态接口，随后按需刷新会话账户。 */
   function save() {
     void action.run(async () => {
-      // 1. 按资源规范组装提交载荷并发送 POST/PUT 请求，同步保存服务端返回的新版本号。
+      // 1. 按资源规范组装提交载荷并发送 POST/PUT 请求。
       const body = editPayload(resource, creating, values, original);
-      const saved = await systemRequest(generation, creating ? 'POST' : 'PUT', path, body, currentRevision, creating ? 201 : 200);
-      if (saved.revision) {
-        setCurrentRevision(saved.revision);
-      }
+      await systemRequest(generation, creating ? 'POST' : 'PUT', path, body, creating ? 201 : 200);
 
-      // 2. 编辑模式下若启用/禁用状态发生变化，沿用本次保存返回的版本。
+      // 2. 编辑模式下若启用/禁用状态发生变化，按 ID 提交状态。
       if (!creating && id && values.status && values.status !== savedStatus) {
-        await submitSystemStatus(generation, resource, [{ id, revision: saved.revision }], values.status === '1');
+        await submitSystemStatus(generation, resource, [id], values.status === '1');
         setSavedStatus(values.status);
       }
 

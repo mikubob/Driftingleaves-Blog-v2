@@ -4,9 +4,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.PageViewQueryDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.enumeration.OperationLogType;
@@ -55,12 +55,12 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     /**
      * 在永久删除文章的事务内清空文章 ID，保留浏览记录。
      *
-     * @param articleId 文章 ID
+     * @param articleIds 文章 ID
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void clearArticle(long articleId) {
-        pageViewMapper.clearArticle(articleId);
+    public void clearArticle(List<Long> articleIds) {
+        pageViewMapper.clearArticle(articleIds);
     }
 
     /**
@@ -78,8 +78,8 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
         LocalDateTime end = QueryTimeUtils.parse(query.getEnd());
         QueryTimeUtils.requireRange(begin, end);
         if (query.getPagePath() != null && !query.getPagePath().equals(SitePathUtils.path(query.getPagePath()))) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    TrafficMessages.INVALID_PAGE_VIEW_PATH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.INVALID_PAGE_VIEW_PATH);
         }
 
         // 2. 解析筛选条件，分页查询浏览记录。
@@ -100,18 +100,16 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:view", permission = "blog:view:delete")
-    @CacheEvict(cacheNames = CacheNames.STATISTICS, allEntries = true)
+    @CacheEvict(cacheNames = CacheConstant.STATISTICS, allEntries = true)
     public void deleteBatch(List<String> ids) {
-        // 1. 按 ID 升序处理，每次锁住操作者和目标记录后都要复核删除权限。
+        // 锁定操作者并鉴权，按 ID 升序锁住整批目标，复核权限后再报告缺失。
         List<Long> sorted = BatchUtils.ids(ids);
-        for (long id : sorted) {
-            adminGuard.lockResource("blog:view:delete", true,
-                    () -> pageViewMapper.lockById(id), TrafficMessages.PAGE_VIEW_NOT_FOUND);
+        List<Long> locked = adminGuard.lockResource("blog:view:delete", true,
+                () -> pageViewMapper.lockIds(sorted), MessageConstant.PAGE_VIEW_NOT_FOUND);
+        if (locked.size() != sorted.size()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                    MessageConstant.PAGE_VIEW_NOT_FOUND);
         }
-
-        // 2. 确认所有目标都存在后再批量删除浏览记录。
-        for (long id : sorted) {
-            pageViewMapper.deleteById(id);
-        }
+        pageViewMapper.deleteLocked(sorted);
     }
 }

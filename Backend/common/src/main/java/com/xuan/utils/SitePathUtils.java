@@ -1,8 +1,8 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -59,7 +59,7 @@ public final class SitePathUtils {
         if (ObjectUtil.isNull(value)) {
             return null;
         }
-        if (!UrlPolicy.valid(value)) {
+        if (!UrlUtils.valid(value)) {
             throw invalid();
         }
         // 2. 保留来源和路径，去掉查询串与片段
@@ -76,6 +76,6 @@ public final class SitePathUtils {
      * 返回路径错误，不带可能含凭据的原始输入。
      */
     private static BusinessException invalid() {
-        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, TrafficMessages.INVALID_TRACKING_PATH);
+        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_TRACKING_PATH);
     }
 }

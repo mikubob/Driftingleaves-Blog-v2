@@ -1,7 +1,7 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.AdminStatisticsCache;
 import com.xuan.cache.AdminStatisticsCache.Range;
+import com.xuan.cache.AdminStatisticsCache;
 import com.xuan.mapper.StatisticsMapper;
 import com.xuan.vo.ViewTrendVO;
 import com.xuan.vo.VisitorTrendVO;

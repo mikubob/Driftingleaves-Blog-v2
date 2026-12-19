@@ -3,6 +3,7 @@ package com.xuan.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.entity.BlogFile;
 import com.xuan.entity.BlogMusic;
 import com.xuan.vo.MusicPublicVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -50,12 +51,12 @@ public interface MusicMapper extends BaseMapper<BlogMusic> {
     int replace(@Param("row") BlogMusic row);
 
     /**
-     * 检查文件是否被公开曲目使用。
+     * 读取公开曲目引用的文件。
      *
      * @param id 文件 ID
-     * @return 是否存在公开曲目引用
+     * @return 文件资料，无公开引用时返回 null
      */
-    boolean hasPublicFileReference(@Param("id") long id);
+    BlogFile publicFile(@Param("id") long id);
 
     /**
      * 更新音乐展示状态

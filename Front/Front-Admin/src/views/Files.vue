@@ -220,7 +220,6 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量删除',
       path: 'batch-delete',
-      revision: false,
       fileResults: true,
       danger: true,
       warning: '文件将逐项清理。删除公开图片会使其地址失效；受文章或音乐保护的附件无法删除。',

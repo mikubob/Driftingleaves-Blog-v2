@@ -40,7 +40,6 @@ const uploading = ref('')
 const uploadPercentage = ref(null)
 const canUpload = computed(() => can('blog:file:upload') && can('blog:file:query'))
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({
   title: '',
@@ -112,7 +111,7 @@ function changeAudio(url, title = '') {
 
 /** 读取或重新解析当前音频，保留请求期间的人工修改。 */
 async function loadMetadata(reparse = false) {
-  // 1. 切换音频或关闭弹窗时取消旧请求，清除上一首的缓存版本。
+  // 1. 切换音频或关闭弹窗时取消旧请求，清除上一首的缓存信息。
   metadataController?.abort()
   metadataBusy.value = false
   if (!reparse) {
@@ -126,9 +125,9 @@ async function loadMetadata(reparse = false) {
   metadataController = controller
   metadataBusy.value = true
   try {
-    // 2. 重新解析只使用文件版本，曲目版本留给保存操作。
+    // 2. 按文件 ID 读取或重新解析音频信息。
     const result = reparse
-      ? await fileApi.reparseAudioMetadata(fileId, metadata.value.revision, controller.signal)
+      ? await fileApi.reparseAudioMetadata(fileId, controller.signal)
       : await fileApi.getAudioMetadata(fileId, controller.signal)
     if (controller.signal.aborted) {
       return
@@ -143,9 +142,6 @@ async function loadMetadata(reparse = false) {
   } catch (failure) {
     if (!controller.signal.aborted) {
       ElMessage.error(failure.message)
-      if (failure.status === 412 || failure.status === 428) {
-        metadata.value = null
-      }
     }
   } finally {
     if (!controller.signal.aborted) {
@@ -245,7 +241,6 @@ async function edit(row) {
   audioFileId.value = null
   if (!row) {
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     Object.assign(form, {
       title: '',
@@ -263,7 +258,7 @@ async function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
+  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -272,7 +267,6 @@ async function edit(row) {
       return
     }
     id.value = row.musicId
-    revision.value = result.revision
     const data = result.data
     audioFileId.value = data.audioFileId
     initialStatus.value = data.status
@@ -337,12 +331,11 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await musicApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await musicApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(musicApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(musicApi.resource, id.value, 'batch-status', {
         status: form.status
       })
       initialStatus.value = form.status
@@ -378,7 +371,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(musicApi.resource, 'musicId', [row])
+    const payload = prepareBatch('musicId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await musicApi.deleteBatch(payload)
     ElMessage.success('音乐已删除')
@@ -691,7 +684,7 @@ const batchActions = computed(() => {
         />
         <div v-if="audioFileId && can('blog:file:query')" class="metadata-actions">
           <el-button
-            v-if="!metadata?.revision"
+            v-if="!metadata"
             link
             type="primary"
             :icon="Refresh"

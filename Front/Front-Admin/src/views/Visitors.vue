@@ -27,7 +27,6 @@ const detail = ref(null)
 const detailVisible = ref(false)
 const blockVisible = ref(false)
 const blockedUntil = ref(null)
-const revision = ref('')
 
 /**
  * 检查访客是否仍在封禁期内。
@@ -84,7 +83,6 @@ function view(row, block = false) {
     (signal) => visitorApi.getDetail(row.visitorId, signal),
     (result) => {
       detail.value = result.data
-      revision.value = result.revision
       if (block) {
         blockedUntil.value = null
         blockVisible.value = true
@@ -111,9 +109,9 @@ async function block() {
   }
   busy.value = true
   try {
-    // 2. 提交详情版本和统一转换后的截止时间。
+    // 2. 提交访客 ID 和统一转换后的截止时间。
     await visitorApi.block({
-      items: [{ id: detail.value.visitorId, revision: revision.value }],
+      ids: [detail.value.visitorId],
       blockedUntil: blockedUntil.value ? new Date(blockedUntil.value).toISOString() : null,
     })
     blockVisible.value = false
@@ -155,14 +153,10 @@ async function action(row, operation) {
     return
   }
   try {
-    // 2. 重新核对详情后再提交，避免操作已变化的记录。
-    const result = await visitorApi.getDetail(row.visitorId)
-    if (operation === 'unblock' && row.blockedIpAddress !== result.data.blockedIpAddress) {
-      throw new Error('封禁地址已变化，请刷新列表后重试。')
-    }
+    // 2. 按访客 ID 提交操作。
     const submit = operation === 'delete' ? visitorApi.deleteBatch : visitorApi.unblock
     await submit({
-      items: [{ id: row.visitorId, revision: result.revision }],
+      ids: [row.visitorId],
     })
     ElMessage.success('操作已完成')
     load()
@@ -196,7 +190,6 @@ const batchActions = computed(() => {
       block: true,
       accept: (row) => !!blockTarget(row),
       invalidMessage: '所选记录中有访客没有可封禁的 IP。',
-      matchDetail: (row, latest) => blockTarget(row) === blockTarget(latest),
       warning: '使用已保存的封禁地址或最近访问 IP。同一 IP 下的访客均无法读取公开内容、评论或留言。',
     })
   }
@@ -207,7 +200,6 @@ const batchActions = computed(() => {
       ...batchUnblock,
       accept: isBlocked,
       invalidMessage: '所选记录中包含未封禁或已过期的访客。',
-      matchDetail: (row, latest) => row.blockedIpAddress === latest.blockedIpAddress,
       warning: '解除所选记录的封禁。同 IP 的其他封禁仍然有效。',
     })
   }

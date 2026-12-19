@@ -1,10 +1,8 @@
 package com.xuan.handle;
 
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.FileMessages;
-import com.xuan.constant.HttpConstants;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.HttpConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
@@ -148,11 +146,11 @@ public class RequestParamAdvice {
             return;
         }
 
-        // 2. 批量操作每条记录单独传版本，拒绝单条版本头和查询参数。
+        // 2. 批量操作只接受请求体参数。
         if (pattern.startsWith("/admin/") && pattern.contains("/batch-")) {
-            if (request.getHeader(HttpConstants.HEADER_IF_REVISION) != null || request.getQueryString() != null) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                        RequestMessages.INVALID_BATCH_REQUEST);
+            if (request.getQueryString() != null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                        MessageConstant.INVALID_BATCH_REQUEST);
             }
             return;
         }
@@ -166,16 +164,16 @@ public class RequestParamAdvice {
         // 4. GET 和声明无请求体的接口禁止携带内容或分块传输体。
         boolean noBody = "GET".equals(request.getMethod()) || NO_BODY_ROUTES.contains(route);
         if (noBody && hasRequestBody(request)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    RequestMessages.UNEXPECTED_BODY);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.BODY_NOT_ALLOWED);
         }
 
         // 5. 校验查询参数是否在白名单内、无重复且非空白；GitHub 回调额外校验 iss。
         Set<String> allowed = ALLOWED_QUERY_PARAMS.getOrDefault(route, Set.of());
         request.getParameterMap().forEach((name, values) -> {
             if (!allowed.contains(name) || values.length != 1 || values[0].isBlank()) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                        RequestMessages.INVALID_QUERY_FILTERS);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                        MessageConstant.INVALID_QUERY_FILTERS);
             }
             if ("iss".equals(name)) {
                 validateGithubIssuer(request, values[0]);
@@ -188,9 +186,9 @@ public class RequestParamAdvice {
      */
     private void validateFileUpload(HttpServletRequest request) throws ServletException, IOException {
         // 1. 检查上传大小和查询串
-        if (request.getContentLengthLong() > HttpConstants.MAX_UPLOAD_REQUEST_BYTES) {
-            throw new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCode.PAYLOAD_TOO_LARGE,
-                    FileMessages.UPLOAD_REQUEST_TOO_LARGE);
+        if (request.getContentLengthLong() > HttpConstant.MAX_UPLOAD_REQUEST_BYTES) {
+            throw new BusinessException(HttpStatus.CONTENT_TOO_LARGE.value(), ErrorCodeConstant.PAYLOAD_TOO_LARGE,
+                    MessageConstant.UPLOAD_REQUEST_TOO_LARGE);
         }
         if (request.getQueryString() != null
                 || !(request instanceof MultipartHttpServletRequest multipart)
@@ -227,8 +225,8 @@ public class RequestParamAdvice {
         if (!(pathVariables instanceof Map<?, ?> variables)
                 || !"GITHUB".equals(variables.get("source"))
                 || !GITHUB_OAUTH_ISSUER.equals(issuer)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    AuthMessages.OAUTH_ISSUER_MISMATCH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.OAUTH_ISSUER_MISMATCH);
         }
     }
 
@@ -237,14 +235,14 @@ public class RequestParamAdvice {
      */
     private boolean hasRequestBody(HttpServletRequest request) {
         return request.getContentLengthLong() > 0
-                || request.getHeader(HttpConstants.HEADER_TRANSFER_ENCODING) != null;
+                || request.getHeader(HttpConstant.HEADER_TRANSFER_ENCODING) != null;
     }
 
     /**
      * 返回统一的文件请求参数错误，不带文件名、存储路径或多余字段内容。
      */
     private BusinessException invalidFileRequest() {
-        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                FileMessages.INVALID_UPLOAD_REQUEST);
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                MessageConstant.INVALID_UPLOAD_REQUEST);
     }
 }

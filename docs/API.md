@@ -109,15 +109,11 @@
 
 公开端优先使用返回的[固定 CDN 直链](API_CONTRACT.md#public-cdn)，本站附件请使用接口返回的访问路径，文章附件需带上所属文章 ID。公开音乐的 OSS 音频可能返回 302，客户端应跟随跳转。后端文件流响应带 `Accept-Ranges: bytes`，单区间读取返回 206，无法满足的区间返回 416 和空正文。详见[文件引用与访问](API_CONTRACT.md#file-consistency)。
 
-### 1.4 编辑防冲突（`X-Revision` 版本号）
-
-1. **打开编辑页。** 先查详情，保存响应头 `X-Revision` 的完整值，包括两端的双引号。列表里没有每条记录的版本号。
-2. **保存修改。** 在请求头 `If-Revision` 中原样传回该值。普通资料更新成功后，用响应中的新版本号继续编辑；手动排序保存成功后不返回新版本号，再次调整前需重新 `GET` 排序列表和版本。
-3. **处理失败。** `412` 表示数据已变化，保留草稿，重新读取详情并让用户合并修改。`428` 表示缺少版本号，先查详情补齐再提交。
+### 1.4 写入与重试
 
 <a id="transactions"></a>
 
-[后台批量操作](API_ADMIN.md#admin-batch)每次提交 1 至 100 项，单条也用数组。需要版本校验的操作在请求体 `items` 数组中为每项填写 `id` 和 `revision`；评论/留言分支删除、文件删除、浏览明细清理和操作日志清理仅提交 `ids` 数组，不带逐项版本。批量接口均拒绝 `If-Revision` 请求头和额外查询参数。创建请求超时时先查询是否已创建，防止重复提交。哪些改动会一起保存或回滚，见[后端开发约定](API_CONTRACT.md#transactions)。
+[后台批量操作](API_ADMIN.md#admin-batch)每次提交 1 至 100 项，单条也用数组。普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。批量请求不允许附加查询参数。创建请求超时时先查询是否已创建，防止重复提交。哪些改动会一起保存或回滚，见[后端开发约定](API_CONTRACT.md#transactions)。
 
 <a id="common-apis"></a>
 
@@ -344,10 +340,8 @@ HTTP 超限返回 `429/RATE_LIMITED`，读取响应头 `Retry-After`，等待指
 | 409 | `SESSION_ACCOUNT_CHANGED` | 缺少预期用户 ID 或页面与当前账号不符 | 重新查询 `/me`，不要自动重发 |
 | 409 | `STATE_CONFLICT` | 当前状态不允许操作，例如文章已进回收站 | 保留输入，刷新详情后重新选择操作 |
 | 409 | `UNIQUE_CONFLICT` | 用户名、邮箱、网址标识或编码等已被使用 | 按 `msg` 修改，参见[账号冲突示例](#user-unique-conflict) |
-| 412 | `REVISION_CONFLICT` | 编辑期间数据已被修改 | 重新读取详情，合并草稿后再保存 |
 | 413 | `PAYLOAD_TOO_LARGE` | 请求体、正文或文件过大 | 缩短正文或减小文件 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求格式或文件类型不支持 | 检查 `Content-Type` 和允许上传的格式 |
-| 428 | `PRECONDITION_REQUIRED` | 缺少单条或批量目标的版本号 | 补齐 `If-Revision` 或每项 `revision` |
 | 429 | `RATE_LIMITED` | 请求过于频繁 | 按 `Retry-After` 秒数倒计时 |
 | 500 | `INTERNAL_ERROR` | 服务端发生意外错误 | 保留输入，确认操作结果后再决定是否重试 |
 | 503 | `SERVICE_UNAVAILABLE` | 数据库、邮件或存储等服务暂不可用 | 提示稍后再试，写入前先确认上次结果 |

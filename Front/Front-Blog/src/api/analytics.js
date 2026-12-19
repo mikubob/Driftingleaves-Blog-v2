@@ -4,7 +4,7 @@ import { validateOnlineTicket } from '../utils/online.mjs'
 /**
  * 上报页面浏览记录。
  * @param {object} body 请求正文
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function recordPageView(body) {
   return request('/blog/analytics/page-views', { method: 'POST', body })

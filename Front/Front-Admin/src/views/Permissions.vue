@@ -27,7 +27,6 @@ const dialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({
   permissionCode: '',
@@ -52,7 +51,6 @@ function edit(row) {
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     Object.assign(form, {
       permissionCode: '',
@@ -68,7 +66,6 @@ function edit(row) {
     (signal) => permissionApi.getDetail(row.permissionId, signal),
     (result) => {
       id.value = row.permissionId
-      revision.value = result.revision
       const data = result.data
       initialStatus.value = data.status
       Object.assign(form, {
@@ -103,12 +100,11 @@ async function save() {
       body.status = form.status
       body.permissionCode = form.permissionCode
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await permissionApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await permissionApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(permissionApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(permissionApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -144,7 +140,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(permissionApi.resource, 'permissionId', [row])
+    const payload = prepareBatch('permissionId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await permissionApi.deleteBatch(payload)
     ElMessage.success('权限已删除')

@@ -8,7 +8,6 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import {
   batchDeleteSubscriptions,
   batchUpdateSubscriptionStatus,
-  prepareSubscriptionBatchItems,
   readSubscriptionDetail,
   readSubscriptions,
   type SubscriptionItem,
@@ -28,7 +27,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseSubscriptions, hasAllScope, useSession } from '@/session/session';
 
 const statusLabels: Record<SubscriptionStatus, string> = { 0: '待验证', 1: '已订阅', 2: '已退订' };
@@ -72,7 +71,7 @@ export default function SubscriptionsScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ subscription: SubscriptionItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ subscription: SubscriptionItem } | null>(null);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
 
@@ -212,7 +211,7 @@ export default function SubscriptionsScreen() {
     setUserIdFilter('');
   }
 
-  /** 打开订阅详情抽屉并拉取最新记录与并发版本号。 */
+  /** 打开订阅详情抽屉并拉取最新记录。 */
   const openDetail = useCallback(
     async (id: string) => {
       if (!generation) return;
@@ -244,26 +243,13 @@ export default function SubscriptionsScreen() {
     [generation, restore],
   );
 
-  /** 详情操作使用用户看到的版本，多选列表才需要逐条查询。 */
-  function prepareTargets(generation: string, ids: string[], attempt: number) {
-    if (detailData && detailId && ids.length === 1 && ids[0] === detailId && detailData.subscription.subscriptionId === detailId) {
-      return [{ id: detailId, revision: detailData.revision }];
-    }
-    return prepareSubscriptionBatchItems(generation, ids, () => attempt !== requestNumber.current);
-  }
-
-  /** 批量更新指定订阅记录为已订阅或已退订，按已确认的版本提交。 */
+  /** 批量更新指定订阅记录为已订阅或已退订。 */
   async function executeBatchStatus(ids: string[], targetStatus: 1 | 2) {
     if (!generation || ids.length === 0) return;
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 核对待更新记录版本并提交批量状态更新。
-      const items = await prepareTargets(generation, ids, op);
-      if (op !== requestNumber.current) {
-        return;
-      }
-      await batchUpdateSubscriptionStatus(generation, items, targetStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateSubscriptionStatus(generation, ids, targetStatus);
       // 2. 清理多选态，按需刷新当前详情并重载列表。
       setNotice({
         text: targetStatus === 1 ? `已启用 ${ids.length} 条订阅` : `已退订 ${ids.length} 条订阅`,
@@ -276,12 +262,6 @@ export default function SubscriptionsScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
-      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
-        await openDetail(detailId);
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '更新订阅状态失败'), tone: 'error' });
     } finally {
@@ -294,15 +274,10 @@ export default function SubscriptionsScreen() {
     if (!generation || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
     const ids = confirmDeleteIds;
     setConfirmDeleteIds(null);
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 核对待删除记录版本并执行批量删除。
-      const items = await prepareTargets(generation, ids, op);
-      if (op !== requestNumber.current) {
-        return;
-      }
-      await batchDeleteSubscriptions(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteSubscriptions(generation, ids);
       // 2. 提示结果、清理多选与已删除详情，再刷新列表。
       setNotice({ text: `已删除 ${ids.length} 条邮件订阅`, tone: 'warning' });
       setSelectedIds([]);
@@ -313,12 +288,6 @@ export default function SubscriptionsScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
-      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
-        await openDetail(detailId);
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除订阅失败'), tone: 'error' });
     } finally {

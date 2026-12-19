@@ -5,10 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.CategoryCacheEvict;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.ArticleMessages;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.dto.BatchItemDTO;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.CategoryCreateDTO;
 import com.xuan.dto.CategoryQueryDTO;
 import com.xuan.dto.CategoryUpdateDTO;
@@ -19,17 +18,12 @@ import com.xuan.exception.BusinessException;
 import com.xuan.mapper.CategoryMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.security.AdminGuard;
 import com.xuan.service.IArticleService;
 import com.xuan.service.ICategoryService;
 import com.xuan.service.ManualOrderService;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
-import com.xuan.vo.BatchVersionsVO;
-import com.xuan.vo.CategoryProfileVO;
 import com.xuan.vo.CategoryPublicDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -38,15 +32,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 分类服务实现类，管理文章分类和展示顺序。
@@ -60,7 +50,6 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     private final CategoryMapper categoryMapper;
     private final IArticleService articleService;
     private final AdminGuard adminGuard;
-    private final JsonMapper jsonMapper;
 
     /**
      * 获取展示中的分类，排序相同时按 ID 排，不返回后台状态和时间。
@@ -70,7 +59,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.CATEGORIES,
+    @Cacheable(cacheNames = CacheConstant.CATEGORIES,
             key = "'page:' + #p0.page + ':' + #p0.pageSize",
             unless = "#result == null")
     public PageResult<CategoryPublicDetailVO> publicCategories(PageQueryDTO query) {
@@ -87,11 +76,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.CATEGORIES, key = "'detail:' + #p0", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.CATEGORIES, key = "'detail:' + #p0", unless = "#result == null")
     public CategoryPublicDetailVO publicDetail(String slug) {
         CategoryPublicDetailVO value = categoryMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.CATEGORY_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.CATEGORY_NOT_FOUND);
         }
         return value;
     }
@@ -112,17 +101,17 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 查询详情及版本，在同一个只读事务中读取，避免资料和版本不一致。
+     * 查询详情，在同一个只读事务中读取。
      *
      * @param id 分类 ID
-     * @return 分类详情及当前版本
+     * @return 分类详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public CategoryProfileVO detail(long id) {
+    public BlogCategory detail(long id) {
         adminGuard.requireScope("blog:category:query");
         BlogCategory row = requireCategory(categoryMapper.selectById(id));
-        return profile(row);
+        return row;
     }
 
     /**
@@ -152,21 +141,19 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 更新分类资料，锁后复核权限和版本，保留展示状态。
+     * 更新分类资料，锁后复核权限，保留展示状态。
      *
      * @param id 分类 ID
      * @param request 分类写入参数
-     * @param revision 客户端提交的版本
-     * @return 更新后的分类及版本
+     * @return 更新后的分类
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:category", permission = "blog:category:update", targetIdArgument = 0)
     @CategoryCacheEvict
-    public CategoryProfileVO update(long id, CategoryUpdateDTO request, String revision) {
-        // 1. 先锁操作者再锁分类，等锁后复核权限和版本。
+    public BlogCategory update(long id, CategoryUpdateDTO request) {
+        // 1. 先锁操作者再锁分类，等锁后复核权限。
         BlogCategory row = lockCategory(id, "update");
-        checkRevision(row, revision);
 
         // 2. 只更新分类资料和排序，保留展示状态。
         row.setCategoryName(request.getCategoryName());
@@ -175,51 +162,46 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         row.setSortOrder(request.getSortOrder());
         categoryMapper.updateCategory(row);
 
-        // 3. 回查保存结果并生成新版本。
+        // 3. 回查保存结果。
         BlogCategory updated = categoryMapper.selectById(id);
-        return profile(updated);
+        return updated;
     }
 
     /**
      * 批量切换展示状态，先锁住并检查全部目标，避免检查到后续冲突时已写入前面的分类。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      * @param status 目标状态
-     * @return 按请求顺序返回的最新版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:category", permission = "blog:category:update")
     @CategoryCacheEvict
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
-        // 1. 按 ID 升序锁定分类，逐项复核权限和版本。
+    public void changeStatusBatch(List<String> items, int status) {
+        // 1. 按 ID 升序锁定分类，逐项复核权限。
         List<BlogCategory> rows = lockBatch(items, "update");
 
-        // 2. 全部通过后只写有变化的状态，按请求顺序返回版本。
-        Map<Long, String> versions = new HashMap<>();
+        // 2. 全部通过后只写有变化的状态。
         for (BlogCategory row : rows) {
             if (row.getStatus() != status) {
                 categoryMapper.updateStatus(row.getCategoryId(), status);
                 row.setStatus(status);
             }
-            versions.put(row.getCategoryId(), profile(row).getRevision());
         }
-        return BatchUtils.versions(items, versions);
     }
 
     /**
      * 按 ID 升序锁定并检查整批记录，全部通过后才允许写入。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      * @param operation 操作权限后缀
-     * @return 按 ID 升序锁定并通过版本校验的记录
+     * @return 按 ID 升序锁定的记录
      */
-    private List<BlogCategory> lockBatch(List<BatchItemDTO> items, String operation) {
+    private List<BlogCategory> lockBatch(List<String> items, String operation) {
         List<BlogCategory> rows = new ArrayList<>(items.size());
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            long id = IdUtils.parse(item.getId());
+        for (long item : BatchUtils.ids(items)) {
+            long id = item;
             BlogCategory row = lockCategory(id, operation);
-            checkRevision(row, item.getRevision());
             rows.add(row);
         }
         return rows;
@@ -234,7 +216,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     private BlogCategory lockCategory(long id, String operation) {
         return adminGuard.lockResource("blog:category:" + operation, false,
-                () -> categoryMapper.lockById(id), ArticleMessages.CATEGORY_NOT_FOUND);
+                () -> categoryMapper.lockById(id), MessageConstant.CATEGORY_NOT_FOUND);
     }
 
     /**
@@ -245,47 +227,22 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     private BlogCategory requireCategory(BlogCategory row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.CATEGORY_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.CATEGORY_NOT_FOUND);
         }
         return row;
     }
 
     /**
-     * 持有分类锁时先核对版本；缺失、格式不对、过期分别返回 428、400、412。
-     *
-     * @param row 分类记录
-     * @param revision 客户端提交的版本
-     */
-    private void checkRevision(BlogCategory row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, ArticleMessages.CATEGORY_REVISION_CONFLICT);
-    }
-
-    /**
-     * 根据分类业务字段生成详情版本，排除数据库维护的时间。
-     *
-     * @param row 分类记录
-     * @return 分类详情及版本
-     */
-    private CategoryProfileVO profile(BlogCategory row) {
-        String value = jsonMapper.writeValueAsString(Arrays.asList(row.getCategoryId(), row.getCategoryName(), row.getSlug(),
-                row.getDescription(), row.getSortOrder(), row.getStatus()));
-        return CategoryProfileVO.builder()
-                .category(row)
-                .revision(RevisionUtils.formatDigest(value))
-                .build();
-    }
-
-    /**
      * 批量删除分类，先加锁并检查全部目标，任一失败则整批回滚。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:category", permission = "blog:category:delete")
     @CategoryCacheEvict
-    public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 按 ID 升序锁住全部分类，等锁后复核权限并检查版本。
+    public void deleteBatch(List<String> items) {
+        // 1. 按 ID 升序锁住全部分类，等锁后复核权限。
         List<BlogCategory> rows = lockBatch(items, "delete");
 
         // 2. 全部通过后先清除文章的分类引用，再删分类，文章继续保留。
@@ -297,33 +254,32 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 查询全部分类的顺序和排序版本，需同时具备查询和修改权限。
+     * 查询全部分类的顺序，需同时具备查询和修改权限。
      *
-     * @return 完整顺序和排序版本
+     * @return 完整顺序
      */
     @Override
-    public ResourceVersion<List<ManualOrderRow>> manualOrder() {
+    public List<ManualOrderRow> manualOrder() {
         adminGuard.requireScope("blog:category:query");
         adminGuard.requireScope("blog:category:update");
         return manualOrderService.snapshot(ManualOrderScope.CATEGORY, null);
     }
 
     /**
-     * 保存分类顺序，锁定排序记录后复核修改权限和排序版本。
+     * 保存分类顺序，锁定排序记录后复核修改权限。
      *
      * @param orderedIds 按新顺序排列的完整 ID 列表
-     * @param revision 客户端提交的排序版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.SORT_ORDER, target = "blog:category", permission = "blog:category:update")
-    @CacheEvict(cacheNames = CacheNames.CATEGORIES, allEntries = true)
-    public void saveManualOrder(List<String> orderedIds, String revision) {
+    @CacheEvict(cacheNames = CacheConstant.CATEGORIES, allEntries = true)
+    public void saveManualOrder(List<String> orderedIds) {
         // 1. 锁住操作者，确认仍有修改权限。
         adminGuard.lockActorAndRequireScope("blog:category:update");
 
-        // 2. 锁定排序记录后通过回调复核权限，版本一致才更新顺序。
-        manualOrderService.save(ManualOrderScope.CATEGORY, null, orderedIds, revision,
+        // 2. 锁定排序记录后通过回调复核权限，再更新顺序。
+        manualOrderService.save(ManualOrderScope.CATEGORY, null, orderedIds,
                 () -> adminGuard.requireScope("blog:category:update"));
     }
 }

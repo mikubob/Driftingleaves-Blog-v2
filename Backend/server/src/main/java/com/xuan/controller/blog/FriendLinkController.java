@@ -1,5 +1,6 @@
 package com.xuan.controller.blog;
 
+import java.net.URI;
 import com.xuan.dto.LinkApplicationDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogFriendLink;
@@ -7,7 +8,6 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.LinkPublicVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -70,7 +70,7 @@ public class FriendLinkController {
         log.info("提交本人友链申请");
         BlogFriendLink application = friendLinkService.submitApplication(body);
         String location = "/api/v1/blog/me/link-application";
-        return ResponseUtils.created(location, application);
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(application));
     }
 
     /**

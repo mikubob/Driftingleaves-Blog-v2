@@ -1,22 +1,19 @@
 package com.xuan.controller.admin;
 
+import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.constant.HttpConstants;
 import com.xuan.dto.BatchBinaryStatusDTO;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.DisplayQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.entity.CvSkill;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISkillService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +24,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,28 +43,26 @@ public class SkillController {
     /**
      * 查询技能排序
      *
-     * @return 排序列表及 X-Revision 响应头
+     * @return 排序列表
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("cv:skill:update")
-    public ResponseEntity<Result<List<ManualOrderRow>>> manualOrder() {
+    public Result<List<ManualOrderRow>> manualOrder() {
         log.info("查询技能排序");
-        return ResponseUtils.okWithRevision(skillService.manualOrder());
+        return Result.ok(skillService.manualOrder());
     }
 
     /**
      * 保存技能排序
      *
      * @param body 调整后的完整顺序
-     * @param revision 请求头携带的 If-Revision 版本
      * @return 成功结果
      */
     @PutMapping("/sort-order")
     @SaCheckPermission("cv:skill:update")
-    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存技能排序");
-        skillService.saveManualOrder(body.ids(), revision);
+        skillService.saveManualOrder(body.ids());
         return Result.ok(null);
     }
 
@@ -90,28 +84,28 @@ public class SkillController {
      * 根据 ID 查询技能详情
      *
      * @param id 技能 ID
-     * @return 技能详情及 X-Revision 响应头
+     * @return 技能详情
      */
     @GetMapping("/{id}")
     @SaCheckPermission("cv:skill:query")
-    public ResponseEntity<Result<CvSkill>> detail(@PathVariable String id) {
+    public Result<CvSkill> detail(@PathVariable String id) {
         log.info("根据 ID 查询技能详情: id={}", id);
-        return ResponseUtils.okWithRevision(skillService.detail(IdUtils.parse(id)));
+        return Result.ok(skillService.detail(IdUtils.parse(id)));
     }
 
     /**
      * 新增技能
      *
      * @param request 技能创建参数
-     * @return 201 响应、Location 及 X-Revision 响应头
+     * @return 201 响应及 Location 响应头
      */
     @PostMapping
     @SaCheckPermission("cv:skill:create")
     public ResponseEntity<Result<CvSkill>> create(@Valid @RequestBody SkillCreateDTO request) {
         log.info("新增技能");
-        ResourceVersion<CvSkill> result = skillService.create(request);
-        String location = "/api/v1/admin/cv/skills/" + result.getValue().getSkillId();
-        return ResponseUtils.createdWithRevision(location, result);
+        CvSkill result = skillService.create(request);
+        String location = "/api/v1/admin/cv/skills/" + result.getSkillId();
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
     }
 
     /**
@@ -119,30 +113,28 @@ public class SkillController {
      *
      * @param id 技能 ID
      * @param request 技能更新参数
-     * @param revision 请求头携带的 If-Revision 版本
-     * @return 更新后的技能详情及新 X-Revision 响应头
+     * @return 更新后的技能详情
      */
     @PutMapping("/{id}")
     @SaCheckPermission("cv:skill:update")
-    public ResponseEntity<Result<CvSkill>> update(@PathVariable String id,
-            @Valid @RequestBody SkillWriteDTO request,
-            @RequestHeader(value = HttpConstants.HEADER_IF_REVISION, required = false) String revision) {
+    public Result<CvSkill> update(@PathVariable String id,
+            @Valid @RequestBody SkillWriteDTO request) {
         log.info("更新技能: id={}", id);
-        return ResponseUtils.okWithRevision(skillService.update(IdUtils.parse(id), request, revision));
+        return Result.ok(skillService.update(IdUtils.parse(id), request));
     }
 
     /**
      * 批量修改技能展示状态
      *
      * @param body 批量状态变更参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("cv:skill:update")
-    public Result<BatchVersionsVO> status(@Valid @RequestBody BatchBinaryStatusDTO body) {
-        log.info("批量修改技能状态: count={}, status={}", body.getItems().size(), body.getStatus());
-        BatchVersionsVO versions = skillService.changeStatusBatch(body.getItems(), body.getStatus());
-        return Result.ok(versions);
+    public Result<Void> status(@Valid @RequestBody BatchBinaryStatusDTO body) {
+        log.info("批量修改技能状态: count={}, status={}", body.getIds().size(), body.getStatus());
+        skillService.changeStatusBatch(body.getIds(), body.getStatus());
+        return Result.ok(null);
     }
 
     /**
@@ -153,9 +145,9 @@ public class SkillController {
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("cv:skill:delete")
-    public Result<Void> delete(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量删除技能: count={}", body.getItems().size());
-        skillService.deleteBatch(body.getItems());
+    public Result<Void> delete(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量删除技能: count={}", body.getIds().size());
+        skillService.deleteBatch(body.getIds());
         return Result.ok(null);
     }
 }

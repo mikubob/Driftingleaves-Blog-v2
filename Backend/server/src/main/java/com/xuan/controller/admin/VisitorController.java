@@ -2,19 +2,16 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBlockDTO;
-import com.xuan.dto.BatchRevisionDTO;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.VisitorQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IVisitorService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.VisitorVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,41 +50,41 @@ public class VisitorController {
      * 根据 ID 查询访客详情
      *
      * @param id 访客 ID
-     * @return 访客详情及 X-Revision 响应头
+     * @return 访客详情
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:visitor:query")
-    public ResponseEntity<Result<VisitorVO>> detail(@PathVariable String id) {
+    public Result<VisitorVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询访客详情: id={}", id);
-        return ResponseUtils.okWithRevision(visitorService.detail(IdUtils.parse(id)));
+        return Result.ok(visitorService.detail(IdUtils.parse(id)));
     }
 
     /**
      * 批量封禁访客 IP
      *
      * @param body 批量封禁参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-block")
     @SaCheckPermission("blog:visitor:block")
-    public Result<BatchVersionsVO> block(@Valid @RequestBody BatchBlockDTO body) {
-        log.info("批量封禁访客: count={}", body.getItems().size());
-        BatchVersionsVO versions = visitorService.blockBatch(body.getItems(), body.getBlockedUntil());
-        return Result.ok(versions);
+    public Result<Void> block(@Valid @RequestBody BatchBlockDTO body) {
+        log.info("批量封禁访客: count={}", body.getIds().size());
+        visitorService.blockBatch(body.getIds(), body.getBlockedUntil());
+        return Result.ok(null);
     }
 
     /**
      * 批量解除访客限制
      *
      * @param body 批量操作参数
-     * @return 更新后的批量版本信息
+     * @return 操作结果，数据为空
      */
     @PutMapping("/batch-unblock")
     @SaCheckPermission("blog:visitor:unblock")
-    public Result<BatchVersionsVO> unblock(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量解封访客: count={}", body.getItems().size());
-        BatchVersionsVO versions = visitorService.unblockBatch(body.getItems());
-        return Result.ok(versions);
+    public Result<Void> unblock(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量解封访客: count={}", body.getIds().size());
+        visitorService.unblockBatch(body.getIds());
+        return Result.ok(null);
     }
 
     /**
@@ -98,9 +95,9 @@ public class VisitorController {
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("blog:visitor:delete")
-    public Result<Void> delete(@Valid @RequestBody BatchRevisionDTO body) {
-        log.info("批量删除访客: count={}", body.getItems().size());
-        visitorService.deleteBatch(body.getItems());
+    public Result<Void> delete(@Valid @RequestBody BatchIdsDTO body) {
+        log.info("批量删除访客: count={}", body.getIds().size());
+        visitorService.deleteBatch(body.getIds());
         return Result.ok(null);
     }
 }

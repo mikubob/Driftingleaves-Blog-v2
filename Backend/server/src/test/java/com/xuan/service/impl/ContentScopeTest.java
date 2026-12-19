@@ -2,6 +2,7 @@ package com.xuan.service.impl;
 
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.FriendLinkMapper;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.mapper.SkillMapper;
@@ -9,7 +10,6 @@ import com.xuan.mapper.UserMapper;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.vo.AdminLinkVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,14 +48,14 @@ class ContentScopeTest {
                 .applicant(AdminLinkVO.Applicant.builder().userId(2L).build()).build();
         when(mapper.adminLinkDetail(10L)).thenReturn(link);
         FriendLinkServiceImpl service = new FriendLinkServiceImpl(null, mapper, users, accounts, sessions,
-                guard, json, null, null);
+                guard, null, null);
 
-        assertSame(link, service.detail(10L).getLink());
+        assertSame(link, service.detail(10L));
     }
 
-    /** 固定摘要覆盖配置字段顺序、空说明和有效闰日，避免新旧版本同时算错。 */
+    /** SELF 范围也能读取站点配置。 */
     @Test
-    void selfCanReadSiteWithUnchangedRevision() {
+    void selfCanReadSite() {
         when(permissions.requireScope(1L, "blog:config:query")).thenReturn("SELF");
         SiteConfigMapper mapper = mock(SiteConfigMapper.class);
         BlogSiteConfig site = BlogSiteConfig.builder().configKey("site").isPublic(1)
@@ -65,7 +65,7 @@ class ContentScopeTest {
         when(mapper.selectById("site")).thenReturn(site);
         SiteConfigServiceImpl service = new SiteConfigServiceImpl(mapper, guard, json, null);
 
-        assertEquals("\"9e18b88868eb205235ceb3fc69ba74277826ca73c04d613e028b56b166f3dc76\"", service.detail("site").getRevision());
+        assertEquals("Blog", service.detail("site").getConfigValue().get("title"));
     }
 
     /** 技能要求 ALL，拒绝时不得查询目标是否存在。 */
@@ -73,7 +73,7 @@ class ContentScopeTest {
     void selfCannotReadAdminSkill() {
         when(permissions.requireScope(1L, "cv:skill:query")).thenReturn("SELF");
         SkillMapper mapper = mock(SkillMapper.class);
-        SkillServiceImpl service = new SkillServiceImpl(null, mapper, guard, json, null);
+        SkillServiceImpl service = new SkillServiceImpl(null, mapper, guard, null);
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.detail(10L));
 

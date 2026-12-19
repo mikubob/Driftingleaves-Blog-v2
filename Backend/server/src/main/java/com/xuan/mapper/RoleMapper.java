@@ -129,4 +129,5 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * @param id 角色 ID
      */
     void deleteUserRoles(@Param("id") long id);
+
 }

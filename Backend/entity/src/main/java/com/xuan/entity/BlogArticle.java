@@ -79,9 +79,13 @@ public class BlogArticle implements Serializable {
     @TableField("allow_comment")
     private Integer allowComment;
 
-    // 浏览量保存在这里，点赞和评论数从明细计算
+    // 定时同步的累计阅读量
     @TableField("view_count")
     private BigInteger viewCount;
+
+    /** 评论写入时维护的公开可见总数。 */
+    @TableField("comment_count")
+    private Long commentCount;
 
     // 首次发布时写入，编辑不覆盖
     @TableField("publish_time")
@@ -98,4 +102,5 @@ public class BlogArticle implements Serializable {
     // 修改记录时数据库自动更新时间，应用不用赋值
     @TableField("update_time")
     private LocalDateTime updateTime;
+
 }

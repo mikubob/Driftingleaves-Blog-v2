@@ -6,12 +6,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.cache.UserAuthCache;
-import com.xuan.constant.AccessManagementMessages;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.constant.StatusConstant;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
 import com.xuan.dto.RoleQueryDTO;
@@ -20,18 +19,14 @@ import com.xuan.entity.SysMenu;
 import com.xuan.entity.SysRole;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.RoleMapper;
 import com.xuan.mapper.UserMapper;
 import com.xuan.result.PageResult;
 import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IRoleService;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
-import com.xuan.vo.BatchVersionsVO;
-import com.xuan.vo.RoleProfileVO;
 import com.xuan.vo.RoleVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -39,10 +34,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,13 +58,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private final AdminGuard adminGuard;
     private final UserAuthCache userAuthCache;
     private final SessionManager sessionManager;
-    private final JsonMapper jsonMapper;
 
     /**
      * 分页查询角色，在同一个只读事务中先检查后台入口和查询权限，确保总数、全部关联和返回资料一致。
      *
      * @param query 已校验的页码、页大小、字面关键词和状态
-     * @return 按角色 ID 升序的分页，不提供逐条版本
+     * @return 按角色 ID 升序的分页
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -84,17 +76,17 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     }
 
     /**
-     * 根据 ID 查询角色详情，在同一个只读事务中读取全部权限和菜单，禁用的关联也参与版本计算。
+     * 根据 ID 查询角色详情，在同一个只读事务中读取全部权限和菜单。
      *
      * @param roleId 全局目标角色 ID
-     * @return 角色详情及带引号版本，不存在时在权限检查后返回 404
+     * @return 角色详情，不存在时在权限检查后返回 404
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public RoleProfileVO detail(long roleId) {
+    public RoleVO detail(long roleId) {
         adminGuard.requireScope("sys:role:query");
         SysRole role = roleMapper.selectById(roleId);
-        return profile(requireRole(role));
+        return view(requireRole(role));
     }
 
     /**
@@ -131,16 +123,15 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      *
      * @param roleId 目标角色
      * @param request 完整资料，编码不可修改
-     * @param revision 详情整体版本；缺失、格式错误和过期分别返回 428、400、412
-     * @return 更新资料和版本；最后管理员保护或 Redis 失败时整笔回滚
+     * @return 更新资料；最后管理员保护或 Redis 失败时整笔回滚
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "sys:role", permission = "sys:role:update", targetIdArgument = 0)
-    public RoleProfileVO update(long roleId, RoleUpdateDTO request, String revision) {
-        // 1. 先锁受影响用户，再锁角色；锁内重查当前身份、后台和业务权限、版本。
+    public RoleVO update(long roleId, RoleUpdateDTO request) {
+        // 1. 先锁受影响用户，再锁角色；锁内重查当前身份、后台和业务权限。
         List<Long> affected = lockRoleUsers(roleId, "sys:role:update");
-        SysRole role = lockRole(roleId, "sys:role:update", revision);
+        SysRole role = lockRole(roleId, "sys:role:update");
         boolean changed = !role.getDataScope().equals(request.getDataScope());
 
         // 2. 完整替换允许修改的字段，角色码和全部授权关联保留。
@@ -154,7 +145,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             revoke(affected);
         }
         SysRole updated = roleMapper.selectById(roleId);
-        return profile(updated);
+        return view(updated);
     }
 
     /**
@@ -162,23 +153,22 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      *
      * @param roleId 目标角色
      * @param request 不重复的明确权限及菜单集合，空数组清空
-     * @param revision 角色资料与授权共用的版本
-     * @return 含最终祖先集合的新资料和版本；任一校验、保护或撤销失败整笔回滚
+     * @return 含最终祖先集合的新资料；任一校验、保护或撤销失败整笔回滚
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.GRANT, target = "sys:role", permission = "sys:role:grant", targetIdArgument = 0)
-    public RoleProfileVO grants(long roleId, RoleGrantDTO request, String revision) {
-        // 1. 固定保护锁、升序用户锁之后再锁角色，重新检查身份和整体版本。
+    public RoleVO grants(long roleId, RoleGrantDTO request) {
+        // 1. 固定保护锁、升序用户锁之后再锁角色，重新检查身份。
         List<Long> affected = lockRoleUsers(roleId, "sys:role:grant");
-        SysRole role = lockRole(roleId, "sys:role:grant", revision);
+        SysRole role = lockRole(roleId, "sys:role:grant");
 
         // 2. 按 ID 升序锁定所选权限，缺失或禁用的权限不能授予角色。
         List<Long> permissions = request.getPermissionIds().stream().sorted().toList();
         if (CollUtil.isNotEmpty(permissions)) {
             List<Long> enabledIds = roleMapper.lockEnabledPermissions(permissions);
             if (enabledIds.size() != permissions.size()) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_PERMISSION_IDS);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_PERMISSION_IDS);
             }
         }
 
@@ -190,7 +180,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
 
         // 4. 只有最终授权集合发生变化时才替换两张关联表。
         if (permissions.equals(roleMapper.permissionIds(roleId)) && menus.equals(roleMapper.menuIds(roleId))) {
-            return profile(role);
+            return view(role);
         }
         roleMapper.deletePermissions(roleId);
         roleMapper.deleteMenus(roleId);
@@ -204,41 +194,41 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         // 5. 确认仍有有效管理员，再撤销关联用户的会话，撤销失败则回滚授权。
         protectAdmin(roleId);
         revoke(affected);
-        return profile(role);
+        return view(roleMapper.selectById(roleId));
     }
 
     /**
      * 批量删除角色，先检查整批目标，删除后撤销所有受影响用户的会话。
      *
-     * @param items 待操作的角色 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:role", permission = "sys:role:delete")
-    public void deleteBatch(List<BatchItemDTO> items) {
+    public void deleteBatch(List<String> items) {
         // 1. 锁定管理员保护检查点并检查删除权限，按 ID 升序锁定全部受影响用户。
         lockAdminGuard();
         adminGuard.requireScope("sys:role:delete");
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> sorted = BatchUtils.ids(items);
         Set<Long> affected = new TreeSet<>();
-        for (BatchItemDTO item : sorted) {
-            long roleId = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long roleId = item;
             affected.addAll(roleMapper.userIds(roleId));
         }
         lockRelatedUsers(affected);
 
-        // 2. 逐条锁定目标角色，复核版本并禁止删除内置角色。
-        for (BatchItemDTO item : sorted) {
-            long roleId = IdUtils.parse(item.getId());
-            SysRole role = lockRole(roleId, "sys:role:delete", item.getRevision());
+        // 2. 逐条锁定目标角色，禁止删除内置角色。
+        for (long item : sorted) {
+            long roleId = item;
+            SysRole role = lockRole(roleId, "sys:role:delete");
             if (Set.of(AuthConstant.ROLE_ADMIN, AuthConstant.ROLE_AUTHOR, AuthConstant.ROLE_MEMBER).contains(role.getRoleCode())) {
-                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT, AccessManagementMessages.BUILT_IN_ROLE_CANNOT_DELETE);
+                throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT, MessageConstant.BUILT_IN_ROLE_CANNOT_DELETE);
             }
         }
 
         // 3. 先清理用户角色、角色权限和角色菜单关联，再删角色。
-        for (BatchItemDTO item : sorted) {
-            long roleId = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long roleId = item;
             roleMapper.deleteUserRoles(roleId);
             roleMapper.deletePermissions(roleId);
             roleMapper.deleteMenus(roleId);
@@ -253,24 +243,23 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 批量切换状态，先检查整批目标，再按最终状态保护管理员，最后撤销受影响用户会话。
      *
-     * @param items 待操作的角色 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      * @param status 目标启用状态
-     * @return 按请求顺序排列的目标 ID 和新版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = {CacheNames.COMMENTS, CacheNames.MESSAGES}, allEntries = true)
+    @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.MESSAGES}, allEntries = true)
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "sys:role", permission = "sys:role:update")
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+    public void changeStatusBatch(List<String> items, int status) {
         // 1. 先拿管理员保护锁，按 ID 升序锁操作者和所有关联用户。
         lockAdminGuard();
         adminGuard.requireScope("sys:role:update");
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> sorted = BatchUtils.ids(items);
         Map<Long, List<Long>> related = new HashMap<>();
         Set<Long> lockedUsers = new TreeSet<>();
         lockedUsers.add(sessionManager.currentUserId());
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long id = item;
             List<Long> userIds = roleMapper.userIds(id);
             related.put(id, userIds);
             lockedUsers.addAll(userIds);
@@ -279,16 +268,15 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             userMapper.lockById(userId);
         }
 
-        // 2. 按 ID 升序锁角色，每次等锁后复核操作权限和版本。
+        // 2. 按 ID 升序锁角色，每次等锁后复核操作权限。
         List<SysRole> rows = new ArrayList<>();
-        for (BatchItemDTO item : sorted) {
-            rows.add(lockRole(IdUtils.parse(item.getId()), "sys:role:update", item.getRevision()));
+        for (long item : sorted) {
+            rows.add(lockRole(item, "sys:role:update"));
         }
 
         // 3. 只更新状态变化的角色，汇总需要撤销会话的用户。
         boolean adminChanged = false;
         Set<Long> revoked = new TreeSet<>();
-        Map<Long, String> versions = new HashMap<>();
         for (SysRole row : rows) {
             long id = row.getRoleId();
             if (row.getStatus() != status) {
@@ -297,7 +285,6 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
                 adminChanged |= id == AuthConstant.ROLE_ADMIN_ID;
                 revoked.addAll(related.get(id));
             }
-            versions.put(id, profile(row).getRevision());
         }
 
         // 4. 管理员角色状态改变时，按整批修改后的结果检查有效管理员。
@@ -305,9 +292,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             requireRemainingAdmin();
         }
 
-        // 5. 撤销受影响用户的会话，按请求顺序返回版本。
+        // 5. 撤销受影响用户的会话。
         revoke(revoked);
-        return BatchUtils.versions(items, versions);
     }
 
     /**
@@ -326,7 +312,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /** 在保护锁内检查变更后的有效管理员人数，失去最后一人则回滚。 */
     private void requireRemainingAdmin() {
         if (userMapper.effectiveAdminCount(AuthorizationProvider.ADMIN_PERMISSIONS) == 0) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.LAST_ADMIN, AccessManagementMessages.LAST_ADMIN_REQUIRED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.LAST_ADMIN, MessageConstant.LAST_ADMIN_REQUIRED);
         }
     }
 
@@ -334,23 +320,21 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private void lockAdminGuard() {
         if (userMapper.lockAdminGuard() == null) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(),
-                    ErrorCode.SERVICE_UNAVAILABLE, AccessManagementMessages.ADMIN_ROLE_NOT_INITIALIZED);
+                    ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.ADMIN_ROLE_NOT_INITIALIZED);
         }
     }
 
     /**
-     * 已持有用户锁。等待角色行锁期间会话可能失效，先复核权限，再检查存在性与版本。
+     * 已持有用户锁。等待角色行锁期间会话可能失效，先复核权限，再检查存在性。
      *
      * @param roleId 目标角色 ID
      * @param operation 本次操作权限码，SELF 也可管理全局角色
-     * @param revision 客户端提交的详情版本
-     * @return 已锁定且版本一致的角色
+     * @return 已锁定的角色
      */
-    private SysRole lockRole(long roleId, String operation, String revision) {
+    private SysRole lockRole(long roleId, String operation) {
         SysRole role = roleMapper.lockById(roleId);
         adminGuard.requireScope(operation);
         requireRole(role);
-        RevisionUtils.check(profile(role).getRevision(), revision, AccessManagementMessages.ROLE_REVISION_CONFLICT);
         return role;
     }
 
@@ -406,13 +390,13 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             // 1. 检查菜单状态、类型和循环引用
             if (node == null || node.getStatus() != StatusConstant.ENABLED || !chain.add(node.getMenuId())
                     || (!AuthConstant.MENU_DIRECTORY.equals(node.getMenuType()) && !permissions.contains(node.getPermissionId()))) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_PERMISSIONS);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_MENU_PERMISSIONS);
             }
             // 2. 收集当前菜单，按钮不能作为根节点
             result.add(node.getMenuId());
             if (node.getParentId() == null) {
                 if (AuthConstant.MENU_BUTTON.equals(node.getMenuType())) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.BUTTON_REQUIRES_PAGE);
+                    throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.BUTTON_REQUIRES_PAGE);
                 }
                 return;
             }
@@ -420,7 +404,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             SysMenu parent = nodes.get(node.getParentId());
             String parentType = AuthConstant.MENU_BUTTON.equals(node.getMenuType()) ? AuthConstant.MENU_PAGE : AuthConstant.MENU_DIRECTORY;
             if (parent == null || !parentType.equals(parent.getMenuType())) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, AccessManagementMessages.INVALID_MENU_ANCESTOR);
+                throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_MENU_ANCESTOR);
             }
             node = parent;
         }
@@ -458,25 +442,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     private SysRole requireRole(SysRole role) {
         if (role == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, AccessManagementMessages.ROLE_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.ROLE_NOT_FOUND);
         }
         return role;
-    }
-
-    /**
-     * 同一个只读事务或加锁事务中取资料并按固定顺序计算整体版本，不包含时间字段。
-     *
-     * @param role 当前角色实体
-     * @return 角色资料与带引号 SHA-256 版本，权限或菜单变化也会改变摘要
-     */
-    private RoleProfileVO profile(SysRole role) {
-        RoleVO value = view(role);
-        String canonical = jsonMapper.writeValueAsString(Arrays.asList(value.getRoleId(), value.getRoleCode(), value.getRoleName(),
-                value.getDescription(), value.getDataScope(), value.getStatus(), value.getPermissionIds(), value.getMenuIds()));
-        return RoleProfileVO.builder()
-                .role(value)
-                .revision(RevisionUtils.formatDigest(canonical))
-                .build();
     }
 
     /**

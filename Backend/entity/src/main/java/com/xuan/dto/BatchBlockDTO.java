@@ -18,7 +18,7 @@ import java.io.Serial;
 @SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class BatchBlockDTO extends BatchRevisionDTO {
+public class BatchBlockDTO extends BatchIdsDTO {
 
     @Serial
     private static final long serialVersionUID = 1L;

@@ -2,13 +2,12 @@ package com.xuan.aspect;
 
 import cn.dev33.satoken.exception.NotLoginException;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.SiteConfigConstant;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
 import com.xuan.dto.ArticleWriteDTO;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.CategoryCreateDTO;
 import com.xuan.dto.CategoryUpdateDTO;
 import com.xuan.dto.ConfigWriteDTO;
@@ -44,12 +43,11 @@ import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.OperationLogMapper;
-import com.xuan.model.ResourceVersion;
 import com.xuan.properties.AuthProperties;
-import com.xuan.session.SessionManager;
 import com.xuan.utils.IpUtils;
-import com.xuan.vo.ArticleProfileVO;
+import com.xuan.vo.ArticleAdminDetailVO;
 import com.xuan.vo.FileVO;
 import com.xuan.vo.MenuVO;
 import com.xuan.vo.MessagePrivateVO;
@@ -61,6 +59,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -70,14 +69,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -91,10 +88,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private static final Set<String> SAFE_ERRORS = Set.of(ErrorCode.VALIDATION_ERROR, ErrorCode.UNAUTHENTICATED, ErrorCode.FORBIDDEN,
-            ErrorCode.ACCOUNT_DISABLED, ErrorCode.NOT_FOUND, ErrorCode.STATE_CONFLICT, ErrorCode.UNIQUE_CONFLICT, ErrorCode.PRECONDITION_REQUIRED,
-            ErrorCode.REVISION_CONFLICT, ErrorCode.REAUTH_REQUIRED, ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.LAST_ADMIN, ErrorCode.RESOURCE_IN_USE,
-            ErrorCode.PAYLOAD_TOO_LARGE, ErrorCode.EMAIL_CODE_INVALID);
+    private static final Set<String> SAFE_ERRORS = Set.of(ErrorCodeConstant.VALIDATION_ERROR, ErrorCodeConstant.UNAUTHENTICATED, ErrorCodeConstant.FORBIDDEN,
+            ErrorCodeConstant.ACCOUNT_DISABLED, ErrorCodeConstant.NOT_FOUND, ErrorCodeConstant.STATE_CONFLICT, ErrorCodeConstant.UNIQUE_CONFLICT,
+            ErrorCodeConstant.REAUTH_REQUIRED, ErrorCodeConstant.SERVICE_UNAVAILABLE, ErrorCodeConstant.LAST_ADMIN, ErrorCodeConstant.RESOURCE_IN_USE,
+            ErrorCodeConstant.PAYLOAD_TOO_LARGE, ErrorCodeConstant.EMAIL_CODE_INVALID);
     // 明确列出业务字段，新增 DTO 或字段时需要同步登记，不能自动把凭据带进日志。
     private static final Map<Class<?>, Set<String>> DATA_FIELDS = Map.ofEntries(
             Map.entry(AdminUserCreateDTO.class, Set.of("username", "nickname", "email", "avatar", "intro", "status")),
@@ -133,9 +130,9 @@ public class OperationLogAspect {
                     "lyricUrl", "lyricType", "sortOrder")),
             Map.entry(MessageEditDTO.class, Set.of("content", "contentFormat", "notifyReply")));
     private static final Set<String> SCALAR_FIELDS = Set.of("id", "userId", "roleId", "permissionId", "menuId",
-            "status", "key", "until", "revision", "expected", "sessionId");
+            "status", "key", "until", "expected");
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
-            "startDate", SiteConfigKeys.ENABLED, SiteConfigKeys.REVIEW_REQUIRED);
+            "startDate", SiteConfigConstant.ENABLED, SiteConfigConstant.REVIEW_REQUIRED);
     private final OperationLogMapper operationLogMapper;
     private final FailureAuditWriter failureAuditWriter;
     private final SessionManager sessionManager;
@@ -159,10 +156,11 @@ public class OperationLogAspect {
         }
         SysOperationLog log = new SysOperationLog();
         log.setUserId(sessionManager.currentUserId());
-        ObjectNode data = operationData(point);
+        Map<String, Object> data = operationData(point);
         OperationLogType operationType = operation.type();
-        if (data.path("ids").size() == 1) {
+        if (data.get("ids") instanceof List<?> ids && ids.size() == 1) {
             operationType = operationType.getSingleType();
+            log.setTargetId(Long.valueOf((String) ids.getFirst()));
         }
         log.setOperationType(operationType.getCode());
         log.setOperationTarget(operation.target());
@@ -212,86 +210,67 @@ public class OperationLogAspect {
     /**
      * 提取日志参数，只保存已登记的业务字段，上传只记录文件信息。
      */
-    private ObjectNode operationData(ProceedingJoinPoint point) {
-        // 1. 遍历切点参数，仅按白名单提取脱敏后的审计摘要。
+    private Map<String, Object> operationData(ProceedingJoinPoint point) {
         String[] names = ((MethodSignature) point.getSignature()).getParameterNames();
         Object[] arguments = point.getArgs();
-        ObjectNode data = jsonMapper.createObjectNode();
+        Map<String, Object> data = new LinkedHashMap<>();
         for (int index = 0; index < arguments.length; index++) {
             Object argument = arguments[index];
             String name = names[index];
-
-            // 1.1 批量目标只记 ID 列表和选中条数。
             if (argument instanceof List<?> selected && ("items".equals(name) || "ids".equals(name))) {
-                ArrayNode ids = jsonMapper.createArrayNode();
-                for (Object value : selected) {
-                    if (value instanceof BatchItemDTO item) {
-                        ids.add(item.getId());
-                    } else if (value instanceof String id) {
-                        ids.add(id);
-                    }
-                }
-                data.set("ids", ids);
+                List<?> ids = selected.stream().filter(String.class::isInstance).toList();
+                data.put("ids", ids);
                 data.put("selectedCount", Integer.toString(ids.size()));
-                continue;
-            }
-
-            // 1.2 上传文件只记文件名、类型与字节数，不记二进制内容。
-            if (argument instanceof MultipartFile file) {
-                ObjectNode metadata = jsonMapper.createObjectNode();
-                metadata.put("originalFilename", file.getOriginalFilename());
-                metadata.put("contentType", file.getContentType());
-                metadata.put("sizeBytes", Long.toString(file.getSize()));
-                data.set(name, metadata);
-                continue;
-            }
-
-            // 1.3 已登记 DTO 仅保留白名单字段；站点配置额外过滤内层允许键。
-            if (argument != null && DATA_FIELDS.containsKey(argument.getClass())) {
-                ObjectNode value = jsonMapper.valueToTree(argument);
-                value.retain(DATA_FIELDS.get(argument.getClass()));
-                if (argument instanceof ConfigWriteDTO && value.get("configValue") instanceof ObjectNode config) {
-                    ObjectNode fields = jsonMapper.createObjectNode();
-                    for (String field : CONFIG_FIELDS) {
-                        JsonNode fieldValue = config.get(field);
-                        if (fieldValue != null && fieldValue.isValueNode()) {
-                            fields.set(field, fieldValue);
-                        }
-                    }
-                    value.set("configValue", fields);
-                }
-                data.set(name, value);
-                continue;
-            }
-
-            // 1.4 标量参数仅记录白名单中的简单值。
-            if (SCALAR_FIELDS.contains(name)
-                    && (argument == null || argument instanceof String
+            } else if (argument instanceof MultipartFile file) {
+                data.put(name, new Upload(file.getOriginalFilename(), file.getContentType(), Long.toString(file.getSize())));
+            } else if (argument != null && DATA_FIELDS.containsKey(argument.getClass())) {
+                data.put(name, auditFields(argument));
+            } else if (SCALAR_FIELDS.contains(name) && (argument == null || argument instanceof String
                     || argument instanceof Long || argument instanceof Integer)) {
-                data.set(name, jsonMapper.valueToTree(argument));
+                data.put(name, argument);
             }
         }
         return data;
+    }
+
+    private record Upload(String originalFilename, String contentType, String sizeBytes) {
+    }
+
+    /** 只读取登记字段，凭据不参与序列化。配置对象还须逐键筛选。 */
+    private Map<String, Object> auditFields(Object argument) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        var properties = PropertyAccessorFactory.forBeanPropertyAccess(argument);
+        for (String field : DATA_FIELDS.get(argument.getClass())) {
+            Object value = properties.getPropertyValue(field);
+            if (argument instanceof ConfigWriteDTO && value instanceof Map<?, ?> config) {
+                Map<String, Object> fields = new LinkedHashMap<>();
+                for (String key : CONFIG_FIELDS) {
+                    Object item = config.get(key);
+                    if (item instanceof String || item instanceof Number || item instanceof Boolean) {
+                        fields.put(key, item);
+                    }
+                }
+                value = fields;
+            }
+            result.put(field, value);
+        }
+        return result;
     }
 
     /**
      * 从已知的创建结果中获取目标 ID。
      */
     private Long createdId(Object value) {
-        // 1. 先解开资源版本包装
         if (value == null) {
             return null;
         }
-        if (value instanceof ResourceVersion<?> resource) {
-            return createdId(resource.getValue());
-        }
-        // 2. 仅提取已知响应类型的主键
+        // 仅提取已知响应类型的主键
         return switch (value) {
             case UserAdminVO user -> user.getUserId();
             case RoleVO role -> role.getRoleId();
             case PermissionVO permission -> permission.getPermissionId();
             case MenuVO menu -> menu.getMenuId();
-            case ArticleProfileVO article -> article.getArticle().getArticleId();
+            case ArticleAdminDetailVO article -> article.getArticleId();
             case BlogCategory category -> category.getCategoryId();
             case BlogTag tag -> tag.getTagId();
             case BlogFriendLink link -> link.getLinkId();
@@ -312,15 +291,15 @@ public class OperationLogAspect {
     private String safeError(Throwable error) {
         // 1. 保留登录状态和白名单内的业务错误码
         if (error instanceof NotLoginException) {
-            return ErrorCode.UNAUTHENTICATED;
+            return ErrorCodeConstant.UNAUTHENTICATED;
         }
         if (error instanceof BusinessException business && SAFE_ERRORS.contains(business.getCode())) {
             return business.getCode();
         }
         // 2. 其余异常只记录分类，避免泄露原文
         if (error instanceof DuplicateKeyException) {
-            return ErrorCode.UNIQUE_CONFLICT;
+            return ErrorCodeConstant.UNIQUE_CONFLICT;
         }
-        return error instanceof DataAccessException ? ErrorCode.SERVICE_UNAVAILABLE : ErrorCode.INTERNAL_ERROR;
+        return error instanceof DataAccessException ? ErrorCodeConstant.SERVICE_UNAVAILABLE : ErrorCodeConstant.INTERNAL_ERROR;
     }
 }

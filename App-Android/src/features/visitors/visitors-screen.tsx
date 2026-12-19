@@ -10,7 +10,6 @@ import {
   batchUnblockVisitors,
   canDeleteVisitor,
   isVisitorBlocked,
-  prepareVisitorBatchItems,
   readVisitorDetail,
   readVisitors,
   visitorBlockTarget,
@@ -32,7 +31,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseVisitors, hasAllScope, useSession } from '@/session/session';
 
 type BlockedTab = 'all' | '0' | '1';
@@ -93,20 +92,20 @@ export default function VisitorsScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ visitor: VisitorItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ visitor: VisitorItem } | null>(null);
 
   // 把“阻止访问（封禁/解封）”和“删除统计数据”严格拆分为独立动作与独立确认抽屉。
-  const [blockModalIds, setBlockModalIds] = useState<string[] | null>(null);
+  const [blockTargets, setBlockTargets] = useState<VisitorItem[] | null>(null);
   const [blockTargetHint, setBlockTargetHint] = useState('');
   const [blockedUntil, setBlockedUntil] = useState<Date | null>(null);
   const [permanentBlock, setPermanentBlock] = useState(false);
   const [blockPicker, setBlockPicker] = useState<{ mode: 'date' | 'time'; initialDate: Date; minimumDate?: Date } | null>(null);
   const [blockFormError, setBlockFormError] = useState('');
 
-  const [confirmUnblockIds, setConfirmUnblockIds] = useState<string[] | null>(null);
+  const [unblockTargets, setUnblockTargets] = useState<VisitorItem[] | null>(null);
   const [unblockHint, setUnblockHint] = useState('');
 
-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<VisitorItem[] | null>(null);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
   const requestNumber = useRef(0);
@@ -208,7 +207,7 @@ export default function VisitorsScreen() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  /** 打开访客详情抽屉并拉取最新详情与版本号。 */
+  /** 打开访客详情抽屉并拉取最新详情。 */
   async function openDetail(visitorId: string) {
     if (!generation) return;
     const attempt = ++detailRequest.current;
@@ -234,8 +233,8 @@ export default function VisitorsScreen() {
   }
 
   /** 打开封禁 IP 确认抽屉，等待选定截止时间或永久封禁。 */
-  function openBlockModal(ids: string[], hint: string) {
-    setBlockModalIds(ids);
+  function openBlockModal(visitors: VisitorItem[], hint: string) {
+    setBlockTargets(visitors);
     setBlockTargetHint(hint);
     setBlockedUntil(null);
     setPermanentBlock(false);
@@ -253,24 +252,24 @@ export default function VisitorsScreen() {
     });
   }
 
-  /** 仍需核对实时封禁和 IP 状态，但不能用新版本替换详情中已确认的版本。 */
-  async function prepareTargets(generation: string, ids: string[]) {
-    const attempt = requestNumber.current;
-    const result = await prepareVisitorBatchItems(generation, ids, () => attempt !== requestNumber.current);
-    if (attempt !== requestNumber.current) {
-      throw new SessionError('ABORTED');
+  /** 打开确认框时保留所选行，列表刷新不能替换已确认的访客。 */
+  function withSelection(open: (visitors: VisitorItem[]) => void) {
+    const byId = new Map(rows.map((row) => [row.visitorId, row]));
+    const visitors: VisitorItem[] = [];
+    for (const id of selectedIds) {
+      const visitor = byId.get(id);
+      if (!visitor) {
+        setNotice({ text: '访客列表已变化，请重新选择', tone: 'warning' });
+        return;
+      }
+      visitors.push(visitor);
     }
-    const target = result.items.find((item) => item.id === detailId);
-    if (target && detailData && detailData.visitor.visitorId === target.id && detailData.revision !== target.revision) {
-      await openDetail(target.id);
-      throw new SessionError('REVISION_CONFLICT');
-    }
-    return result;
+    open(visitors);
   }
 
   /** 校验封禁截止时间并批量封禁目标访客对应的 IP。 */
   async function executeBlock() {
-    if (!generation || !blockModalIds || busy) return;
+    if (!generation || !blockTargets || busy) return;
 
     // 1. 临时封禁必须选定未来的结束时间。
     if (!permanentBlock && (!blockedUntil || blockedUntil <= new Date())) {
@@ -279,42 +278,31 @@ export default function VisitorsScreen() {
     }
     const untilIso = permanentBlock ? null : blockedUntil?.toISOString() ?? null;
 
-    // 2. 读取最新详情与版本号，确认每条记录均存在可封禁 IP 后提交封禁。
+    // 2. 确认每条记录均存在可封禁 IP 后提交封禁。
     setBlockFormError('');
     setBusy(true);
     try {
-      const { items, details } = await prepareTargets(generation, blockModalIds);
+      const details = blockTargets;
       if (!details.every((row) => !!visitorBlockTarget(row))) {
         setBlockFormError('所选记录中包含没有可封禁 IP 的访客');
         return;
       }
-      const drifted = details.some((detail) => {
-        const listed = rows.find((item) => item.visitorId === detail.visitorId);
-        return listed ? visitorBlockTarget(listed) !== visitorBlockTarget(detail) : false;
-      });
-      if (drifted) {
-        setBlockFormError('所选访客的最新 IP 已变化，请刷新列表后重新确认');
-        return;
-      }
-      await batchBlockVisitors(generation, items, untilIso);
+      await batchBlockVisitors(generation, details, untilIso);
 
       // 3. 关闭弹窗、清理多选，并刷新详情和列表。
-      const count = blockModalIds.length;
-      setBlockModalIds(null);
+      const count = blockTargets.length;
+      setBlockTargets(null);
       setSelectedIds([]);
       setSelecting(false);
       setNotice({ text: `已封禁 ${count} 条访客记录对应的 IP`, tone: 'success' });
-      if (detailId && blockModalIds.includes(detailId)) {
+      if (detailId && blockTargets.some((row) => row.visitorId === detailId)) {
         void openDetail(detailId);
       }
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) {
-        setBlockModalIds(null);
+        setBlockTargets(null);
         void restore();
       } else {
         setBlockFormError(sessionErrorText(failure, '封禁访客 IP 失败'));
@@ -325,42 +313,29 @@ export default function VisitorsScreen() {
   }
 
   /** 批量解除访客封禁，提交前校验目标记录仍处于有效封禁状态。 */
-  async function executeUnblock(ids: string[]) {
-    if (!generation || busy || ids.length === 0) return;
+  async function executeUnblock(details: VisitorItem[]) {
+    if (!generation || busy || details.length === 0) return;
     setBusy(true);
     try {
-      // 1. 获取最新详情与版本号，确认全部目标处于封禁中。
-      const { items, details } = await prepareTargets(generation, ids);
+      // 1. 确认全部目标处于封禁中。
       if (!details.every(isVisitorBlocked)) {
-        setConfirmUnblockIds(null);
+        setUnblockTargets(null);
         setNotice({ text: '所选记录中包含未封禁或已过期的访客', tone: 'error' });
         return;
       }
-      const drifted = details.some((detail) => {
-        const listed = rows.find((item) => item.visitorId === detail.visitorId);
-        return listed ? listed.blockedIpAddress !== detail.blockedIpAddress : false;
-      });
-      if (drifted) {
-        setConfirmUnblockIds(null);
-        setNotice({ text: '所选访客的封禁 IP 已变化，请刷新列表后重试', tone: 'warning' });
-        return;
-      }
-      await batchUnblockVisitors(generation, items);
+      await batchUnblockVisitors(generation, details);
 
       // 2. 清理确认弹窗与多选，同步刷新详情和列表。
-      setConfirmUnblockIds(null);
+      setUnblockTargets(null);
       setSelectedIds([]);
       setSelecting(false);
-      setNotice({ text: `已解除 ${ids.length} 条访客封禁`, tone: 'success' });
-      if (detailId && ids.includes(detailId)) {
+      setNotice({ text: `已解除 ${details.length} 条访客封禁`, tone: 'success' });
+      if (detailId && details.some((row) => row.visitorId === detailId)) {
         void openDetail(detailId);
       }
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '解除封禁失败'), tone: 'error' });
     } finally {
@@ -369,33 +344,29 @@ export default function VisitorsScreen() {
   }
 
   /** 批量删除访客统计记录，提交前确认不包含生效中的 IP 封禁记录。 */
-  async function executeDelete(ids: string[]) {
-    if (!generation || busy || ids.length === 0) return;
+  async function executeDelete(details: VisitorItem[]) {
+    if (!generation || busy || details.length === 0) return;
     setBusy(true);
     try {
-      // 1. 拉取最新详情与版本号，校验是否满足删除条件。
-      const { items, details } = await prepareTargets(generation, ids);
+      // 1. 校验是否满足删除条件。
       if (!details.every(canDeleteVisitor)) {
-        setConfirmDeleteIds(null);
+        setDeleteTargets(null);
         setNotice({ text: '生效中的 IP 封禁记录需先解封，才能删除统计记录', tone: 'error' });
         return;
       }
-      await batchDeleteVisitors(generation, items);
+      await batchDeleteVisitors(generation, details.map((row) => row.visitorId));
 
       // 2. 关闭弹窗与关联详情，重置分页列表。
-      setConfirmDeleteIds(null);
+      setDeleteTargets(null);
       setSelectedIds([]);
       setSelecting(false);
-      if (detailId && ids.includes(detailId)) {
+      if (detailId && details.some((row) => row.visitorId === detailId)) {
         setDetailId(null);
       }
-      setNotice({ text: `已删除 ${ids.length} 条访客统计记录`, tone: 'success' });
+      setNotice({ text: `已删除 ${details.length} 条访客统计记录`, tone: 'success' });
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除访客统计记录失败'), tone: 'error' });
     } finally {
@@ -414,10 +385,10 @@ export default function VisitorsScreen() {
             label: '封禁 IP',
             variant: 'warning' as const,
             onPress: () =>
-              openBlockModal(
-                [...selectedIds],
+              withSelection((visitors) => openBlockModal(
+                visitors,
                 `将封禁已选中的 ${selectedIds.length} 条访客对应的 IP，共用该 IP 的访客均无法访问公开内容或发表互动。`,
-              ),
+              )),
           },
         ]
       : []),
@@ -429,7 +400,7 @@ export default function VisitorsScreen() {
             variant: 'success' as const,
             onPress: () => {
               setUnblockHint(`解除已选中的 ${selectedIds.length} 条访客封禁？同 IP 的其他封禁记录仍然有效。`);
-              setConfirmUnblockIds([...selectedIds]);
+              withSelection(setUnblockTargets);
             },
           },
         ]
@@ -440,7 +411,7 @@ export default function VisitorsScreen() {
             key: 'delete',
             label: '删除统计',
             variant: 'danger' as const,
-            onPress: () => setConfirmDeleteIds([...selectedIds]),
+            onPress: () => withSelection(setDeleteTargets),
           },
         ]
       : []),
@@ -686,7 +657,7 @@ export default function VisitorsScreen() {
                       variant="warning"
                       onPress={() =>
                         openBlockModal(
-                          [detailData.visitor.visitorId],
+                          [detailData.visitor],
                           `${visitorBlockTarget(detailData.visitor)} 下的访客将无法读取公开内容、发表评论或留言。`,
                         )
                       }
@@ -700,7 +671,7 @@ export default function VisitorsScreen() {
                       onPress={() => {
                         const targetIp = detailData.visitor.blockedIpAddress;
                         setUnblockHint(`解除本条记录对 ${targetIp} 的封禁？同 IP 的其他封禁记录仍然有效。`);
-                        setConfirmUnblockIds([detailData.visitor.visitorId]);
+                        setUnblockTargets([detailData.visitor]);
                       }}
                       disabled={busy}
                     />
@@ -722,7 +693,7 @@ export default function VisitorsScreen() {
                   <ActionButton
                     label="删除访客统计记录"
                     variant="danger"
-                    onPress={() => setConfirmDeleteIds([detailData.visitor.visitorId])}
+                    onPress={() => setDeleteTargets([detailData.visitor])}
                     disabled={busy || !canDeleteVisitor(detailData.visitor)}
                   />
                 </View>
@@ -733,12 +704,12 @@ export default function VisitorsScreen() {
       ) : null}
 
       {/* 封禁 IP 独立确认抽屉 */}
-      {blockModalIds ? (
+      {blockTargets ? (
         <BottomSheet
           title="封禁访客 IP（阻止访问）"
           compact
           dismissDisabled={busy}
-          close={() => setBlockModalIds(null)}>
+          close={() => setBlockTargets(null)}>
           <View style={styles.confirmBox}>
             <ThemedText type="small" themeColor="textSecondary">
               {blockTargetHint}
@@ -802,7 +773,7 @@ export default function VisitorsScreen() {
               </ThemedText>
             ) : null}
             <ActionButton
-              label={busy ? '提交中…' : `确认封禁（${blockModalIds.length} 条）`}
+              label={busy ? '提交中…' : `确认封禁（${blockTargets.length} 条）`}
               variant="warning"
               onPress={() => void executeBlock()}
               disabled={busy}
@@ -812,20 +783,20 @@ export default function VisitorsScreen() {
       ) : null}
 
       {/* 解封独立确认抽屉 */}
-      {confirmUnblockIds ? (
+      {unblockTargets ? (
         <BottomSheet
           title="确认解除封禁"
           compact
           dismissDisabled={busy}
-          close={() => setConfirmUnblockIds(null)}>
+          close={() => setUnblockTargets(null)}>
           <View style={styles.confirmBox}>
             <ThemedText type="small" themeColor="textSecondary">
               {unblockHint}
             </ThemedText>
             <ActionButton
               variant="success"
-              label={busy ? '处理中…' : `确认解封（${confirmUnblockIds.length} 条）`}
-              onPress={() => void executeUnblock(confirmUnblockIds)}
+              label={busy ? '处理中…' : `确认解封（${unblockTargets.length} 条）`}
+              onPress={() => void executeUnblock(unblockTargets)}
               disabled={busy}
             />
           </View>
@@ -833,20 +804,20 @@ export default function VisitorsScreen() {
       ) : null}
 
       {/* 删除统计记录独立确认抽屉 */}
-      {confirmDeleteIds ? (
+      {deleteTargets ? (
         <BottomSheet
           title="确认删除访客统计记录"
           compact
           dismissDisabled={busy}
-          close={() => setConfirmDeleteIds(null)}>
+          close={() => setDeleteTargets(null)}>
           <View style={styles.confirmBox}>
             <ThemedText type="small" themeColor="textSecondary">
-              确认删除已选中的 {confirmDeleteIds.length} 条访客统计记录？关联浏览明细会保留且访客 ID 置空，UV 可能减少，PV 不变。
+              确认删除已选中的 {deleteTargets.length} 条访客统计记录？关联浏览明细会保留且访客 ID 置空，UV 可能减少，PV 不变。
             </ThemedText>
             <ActionButton
-              label={busy ? '删除中…' : `确认删除统计（${confirmDeleteIds.length} 条）`}
+              label={busy ? '删除中…' : `确认删除统计（${deleteTargets.length} 条）`}
               variant="danger"
-              onPress={() => void executeDelete(confirmDeleteIds)}
+              onPress={() => void executeDelete(deleteTargets)}
               disabled={busy}
             />
           </View>

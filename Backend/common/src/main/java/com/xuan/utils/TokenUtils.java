@@ -30,7 +30,7 @@ public final class TokenUtils {
     }
 
     /**
-     * 按 UTF-8 计算 SHA-256 摘要，用来生成业务版本和敏感标识的 Redis 键。
+     * 按 UTF-8 计算 SHA-256 摘要，用来生成敏感标识的 Redis 键。
      *
      * @param value 待摘要文本，不可为 null
      * @return 64 位小写十六进制 SHA-256

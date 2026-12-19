@@ -16,7 +16,6 @@ const { formError: passwordError, reportFormError: reportPasswordError } = useFo
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
-const revision = ref('')
 const bindings = ref([])
 const providers = ref([])
 const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async (signal) => {
@@ -44,8 +43,7 @@ function load() {
       ]),
     ([me, bindingResult, providerResult]) => {
       session.user = me.data
-      // 保留资料版本供编辑时校验并回填账号信息。
-      revision.value = me.revision
+      // 回填账号信息。
       Object.assign(form, {
         nickname: me.data.nickname,
         email: me.data.email || '',
@@ -75,10 +73,9 @@ async function saveProfile() {
   }
   saving.value = true
   try {
-    const result = await authApi.updateProfile(changes, revision.value)
+    const result = await authApi.updateProfile(changes)
     session.user = result.data
-    // 用保存响应中的版本继续编辑。
-    revision.value = result.revision
+    // 同步保存结果。
     form.email = result.data.email || ''
     form.emailCode = ''
     ElMessage.success('个人资料已保存')

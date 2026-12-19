@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AdminNavigationBar, HeaderBackButton } from '@/components/admin-navigation-bar';
-import { batchDeleteDiscussion, readReviewDetail, replyToMessage, reviewNodeId, submitReview } from '@/api/review';
+import { batchDeleteDiscussion, readReviewDetail, replyToMessage, reviewNodeId, batchSubmitReview } from '@/api/review';
 import { AdminBadge, type BadgeTone } from '@/components/admin-badge';
 import { selectionCardStyle } from '@/components/selection-bar';
 import { ReviewAuthorBadges } from '@/features/review/review-author-badges';
@@ -97,7 +97,7 @@ function Conversation({
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /** 重新拉取当前对话树详情与最新版本号。 */
+  /** 重新拉取当前对话树详情。 */
   async function reload() {
     setError(undefined);
     try {
@@ -131,14 +131,14 @@ function Conversation({
     return () => clearTimeout(timer);
   }, []);
 
-  /** 带版本号提交单条通过或驳回结果，完成后通知队列变更并回读最新详情。 */
+  /** 提交单条通过或驳回结果，完成后通知队列变更并回读最新详情。 */
   async function review(status: 1 | 2) {
     if (!detail || !canReview) return;
     setConfirmReject(false);
     await run(async () => {
       setNotice(undefined);
       try {
-        await submitReview(generation, queue, id, detail.revision, status);
+        await batchSubmitReview(generation, queue, [id], status);
         setNotice({ text: status === 1 ? '审核已通过' : '审核已驳回', tone: status === 1 ? 'success' : 'warning' });
       } catch (failure) {
         if (isSessionEnded(failure)) {
@@ -542,7 +542,6 @@ function Conversation({
 function reviewError(failure: unknown, fallback: string) {
   if (failure instanceof SessionError) {
     if (failure.status === 404) return '这条记录已删除或超出查询范围';
-    if (failure.status === 412) return '记录已被更新，请核对刷新后的详情并重新确认';
     if (failure.code === 'STATE_CONFLICT') return '当前对话状态已变化，请查看上级记录和最新状态';
     if (failure.code === 'FORBIDDEN') return '当前账号没有此操作权限，请返回队列';
   }

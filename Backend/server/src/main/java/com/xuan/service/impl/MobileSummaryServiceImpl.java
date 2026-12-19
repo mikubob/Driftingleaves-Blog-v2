@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.constant.AuthConstant;
 import com.xuan.mapper.MobileReviewMapper;
 import com.xuan.mapper.MobileStatisticsMapper;
-import com.xuan.policy.MobileReviewScope;
+import com.xuan.security.MobileReviewScope;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IMobileSummaryService;
 import com.xuan.service.IUserService;

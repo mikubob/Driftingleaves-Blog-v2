@@ -29,7 +29,6 @@ import {
   editMusicField,
   musicDraft,
   type MusicOverride,
-  prepareMusicBatchItems,
   readMusicDetail,
   readMusicList,
   readMusicSortOrder,
@@ -58,7 +57,7 @@ import { useCoverPreview } from '@/hooks/use-cover-preview';
 import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseMusic, hasAllScope, hasPermission, useSession } from '@/session/session';
 
 /** 根据歌词文件名后缀推断歌词格式，默认回退为 lrc。 */
@@ -111,16 +110,14 @@ export default function MusicScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ music: MusicItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ music: MusicItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [original, setOriginal] = useState<MusicItem | null>(null);
   const editId = original?.musicId;
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => musicDraft());
   const [audioInput, setAudioInput] = useState('');
   const [metadata, setMetadata] = useState<AudioMetadata | null>(null);
-  const [metadataRevision, setMetadataRevision] = useState<string>();
   const [metadataBusy, setMetadataBusy] = useState(false);
   const [metadataError, setMetadataError] = useState('');
   const [filenameTitle, setFilenameTitle] = useState('');
@@ -133,7 +130,6 @@ export default function MusicScreen() {
   const [uploadingField, setUploadingField] = useState<'audio' | 'lyric' | 'cover' | null>(null);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const restoreCoverSession = useCallback(() => { void restore(); }, [restore]);
   const cover = useCoverPreview({
@@ -323,7 +319,7 @@ export default function MusicScreen() {
     }
   }
 
-  /** 打开曲目详情抽屉并拉取最新详情与并发版本号。 */
+  /** 打开曲目详情抽屉并拉取最新详情。 */
   const openDetail = useCallback(
     async (id: string) => {
       if (!generation) return;
@@ -365,7 +361,6 @@ export default function MusicScreen() {
     setAudioInput(url);
     setFilenameTitle(filename.replace(/\.[^.]+$/, ''));
     setMetadata(null);
-    setMetadataRevision(undefined);
     setMetadataError('');
     setMetadataBusy(false);
     if (!opening) {
@@ -378,18 +373,17 @@ export default function MusicScreen() {
   }
 
   /** 只接收当前音频的结果，等待期间手填的值也要保留。 */
-  async function loadMetadata(id: string, revision?: string) {
-    if (!generation || !canQueryFiles || (revision && !canUpload)) return;
+  async function loadMetadata(id: string, reparse = false) {
+    if (!generation || !canQueryFiles || (reparse && !canUpload)) return;
     const request = ++metadataRequest.current;
     setMetadataBusy(true);
     setMetadataError('');
     try {
-      const result = revision
-        ? await reparseAudioMetadata(generation, id, revision)
+      const result = reparse
+        ? await reparseAudioMetadata(generation, id)
         : await readAudioMetadata(generation, id);
       if (request !== metadataRequest.current) return;
       setMetadata(result.data);
-      setMetadataRevision(result.revision);
       setDraft((current) => applyAudioDefaults(current, result.data));
     } catch (error) {
       if (request !== metadataRequest.current) return;
@@ -397,10 +391,7 @@ export default function MusicScreen() {
         void restore();
         return;
       }
-      setMetadataRevision(undefined);
-      setMetadataError(error instanceof SessionError && error.status === 412
-        ? '标签已更新，请重新读取'
-        : sessionErrorText(error, '读取音频标签失败'));
+      setMetadataError(sessionErrorText(error, '读取音频标签失败'));
     } finally {
       if (request === metadataRequest.current) setMetadataBusy(false);
     }
@@ -426,28 +417,24 @@ export default function MusicScreen() {
   function openCreate() {
     setEditorMode('create');
     setOriginal(null);
-    setEditRevision(null);
     setDraft(musicDraft());
     changeAudio('');
     setSortInput('0');
     setStatusInput(1);
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 根据曲目详情与版本号打开编辑表单。 */
-  function openEdit(music: MusicItem, revision: string) {
+  /** 根据曲目详情打开编辑表单。 */
+  function openEdit(music: MusicItem) {
     stopAudition();
     setDetailId(null);
     setEditorMode('edit');
     setOriginal(music);
-    setEditRevision(revision);
     setDraft(musicDraft(music));
     changeAudio(music.audioUrl, true);
     setSortInput(String(music.sortOrder));
     setStatusInput(music.status);
     setFormError('');
-    setFormConflict(false);
   }
 
   /** 上传公开封面并回填地址。 */
@@ -503,25 +490,6 @@ export default function MusicScreen() {
     }
   }
 
-  /** 发生 412 版本冲突后重新读取最新曲目版本号，保留当前表单输入。 */
-  async function reloadEditRevision() {
-    if (!generation || !editId) return;
-    setSaving(true);
-    try {
-      const latest = await readMusicDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setOriginal(latest.music);
-      setFormConflict(false);
-      setFormError('');
-      setNotice({ text: `已读取最新曲目（${latest.music.title}），请核对后重新保存`, tone: 'warning' });
-    } catch (failure) {
-      if (isSessionEnded(failure)) void restore();
-      else setFormError(sessionErrorText(failure, '重读曲目失败'));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   /** 校验并提交曲目的新建或编辑表单。 */
   async function submitForm() {
     if (!generation || !editorMode) return;
@@ -553,22 +521,20 @@ export default function MusicScreen() {
       return;
     }
 
-    // 2. 按模式调用创建或带版本号的更新接口，成功后刷新列表。
+    // 2. 按模式调用创建或更新接口，成功后刷新列表。
     setSaving(true);
     setFormError('');
-    setFormConflict(false);
     try {
       if (editorMode === 'create') {
         await createMusic(generation, { ...payload, status: statusInput });
         stopAudition();
         setEditorMode(null);
         setNotice({ text: '已添加曲目并建立文件引用', tone: 'success' });
-      } else if (editId && editRevision) {
-        const updated = await updateMusic(generation, editId, editRevision, payload);
-        setEditRevision(updated.revision);
+      } else if (editId) {
+        const updated = await updateMusic(generation, editId, payload);
         setOriginal(updated.music);
         if (statusInput !== original.status) {
-          await batchUpdateMusicStatus(generation, [{ id: editId, revision: updated.revision }], statusInput);
+          await batchUpdateMusicStatus(generation, [editId], statusInput);
         }
         stopAudition();
         setEditorMode(null);
@@ -576,14 +542,11 @@ export default function MusicScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      // 3. 区分会话失效、412 并发冲突与普通保存错误。
+      // 3. 区分会话失效与普通保存错误。
       if (isSessionEnded(failure)) {
         stopAudition();
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该曲目已被其他人修改，请重读最新版本后再提交');
       } else {
         setFormError(sessionErrorText(failure, '保存曲目失败'));
       }
@@ -592,15 +555,13 @@ export default function MusicScreen() {
     }
   }
 
-  /** 批量更新指定曲目的展示状态，提交前先补齐每首曲目的最新版本号。 */
+  /** 批量更新指定曲目的展示状态。 */
   async function executeBatchStatus(ids: string[], targetStatus: MusicStatus) {
     if (!generation || ids.length === 0) return;
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取待操作曲目的最新版本号并提交批量状态更新。
-      const items = await prepareMusicBatchItems(generation, ids, () => op !== requestNumber.current);
-      await batchUpdateMusicStatus(generation, items, targetStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateMusicStatus(generation, ids, targetStatus);
       // 2. 清理多选态，按需刷新当前详情并重载列表。
       setNotice({ text: targetStatus === 1 ? `已展示 ${ids.length} 首曲目` : `已隐藏 ${ids.length} 首曲目`, tone: 'success' });
       setSelectedIds([]);
@@ -614,7 +575,6 @@ export default function MusicScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '更新曲目状态失败'), tone: 'error' });
     } finally {
@@ -627,12 +587,10 @@ export default function MusicScreen() {
     if (!generation || !confirmDeleteIds || confirmDeleteIds.length === 0) return;
     const ids = confirmDeleteIds;
     setConfirmDeleteIds(null);
-    const op = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 获取待删除曲目的最新版本号并执行批量删除。
-      const items = await prepareMusicBatchItems(generation, ids, () => op !== requestNumber.current);
-      await batchDeleteMusic(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteMusic(generation, ids);
       // 2. 提示结果、清理多选与已删除详情，再刷新列表。
       setNotice({ text: `已删除 ${ids.length} 首曲目`, tone: 'warning' });
       setSelectedIds([]);
@@ -647,7 +605,6 @@ export default function MusicScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除曲目失败'), tone: 'error' });
     } finally {
@@ -898,7 +855,7 @@ export default function MusicScreen() {
                 {canUpdate && (
                   <ActionButton
                     label="编辑"
-                    onPress={() => openEdit(detailData.music, detailData.revision)}
+                    onPress={() => openEdit(detailData.music)}
                     style={styles.sheetBtn}
                   />
                 )}
@@ -1027,12 +984,12 @@ export default function MusicScreen() {
                     {metadataBusy ? '正在读取音频标签…' : metadataError || metadataStatus}
                   </ThemedText>
                   <View style={styles.inlineLinks}>
-                    {(!metadataRevision || canUpload) && !metadataBusy && (
+                    {(!metadata || canUpload) && !metadataBusy && (
                       <PressableScale
                         accessibilityRole="button"
                         disabled={saving || !!uploadingField}
-                        onPress={() => void loadMetadata(audioFileId, metadataRevision)}>
-                        <ThemedText type="caption">{metadataRevision ? '重新解析' : '重新读取'}</ThemedText>
+                        onPress={() => void loadMetadata(audioFileId, Boolean(metadata))}>
+                        <ThemedText type="caption">{metadata ? '重新解析' : '重新读取'}</ThemedText>
                       </PressableScale>
                     )}
                     {resetButton('ALL', '全部')}
@@ -1155,16 +1112,6 @@ export default function MusicScreen() {
               </ThemedText>
             )}
             <View style={styles.sheetActions}>
-              {formConflict && (
-                <ActionButton
-                  label="重读最新版本"
-                  variant="secondary"
-                  loading={saving}
-                  disabled={saving}
-                  onPress={() => void reloadEditRevision()}
-                  style={styles.sheetBtn}
-                />
-              )}
               <ActionButton
                 label="保存曲目"
                 loading={saving}

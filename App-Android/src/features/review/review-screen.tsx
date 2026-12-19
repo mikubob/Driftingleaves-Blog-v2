@@ -8,7 +8,6 @@ import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture
 import {
   batchDeleteDiscussion,
   batchSubmitReview,
-  prepareReviewBatchItems,
   readAdminComments,
   readAdminMessages,
   readReviewPage,
@@ -352,22 +351,15 @@ function QueueScreen({
     }
   }
 
-  /** 左滑快捷审核单条记录：拉取最新版本并提交通过或驳回。 */
+  /** 左滑快捷审核单条记录：提交通过或驳回。 */
   async function executeQuickReview(id: string, targetStatus: 1 | 2) {
     if (batchBusy) return;
     setConfirmQuickRejectId(null);
     openSwipeRef.current?.close();
     openSwipeRef.current = null;
-    const attempt = requests.current.attempt;
     setBatchBusy(true);
     try {
-      const items = await prepareReviewBatchItems(
-        generation,
-        current.queue,
-        [id],
-        () => attempt !== requests.current.attempt,
-      );
-      await batchSubmitReview(generation, current.queue, items, targetStatus);
+      await batchSubmitReview(generation, current.queue, [id], targetStatus);
       hapticNotification(targetStatus === 1 ? 'success' : 'warning');
       setNotice({
         text: targetStatus === 1 ? '已通过该记录' : '已驳回该记录',
@@ -376,7 +368,6 @@ function QueueScreen({
       reviewChanged(current.queue);
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) {
         await restore();
       } else {
@@ -388,21 +379,14 @@ function QueueScreen({
     }
   }
 
-  /** 批量通过或驳回选中记录，提交前先拉取最新版本并刷新待审计数。 */
+  /** 批量通过或驳回选中记录。 */
   async function executeBatchReview(targetStatus: 1 | 2) {
     if (selectedIds.length === 0) return;
     setConfirmBatch(null);
-    const attempt = requests.current.attempt;
     setBatchBusy(true);
     try {
-      // 1. 拉取选中记录最新版本并提交批量审核结果。
-      const items = await prepareReviewBatchItems(
-        generation,
-        current.queue,
-        selectedIds,
-        () => attempt !== requests.current.attempt,
-      );
-      await batchSubmitReview(generation, current.queue, items, targetStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchSubmitReview(generation, current.queue, selectedIds, targetStatus);
       // 2. 清理多选状态，通知待审摘要变更并刷新列表首页。
       hapticNotification(targetStatus === 1 ? 'success' : 'warning');
       setNotice({
@@ -414,7 +398,6 @@ function QueueScreen({
       reviewChanged(current.queue);
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) {
         await restore();
       } else {

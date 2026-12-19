@@ -5,7 +5,6 @@ import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
 import com.xuan.dto.LoginDTO;
@@ -15,17 +14,14 @@ import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.dto.RegisterDTO;
 import com.xuan.dto.UserRolesDTO;
 import com.xuan.entity.SysUser;
+import com.xuan.integration.SessionManager.MobileDevice;
 import com.xuan.model.LoginSession;
 import com.xuan.result.PageResult;
-import com.xuan.session.SessionManager.MobileDevice;
-import com.xuan.vo.AdminUserProfileVO;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.OAuthBindingVO;
 import com.xuan.vo.UserAdminVO;
-import com.xuan.vo.UserProfileVO;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.List;
@@ -36,27 +32,24 @@ import java.util.List;
 public interface IUserService extends IService<SysUser> {
 
     /**
-     * 分页查询用户，先检查后台入口和查询权限；列表和总数使用相同条件，返回全部已分配角色，不带每条记录的版本。
+     * 分页查询用户，先检查后台入口和查询权限；列表和总数使用相同条件，返回全部已分配角色。
      *
      * @param query 已完成入口校验的分页、字面关键词和状态过滤
      * @param roleId 已校验的可空角色 ID，包含禁用角色的关联
-     * @return 同过滤条件的分页统计和脱敏资料
      */
     PageResult<UserAdminVO> adminList(AdminUserQueryDTO query, Long roleId);
 
     /**
-     * 根据 ID 查询用户详情及版本，先检查后台入口和查询权限，再在同一个只读事务中读取资料和角色；用户不存在返回 404。
+     * 根据 ID 查询用户详情，先检查后台入口和查询权限，再在同一个只读事务中读取资料和角色；用户不存在返回 404。
      *
      * @param userId 全局目标用户 ID，不作为操作者身份
-     * @return 脱敏详情及带引号版本；不存在返回 404
      */
-    AdminUserProfileVO adminDetail(long userId);
+    UserAdminVO adminDetail(long userId);
 
     /**
      * 查询目标账号尚有效的手机会话。
      *
      * @param userId 目标用户 ID
-     * @return 当前仍有效的手机设备会话
      */
     List<MobileDevice> adminMobileDevices(long userId);
 
@@ -72,19 +65,16 @@ public interface IUserService extends IService<SysUser> {
      * 创建带密码的用户，不分配默认角色，用户名或邮箱重复时全部回滚。
      *
      * @param request 已校验的创建字段；不接受授权和审计字段
-     * @return 回查数据库审计时间后的脱敏资料，不创建会话
      */
     UserAdminVO adminCreate(AdminUserCreateDTO request);
 
     /**
-     * 根据 ID 更新用户资料，先拿保护锁和用户锁，再重新检查身份、权限和版本；状态单独批量修改。
+     * 根据 ID 更新用户资料，先拿保护锁和用户锁，再重新检查身份、权限；状态单独批量修改。
      *
      * @param userId 目标用户 ID
      * @param request 已校验的完整资料，不含密码、用户名和角色
-     * @param revision 详情整体版本，缺失、格式错误和过期分别返回 428、400、412
-     * @return 更新后的资料及版本；写入失败时整笔回滚
      */
-    AdminUserProfileVO adminUpdate(long userId, AdminUserUpdateDTO request, String revision);
+    UserAdminVO adminUpdate(long userId, AdminUserUpdateDTO request);
 
     /**
      * 根据 ID 向目标用户要绑定的新邮箱发送验证码。
@@ -100,26 +90,23 @@ public interface IUserService extends IService<SysUser> {
      *
      * @param userId 目标用户 ID
      * @param request 已校验且不重复的角色 ID，空集合表示清空
-     * @param revision 用户整体版本，角色变更与本人资料共用此版本
-     * @return 新资料及版本；保护检查或 Redis 撤销失败使替换整笔回滚
      */
-    AdminUserProfileVO adminAssignRoles(long userId, UserRolesDTO request, String revision);
+    UserAdminVO adminAssignRoles(long userId, UserRolesDTO request);
 
     /**
-     * 批量启用或禁用用户，先检查每个用户的版本，只修改启用状态；保留最后一个有效管理员，实际禁用时撤销会话，任一失败则整批回滚。
+     * 批量启用或禁用用户，先检查全部目标，只修改启用状态；保留最后一个有效管理员，实际禁用时撤销会话，任一失败则整批回滚。
      *
-     * @param items 待操作的用户 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      * @param status 目标启用状态
-     * @return 按请求顺序排列的用户 ID 和新版本
      */
-    BatchVersionsVO adminSetStatusBatch(List<BatchItemDTO> items, int status);
+    void adminSetStatusBatch(List<String> items, int status);
 
     /**
-     * 批量删除用户，先检查全部版本和内容引用，再删除用户及关联、撤销全部会话；保留最后一个有效管理员和历史记录。
+     * 批量删除用户，先检查全部目标和内容引用，再删除用户及关联、撤销全部会话；保留最后一个有效管理员和历史记录。
      *
-     * @param items 待操作的用户 ID 及各自的详情版本
+     * @param items 选中的记录 ID
      */
-    void adminDeleteBatch(List<BatchItemDTO> items);
+    void adminDeleteBatch(List<String> items);
 
     /**
      * 注册用户并分配 member 角色，用户和角色关联一起提交，注册成功后不自动登录。
@@ -130,7 +117,7 @@ public interface IUserService extends IService<SysUser> {
     MeVO register(RegisterDTO request);
 
     /**
-     * 使用用户名和密码登录，先锁住用户再检查密码，按登录端指定的有效秒数生成独立 Token，并记录登录时间。
+     * 使用用户名和密码登录，锁前验证密码，锁后复核账号和凭据，按登录端指定的有效秒数生成独立 Token，并记录登录时间。
      *
      * @param request 已完成入口校验的本站登录凭据
      * @param timeoutSeconds 登录端决定的本站会话有效秒数
@@ -164,20 +151,19 @@ public interface IUserService extends IService<SysUser> {
     LoginSession loginEmail(EmailLoginDTO request, int timeoutSeconds, boolean mobile);
 
     /**
-     * 查询当前用户资料，在用户锁内读取资料和全部角色，并一起计算版本。
+     * 查询当前用户资料，在同一只读快照中读取资料和全部角色。
      *
-     * @return 脱敏资料及带引号的 X-Revision 值
+     * @return 脱敏资料
      */
-    UserProfileVO me();
+    MeVO me();
 
     /**
-     * 修改当前用户资料，加锁并检查版本，只更新允许修改的字段，没传的字段保持不变。
+     * 修改当前用户资料，加锁，只更新允许修改的字段，没传的字段保持不变。
      *
      * @param request 已完成入口校验并保留字段出现性的 PATCH 请求
-     * @param revision 客户端原样提交的 If-Revision，缺失时返回 428
-     * @return 更新后的脱敏资料及新整体版本
+     * @return 更新后的脱敏资料
      */
-    UserProfileVO patch(ProfilePatchDTO request, String revision);
+    MeVO patch(ProfilePatchDTO request);
 
     /**
      * 向当前用户要绑定的新邮箱发送验证码。

@@ -301,7 +301,7 @@
 
 ### 1.22 [后台统一操作公共约定](API_ADMIN.md#admin-batch)
 
-单条和批量操作共用同一接口，每次提交 1 至 100 项。逐项版本校验、事务和文件处理结果见[统一操作](API_ADMIN.md#admin-batch)，实现与验收见[开发约定](API_CONTRACT.md#batch-contract)。
+单条和批量操作共用同一接口，每次提交 1 至 100 项。目标 ID、事务和文件处理结果见[统一操作](API_ADMIN.md#admin-batch)，实现与验收见[开发约定](API_CONTRACT.md#batch-contract)。
 
 ### 1.23 安全上报
 

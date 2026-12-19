@@ -2,9 +2,9 @@ package com.xuan.controller.blog;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RateLimitDefaults;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
+import com.xuan.constant.RateLimitConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import com.xuan.service.IArticleLikeService;
@@ -54,7 +54,7 @@ public class ArticleLikeController {
      */
     @PutMapping
     @SaCheckPermission("blog:article:like")
-    @RateLimit(value = RateLimitDefaults.ARTICLE_LIKE, limit = RateLimitDefaults.ARTICLE_LIKE_LIMIT,
+    @RateLimit(value = RateLimitConstant.ARTICLE_LIKE, limit = RateLimitConstant.ARTICLE_LIKE_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<LikeStateVO> like(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("文章点赞: articleId={}", articleId);
@@ -72,7 +72,7 @@ public class ArticleLikeController {
      */
     @DeleteMapping
     @SaCheckPermission("blog:article:like")
-    @RateLimit(value = RateLimitDefaults.ARTICLE_LIKE, limit = RateLimitDefaults.ARTICLE_LIKE_LIMIT,
+    @RateLimit(value = RateLimitConstant.ARTICLE_LIKE, limit = RateLimitConstant.ARTICLE_LIKE_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<LikeStateVO> unlike(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("取消文章点赞: articleId={}", articleId);
@@ -88,7 +88,7 @@ public class ArticleLikeController {
      */
     private void rejectBody(String body) {
         if (body != null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.BODY_NOT_ALLOWED);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.BODY_NOT_ALLOWED);
         }
     }
 }

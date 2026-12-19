@@ -1,21 +1,17 @@
 package com.xuan.service.impl;
 
-import com.xuan.client.AliOssClient;
 import com.xuan.config.WebJsonConfig;
 import com.xuan.constant.AuthConstant;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.AliOssClient;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.model.ResourceVersion;
-import com.xuan.policy.AudioMetadataExtractor;
-import com.xuan.policy.FileContentPolicy;
-import com.xuan.policy.FileUrlPolicy;
-import com.xuan.policy.MusicAttachmentPolicy;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
 import com.xuan.properties.ImageProperties;
@@ -23,9 +19,12 @@ import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IFileService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.FileReferences;
-import com.xuan.store.FileStore;
+import com.xuan.support.AudioMetadataExtractor;
+import com.xuan.support.FileContentValidator;
+import com.xuan.support.FileReferences;
+import com.xuan.support.FileStore;
+import com.xuan.support.FileUrlResolver;
+import com.xuan.support.MusicAttachmentResolver;
 import org.jaudiotagger.audio.AudioFile;
 import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.FieldKey;
@@ -46,7 +45,7 @@ import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -110,10 +109,10 @@ class AudioMetadataTest {
         beans.registerSingleton("files", failing);
         ImageProperties images = new ImageProperties();
         images.setEnabled(false);
-        FileContentPolicy policy = new FileContentPolicy(JsonMapper.builder().build());
+        FileContentValidator policy = new FileContentValidator(JsonMapper.builder().build());
         FileServiceImpl service = new FileServiceImpl(beans.getBeanProvider(IFileService.class), null, null,
                 null, mock(AdminGuard.class), mock(SessionManager.class),
-                policy, store, images, null, null, new AudioMetadataExtractor(policy, images), null, null, null);
+                policy, store, images, null, null, new AudioMetadataExtractor(policy, images), null, null);
         MockMultipartFile upload = new MockMultipartFile("file", "song.mp3", "audio/mpeg", Files.readAllBytes(path));
         assertThrows(IllegalStateException.class, () -> service.upload(upload, false, "SONG"));
         try (var paths = Files.walk(directory)) {
@@ -144,15 +143,15 @@ class AudioMetadataTest {
         FileReferences references = new FileReferences(files, store);
         JsonMapper json = JsonMapper.builder().build();
         ImageProperties images = new ImageProperties();
-        FileContentPolicy policy = new FileContentPolicy(json);
+        FileContentValidator policy = new FileContentValidator(json);
         ObjectProvider<IFileService> proxy = beans.getBeanProvider(IFileService.class);
         AdminGuard guard = new AdminGuard(users, accounts, sessions, permissions);
         FileServiceImpl service = new FileServiceImpl(proxy, files, null, tracks, guard, sessions,
                 policy, store, images, null, db.transaction().getTransactionManager(),
-                new AudioMetadataExtractor(policy, images), metadata, references, json);
+                new AudioMetadataExtractor(policy, images), metadata, references);
         beans.registerSingleton("files", service);
         MusicServiceImpl music = new MusicServiceImpl(null, tracks, guard, accounts, sessions, permissions, json,
-                new MusicAttachmentPolicy(mock(FileUrlPolicy.class)), store, files, references, metadata);
+                new MusicAttachmentResolver(mock(FileUrlResolver.class)), store, files, references, metadata);
 
         Path path = Files.copy(Path.of("src/test/resources/audio/silent.mp3"), directory.resolve("song.mp3"));
         AudioFile audio = AudioFileIO.read(path.toFile());
@@ -169,60 +168,51 @@ class AudioMetadataTest {
             // 1. 仅缓存引用不能公开文件，任一权限限制为本人时都要限制上传者。
             long id = service.upload(upload, false, "SONG").getFileId();
             var initial = service.audioMetadata(id);
-            long lyric = initial.getValue().lyricFileId();
-            assertEquals(428, assertThrows(BusinessException.class, () -> service.reparse(id, null)).getStatus());
-            assertEquals(400, assertThrows(BusinessException.class, () -> service.reparse(id, "*")).getStatus());
+            long lyric = initial.lyricFileId();
             assertEquals(400, assertThrows(BusinessException.class, () -> service.audioMetadata(lyric)).getStatus());
             assertTrue(files.hasReference(lyric));
-            assertFalse(tracks.hasPublicFileReference(lyric));
+            assertNull(tracks.publicFile(lyric));
             db.jdbc().update("UPDATE blog_file SET uploader_id = 2 WHERE file_id = ?", id);
             when(permissions.requireScope(1L, "blog:file:upload")).thenReturn(AuthConstant.SCOPE_SELF);
             assertEquals(404, assertThrows(BusinessException.class,
-                    () -> service.reparse(id, initial.getRevision())).getStatus());
+                    () -> service.reparse(id)).getStatus());
             when(permissions.requireScope(1L, "blog:file:query")).thenReturn(AuthConstant.SCOPE_SELF);
             assertEquals(404, assertThrows(BusinessException.class, () -> service.audioMetadata(id)).getStatus());
             db.jdbc().update("UPDATE blog_file SET uploader_id = 1 WHERE file_id = ?", id);
 
-            // 2. 空数组恢复缓存，主动清空按表序返回，过期版本不能替换曲目。
+            // 2. 空数组恢复缓存，主动清空按表序返回。
             String url = "/api/v1/blog/music/files/" + id + "/content";
             MusicCreateDTO request = MusicCreateDTO.builder().title("预览").audioUrl(url)
                     .overrideFields(List.of()).sortOrder(1).status(1).build();
-            ResourceVersion<BlogMusic> created = music.create(request);
-            long track = created.getValue().getMusicId();
-            assertEquals("秋日", created.getValue().getTitle());
-            assertEquals("四季", created.getValue().getAlbum());
-            assertEquals(id, created.getValue().getAudioFileId());
-            assertEquals(List.of(), created.getValue().getOverrideFields());
+            BlogMusic created = music.create(request);
+            long track = created.getMusicId();
+            assertEquals("秋日", created.getTitle());
+            assertEquals("四季", created.getAlbum());
+            assertEquals(id, created.getAudioFileId());
+            assertEquals(List.of(), created.getOverrideFields());
             db.jdbc().update("UPDATE blog_music SET override_fields = NULL WHERE music_id = ?", track);
-            assertEquals(List.of(), music.detail(track).getValue().getOverrideFields());
-            assertTrue(tracks.hasPublicFileReference(lyric));
+            assertEquals(List.of(), music.detail(track).getOverrideFields());
+            assertNotNull(tracks.publicFile(lyric));
             assertTrue(music.publicItems(new com.xuan.dto.DisplayQueryDTO()).records().stream()
                     .anyMatch(item -> item.getMusicId() == track && "四季".equals(item.getAlbum())));
             MusicWriteDTO manual = MusicWriteDTO.builder().title("手填").audioUrl(url).album("现场")
                     .overrideFields(List.of("LYRIC", "ALBUM", "ARTIST")).sortOrder(1).build();
-            var changed = music.update(track, manual, created.getRevision());
-            assertNull(changed.getValue().getArtist());
-            assertNull(changed.getValue().getLyricUrl());
-            assertEquals(List.of("ARTIST", "ALBUM", "LYRIC"), changed.getValue().getOverrideFields());
-            assertEquals(412, assertThrows(BusinessException.class,
-                    () -> music.update(track, manual, created.getRevision())).getStatus());
+            var changed = music.update(track, manual);
+            assertNull(changed.getArtist());
+            assertNull(changed.getLyricUrl());
+            assertEquals(List.of("ARTIST", "ALBUM", "LYRIC"), changed.getOverrideFields());
 
             // 3. 恢复默认后重新解析只更换缓存引用。
-            var restored = music.update(track, request, changed.getRevision());
-            assertEquals(created.getRevision(), restored.getRevision());
-            var refreshed = service.reparse(id, initial.getRevision());
-            assertNotEquals(initial.getRevision(), refreshed.getRevision());
-            assertEquals(412, assertThrows(BusinessException.class,
-                    () -> service.reparse(id, initial.getRevision())).getStatus());
-            assertEquals(restored.getRevision(), music.detail(track).getRevision());
-            assertTrue(tracks.hasPublicFileReference(lyric));
-            assertFalse(tracks.hasPublicFileReference(refreshed.getValue().lyricFileId()));
+            assertEquals(List.of(), music.update(track, request).getOverrideFields());
+            var refreshed = service.reparse(id);
+            assertNotNull(tracks.publicFile(lyric));
+            assertNull(tracks.publicFile(refreshed.lyricFileId()));
             assertEquals(409, assertThrows(BusinessException.class, () -> service.delete(id)).getStatus());
             references.clear("MUSIC", track);
             tracks.deleteById(track);
             service.delete(id);
             assertNull(metadata.selectById(id));
-            assertNull(files.selectById(refreshed.getValue().lyricFileId()));
+            assertNull(files.selectById(refreshed.lyricFileId()));
         });
     }
 }

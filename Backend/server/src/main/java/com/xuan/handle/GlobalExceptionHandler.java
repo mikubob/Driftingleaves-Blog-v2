@@ -3,15 +3,9 @@ package com.xuan.handle;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.exception.NotRoleException;
-import com.xuan.constant.AccessManagementMessages;
-import com.xuan.constant.ArticleMessages;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.CommunityMessages;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.FileMessages;
-import com.xuan.constant.HttpConstants;
-import com.xuan.constant.RequestMessages;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.HttpConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
 import jakarta.validation.ConstraintViolationException;
@@ -42,8 +36,8 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.JacksonException.Reference;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 import java.sql.SQLException;
@@ -69,7 +63,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Result<Void>> uploadTooLarge() {
-        return error(413, ErrorCode.PAYLOAD_TOO_LARGE, FileMessages.UPLOAD_TOO_LARGE);
+        return error(413, ErrorCodeConstant.PAYLOAD_TOO_LARGE, MessageConstant.UPLOAD_TOO_LARGE);
     }
 
     /**
@@ -79,7 +73,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<Result<Void>> multipart() {
-        return error(400, ErrorCode.VALIDATION_ERROR, FileMessages.UNREADABLE_UPLOAD);
+        return error(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.UNREADABLE_UPLOAD);
     }
 
     /**
@@ -96,7 +90,7 @@ public class GlobalExceptionHandler {
 
         // 2. 限流错误补上要等多少秒，其他错误按统一格式返回。
         if (exception.getRetryAfter() != null) {
-            response.header(HttpConstants.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
+            response.header(HttpConstant.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
         }
         return response.body(new Result<>(exception.getCode(), exception.getMessage(), null, exception.getErrors()));
     }
@@ -112,7 +106,7 @@ public class GlobalExceptionHandler {
         // 只提取字段名和校验说明，不把密码等被拒绝的输入放进错误列表。
         List<Result.FieldError> errors = exception.getBindingResult().getFieldErrors().stream()
                 .map(error -> new Result.FieldError(error.getField(),
-                        RequestMessages.fieldError(error.getField(), error.getDefaultMessage()))).toList();
+                        MessageConstant.fieldError(error.getField(), error.getDefaultMessage()))).toList();
         return validationErrors(errors);
     }
 
@@ -129,21 +123,21 @@ public class GlobalExceptionHandler {
         // 1. 识别参数类型错误和缺失字段
         if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
             return validationErrors(List.of(new Result.FieldError(mismatch.getName(),
-                    RequestMessages.INVALID_PARAMETER_FORMAT.formatted(RequestMessages.fieldName(mismatch.getName())))));
+                    MessageConstant.INVALID_PARAMETER_FORMAT.formatted(MessageConstant.fieldName(mismatch.getName())))));
         }
         if (exception instanceof MissingServletRequestParameterException missing) {
             return validationErrors(List.of(new Result.FieldError(missing.getParameterName(),
-                    RequestMessages.REQUIRED_PARAMETER.formatted(RequestMessages.fieldName(missing.getParameterName())))));
+                    MessageConstant.REQUIRED_PARAMETER.formatted(MessageConstant.fieldName(missing.getParameterName())))));
         }
         if (exception instanceof MissingRequestHeaderException missing) {
-            String field = RequestMessages.fieldName(missing.getHeaderName());
-            return error(400, ErrorCode.VALIDATION_ERROR, RequestMessages.REQUIRED_HEADER.formatted(field));
+            String field = MessageConstant.fieldName(missing.getHeaderName());
+            return error(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.REQUIRED_HEADER.formatted(field));
         }
         // 2. 提取约束校验失败的字段
         if (exception instanceof ConstraintViolationException violations) {
             List<Result.FieldError> errors = violations.getConstraintViolations().stream()
                     .map(violation -> new Result.FieldError(violation.getPropertyPath().toString(),
-                            RequestMessages.fieldError(violation.getPropertyPath().toString(), violation.getMessage())))
+                            MessageConstant.fieldError(violation.getPropertyPath().toString(), violation.getMessage())))
                     .toList();
             return validationErrors(errors);
         }
@@ -152,7 +146,7 @@ public class GlobalExceptionHandler {
             for (ParameterValidationResult parameter : validation.getParameterValidationResults()) {
                 String field = parameter.getMethodParameter().getParameterName();
                 for (MessageSourceResolvable detail : parameter.getResolvableErrors()) {
-                    errors.add(new Result.FieldError(field, RequestMessages.fieldError(field, detail.getDefaultMessage())));
+                    errors.add(new Result.FieldError(field, MessageConstant.fieldError(field, detail.getDefaultMessage())));
                 }
             }
             return validationErrors(errors);
@@ -164,7 +158,7 @@ public class GlobalExceptionHandler {
                     return business(business);
                 }
                 if (cause instanceof UnrecognizedPropertyException) {
-                    return error(400, ErrorCode.VALIDATION_ERROR, RequestMessages.UNKNOWN_FIELDS);
+                    return error(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.UNKNOWN_FIELDS);
                 }
                 if (cause instanceof JacksonException json && !json.getPath().isEmpty()) {
                     String field = "request";
@@ -174,11 +168,11 @@ public class GlobalExceptionHandler {
                         }
                     }
                     return validationErrors(List.of(new Result.FieldError(field,
-                            RequestMessages.INVALID_BODY_FIELD_FORMAT.formatted(RequestMessages.fieldName(field)))));
+                            MessageConstant.INVALID_BODY_FIELD_FORMAT.formatted(MessageConstant.fieldName(field)))));
                 }
             }
         }
-        return error(400, ErrorCode.VALIDATION_ERROR, RequestMessages.INVALID_BODY);
+        return error(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_BODY);
     }
 
     /**
@@ -188,7 +182,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(NotLoginException.class)
     public ResponseEntity<Result<Void>> unauthenticated() {
-        return error(401, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+        return error(401, ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
     }
 
     /**
@@ -198,7 +192,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
     public ResponseEntity<Result<Void>> forbidden() {
-        return error(403, ErrorCode.FORBIDDEN, AuthMessages.OPERATION_FORBIDDEN);
+        return error(403, ErrorCodeConstant.FORBIDDEN, MessageConstant.OPERATION_FORBIDDEN);
     }
 
     /**
@@ -223,11 +217,11 @@ public class GlobalExceptionHandler {
             Result.FieldError field = duplicateField(match.group(1));
             if (field != null) {
                 return ResponseEntity.status(HttpStatus.CONFLICT.value()).contentType(MediaType.APPLICATION_JSON)
-                        .body(new Result<>(ErrorCode.UNIQUE_CONFLICT, field.message(), null, List.of(field)));
+                        .body(new Result<>(ErrorCodeConstant.UNIQUE_CONFLICT, field.message(), null, List.of(field)));
             }
         }
         // 3. 无法定位字段时只提示唯一性冲突
-        return error(409, ErrorCode.UNIQUE_CONFLICT, RequestMessages.DUPLICATE_RECORD);
+        return error(409, ErrorCodeConstant.UNIQUE_CONFLICT, MessageConstant.DUPLICATE_RECORD);
     }
 
     /**
@@ -235,25 +229,25 @@ public class GlobalExceptionHandler {
      */
     private Result.FieldError duplicateField(String key) {
         return switch (key) {
-            case "uk_article_slug" -> new Result.FieldError("slug", ArticleMessages.SLUG_CONFLICT);
-            case "uk_category_name" -> new Result.FieldError("categoryName", ArticleMessages.CATEGORY_NAME_CONFLICT);
-            case "uk_category_slug" -> new Result.FieldError("slug", ArticleMessages.CATEGORY_SLUG_CONFLICT);
-            case "uk_tag_name" -> new Result.FieldError("tagName", ArticleMessages.TAG_NAME_CONFLICT);
-            case "uk_tag_slug" -> new Result.FieldError("slug", ArticleMessages.TAG_SLUG_CONFLICT);
-            case "uk_user_username" -> new Result.FieldError("username", AuthMessages.USERNAME_CONFLICT);
-            case "uk_user_email" -> new Result.FieldError("email", AuthMessages.EMAIL_CONFLICT);
-            case "uk_role_code" -> new Result.FieldError("roleCode", AccessManagementMessages.ROLE_CODE_CONFLICT);
-            case "uk_permission_code" -> new Result.FieldError("permissionCode", AccessManagementMessages.PERMISSION_CODE_CONFLICT);
-            case "uk_menu_code" -> new Result.FieldError("menuCode", AccessManagementMessages.MENU_CODE_CONFLICT);
-            case "uk_menu_route_name" -> new Result.FieldError("routeName", AccessManagementMessages.ROUTE_NAME_CONFLICT);
-            case "uk_menu_path" -> new Result.FieldError("path", AccessManagementMessages.ROUTE_PATH_CONFLICT);
-            case "uk_oauth_identity" -> new Result.FieldError("source", AuthMessages.OAUTH_IDENTITY_CONFLICT);
-            case "uk_oauth_user_source" -> new Result.FieldError("source", AuthMessages.OAUTH_PROVIDER_CONFLICT);
-            case "uk_rss_user" -> new Result.FieldError("userId", CommunityMessages.USER_SUBSCRIPTION_CONFLICT);
-            case "uk_rss_email" -> new Result.FieldError("email", CommunityMessages.SUBSCRIPTION_EMAIL_CONFLICT);
-            case "uk_file_storage" -> new Result.FieldError("file", FileMessages.FILE_STORAGE_CONFLICT);
-            case "uk_visitor_fingerprint" -> new Result.FieldError("fingerprint", TrafficMessages.VISITOR_CONFLICT);
-            case "uk_comment_article" -> new Result.FieldError("articleId", CommunityMessages.ARTICLE_COMMENT_CONFLICT);
+            case "uk_article_slug" -> new Result.FieldError("slug", MessageConstant.SLUG_CONFLICT);
+            case "uk_category_name" -> new Result.FieldError("categoryName", MessageConstant.CATEGORY_NAME_CONFLICT);
+            case "uk_category_slug" -> new Result.FieldError("slug", MessageConstant.CATEGORY_SLUG_CONFLICT);
+            case "uk_tag_name" -> new Result.FieldError("tagName", MessageConstant.TAG_NAME_CONFLICT);
+            case "uk_tag_slug" -> new Result.FieldError("slug", MessageConstant.TAG_SLUG_CONFLICT);
+            case "uk_user_username" -> new Result.FieldError("username", MessageConstant.USERNAME_CONFLICT);
+            case "uk_user_email" -> new Result.FieldError("email", MessageConstant.EMAIL_CONFLICT);
+            case "uk_role_code" -> new Result.FieldError("roleCode", MessageConstant.ROLE_CODE_CONFLICT);
+            case "uk_permission_code" -> new Result.FieldError("permissionCode", MessageConstant.PERMISSION_CODE_CONFLICT);
+            case "uk_menu_code" -> new Result.FieldError("menuCode", MessageConstant.MENU_CODE_CONFLICT);
+            case "uk_menu_route_name" -> new Result.FieldError("routeName", MessageConstant.ROUTE_NAME_CONFLICT);
+            case "uk_menu_path" -> new Result.FieldError("path", MessageConstant.ROUTE_PATH_CONFLICT);
+            case "uk_oauth_identity" -> new Result.FieldError("source", MessageConstant.OAUTH_IDENTITY_CONFLICT);
+            case "uk_oauth_user_source" -> new Result.FieldError("source", MessageConstant.OAUTH_PROVIDER_CONFLICT);
+            case "uk_rss_user" -> new Result.FieldError("userId", MessageConstant.USER_SUBSCRIPTION_CONFLICT);
+            case "uk_rss_email" -> new Result.FieldError("email", MessageConstant.SUBSCRIPTION_EMAIL_CONFLICT);
+            case "uk_file_storage" -> new Result.FieldError("file", MessageConstant.FILE_STORAGE_CONFLICT);
+            case "uk_visitor_fingerprint" -> new Result.FieldError("fingerprint", MessageConstant.VISITOR_CONFLICT);
+            case "uk_comment_article" -> new Result.FieldError("articleId", MessageConstant.ARTICLE_COMMENT_CONFLICT);
             default -> null;
         };
     }
@@ -264,10 +258,10 @@ public class GlobalExceptionHandler {
     private ResponseEntity<Result<Void>> validationErrors(List<Result.FieldError> errors) {
         String message = errors.stream().map(Result.FieldError::message).distinct().collect(Collectors.joining("；"));
         if (message.isBlank()) {
-            message = RequestMessages.INVALID_FIELDS;
+            message = MessageConstant.INVALID_FIELDS;
         }
         return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON)
-                .body(new Result<>(ErrorCode.VALIDATION_ERROR, message, null, errors));
+                .body(new Result<>(ErrorCodeConstant.VALIDATION_ERROR, message, null, errors));
     }
 
     /**
@@ -289,7 +283,7 @@ public class GlobalExceptionHandler {
             log.error("基础服务异常：类型={}，根因类型={}，位置={}",
                     exception.getClass().getName(), cause.getClass().getName(), location);
         }
-        return error(503, ErrorCode.SERVICE_UNAVAILABLE, RequestMessages.SERVICE_UNAVAILABLE);
+        return error(503, ErrorCodeConstant.SERVICE_UNAVAILABLE, MessageConstant.SERVICE_UNAVAILABLE);
     }
 
     /**
@@ -299,7 +293,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<Result<Void>> missing() {
-        return error(404, ErrorCode.NOT_FOUND, RequestMessages.ENDPOINT_NOT_FOUND);
+        return error(404, ErrorCodeConstant.NOT_FOUND, MessageConstant.ENDPOINT_NOT_FOUND);
     }
 
     /**
@@ -309,7 +303,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Result<Void>> method() {
-        return error(405, ErrorCode.METHOD_NOT_ALLOWED, RequestMessages.METHOD_NOT_SUPPORTED);
+        return error(405, ErrorCodeConstant.METHOD_NOT_ALLOWED, MessageConstant.METHOD_NOT_ALLOWED);
     }
 
     /**
@@ -319,7 +313,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> mediaType() {
-        return error(415, ErrorCode.UNSUPPORTED_MEDIA_TYPE, RequestMessages.UNSUPPORTED_MEDIA_TYPE);
+        return error(415, ErrorCodeConstant.UNSUPPORTED_MEDIA_TYPE, MessageConstant.UNSUPPORTED_MEDIA_TYPE);
     }
 
     /**
@@ -345,7 +339,7 @@ public class GlobalExceptionHandler {
         StackTraceElement[] frames = cause.getStackTrace();
         log.error("未预期异常：类型={}，根因类型={}，位置={}", exception.getClass().getName(),
                 cause.getClass().getName(), frames.length == 0 ? null : frames[0]);
-        return error(500, ErrorCode.INTERNAL_ERROR, RequestMessages.INTERNAL_ERROR);
+        return error(500, ErrorCodeConstant.INTERNAL_ERROR, MessageConstant.INTERNAL_ERROR);
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.xuan.service.impl;
 
-import com.xuan.client.OAuthProviderClient;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
@@ -10,15 +9,16 @@ import com.xuan.dto.OAuthAuthorizeDTO;
 import com.xuan.dto.OAuthExchangeDTO;
 import com.xuan.dto.RegisterDTO;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.AuthRateLimiter;
+import com.xuan.integration.CaptchaStore;
+import com.xuan.integration.JustAuthClient;
+import com.xuan.integration.SessionManager;
 import com.xuan.model.LoginSession;
 import com.xuan.model.OAuthAuthorizeSession;
-import com.xuan.ratelimit.AuthRateLimiter;
 import com.xuan.security.WebSession;
 import com.xuan.service.IAuthService;
 import com.xuan.service.IOAuthService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.CaptchaStore;
 import com.xuan.utils.TokenUtils;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.OAuthAuthorizeVO;
@@ -39,7 +39,7 @@ public class AuthServiceImpl implements IAuthService {
 
     private final IUserService userService;
     private final IOAuthService oauthService;
-    private final OAuthProviderClient oauthProviderClient;
+    private final JustAuthClient justAuthClient;
     private final SessionManager sessionManager;
     private final AuthRateLimiter authRateLimiter;
     private final CaptchaStore captchaStore;
@@ -106,7 +106,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             return userService.login(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())) {
+            if (ErrorCodeConstant.AUTH_FAILED.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getUsername());
             }
             throw exception;
@@ -153,7 +153,7 @@ public class AuthServiceImpl implements IAuthService {
         try {
             userService.sendAdminEmailCode(body);
         } catch (BusinessException exception) {
-            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())) {
+            if (ErrorCodeConstant.AUTH_FAILED.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
             throw exception;
@@ -220,8 +220,8 @@ public class AuthServiceImpl implements IAuthService {
         try {
             return userService.loginEmail(body, timeoutSeconds, mobile);
         } catch (BusinessException exception) {
-            if (ErrorCode.AUTH_FAILED.equals(exception.getCode())
-                    || ErrorCode.EMAIL_CODE_INVALID.equals(exception.getCode())) {
+            if (ErrorCodeConstant.AUTH_FAILED.equals(exception.getCode())
+                    || ErrorCodeConstant.EMAIL_CODE_INVALID.equals(exception.getCode())) {
                 authRateLimiter.loginFailed(request, body.getEmail());
             }
             throw exception;
@@ -245,11 +245,11 @@ public class AuthServiceImpl implements IAuthService {
     @Override
     public List<ProviderVO> listProviders(WebSession side) {
         // 1. 按当前站点筛选已启用的平台。
-        List<OAuthProviderClient.Provider> enabledProviders = oauthProviderClient.providers(side.site());
+        List<JustAuthClient.Provider> enabledProviders = justAuthClient.providers(side.site());
 
         // 2. 只返回平台标识和展示名称。
         List<ProviderVO> result = new ArrayList<>(enabledProviders.size());
-        for (OAuthProviderClient.Provider provider : enabledProviders) {
+        for (JustAuthClient.Provider provider : enabledProviders) {
             result.add(ProviderVO.builder()
                     .source(provider.source())
                     .displayName(provider.displayName())

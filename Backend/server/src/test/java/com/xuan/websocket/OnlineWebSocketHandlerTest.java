@@ -1,8 +1,11 @@
 package com.xuan.websocket;
 
+import com.xuan.constant.StatusConstant;
+import com.xuan.entity.SysUser;
+import com.xuan.integration.OnlineTicketStore;
+import com.xuan.integration.SessionManager;
+import com.xuan.mapper.UserMapper;
 import com.xuan.model.OnlineBinding;
-import com.xuan.policy.OnlineIdentityPolicy;
-import com.xuan.store.OnlineTicketStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,8 +43,10 @@ class OnlineWebSocketHandlerTest {
     private final OnlineTicketStore tickets = mock(OnlineTicketStore.class);
     private final ExecutorService executor = mock(ExecutorService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
+    private final UserMapper users = mock(UserMapper.class);
+    private final SessionManager sessions = mock(SessionManager.class);
     private final OnlineWebSocketHandler handler =
-            new OnlineWebSocketHandler(tickets, mock(OnlineIdentityPolicy.class), json, clock, executor);
+            new OnlineWebSocketHandler(tickets, sessions, users, json, clock, executor);
     private int nextId;
 
     @BeforeEach
@@ -71,6 +77,9 @@ class OnlineWebSocketHandlerTest {
 
     @Test
     void countsAccountOnceAndRestoresGuestWhenItsBrowserDisconnectsFromLogin() throws Exception {
+        SysUser active = SysUser.builder().status(StatusConstant.ENABLED).build();
+        when(users.selectById(12L)).thenReturn(active);
+        when(users.selectById(13L)).thenReturn(active);
         WebSocketSession home = join("home", BROWSER_ID, null);
         join("cv", BROWSER_ID, null);
         WebSocketSession blog = join("blog", BROWSER_ID, 12L);
@@ -104,6 +113,15 @@ class OnlineWebSocketHandlerTest {
         when(tickets.read("offline")).thenThrow(new IllegalStateException());
         verify(connect("bad", "blog", "https://blog.example.test")).close(CloseStatus.POLICY_VIOLATION);
         verify(connect("offline", "blog", "https://blog.example.test")).close(CloseStatus.SERVER_ERROR);
+    }
+
+    @Test
+    void rejectsDisabledAccountBeforeConsumingTicket() throws Exception {
+        when(users.selectById(12L)).thenReturn(SysUser.builder().status(StatusConstant.DISABLED).build());
+        WebSocketSession session = join("blog", BROWSER_ID, 12L);
+        verify(sessions).requireOriginalActive(12L, null, 0L);
+        verify(session).close(CloseStatus.POLICY_VIOLATION);
+        verify(tickets, never()).consume(any(), any());
     }
 
     private WebSocketSession join(String site, String browserId, Long userId) throws Exception {

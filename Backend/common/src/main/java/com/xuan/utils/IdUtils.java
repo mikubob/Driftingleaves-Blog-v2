@@ -1,8 +1,8 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -29,10 +29,10 @@ public final class IdUtils {
             try {
                 return Long.valueOf(value);
             } catch (NumberFormatException exception) {
-                throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_OUT_OF_RANGE);
+                throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_OUT_OF_RANGE);
             }
         }
         // 2. 格式错误和数值溢出统一报参数错误
-        throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.RECORD_ID_INVALID);
+        throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_INVALID);
     }
 }

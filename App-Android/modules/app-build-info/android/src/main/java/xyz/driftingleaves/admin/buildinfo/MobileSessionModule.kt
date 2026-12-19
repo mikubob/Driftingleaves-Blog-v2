@@ -152,38 +152,16 @@ class MobileSessionModule : Module() {
     }
 
     AsyncFunction("saveArticle") Coroutine {
-      baseUrl: String, generation: String, id: String?, revision: String?, json: String ->
+      baseUrl: String, generation: String, id: String?, json: String ->
       withContext(Dispatchers.IO) {
         val body = JSONObject(json)
         if (id == null) {
-          require(revision == null)
           authenticated(baseUrl, generation, "/articles", "POST", body, namespace = ApiNamespace.ADMIN)
         } else {
-          require(id.matches(Regex("[1-9][0-9]{0,18}")) && !revision.isNullOrBlank())
-          authenticated(baseUrl, generation, "/articles/$id", "PUT", body, mapOf("If-Revision" to revision),
+          require(id.matches(Regex("[1-9][0-9]{0,18}")))
+          authenticated(baseUrl, generation, "/articles/$id", "PUT", body,
             namespace = ApiNamespace.ADMIN)
         }
-      }
-    }
-
-    AsyncFunction("submitReview") Coroutine {
-      baseUrl: String, generation: String, queue: String, id: String, revision: String, status: Int ->
-      withContext(Dispatchers.IO) {
-        require(queue == "comments" || queue == "messages")
-        require(id.matches(articleIdPattern) && revision.isNotBlank() && status in 1..2)
-        val item = JSONObject().put("id", id).put("revision", revision)
-        val body = JSONObject().put("items", org.json.JSONArray().put(item)).put("status", status)
-        authenticated(baseUrl, generation, "/$queue/batch-review", "PUT", body, namespace = ApiNamespace.ADMIN)
-      }
-    }
-
-    AsyncFunction("publishArticle") Coroutine {
-      baseUrl: String, generation: String, id: String, revision: String ->
-      withContext(Dispatchers.IO) {
-        require(id.matches(articleIdPattern) && revision.isNotBlank())
-        val item = JSONObject().put("id", id).put("revision", revision)
-        val body = JSONObject().put("items", org.json.JSONArray().put(item)).put("status", 1)
-        authenticated(baseUrl, generation, "/articles/batch-status", "PUT", body, namespace = ApiNamespace.ADMIN)
       }
     }
 
@@ -236,12 +214,11 @@ class MobileSessionModule : Module() {
     }
 
     AsyncFunction("adminRequest") Coroutine {
-      baseUrl: String, generation: String, method: String, path: String, bodyJson: String?, revision: String? ->
+      baseUrl: String, generation: String, method: String, path: String, bodyJson: String? ->
       withContext(Dispatchers.IO) {
         require(isAllowedAdminRequest(method, path)) { "不支持的后台接口请求" }
         val body = bodyJson?.takeIf { it.isNotBlank() }?.let(::JSONObject)
-        val headers = if (!revision.isNullOrBlank()) mapOf("If-Revision" to revision) else emptyMap()
-        authenticated(baseUrl, generation, path, method, body, headers, namespace = ApiNamespace.ADMIN)
+        authenticated(baseUrl, generation, path, method, body, namespace = ApiNamespace.ADMIN)
       }
     }
 

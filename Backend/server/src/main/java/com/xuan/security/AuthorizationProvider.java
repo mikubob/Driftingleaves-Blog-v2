@@ -4,8 +4,8 @@ import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.stp.StpInterface;
 import com.xuan.cache.UserAuthCache;
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.AuthorizationMapper.MenuGrant;
 import com.xuan.mapper.AuthorizationMapper;
@@ -153,7 +153,7 @@ public class AuthorizationProvider implements StpInterface {
         }
         // 2. 没有对应授权时拒绝访问
         if (scope == null) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN, AuthMessages.OPERATION_FORBIDDEN);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.FORBIDDEN, MessageConstant.OPERATION_FORBIDDEN);
         }
         return scope;
     }

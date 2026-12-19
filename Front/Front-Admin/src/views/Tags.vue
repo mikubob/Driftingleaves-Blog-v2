@@ -26,7 +26,6 @@ const dialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
 const id = ref('')
-const revision = ref('')
 const form = reactive({ tagName: '', slug: '' })
 
 const dialogRequest = useDialogRequest()
@@ -44,7 +43,6 @@ function edit(row) {
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
-    revision.value = ''
     Object.assign(form, { tagName: '', slug: '' })
     dialog.value = true
     return
@@ -53,7 +51,6 @@ function edit(row) {
     (signal) => tagApi.getDetail(row.tagId, signal),
     (result) => {
       id.value = row.tagId
-      revision.value = result.revision
       Object.assign(form, { tagName: result.data.tagName, slug: result.data.slug })
       dialog.value = true
     }
@@ -71,7 +68,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
-    await tagApi.save(id.value, { tagName: form.tagName, slug: form.slug }, revision.value)
+    await tagApi.save(id.value, { tagName: form.tagName, slug: form.slug })
     dialog.value = false
     ElMessage.success('标签已保存')
     load()
@@ -104,7 +101,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(tagApi.resource, 'tagId', [row])
+    const payload = prepareBatch('tagId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await tagApi.deleteBatch(payload)
     ElMessage.success('标签已删除')

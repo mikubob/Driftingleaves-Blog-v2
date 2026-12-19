@@ -65,7 +65,7 @@ function AccountSettings({ account }: { account: Account }) {
             { value: 'bindings', label: '第三方绑定' },
           ]}
         />
-        {section === 'profile' && <Profile key={account.revision} account={account} onToast={showToast} />}
+        {section === 'profile' && <Profile key={account.user.userId} account={account} onToast={showToast} />}
         {section === 'password' && <Password account={account} onToast={showToast} />}
         {section === 'bindings' && <Bindings generation={account.generation} onToast={showToast} />}
       </AdminScreen>
@@ -78,7 +78,7 @@ function AccountSettings({ account }: { account: Account }) {
 function Profile({ account, onToast }: { account: Account; onToast: ToastHandler }) {
   const colors = useTheme();
   const { revalidateAccount } = useSession();
-  const { user, generation, revision } = account;
+  const { user, generation } = account;
   const canUploadAvatar = hasPermission(account, 'blog:file:upload');
   const [values, setValues] = useState<Values>(() => ({
     nickname: user.nickname ?? '', email: user.email ?? '', avatar: user.avatar ?? '', intro: user.intro ?? '',
@@ -112,7 +112,7 @@ function Profile({ account, onToast }: { account: Account; onToast: ToastHandler
     }
   }
 
-  /** 组装资料变更并带版本提交 PATCH，成功后重新核验账号信息。 */
+  /** 组装资料变更并提交 PATCH，成功后重新核验账号信息。 */
   function save() {
     void action.run(async () => {
       // 1. 仅在邮箱发生变化时附带邮箱与验证码字段，避免误触发邮箱校验。
@@ -123,7 +123,7 @@ function Profile({ account, onToast }: { account: Account; onToast: ToastHandler
         ...(emailChanged ? { email: email || null, emailCode: values.emailCode?.trim() || undefined } : {}),
       };
       // 2. 提交资料更新并刷新会话中的账号快照。
-      await systemRequest(generation, 'PATCH', '/me/profile', body, revision);
+      await systemRequest(generation, 'PATCH', '/me/profile', body);
       await revalidateAccount();
       onToast('资料已保存');
     });

@@ -1,7 +1,7 @@
 package com.xuan.cache;
 
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.vo.CapabilitiesVO;
 import org.springframework.cache.CacheManager;
@@ -51,7 +51,7 @@ public class UserAuthCache {
      * @param userId 用户 ID
      * @return 当前有效角色、权限及各自的数据范围
      */
-    @Cacheable(cacheNames = CacheNames.USER_AUTHZ, key = "#userId", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.USER_AUTHZ, key = "#userId", unless = "#result == null")
     public CapabilitiesVO loadCapabilities(long userId) {
         return readOnlyTx.execute(status -> {
             // 1. 按权限码合并真正授予它的角色范围，用 TreeMap 让响应按字典序排列。
@@ -83,6 +83,6 @@ public class UserAuthCache {
         }
         // 去重后每个用户只清理一次
         var keys = userIds.stream().filter(Objects::nonNull).distinct().toList();
-        new AccessCacheEviction(cacheManager.getCache(CacheNames.USER_AUTHZ), keys).schedule();
+        new AccessCacheEviction(cacheManager.getCache(CacheConstant.USER_AUTHZ), keys).schedule();
     }
 }

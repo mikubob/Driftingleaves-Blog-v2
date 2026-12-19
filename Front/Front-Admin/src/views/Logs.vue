@@ -142,7 +142,6 @@ const batchActions = computed(() => {
     actions.push({
       label: '批量清理',
       path: 'batch-delete',
-      revision: false,
       danger: true,
       warning: '所选日志将永久清理，本次清理会保留新的审计记录。',
     })

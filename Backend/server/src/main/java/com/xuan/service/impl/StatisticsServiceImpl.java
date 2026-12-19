@@ -1,14 +1,14 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.AdminStatisticsCache;
 import com.xuan.cache.AdminStatisticsCache.Range;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.cache.AdminStatisticsCache;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.AuthRateLimiter;
 import com.xuan.mapper.StatisticsMapper;
-import com.xuan.ratelimit.AuthRateLimiter;
 import com.xuan.security.AdminGuard;
 import com.xuan.service.IStatisticsService;
 import com.xuan.vo.AdminStatisticsVO;
@@ -56,7 +56,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.STATISTICS, key = "'stats'", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.STATISTICS, key = "'stats'", unless = "#result == null")
     public PublicStatisticsVO publicStatistics() {
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
         LocalDateTime lower = today.atStartOfDay();
@@ -180,8 +180,8 @@ public class StatisticsServiceImpl implements IStatisticsService {
 
             return new Range(begin, end);
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    TrafficMessages.INVALID_STATISTICS_DATE_RANGE);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.INVALID_STATISTICS_DATE_RANGE);
         }
     }
 

@@ -1,6 +1,6 @@
 package com.xuan.cache;
 
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.utils.TokenUtils;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ public class IpBlockCache {
      * @param ip 可信客户端 IP
      * @return 当前 IP 封禁状态与到期时间
      */
-    @Cacheable(cacheNames = CacheNames.IP_BLOCK, key = "#ipDigest", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.IP_BLOCK, key = "#ipDigest", unless = "#result == null")
     public IpBlockState getState(String ipDigest, String ip) {
         // 1. 按当前时间汇总仍生效的封禁
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -60,7 +60,7 @@ public class IpBlockCache {
                 .map(TokenUtils::digest)
                 .toList();
         // 2. 提交后清理对应的封禁状态
-        new AccessCacheEviction(cacheManager.getCache(CacheNames.IP_BLOCK), keys).schedule();
+        new AccessCacheEviction(cacheManager.getCache(CacheConstant.IP_BLOCK), keys).schedule();
     }
 
     /**

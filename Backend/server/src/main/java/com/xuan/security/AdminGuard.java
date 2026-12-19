@@ -1,12 +1,12 @@
 package com.xuan.security;
 
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.UserMapper;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -44,8 +44,8 @@ public class AdminGuard {
     public long requireAll(String permission) {
         long actor = requireActor();
         if (!AuthConstant.SCOPE_ALL.equals(authorizationProvider.requireScope(actor, permission))) {
-            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCode.FORBIDDEN,
-                    AuthMessages.MANAGE_ALL_FORBIDDEN);
+            throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.FORBIDDEN,
+                    MessageConstant.MANAGE_ALL_FORBIDDEN);
         }
         return actor;
     }
@@ -89,7 +89,7 @@ public class AdminGuard {
         T resource = lockAction.get();
         checkPermission(permission, requireAll);
         if (resource == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, notFoundMessage);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, notFoundMessage);
         }
         return resource;
     }

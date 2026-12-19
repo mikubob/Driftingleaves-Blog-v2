@@ -23,17 +23,15 @@ const form = reactive({
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
-const revision = ref('')
 
 /**
- * 加载站长资料与编辑版本。
+ * 加载站长资料。
  * @returns {Promise<void>}
  */
 function load() {
   formError.value = ''
   return run(profileApi.getProfile, (result) => {
-    revision.value = result.revision
-    // 未配置时接口返回 null，但仍须保留空资源的版本。
+    // 未配置时接口返回 null。
     if (result.data) {
       const data = result.data
       Object.assign(form, {
@@ -61,8 +59,8 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
-    // 1. 随编辑字段提交加载时取得的版本。
-    const result = await profileApi.saveProfile({
+    // 1. 提交编辑字段。
+    await profileApi.saveProfile({
       nickname: form.nickname,
       tagline: form.tagline,
       description: nullable(form.description),
@@ -71,9 +69,8 @@ async function save() {
       publicEmail: nullable(form.publicEmail),
       githubUrl: nullable(form.githubUrl),
       location: nullable(form.location),
-    }, revision.value)
-    // 2. 用保存响应中的版本继续编辑。
-    revision.value = result.revision
+    })
+    // 2. 提示保存成功。
     ElMessage.success('站长资料已保存')
   } catch (failure) {
     reportFormError(failure)

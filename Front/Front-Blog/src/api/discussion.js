@@ -26,7 +26,7 @@ export function getMessagePage(params, signal) {
  * @param {string} articleId 文章ID
  * @param {object} body 请求正文
  * @param {object} captcha 验证码标识与答案
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function postComment(articleId, body, captcha) {
   return request(`/blog/articles/${articleId}/comments`, { method: 'POST', body, captcha })
@@ -36,7 +36,7 @@ export function postComment(articleId, body, captcha) {
  * 发表留言或回复。
  * @param {object} body 请求正文
  * @param {object} captcha 验证码标识与答案
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function postMessage(body, captcha) {
   return request('/blog/messages', { method: 'POST', body, captcha })
@@ -46,7 +46,7 @@ export function postMessage(body, captcha) {
  * 删除自己的评论或留言。
  * @param {string} kind 评论或留言类型
  * @param {string} id 记录ID
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @returns {Promise<object>} 业务数据
  */
 export function deleteDiscussion(kind, id) {
   return request(`/blog/me/${kind}/${id}`, { method: 'DELETE' })

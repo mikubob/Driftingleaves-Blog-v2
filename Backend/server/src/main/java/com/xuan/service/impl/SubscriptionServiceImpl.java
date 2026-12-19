@@ -4,20 +4,19 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.client.MailClient;
-import com.xuan.constant.CommunityMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.constant.StatusConstant;
-import com.xuan.dto.BatchItemDTO;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.dto.SubscriptionWriteDTO;
 import com.xuan.entity.BlogRssSubscription;
 import com.xuan.entity.SysUser;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
+import com.xuan.integration.SubscriptionTicketStore;
 import com.xuan.mapper.SubscriptionMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.model.ResourceVersion;
 import com.xuan.model.SubscriptionConfirmation;
 import com.xuan.model.SubscriptionUnsubscribe;
 import com.xuan.properties.MailProperties;
@@ -26,14 +25,11 @@ import com.xuan.security.AdminGuard;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.ISubscriptionService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
-import com.xuan.store.SubscriptionTicketStore;
+import com.xuan.support.MailClient;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.EmailTemplateUtils;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
 import com.xuan.utils.TokenUtils;
-import com.xuan.vo.BatchVersionsVO;
 import com.xuan.vo.SubscriptionVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -50,12 +46,9 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -129,13 +122,13 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         // 2. 申请邮箱必须与账号邮箱一致，已生效的同邮箱订阅无需重发确认信。
         String email = user.getEmail();
         if (email == null || email.isBlank()) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT,
-                    CommunityMessages.ACCOUNT_EMAIL_REQUIRED);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
+                    MessageConstant.ACCOUNT_EMAIL_REQUIRED);
         }
         email = email.strip().toLowerCase(Locale.ROOT);
         if (!email.equals(request.getEmail())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    CommunityMessages.SUBSCRIPTION_EMAIL_MISMATCH);
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.SUBSCRIPTION_EMAIL_MISMATCH);
         }
         if (row != null && row.getStatus() == StatusConstant.SUBSCRIPTION_ACTIVE && row.getEmail().equals(email)) {
             return new Application(row, null);
@@ -279,83 +272,79 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     }
 
     /**
-     * 根据 ID 查询订阅详情及版本。
+     * 根据 ID 查询订阅详情。
      *
      * @param id 订阅 ID
-     * @return 订阅详情及其版本
+     * @return 订阅详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ResourceVersion<BlogRssSubscription> detail(long id) {
+    public BlogRssSubscription detail(long id) {
         requireAdmin("query");
         BlogRssSubscription row = subscriptionMapper.selectById(id);
         required(row);
-        return profile(row);
+        return row;
     }
 
     /**
-     * 批量删除订阅，先锁住全部所属用户并检查权限和版本，再统一删除。
+     * 批量删除订阅，先锁住全部所属用户并检查权限，再统一删除。
      *
-     * @param items 目标订阅 ID 和对应版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:rss", permission = "blog:rss:delete")
-    public void deleteBatch(List<BatchItemDTO> items) {
+    public void deleteBatch(List<String> items) {
         // 1. 核对删除权限，按用户 ID 升序锁住操作者和全部订阅者。
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> sorted = BatchUtils.ids(items);
         lockBatchUsers(sorted, "delete");
 
-        // 2. 按订阅 ID 升序加锁，复核权限并检查每条订阅的版本。
-        for (BatchItemDTO item : sorted) {
+        // 2. 按订阅 ID 升序加锁，复核权限。
+        for (long item : sorted) {
             lockAdmin(item, "delete");
         }
 
         // 3. 整批校验通过后再删除，避免只删除部分订阅。
-        for (BatchItemDTO item : sorted) {
-            long id = IdUtils.parse(item.getId());
+        for (long item : sorted) {
+            long id = item;
             subscriptionMapper.deleteById(id);
         }
     }
 
     /**
-     * 批量修改订阅状态，先锁住全部所属用户并检查权限和版本，第二轮直接复用已加锁实体更新状态及邮件轮次。
+     * 批量修改订阅状态，先锁住全部所属用户并检查权限，第二轮直接复用已加锁实体更新状态及邮件轮次。
      *
-     * @param items 目标订阅 ID 和对应版本
+     * @param items 选中的记录 ID
      * @param status 目标订阅状态
-     * @return 按请求顺序排列的订阅版本
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:rss", permission = "blog:rss:update")
-    public BatchVersionsVO changeStatusBatch(List<BatchItemDTO> items, int status) {
+    public void changeStatusBatch(List<String> items, int status) {
         // 1. 核对修改权限，按用户 ID 升序锁住操作者和全部订阅者。
-        List<BatchItemDTO> sorted = BatchUtils.sorted(items);
+        List<Long> sorted = BatchUtils.ids(items);
         lockBatchUsers(sorted, "update");
 
-        // 2. 逐条锁定订阅并检查版本，启用前还要确认用户仍在使用已验证的邮箱。
-        Map<Long, BlogRssSubscription> lockedRows = new LinkedHashMap<>();
-        for (BatchItemDTO item : sorted) {
+        // 2. 逐条锁定订阅，启用前还要确认用户仍在使用已验证的邮箱。
+        List<BlogRssSubscription> lockedRows = new ArrayList<>();
+        for (long item : sorted) {
             BlogRssSubscription row = lockAdmin(item, "update");
             if (status == StatusConstant.SUBSCRIPTION_ACTIVE) {
                 requireVerifiedCurrentEmail(row);
             }
-            lockedRows.put(row.getSubscriptionId(), row);
+            lockedRows.add(row);
         }
 
-        // 3. 使用已锁定的记录更新状态和投递轮次，按请求顺序返回版本。
-        Map<Long, String> versions = new HashMap<>();
-        for (Map.Entry<Long, BlogRssSubscription> entry : lockedRows.entrySet()) {
-            ResourceVersion<BlogRssSubscription> updated = applyStatusChange(entry.getValue(), status);
-            versions.put(entry.getKey(), updated.getRevision());
+        // 3. 使用已锁定的记录更新状态和投递轮次。
+        for (BlogRssSubscription row : lockedRows) {
+            applyStatusChange(row, status);
         }
-        return BatchUtils.versions(items, versions);
     }
 
     /**
-     * 更新已锁定的订阅，重新启用时开始新一轮投递，状态不变时只回查版本。
+     * 更新已锁定的订阅，重新启用时开始新一轮投递。
      */
-    private ResourceVersion<BlogRssSubscription> applyStatusChange(BlogRssSubscription row, int status) {
+    private void applyStatusChange(BlogRssSubscription row, int status) {
         if (status == StatusConstant.SUBSCRIPTION_UNSUBSCRIBED) {
             cancel(row);
         } else if (row.getStatus() != status) {
@@ -365,8 +354,6 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
             subscriptionMapper.replace(row);
         }
-        BlogRssSubscription saved = subscriptionMapper.selectById(row.getSubscriptionId());
-        return profile(saved);
     }
 
     /** 后台只能启用当前账号仍在使用且已验证的邮箱。 */
@@ -375,17 +362,17 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         String email = user.getEmail();
         if (row.getVerifiedAt() == null || user.getStatus() != StatusConstant.ENABLED || email == null
                 || !row.getEmail().equals(email.strip().toLowerCase(Locale.ROOT))) {
-            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCode.STATE_CONFLICT,
-                    CommunityMessages.SUBSCRIBER_UNAVAILABLE);
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
+                    MessageConstant.SUBSCRIBER_UNAVAILABLE);
         }
     }
 
     /**
-     * 按用户 ID 顺序加锁，每次等锁后复核全站权限，最后在订阅行锁内检查版本。
+     * 按用户 ID 顺序加锁，每次等锁后复核全站权限，最后锁定订阅并复核权限。
      */
-    private BlogRssSubscription lockAdmin(BatchItemDTO item, String operation) {
+    private BlogRssSubscription lockAdmin(long item, String operation) {
         // 1. 定位订阅并收集相关账号
-        long id = IdUtils.parse(item.getId());
+        long id = item;
         long actor = requireAdmin(operation);
         BlogRssSubscription located = required(subscriptionMapper.selectById(id));
         Set<Long> ids = new TreeSet<>();
@@ -396,11 +383,10 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             userMapper.lockById(user);
             requireAdmin(operation);
         }
-        // 3. 锁定订阅后复核权限和版本
+        // 3. 锁定订阅后复核权限
         BlogRssSubscription row = subscriptionMapper.lockById(id);
         requireAdmin(operation);
         required(row);
-        RevisionUtils.check(profile(row).getRevision(), item.getRevision());
         return row;
     }
 
@@ -477,20 +463,10 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
      */
     private BlogRssSubscription required(BlogRssSubscription row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
-                    CommunityMessages.SUBSCRIPTION_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                    MessageConstant.SUBSCRIPTION_NOT_FOUND);
         }
         return row;
-    }
-
-    /**
-     * 计算订阅版本，包含订阅相关时间和状态，不包含审计时间。
-     */
-    private ResourceVersion<BlogRssSubscription> profile(BlogRssSubscription row) {
-        String canonical = jsonMapper.writeValueAsString(Arrays.asList(row.getUserId(), row.getEmail(), row.getStatus(),
-                row.getVerifiedAt(), row.getSubscribeTime(), row.getUnsubscribeTime()));
-        String revision = RevisionUtils.formatDigest(canonical);
-        return new ResourceVersion<>(row, revision);
     }
 
     /**
@@ -510,13 +486,13 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
     /**
      * 批量操作先查权限，再按用户 ID 升序锁住操作者和所有订阅者。
      */
-    private void lockBatchUsers(List<BatchItemDTO> items, String operation) {
+    private void lockBatchUsers(List<Long> items, String operation) {
         // 1. 汇集操作人和订阅所属用户
         long actor = requireAdmin(operation);
         Set<Long> userIds = new TreeSet<>();
         userIds.add(actor);
-        for (BatchItemDTO item : items) {
-            long subscriptionId = IdUtils.parse(item.getId());
+        for (long item : items) {
+            long subscriptionId = item;
             BlogRssSubscription row = subscriptionMapper.selectById(subscriptionId);
             required(row);
             userIds.add(row.getUserId());

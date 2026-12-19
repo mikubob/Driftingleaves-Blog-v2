@@ -18,7 +18,6 @@ import {
 export type Account = {
   generation: string;
   user: User;
-  revision: string;
   capabilities: Capabilities;
   menus: Menu[];
 };
@@ -92,9 +91,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // 2. 向服务端核对本人资料，再并行读取权限和菜单。
       const { generation, userId } = identity;
       if (!keepReady) setState({ phase: 'loading', generation });
-      const { data: user, revision } = await readResource(generation, 'me');
+      const { data: user } = await readResource(generation, 'me');
       if (attempt !== operation.current) return;
-      if (user.userId !== userId || !revision) {
+      if (user.userId !== userId) {
         throw new Error('本人资料不完整');
       }
 
@@ -106,7 +105,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const current = await readIdentity();
       if (attempt !== operation.current) return;
       if (current.generation === generation && current.userId === userId) {
-        setState({ phase: 'ready', account: { generation, user, revision, capabilities, menus } });
+        setState({ phase: 'ready', account: { generation, user, capabilities, menus } });
       } else if (!current.userId) {
         setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
       } else {

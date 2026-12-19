@@ -43,7 +43,7 @@ pnpm preview
 - 文章使用 MdPreview 展示公开详情的 Markdown，缺少原文字段时回退安全 HTML，仍保留正文上方的阅读排版选择并应用六种主题；留言继续使用后端清理后的 HTML。保留目录和锚点。公开封面/附件支持文章上下文路径，跨域时指向配置的 API，不读取后台私密文件。
 - 在线人数通过本端票据与 WebSocket 接入，站点统计展示 Home/Blog/Cv 合计；今日浏览、总浏览、访客总量使用公开统计接口。不把接口失败展示成空内容；读取提供加载、错误与重试。
 - 原 RSS 弹窗改为登录账号订阅，待验证邮箱不会标成已订阅。邮件确认页读取 `#confirmTicket` 后清除地址片段，登录同一账号后提交；退订页读取 `#unsubscribeTicket` 后，由用户点击确认才提交。刷新后需重新打开完整邮件链接。
-- 资料编辑原样传递详情 `X-Revision` 至 `If-Revision`。412 保留输入并提示重新获取后合并，不自动覆盖。密码不 trim、不截断，遵守 8–64 字符和 UTF-8 ≤72 字节；修改成功后重新登录。个人中心提供第三方绑定/解绑，绑定弹窗核对来源、窗口和原 Token，解绑成功后重新登录；未新增清除密码入口。
+- 资料编辑只提交变更字段。密码不 trim、不截断，遵守 8–64 字符和 UTF-8 ≤72 字节；修改成功后重新登录。个人中心提供第三方绑定/解绑，绑定弹窗核对来源、窗口和原 Token，解绑成功后重新登录；未新增清除密码入口。
 - 浏览统计只持久化随机 `dl-blog-visitor`，不是身份。路径与来源剔除 query/fragment；文章公开详情成功后带字符串 articleId 采集，不重放写请求。
 
 选择 Blog 处理 OAuth 时，设置 `OAUTH_COMPLETE_URL=https://blog.example.com/oauth/complete`，并在平台及后端登记同一 HTTPS Origin 的回调，例如 `OAUTH_GITHUB_REDIRECT_URI=https://blog.example.com/api/v1/blog/auth/oauth/GITHUB/callback`。回调使用独立的 Lax 流程 Cookie，完成页清除 fragment。LOGIN 兑换才签发博客登录 Cookie。绑定及邮箱确认页的登录弹窗保留精确同源窗口和票据检查。

@@ -9,7 +9,6 @@ import {
   batchRecycleArticles,
   batchRestoreArticles,
   batchUpdateArticleStatus,
-  prepareArticleBatchItems,
   readArticle,
   readArticles,
   type ArticleDetail,
@@ -29,7 +28,7 @@ import { ToolbarButton, type ToolbarAction } from '@/components/toolbar-button';
 import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseArticles, hasPermission, useSession } from '@/session/session';
 
 import { ArticlePreview } from './article-preview';
@@ -92,7 +91,7 @@ export default function ArticlesScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ data: ArticleDetail; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ data: ArticleDetail } | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -271,27 +270,14 @@ export default function ArticlesScreen() {
     }
   }
 
-  /** 详情操作使用用户看到的版本，多选列表才需要逐条查询。 */
-  function prepareTargets(generation: string, ids: string[], attempt: number) {
-    if (detailData && detailId && ids.length === 1 && ids[0] === detailId && detailData.data.articleId === detailId) {
-      return [{ id: detailId, revision: detailData.revision }];
-    }
-    return prepareArticleBatchItems(generation, ids, () => attempt !== requestNumber.current);
-  }
-
-  /** 批量发布或下架文章，按已确认的版本提交。 */
+  /** 批量发布或下架文章。 */
   async function executeBatchStatus(ids: string[], targetStatus: 1 | 2) {
     if (!generation || ids.length === 0) return;
-    const op = requestNumber.current;
     setBatchBusy(true);
     setDetailBusy(true);
     try {
-      // 1. 核对目标文章版本号并提交批量状态变更。
-      const items = await prepareTargets(generation, ids, op);
-      if (op !== requestNumber.current) {
-        return;
-      }
-      await batchUpdateArticleStatus(generation, items, targetStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateArticleStatus(generation, ids, targetStatus);
       // 2. 清理多选状态，并同步刷新关联详情与列表首页。
       setNotice({
         text: targetStatus === 1 ? `已发布 ${ids.length} 篇文章` : `已下架 ${ids.length} 篇文章`,
@@ -304,12 +290,6 @@ export default function ArticlesScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
-      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
-        await openDetail(detailId);
-      }
       if (isSessionEnded(failure)) {
         void restore();
       } else {
@@ -330,23 +310,18 @@ export default function ArticlesScreen() {
       await executeBatchStatus(action.ids, action.kind === 'publish' ? 1 : 2);
       return;
     }
-    const op = requestNumber.current;
     setBatchBusy(true);
     setDetailBusy(true);
     try {
-      // 1. 核对目标文章版本并按操作类型调用对应批量接口。
-      const items = await prepareTargets(generation, action.ids, op);
-      if (op !== requestNumber.current) {
-        return;
-      }
+      // 1. 按所选 ID 提交批量操作。
       if (action.kind === 'recycle') {
-        await batchRecycleArticles(generation, items);
+        await batchRecycleArticles(generation, action.ids);
         setNotice({ text: `已将 ${action.ids.length} 篇文章移入回收站`, tone: 'warning' });
       } else if (action.kind === 'restore') {
-        await batchRestoreArticles(generation, items);
+        await batchRestoreArticles(generation, action.ids);
         setNotice({ text: `已恢复 ${action.ids.length} 篇文章（当前为已下架状态）`, tone: 'success' });
       } else {
-        await batchPermanentDeleteArticles(generation, items);
+        await batchPermanentDeleteArticles(generation, action.ids);
         setNotice({ text: `已永久删除 ${action.ids.length} 篇文章及关联数据`, tone: 'warning' });
       }
       // 2. 清理多选与关联详情抽屉，随后刷新列表首页。
@@ -358,12 +333,6 @@ export default function ArticlesScreen() {
       }
       await load(1, true);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
-      if (failure instanceof SessionError && failure.code === 'REVISION_CONFLICT' && detailId) {
-        await openDetail(detailId);
-      }
       if (isSessionEnded(failure)) {
         void restore();
       } else {

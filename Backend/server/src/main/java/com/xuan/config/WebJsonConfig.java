@@ -1,7 +1,7 @@
 package com.xuan.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.MessageConstant;
 import com.xuan.vo.ArticlePublicDetailVO;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -60,14 +60,14 @@ public class WebJsonConfig {
                     // 2.1 先查 JSON 类型和正整数格式，带前导零的也不能收。
                     if (parser.currentToken() != JsonToken.VALUE_STRING
                             || !parser.getString().matches("[1-9][0-9]{0,18}")) {
-                        return context.reportInputMismatch(Long.class, RequestMessages.JSON_ID_INVALID);
+                        return context.reportInputMismatch(Long.class, MessageConstant.JSON_ID_INVALID);
                     }
 
                     // 2.2 再查是否超过 Long 范围，溢出就按输入错误处理。
                     try {
                         return Long.valueOf(parser.getString());
                     } catch (NumberFormatException exception) {
-                        return context.reportInputMismatch(Long.class, RequestMessages.JSON_ID_OUT_OF_RANGE);
+                        return context.reportInputMismatch(Long.class, MessageConstant.JSON_ID_OUT_OF_RANGE);
                     }
                 }
             });

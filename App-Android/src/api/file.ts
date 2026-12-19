@@ -72,29 +72,28 @@ function isAudioMetadata(data: AudioMetadata | null | undefined, fileId: string)
     (data.lyricUrl === null ? data.lyricType === null : ['lrc', 'json', 'txt'].includes(data.lyricType ?? ''));
 }
 
-/** 查询缓存，重新解析时携带上次读取的版本。 */
-async function requestMetadata(generation: string, fileId: string, revision?: string) {
-  if (!isValidId(fileId) || (revision !== undefined && !revision.trim())) {
+/** 按文件 ID 查询缓存或重新解析。 */
+async function requestMetadata(generation: string, fileId: string, reparse = false) {
+  if (!isValidId(fileId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const path = `/files/${fileId}/audio-metadata`;
   const raw = await nativeSession().adminRequest(
-    apiBaseUrl, generation, revision ? 'POST' : 'GET', revision ? path + '/reparse' : path, null, revision ?? null,
+    apiBaseUrl, generation, reparse ? 'POST' : 'GET', reparse ? path + '/reparse' : path, null,
   );
   const result = parseReply<AudioMetadata>(raw);
-  if (!result.revision || !isAudioMetadata(result.data, fileId)) {
+  if (!isAudioMetadata(result.data, fileId)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { data: result.data, revision: result.revision };
+  return { data: result.data };
 }
 
 export function readAudioMetadata(generation: string, fileId: string) {
   return requestMetadata(generation, fileId);
 }
 
-export async function reparseAudioMetadata(generation: string, fileId: string, revision?: string) {
-  const current = revision ?? (await readAudioMetadata(generation, fileId)).revision;
-  return requestMetadata(generation, fileId, current);
+export async function reparseAudioMetadata(generation: string, fileId: string) {
+  return requestMetadata(generation, fileId, true);
 }
 
 function isValidFile(value: unknown): value is FileItem {
@@ -121,7 +120,7 @@ export async function readFiles(
   if (params.mimeType?.trim()) query.set('mimeType', params.mimeType.trim());
   if (params.uploaderId?.trim()) query.set('uploaderId', params.uploaderId.trim());
 
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/files?${query.toString()}`, null, null);
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/files?${query.toString()}`, null);
   const { data } = parseReply<FilePage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidFile)) {
     throw new SessionError('INVALID_RESPONSE');
@@ -134,7 +133,7 @@ export async function readFileDetail(generation: string, fileId: string): Promis
   if (!isValidId(fileId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/files/${fileId}`, null, null);
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/files/${fileId}`, null);
   const { data } = parseReply<FileItem>(raw);
   if (!isValidFile(data)) {
     throw new SessionError('INVALID_RESPONSE');
@@ -217,7 +216,6 @@ export async function batchDeleteFiles(
     'POST',
     '/files/batch-delete',
     JSON.stringify({ ids: unique }),
-    null,
   );
   const { data } = parseReply<{ results?: BatchFileResultItem[] }>(raw);
   if (!data || !Array.isArray(data.results)) {

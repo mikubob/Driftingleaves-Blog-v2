@@ -317,13 +317,13 @@ class ApiError extends Error {
 /**
  * 发送博客请求，统一读取 Result 响应、处理登录失效和 Retry-After 等待提示，不自动重试写请求。
  * @param {string} path 相对于API根目录的路径
- * @param {object} [options] 请求配置、正文、版本和验证码
- * @returns {Promise<object>} 业务数据和可空的版本号
+ * @param {object} [options] 请求配置、正文和验证码
+ * @returns {Promise<object>} 业务数据
  */
 export async function request(path, {
-  body, revision, captcha, expectedUserId, rateLimitInForm = false, method = 'GET', signal
+  body, captcha, expectedUserId, rateLimitInForm = false, method = 'GET', signal
 } = {}) {
-  // 1. 校验验证码和版本，记录发起请求时的会话。
+  // 1. 校验验证码，记录发起请求时的会话。
   // 纯公开内容不依赖会话。讨论、统计和受保护入口才按当前账号核验。
   const route = path.split('?')[0]
   const accountBound = /^\/blog\/(?:me(?:\/|$)|messages$|articles\/[1-9]\d*\/(?:comments|like)$|analytics\/|auth\/(?:logout|oauth\/))/.test(route)
@@ -337,12 +337,6 @@ export async function request(path, {
   }
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
-  }
-  if (revision !== undefined) {
-    if (typeof revision !== 'string' || !/^"[^"\r\n]+"$/.test(revision)) {
-      throw new Error('缺少有效编辑版本，请重新加载详情。')
-    }
-    headers.set('If-Revision', revision)
   }
   const requestSessionVersion = sessionVersion
 
@@ -388,12 +382,7 @@ export async function request(path, {
       && requestSessionVersion === sessionVersion) {
       onAccountChanged()
     }
-    let message = typeof result?.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
-    if (response.status === 412) {
-      message = '内容已更新，请保留当前输入，重新加载详情后合并修改。'
-    } else if (response.status === 428) {
-      message = '缺少编辑版本，请重新加载详情后操作。'
-    }
+    const message = typeof result?.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
     const error = new ApiError(message, response.status, result?.code)
     if (Array.isArray(result.errors)) {
       error.fields = result.errors.filter(item => text(item?.field) && text(item.message))
@@ -418,7 +407,7 @@ export async function request(path, {
   }
   validateFields(result.data)
   validateData(path, result.data, method)
-  return { data: result.data, revision: response.headers.get('X-Revision') ?? null }
+  return { data: result.data }
 }
 
 /**

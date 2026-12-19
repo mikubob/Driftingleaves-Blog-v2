@@ -1,9 +1,9 @@
 package com.xuan.handle;
 
-import com.xuan.constant.HttpConstants;
+import com.xuan.constant.HttpConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.NotFoundRateLimiter;
 import com.xuan.properties.AuthProperties;
-import com.xuan.ratelimit.NotFoundRateLimiter;
 import com.xuan.result.Result;
 import com.xuan.utils.IpUtils;
 import lombok.RequiredArgsConstructor;
@@ -68,7 +68,7 @@ public class NotFoundResponseAdvice implements ResponseBodyAdvice<Object> {
         } catch (BusinessException exception) {
             servletResponse.getServletResponse().setStatus(exception.getStatus());
             if (exception.getRetryAfter() != null) {
-                response.getHeaders().set(HttpConstants.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
+                response.getHeaders().set(HttpConstant.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
             }
             return Result.error(exception.getCode(), exception.getMessage());
         }

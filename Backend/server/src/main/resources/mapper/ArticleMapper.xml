@@ -2,10 +2,17 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ArticleMapper">
 
+    <!-- 入口已校验的非空批量目标 -->
+    <sql id="batchIds">
+        <foreach collection="ids" item="id" open="(" separator=", " close=")">
+            #{id}
+        </foreach>
+    </sql>
+
     <!-- 文章资料字段 -->
     <sql id="articleColumns">
         a.article_id, a.author_id, a.category_id, a.title, a.slug, a.summary, a.cover_url, a.article_type,
-        a.original_url, a.status, a.visibility, a.is_top, a.allow_comment, a.view_count, a.publish_time,
+        a.original_url, a.status, a.visibility, a.is_top, a.allow_comment, a.view_count, a.comment_count, a.publish_time,
         a.deleted_at, a.create_time, a.update_time
     </sql>
 
@@ -159,10 +166,10 @@
     </select>
 
     <!-- 加行锁查询文章下的全部评论节点，调用方须先持有文章锁 -->
-    <select id="lockComments" resultType="com.xuan.model.CommentNode">
+    <select id="lockComments" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, parent_id, status
         FROM blog_comment
-        WHERE article_id = #{id}
+        WHERE article_id IN <include refid="batchIds"/>
         ORDER BY comment_id
         FOR UPDATE
     </select>
@@ -177,7 +184,7 @@
     <!-- 永久删除回收站中的文章，并在 SQL 中限制可操作的作者范围 -->
     <delete id="deleteScoped">
         DELETE FROM blog_article
-        WHERE article_id = #{id}
+        WHERE article_id IN <include refid="batchIds"/>
           AND deleted_at IS NOT NULL
         <include refid="writeAuthorScope"/>
     </delete>
@@ -211,14 +218,13 @@
         </if>
     </select>
 
-    <!-- 根据区分大小写的 slug 查询公开文章，lock 为 true 时加行锁 -->
+    <!-- 根据区分大小写的 slug 查询公开文章 -->
     <select id="publicBySlug" resultType="com.xuan.model.ArticleRow">
-        <include refid="selectForReadOrLock"/>
+        SELECT <include refid="columns"/>
+        FROM blog_article a
+        JOIN sys_user u ON u.user_id = a.author_id
         WHERE a.slug = #{slug}
           AND <include refid="publicCondition"/>
-        <if test="lock">
-            FOR UPDATE
-        </if>
     </select>
 
     <!-- 采集只读文章身份，共享锁防止保存明细期间文章被删除 -->
@@ -240,21 +246,7 @@
           AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 批量查询公开文章的最新阅读量与点赞数 -->
-    <select id="publicCounts" resultType="com.xuan.model.ArticleRow">
-        SELECT
-            a.article_id,
-            a.view_count,
-            <include refid="likeCount"/>
-        FROM blog_article a
-        WHERE <include refid="publicCondition"/>
-          AND a.article_id IN
-        <foreach collection="ids" item="id" open="(" separator=", " close=")">
-            #{id}
-        </foreach>
-    </select>
-
-    <!-- 详情和版本校验只使用 Markdown，避免同时加载整篇 HTML。 -->
+    <!-- 详情只使用 Markdown，避免同时加载整篇 HTML。 -->
     <select id="content" resultType="com.xuan.entity.BlogArticleContent">
         SELECT markdown_content
         FROM blog_article_content
@@ -361,33 +353,33 @@
     <!-- 更新发布状态和首次发布时间，沿用当前操作的作者范围 -->
     <update id="updateStatus">
         UPDATE blog_article
-        SET status = #{article.status},
-            publish_time = #{article.publishTime}
-        WHERE article_id = #{article.articleId}
+        SET status = #{status},
+            publish_time = COALESCE(publish_time, #{published})
+        WHERE article_id IN <include refid="batchIds"/>
         <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 只写回收时间，原正文和各项关联留待恢复 -->
     <update id="recycle">
         UPDATE blog_article
-        SET deleted_at = #{article.deletedAt}
-        WHERE article_id = #{article.articleId}
+        SET deleted_at = #{at}
+        WHERE deleted_at IS NULL AND article_id IN <include refid="batchIds"/>
         <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 清空回收时间并保存下架状态，保留首次发布时间 -->
     <update id="restore">
         UPDATE blog_article
-        SET status = #{article.status},
+        SET status = #{status},
             deleted_at = NULL
-        WHERE article_id = #{article.articleId}
+        WHERE article_id IN <include refid="batchIds"/>
         <include refid="writeAuthorScope"/>
     </update>
 
     <!-- 永久删除文章前清理正文 -->
     <delete id="deleteContent">
         DELETE FROM blog_article_content
-        WHERE article_id = #{id}
+        WHERE article_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 保存或覆盖文章 Markdown 正文及服务端清理后的 HTML -->
@@ -402,7 +394,7 @@
     <!-- 清空文章的全部标签关联 -->
     <delete id="clearTags">
         DELETE FROM blog_article_tag
-        WHERE article_id = #{id}
+        WHERE article_id IN <include refid="batchIds"/>
     </delete>
 
     <!-- 批量新增文章与标签的复合主键关联 -->
@@ -448,20 +440,19 @@
         </foreach>
     </insert>
 
-    <!-- 原子累加公开文章阅读量，保持原 update_time 不变 -->
-    <update id="incrementViews">
+    <!-- 刷库失败或确认超时可重试，旧快照不能覆盖新值。 -->
+    <update id="syncViews">
         UPDATE blog_article
-        SET view_count = view_count + 1,
-            update_time = update_time
+        SET view_count = GREATEST(view_count, #{total}), update_time = update_time
         WHERE article_id = #{id}
     </update>
 
-    <!-- 在同一事务内读取原子累加后的文章阅读量 -->
-    <select id="viewCount" resultType="java.math.BigInteger">
-        SELECT view_count
-        FROM blog_article
+    <!-- 评论变化不改变文章编辑时间。 -->
+    <update id="updateCommentCount">
+        UPDATE blog_article
+        SET comment_count = #{count}, update_time = update_time
         WHERE article_id = #{id}
-    </select>
+    </update>
 
     <!-- 按 UTC 月份倒序分页统计公开文章归档 -->
     <select id="archives" resultType="com.xuan.vo.ArchiveVO">
@@ -510,6 +501,23 @@
         LIMIT 6
     </select>
 
+    <!-- 推荐排除文章自身。目标排第七时，只有前六篇会引用它。 -->
+    <select id="referencingSlugs" resultType="string">
+        WITH ranked AS (
+            SELECT a.article_id, a.slug,
+                   ROW_NUMBER() OVER (ORDER BY a.publish_time DESC, a.article_id DESC) AS position_no
+            FROM blog_article a
+            JOIN blog_category c ON c.category_id = a.category_id AND c.status = 1
+            WHERE <include refid="publicCondition"/>
+              AND a.category_id = #{article.categoryId}
+        )
+        SELECT other.slug
+        FROM ranked target
+        JOIN ranked other ON other.article_id != target.article_id
+        WHERE target.article_id = #{article.articleId}
+          AND (target.position_no &lt;= 6 OR (target.position_no = 7 AND other.position_no &lt;= 6))
+    </select>
+
     <!-- 查询热门公开文章排行，按点赞数或阅读量降序排列 -->
     <select id="rankings" resultType="com.xuan.model.ArticleRow">
         SELECT
@@ -534,21 +542,11 @@
     </select>
 
     <!-- 查询文章下全部评论节点，用于父链可见性校验 -->
-    <select id="commentNodes" resultType="com.xuan.model.CommentNode">
+    <select id="commentNodes" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, user_id, parent_id, status
         FROM blog_comment
         WHERE article_id = #{id}
         ORDER BY create_time, comment_id
-    </select>
-
-    <!-- 批量查询多篇文章的评论节点 -->
-    <select id="commentNodesByArticles" resultType="com.xuan.model.CommentNode">
-        SELECT article_id, comment_id, parent_id, status
-        FROM blog_comment
-        WHERE article_id IN
-        <foreach collection="ids" item="id" open="(" separator=", " close=")">
-            #{id}
-        </foreach>
     </select>
 
     <!-- 删除分类前清空文章的分类 ID，保留文章 -->
@@ -557,4 +555,29 @@
         SET category_id = NULL, update_time = update_time
         WHERE category_id = #{id}
     </update>
+
+    <!-- 点赞期间共享锁保护文章，允许其他用户并发点赞。 -->
+    <select id="publicIdentity" resultType="com.xuan.model.ArticleRow">
+        SELECT a.article_id, a.slug
+        FROM blog_article a
+        WHERE a.article_id = #{id} AND <include refid="publicCondition"/>
+        <if test="lock">
+            FOR SHARE
+        </if>
+    </select>
+
+    <!-- 按主键顺序锁定整批文章，锁后使用返回的作者复核范围。 -->
+    <select id="lockBatch" resultType="com.xuan.model.ArticleRow">
+        SELECT <include refid="articleColumns"/>
+        FROM blog_article a FORCE INDEX (PRIMARY)
+        WHERE a.article_id IN <include refid="batchIds"/>
+        ORDER BY a.article_id FOR UPDATE
+    </select>
+
+    <!-- 关联加锁前确认整批文章在授权范围内。 -->
+    <select id="scopedCount" resultType="int">
+        SELECT COUNT(*) FROM blog_article
+        WHERE article_id IN <include refid="batchIds"/>
+        <include refid="writeAuthorScope"/>
+    </select>
 </mapper>

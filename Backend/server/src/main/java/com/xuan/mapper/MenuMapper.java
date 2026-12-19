@@ -60,4 +60,5 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
      * @param id 菜单 ID
      */
     void deleteRoleMenus(@Param("id") long id);
+
 }

@@ -1,7 +1,7 @@
 package com.xuan.result;
 
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 
 import java.util.List;
 
@@ -24,7 +24,7 @@ public record Result<T>(String code, String msg, T data, List<FieldError> errors
      * @return 成功响应
      */
     public static <T> Result<T> ok(T data) {
-        return new Result<>(ErrorCode.OK, RequestMessages.SUCCESS, data, List.of());
+        return new Result<>(ErrorCodeConstant.OK, MessageConstant.SUCCESS, data, List.of());
     }
 
     /**

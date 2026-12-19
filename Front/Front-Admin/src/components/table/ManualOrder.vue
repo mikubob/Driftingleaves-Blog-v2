@@ -15,7 +15,6 @@ const saving = ref(false)
 const error = ref('')
 const scope = ref(null)
 const scopeLabel = ref('')
-const revision = ref('')
 const original = ref([])
 const rows = ref([])
 const selected = ref(new Set())
@@ -65,7 +64,7 @@ function changePageSize(size) {
 }
 
 /**
- * 加载同级记录的完整顺序及版本。
+ * 加载同级记录的完整顺序。
  * @returns {Promise<void>}
  */
 async function load() {
@@ -81,18 +80,16 @@ async function load() {
   movingToPosition.value = false
   rows.value = []
   original.value = []
-  revision.value = ''
   try {
     const result = await request(endpoint.value, { signal: current.signal })
-    // 2. 忽略被取消的结果，校验完整列表和版本。
+    // 2. 忽略被取消的结果，校验完整列表。
     if (current.signal.aborted) {
       return
     }
-    if (!result.revision || !Array.isArray(result.data)
+    if (!Array.isArray(result.data)
       || !result.data.every((row) => isId(row?.id) && typeof row.label === 'string')) {
       throw new Error('排序列表加载异常，请重新加载。')
     }
-    revision.value = result.revision
     // 3. 保存原始顺序供比较，后续移动会创建新数组。
     original.value = result.data
     rows.value = result.data
@@ -254,10 +251,9 @@ async function save() {
   }
   saving.value = true
   try {
-    // 1. 携带加载时的版本提交完整顺序，避免覆盖并发调整。
+    // 1. 提交完整顺序。
     await request(endpoint.value, {
       method: 'PUT',
-      revision: revision.value,
       body: { ids: rows.value.map((row) => row.id) },
     })
     // 2. 保存成功后关闭窗口并通知列表刷新。
@@ -265,11 +261,7 @@ async function save() {
     ElMessage.success('排序已保存')
     emit('saved')
   } catch (failure) {
-    if (failure.status === 412) {
-      error.value = '列表顺序已变化，请重新加载后排序。'
-    } else {
-      ElMessage.error(failure.message)
-    }
+    ElMessage.error(failure.message)
   } finally {
     saving.value = false
   }

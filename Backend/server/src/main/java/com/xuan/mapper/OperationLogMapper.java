@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 操作日志数据访问接口。
@@ -34,13 +35,11 @@ public interface OperationLogMapper extends BaseMapper<SysOperationLog> {
             @Param("begin") LocalDateTime begin,
             @Param("end") LocalDateTime end);
 
-    /**
-     * 使用 FOR UPDATE 查询并锁定操作日志记录，用于清理前校验。
-     *
-     * @param id 日志 ID
-     * @return 锁定的操作日志记录，不存在时返回 null
-     */
-    SysOperationLog lockById(@Param("id") long id);
+    /** 按 ID 升序锁定已有操作日志，供删除前核对数量。 */
+    List<Long> lockIds(@Param("ids") List<Long> ids);
+
+    /** 一次删除已锁定并核对过的操作日志。 */
+    int deleteLocked(@Param("ids") List<Long> ids);
 
     /**
      * 写日志时用 FOR SHARE 锁定操作者，已删除的账号只保留空引用。

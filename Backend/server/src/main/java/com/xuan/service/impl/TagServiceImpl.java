@@ -5,10 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.TagCacheEvict;
-import com.xuan.constant.ArticleMessages;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.dto.BatchItemDTO;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.dto.TagQueryDTO;
 import com.xuan.dto.TagWriteDTO;
@@ -20,9 +19,6 @@ import com.xuan.result.PageResult;
 import com.xuan.security.AdminGuard;
 import com.xuan.service.ITagService;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
-import com.xuan.vo.TagProfileVO;
 import com.xuan.vo.TagPublicDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -30,13 +26,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -51,7 +44,6 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
     private final TagMapper tagMapper;
     private final AdminGuard adminGuard;
-    private final JsonMapper jsonMapper;
 
     /**
      * 按 ID 升序给现有标签加共享锁，供文章事务核对新旧引用。
@@ -61,13 +53,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     public Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds) {
-        Set<Long> lockedIds = new HashSet<>();
-        for (long tagId : new TreeSet<>(tagIds)) {
-            if (tagMapper.lockSharedById(tagId) != null) {
-                lockedIds.add(tagId);
-            }
+        if (tagIds.isEmpty()) {
+            return Set.of();
         }
-        return lockedIds;
+        return Set.copyOf(tagMapper.lockIds(List.copyOf(new TreeSet<>(tagIds)), true));
     }
 
     /**
@@ -78,7 +67,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.TAGS,
+    @Cacheable(cacheNames = CacheConstant.TAGS,
             key = "'page:' + #p0.page + ':' + #p0.pageSize",
             unless = "#result == null")
     public PageResult<TagPublicDetailVO> publicTags(PageQueryDTO query) {
@@ -95,11 +84,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.TAGS, key = "'detail:' + #p0", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.TAGS, key = "'detail:' + #p0", unless = "#result == null")
     public TagPublicDetailVO publicDetail(String slug) {
         TagPublicDetailVO value = tagMapper.publicBySlug(slug, LocalDateTime.now(ZoneOffset.UTC));
         if (value == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.TAG_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.TAG_NOT_FOUND);
         }
         return value;
     }
@@ -120,17 +109,17 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 根据 ID 查询标签详情及版本，在同一个只读事务中读取，标签不存在时返回 404。
+     * 根据 ID 查询标签详情，在同一个只读事务中读取，标签不存在时返回 404。
      *
      * @param id 标签 ID
-     * @return 标签详情及当前版本
+     * @return 标签详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public TagProfileVO detail(long id) {
+    public BlogTag detail(long id) {
         adminGuard.requireScope("blog:tag:query");
         BlogTag row = requireTag(tagMapper.selectById(id));
-        return profile(row);
+        return row;
     }
 
     /**
@@ -157,28 +146,26 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 更新标签资料，锁后复核权限和版本，保留文章关联。
+     * 更新标签资料，锁后复核权限，保留文章关联。
      *
      * @param id 标签 ID
      * @param request 标签写入参数
-     * @param revision 客户端提交的版本
-     * @return 更新后的标签及版本
+     * @return 更新后的标签
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:tag", permission = "blog:tag:update", targetIdArgument = 0)
     @TagCacheEvict
-    public TagProfileVO update(long id, TagWriteDTO request, String revision) {
-        // 1. 先锁操作者再锁标签，等锁后复核权限和版本。
+    public BlogTag update(long id, TagWriteDTO request) {
+        // 1. 先锁操作者再锁标签，等锁后复核权限。
         BlogTag row = lockTag(id, "update");
-        checkRevision(row, revision);
 
         // 2. 只更新名称和 slug，保留文章关联。
         tagMapper.updateTag(id, request.getTagName(), request.getSlug());
 
-        // 3. 回查保存结果并生成新版本。
+        // 3. 回查保存结果。
         BlogTag updated = tagMapper.selectById(id);
-        return profile(updated);
+        return updated;
     }
 
     /**
@@ -190,7 +177,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     private BlogTag lockTag(long id, String operation) {
         return adminGuard.lockResource("blog:tag:" + operation, false,
-                () -> tagMapper.lockById(id), ArticleMessages.TAG_NOT_FOUND);
+                () -> tagMapper.lockById(id), MessageConstant.TAG_NOT_FOUND);
     }
 
     /**
@@ -201,56 +188,32 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     private BlogTag requireTag(BlogTag row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND, ArticleMessages.TAG_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.TAG_NOT_FOUND);
         }
         return row;
     }
 
     /**
-     * 在标签锁内检查单个带引号的版本，不能用通配符跳过检查。
-     *
-     * @param row 标签记录
-     * @param revision 客户端提交的版本
-     */
-    private void checkRevision(BlogTag row, String revision) {
-        RevisionUtils.check(profile(row).getRevision(), revision, ArticleMessages.TAG_REVISION_CONFLICT);
-    }
-
-    /**
-     * 根据标签业务字段生成详情版本，排除数据库维护的时间。
-     *
-     * @param row 标签记录
-     * @return 标签详情及版本
-     */
-    private TagProfileVO profile(BlogTag row) {
-        String value = jsonMapper.writeValueAsString(List.of(row.getTagId(), row.getTagName(), row.getSlug()));
-        String revision = RevisionUtils.formatDigest(value);
-        return TagProfileVO.builder().tag(row).revision(revision).build();
-    }
-
-    /**
      * 批量删除标签，先加锁并检查全部目标，任一失败则整批回滚。
      *
-     * @param items 按请求顺序提交的目标 ID 和版本
+     * @param items 选中的记录 ID
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:tag", permission = "blog:tag:delete")
     @TagCacheEvict
-    public void deleteBatch(List<BatchItemDTO> items) {
-        // 1. 按 ID 升序锁住标签，等锁后复核权限并检查版本。
-        List<Long> lockedTagIds = new ArrayList<>();
-        for (BatchItemDTO item : BatchUtils.sorted(items)) {
-            long tagId = IdUtils.parse(item.getId());
-            BlogTag tag = lockTag(tagId, "delete");
-            checkRevision(tag, item.getRevision());
-            lockedTagIds.add(tagId);
+    public void deleteBatch(List<String> items) {
+        // 1. 按 ID 升序锁住标签，等锁后复核权限。
+        List<Long> ids = BatchUtils.ids(items);
+        adminGuard.lockActorAndRequireScope("blog:tag:delete");
+        List<Long> locked = tagMapper.lockIds(ids, false);
+        adminGuard.requireScope("blog:tag:delete");
+        if (locked.size() != ids.size()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.TAG_NOT_FOUND);
         }
 
-        // 2. 先移除文章与这些标签的关联，再删标签，保留文章和其他标签。
-        for (long tagId : lockedTagIds) {
-            tagMapper.deleteArticleTags(tagId);
-            tagMapper.deleteById(tagId);
-        }
+        // 2. 清理标签关联，保留文章和其他标签。
+        tagMapper.deleteArticleTags(ids);
+        tagMapper.deleteByIds(ids);
     }
 }

@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogSiteConfig;
-import com.xuan.model.CommentNode;
 import com.xuan.model.CommentRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -27,16 +26,8 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param parentId 待展开的父评论 ID
      * @return 目标评论的祖先和回复节点
      */
-    List<CommentNode> publicReplyBranch(@Param("article") long article, @Param("rootId") long rootId,
+    List<BlogComment> publicReplyBranch(@Param("article") long article, @Param("rootId") long rootId,
             @Param("parentId") long parentId);
-
-    /**
-     * 根据文章 ID 和评论 ID 删除评论，调用方先删除子回复。
-     *
-     * @param articleId 文章 ID
-     * @param commentId 评论 ID
-     */
-    void deleteArticleComment(@Param("id") long articleId, @Param("comment") long commentId);
 
     /**
      * 使用 FOR UPDATE 锁定 comment 站点配置，调用方须处于写事务内。
@@ -53,7 +44,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param viewer 当前登录用户 ID，匿名访问为 null
      * @return 可见根评论节点分页结果
      */
-    IPage<CommentNode> visibleRootPage(IPage<CommentNode> page,
+    IPage<BlogComment> visibleRootPage(IPage<BlogComment> page,
             @Param("article") long article,
             @Param("viewer") Long viewer);
 
@@ -64,7 +55,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param rootIds 根评论 ID 集合
      * @return 回复节点列表
      */
-    List<CommentNode> nodesByRoots(@Param("article") long article,
+    List<BlogComment> nodesByRoots(@Param("article") long article,
             @Param("rootIds") Collection<Long> rootIds);
 
     /**
@@ -74,7 +65,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param rootId 会话根评论 ID
      * @return 会话树节点列表
      */
-    List<CommentNode> treeNodes(@Param("article") long article,
+    List<BlogComment> treeNodes(@Param("article") long article,
             @Param("rootId") long rootId);
 
     /**
@@ -84,7 +75,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param rootIds 会话根评论 ID 集合
      * @return 多棵会话树节点列表
      */
-    List<CommentNode> treeNodesByRoots(@Param("article") long article,
+    List<BlogComment> treeNodesByRoots(@Param("article") long article,
             @Param("rootIds") Collection<Long> rootIds);
 
     /**
@@ -94,7 +85,7 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
      * @param rootId 会话根评论 ID
      * @return 锁定的会话树节点列表
      */
-    List<CommentNode> lockTree(@Param("article") long article,
+    List<BlogComment> lockTree(@Param("article") long article,
             @Param("rootId") long rootId);
 
     /**
@@ -171,15 +162,13 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("user") Long user,
             @Param("lock") boolean lock);
 
-    /**
-     * 更新评论审核状态，并在 SQL 中限制操作范围。
-     *
-     * @param comment 待更新的评论实体
-     * @param author SELF 范围文章作者 ID，ALL 范围为 null
-     * @param user 评论作者用户 ID，可为空
-     * @return 受影响行数
-     */
-    int change(@Param("comment") BlogComment comment,
-            @Param("author") Long author,
-            @Param("user") Long user);
+
+    /** 仅更新状态发生变化的审核目标。 */
+    int review(@Param("ids") List<Long> ids, @Param("status") int status);
+
+    /** 按文章作者范围定位评论。 */
+    List<CommentRow> locate(@Param("ids") List<Long> ids, @Param("author") Long author);
+
+    /** 按主键顺序锁定评论及待删除的回复。 */
+    List<CommentRow> lockBatch(@Param("ids") List<Long> ids);
 }

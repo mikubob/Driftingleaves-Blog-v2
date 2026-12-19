@@ -1,11 +1,11 @@
 package com.xuan.service.impl;
 
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.TrafficMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.NotFoundRateLimiter;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
-import com.xuan.ratelimit.NotFoundRateLimiter;
 import com.xuan.security.WebSession;
 import com.xuan.service.INotFoundService;
 import com.xuan.utils.IpUtils;
@@ -41,13 +41,13 @@ public class NotFoundServiceImpl implements INotFoundService {
         String expectedOrigin = publicSiteProperties.origin(side.site());
         if (!expectedOrigin.equals(request.getHeader(HttpHeaders.ORIGIN))) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(),
-                    ErrorCode.FORBIDDEN, TrafficMessages.NOT_FOUND_REPORT_ORIGIN_FORBIDDEN);
+                    ErrorCodeConstant.FORBIDDEN, MessageConstant.NOT_FOUND_REPORT_ORIGIN_FORBIDDEN);
         }
 
         // 2. 上报请求不能包含查询参数或请求体。
         if (request.getQueryString() != null || request.getInputStream().read() != -1) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
-                    ErrorCode.VALIDATION_ERROR, TrafficMessages.NOT_FOUND_REPORT_INPUT_NOT_ALLOWED);
+                    ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.NOT_FOUND_REPORT_INPUT_NOT_ALLOWED);
         }
 
         // 3. 根据可信代理配置解析客户端 IP，再累计该 IP 的 404 次数。

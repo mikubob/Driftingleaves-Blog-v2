@@ -22,6 +22,7 @@
     <insert id="add">
         INSERT INTO blog_article_like (article_id, user_id)
         VALUES (#{article}, #{user})
+        ON DUPLICATE KEY UPDATE user_id = #{user}
     </insert>
 
     <!-- 删除指定用户对文章的点赞记录 -->
@@ -34,6 +35,6 @@
     <!-- 永久删除文章时清理全部用户的点赞记录 -->
     <delete id="deleteByArticle">
         DELETE FROM blog_article_like
-        WHERE article_id = #{id}
+        WHERE article_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </delete>
 </mapper>

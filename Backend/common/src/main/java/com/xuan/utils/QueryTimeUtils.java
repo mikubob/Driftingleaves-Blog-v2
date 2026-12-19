@@ -1,8 +1,8 @@
 package com.xuan.utils;
 
 import cn.hutool.core.util.ObjectUtil;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -41,7 +41,7 @@ public final class QueryTimeUtils {
             }
             return result;
         } catch (IllegalArgumentException | DateTimeException error) {
-            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.INVALID_TIME);
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_TIME);
         }
     }
 
@@ -53,7 +53,7 @@ public final class QueryTimeUtils {
      */
     public static void requireRange(LocalDateTime begin, LocalDateTime end) {
         if (ObjectUtil.isNotNull(begin) && ObjectUtil.isNotNull(end) && !begin.isBefore(end)) {
-            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCode.VALIDATION_ERROR, RequestMessages.INVALID_TIME_RANGE);
+            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_TIME_RANGE);
         }
     }
 }

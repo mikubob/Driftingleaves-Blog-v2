@@ -6,12 +6,10 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMessageService;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.ResponseUtils;
 import com.xuan.vo.MessagePrivateVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -47,12 +45,12 @@ public class MyMessageController {
      * 根据 ID 查询本人留言详情
      *
      * @param id 留言 ID
-     * @return 本人留言详情及 X-Revision 响应头
+     * @return 本人留言详情
      */
     @GetMapping("/{id}")
-    public ResponseEntity<Result<MessagePrivateVO>> detail(@PathVariable String id) {
+    public Result<MessagePrivateVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询本人留言详情: id={}", id);
-        return ResponseUtils.okWithRevision(messageService.ownDetail(IdUtils.parse(id)));
+        return Result.ok(messageService.ownDetail(IdUtils.parse(id)));
     }
 
     /**

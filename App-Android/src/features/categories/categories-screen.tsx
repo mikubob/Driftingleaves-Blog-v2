@@ -14,7 +14,6 @@ import {
   batchDeleteCategories,
   batchUpdateCategoryStatus,
   createCategory,
-  prepareCategoryBatchItems,
   readCategories,
   readCategoryDetail,
   readCategorySortOrder,
@@ -45,7 +44,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Fonts, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { canBrowseCategories, hasPermission, useSession } from '@/session/session';
 
 const STATUS_OPTIONS: readonly FilterOption<CategoryStatus | null>[] = [
@@ -58,7 +57,6 @@ const SLUG_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 
 type FormState = {
   id: string | null;
-  revision: string;
   initialStatus: CategoryStatus;
   categoryName: string;
   slug: string;
@@ -75,7 +73,6 @@ type ConfirmDialog =
 function emptyForm(): FormState {
   return {
     id: null,
-    revision: '',
     initialStatus: 1,
     categoryName: '',
     slug: '',
@@ -103,7 +100,7 @@ export default function CategoriesScreen() {
   return <CategoriesContent key={`${account.generation}:${canBatch ? 1 : 0}`} />;
 }
 
-/** 分类管理全流程页面：查询、筛选抽屉、多选批处理、详情、新建、编辑（含 412 冲突恢复）、删除与手动排序。 */
+/** 分类管理全流程页面：查询、筛选抽屉、多选批处理、详情、新建、编辑、删除与手动排序。 */
 function CategoriesContent() {
   const colors = useTheme();
   const isDark = colors.isDark;
@@ -140,16 +137,13 @@ function CategoriesContent() {
   const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ category: CategoryItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ category: CategoryItem } | null>(null);
 
   // 新建/编辑抽屉状态
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState('');
   const [formSaving, setFormSaving] = useState(false);
-  const [editConflict, setEditConflict] = useState(false);
-  const [conflictServerData, setConflictServerData] = useState<CategoryItem | null>(null);
-  const [reloadingConflict, setReloadingConflict] = useState(false);
 
   // 排序抽屉状态
   const [sortOpen, setSortOpen] = useState(false);
@@ -375,21 +369,18 @@ function CategoriesContent() {
     setDetailError('');
   }
 
-  /** 打开新建分类表单并重置冲突与错误状态。 */
+  /** 打开新建分类表单并重置错误状态。 */
   function openCreateForm() {
     setForm(emptyForm());
     setFormError('');
-    setEditConflict(false);
-    setConflictServerData(null);
     setFormOpen(true);
   }
 
-  /** 打开编辑分类表单并回填当前分类数据与版本号。 */
-  function openEditForm(category: CategoryItem, revision: string) {
+  /** 打开编辑分类表单并回填当前分类数据。 */
+  function openEditForm(category: CategoryItem) {
     closeDetail();
     setForm({
       id: category.categoryId,
-      revision,
       initialStatus: category.status,
       categoryName: category.categoryName,
       slug: category.slug,
@@ -398,55 +389,7 @@ function CategoriesContent() {
       status: category.status,
     });
     setFormError('');
-    setEditConflict(false);
-    setConflictServerData(null);
     setFormOpen(true);
-  }
-
-  /** 412 版本冲突后重新拉取服务器最新分类，可选保留本地输入或覆盖为服务端内容。 */
-  async function reloadConflictDetail(applyServerValues: boolean) {
-    if (!generation || !form.id || reloadingConflict) return;
-    const attempt = ++actionRequestId.current;
-    setReloadingConflict(true);
-    setFormError('');
-    try {
-      const latest = await readCategoryDetail(generation, form.id);
-      if (attempt !== actionRequestId.current) return;
-      setEditConflict(false);
-      setConflictServerData(applyServerValues ? null : latest.category);
-      if (applyServerValues) {
-        setForm({
-          id: latest.category.categoryId,
-          revision: latest.revision,
-          initialStatus: latest.category.status,
-          categoryName: latest.category.categoryName,
-          slug: latest.category.slug,
-          description: latest.category.description ?? '',
-          sortOrder: String(latest.category.sortOrder),
-          status: latest.category.status,
-        });
-        showToast('已载入服务器最新内容', 'neutral');
-      } else {
-        setForm((current) => ({
-          ...current,
-          revision: latest.revision,
-          initialStatus: latest.category.status,
-        }));
-        showToast('已更新版本，请确认后重新保存', 'warning');
-      }
-    } catch (failure) {
-      if (attempt !== actionRequestId.current) return;
-      if (isSessionEnded(failure)) {
-        setFormOpen(false);
-        void restore();
-      } else {
-        setFormError(sessionErrorText(failure, '重新读取分类失败'));
-      }
-    } finally {
-      if (attempt === actionRequestId.current) {
-        setReloadingConflict(false);
-      }
-    }
   }
 
   /** 校验并保存新建或编辑分类；编辑时若状态发生变化，追加调用状态接口。 */
@@ -478,9 +421,8 @@ function CategoriesContent() {
     const attempt = ++actionRequestId.current;
     setFormSaving(true);
     setFormError('');
-    setEditConflict(false);
     try {
-      // 2. 新建模式直接创建；编辑模式先带版本提交资料更新。
+      // 2. 新建模式直接创建；编辑模式先提交资料更新。
       if (!form.id) {
         await createCategory(generation, {
           categoryName: name,
@@ -496,20 +438,19 @@ function CategoriesContent() {
         return;
       }
 
-      const saved = await updateCategory(generation, form.id, form.revision, {
+      await updateCategory(generation, form.id, {
         categoryName: name,
         slug,
         description: desc || null,
         sortOrder: orderNum,
       });
       if (attempt !== actionRequestId.current) return;
-      setForm((current) => ({ ...current, revision: saved.revision }));
 
-      // 3. 若编辑过程中展示状态发生变化，使用更新响应中的最新版本号同步提交状态变更。
+      // 3. 若编辑过程中展示状态发生变化，提交状态变更。
       if (form.status !== form.initialStatus) {
         await batchUpdateCategoryStatus(
           generation,
-          [{ id: form.id, revision: saved.revision }],
+          [form.id],
           form.status,
         );
         if (attempt !== actionRequestId.current) return;
@@ -517,7 +458,6 @@ function CategoriesContent() {
       }
 
       setFormOpen(false);
-      setConflictServerData(null);
       showToast('分类已保存');
       void loadList(1);
     } catch (failure) {
@@ -527,12 +467,7 @@ function CategoriesContent() {
         void restore();
         return;
       }
-      if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setEditConflict(true);
-        setFormError('该分类已被其他人修改，请先重新读取最新内容再保存');
-      } else {
-        setFormError(sessionErrorText(failure, '保存分类失败'));
-      }
+      setFormError(sessionErrorText(failure, '保存分类失败'));
     } finally {
       if (attempt === actionRequestId.current) {
         setFormSaving(false);
@@ -540,37 +475,20 @@ function CategoriesContent() {
     }
   }
 
-  /** 执行已确认的批量状态变更或删除操作，单条详情操作直接复用已有版本号。 */
+  /** 执行已确认的批量状态变更或删除操作。 */
   async function executeConfirmedAction() {
     if (!generation || !confirmDialog || busyAction) return;
     const dialog = confirmDialog;
     const attempt = ++actionRequestId.current;
     setBusyAction(true);
     try {
-      // 1. 优先复用详情抽屉版本号，否则批量拉取目标最新版本号。
-      let targets: { id: string; revision: string }[];
-      if (
-        dialog.ids.length === 1 &&
-        detailData &&
-        detailData.category.categoryId === dialog.ids[0]
-      ) {
-        targets = [{ id: dialog.ids[0], revision: detailData.revision }];
-      } else {
-        targets = await prepareCategoryBatchItems(
-          generation,
-          dialog.ids,
-          () => attempt !== actionRequestId.current,
-        );
-      }
-      if (attempt !== actionRequestId.current) return;
-
-      // 2. 按操作类型提交状态变更或删除请求，成功后关闭抽屉并刷新列表。
+      // 1. 按操作类型提交状态变更或删除请求，成功后关闭抽屉并刷新列表。
       if (dialog.kind === 'status') {
-        await batchUpdateCategoryStatus(generation, targets, dialog.status);
+        await batchUpdateCategoryStatus(generation, dialog.ids, dialog.status);
         if (attempt !== actionRequestId.current) return;
         showToast(dialog.status === 1 ? '已设为展示' : '已设为隐藏');
       } else {
-        await batchDeleteCategories(generation, targets);
+        await batchDeleteCategories(generation, dialog.ids);
         if (attempt !== actionRequestId.current) return;
         showToast('分类已删除');
       }
@@ -580,7 +498,6 @@ function CategoriesContent() {
       void loadList(1);
     } catch (failure) {
       if (attempt !== actionRequestId.current) return;
-      if (failure instanceof SessionError && failure.code === 'ABORTED') return;
       if (isSessionEnded(failure)) {
         setConfirmDialog(null);
         void restore();
@@ -885,7 +802,7 @@ function CategoriesContent() {
                   {canUpdate && (
                     <ActionButton
                       label="编辑"
-                      onPress={() => openEditForm(detailData.category, detailData.revision)}
+                      onPress={() => openEditForm(detailData.category)}
                       style={styles.detailBtn}
                     />
                   )}
@@ -928,45 +845,9 @@ function CategoriesContent() {
       {formOpen && (
         <BottomSheet
           title={form.id ? '编辑分类' : '新建分类'}
-          dismissDisabled={formSaving || reloadingConflict}
+          dismissDisabled={formSaving}
           close={() => setFormOpen(false)}>
-          {editConflict && (
-            <View style={[styles.conflictBox, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
-              <ThemedText type="smallBold" themeColor="danger">
-                内容已更新，请核对后再保存
-              </ThemedText>
-              <ThemedText type="caption" themeColor="textSecondary">
-                你的当前输入已保留。可重新读取最新记录版本后继续保存，或改用服务器最新内容。
-              </ThemedText>
-              <ActionRow style={styles.conflictActions}>
-                <ActionButton
-                  label={reloadingConflict ? '读取中…' : '重读最新并保留输入'}
-                  variant="secondary"
-                  disabled={reloadingConflict}
-                  onPress={() => void reloadConflictDetail(false)}
-                  style={styles.conflictBtn}
-                />
-                <ActionButton
-                  label="改用服务器最新"
-                  variant="secondary"
-                  disabled={reloadingConflict}
-                  onPress={() => void reloadConflictDetail(true)}
-                  style={styles.conflictBtn}
-                />
-              </ActionRow>
-            </View>
-          )}
-
-          {conflictServerData && (
-            <View style={[styles.serverHint, { backgroundColor: colors.backgroundElement }]}>
-              <ThemedText type="caption" themeColor="textSecondary">
-                服务器最新：{conflictServerData.categoryName}（/{conflictServerData.slug}，排序{' '}
-                {conflictServerData.sortOrder}）
-              </ThemedText>
-            </View>
-          )}
-
-          {formError && !editConflict ? (
+          {formError ? (
             <ThemedText accessibilityRole="alert" type="small" themeColor="danger">
               {formError}
             </ThemedText>
@@ -1072,7 +953,7 @@ function CategoriesContent() {
           <View style={styles.formFooter}>
             <ActionButton
               label={formSaving ? '正在保存…' : '保存分类'}
-              disabled={formSaving || editConflict}
+              disabled={formSaving}
               onPress={() => void handleSaveForm()}
               style={styles.formBtn}
             />
@@ -1221,21 +1102,6 @@ const styles = StyleSheet.create({
   detailBtn: {
     flexGrow: 1,
     minWidth: 48,
-  },
-  conflictBox: {
-    borderRadius: Radii.card,
-    borderWidth: 1,
-    padding: 12,
-    gap: 8,
-  },
-  conflictActions: {
-    gap: 8,
-    paddingTop: 2,
-  },
-  conflictBtn: {
-    flexGrow: 1,
-    minHeight: 42,
-    paddingHorizontal: 10,
   },
   serverHint: {
     borderRadius: Radii.inner,

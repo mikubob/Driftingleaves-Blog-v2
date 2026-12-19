@@ -8,7 +8,7 @@
 
 - 标注“后台”的接口要求有效管理端会话、启用账号、`admin:access` 和所列业务权限。`ALL` 可访问全部记录，`SELF` 按各资源说明限定，部分全局资源不区分范围。
 - 受保护写请求、有效会话退出、OAuth BIND 发起和兑换须带 `X-Expected-User-Id`（页面预期的十进制用户 ID）。受保护读取提供时也会核对。缺失必需值或账号不符返回 `409/SESSION_ACCOUNT_CHANGED`，请重新确认身份，不要自动重试。网页写请求还须通过来源校验。
-- 有版本要求的单条写入，把详情响应头 `X-Revision` 原样放入 `If-Revision`。缺失返回 428，过期返回 412，需重新读取并确认。批量写入见[统一操作](#admin-batch)。
+- 批量写入见[统一操作](#admin-batch)。
 
 - ID 均为十进制字符串。响应表的“是”表示返回该字段，允许 `null` 的字段会在备注中说明。子字段仅在父对象有值时返回。示例可省略部分字段。
 
@@ -20,7 +20,7 @@
 
 ## 手动排序
 
-在下列资源路径追加 `/sort-order`。GET 查询完整顺序并返回 `X-Revision`，PUT 原样携带该版本作为 `If-Revision`，提交调整后的完整顺序。
+在下列资源路径追加 `/sort-order`。GET 查询完整顺序，PUT 提交调整后的完整顺序。
 
 | 列表 | 资源路径 | 权限前缀 |
 | --- | --- | --- |
@@ -34,8 +34,8 @@
 
 - 所有接口要求有效管理端会话和 `:update` 权限，GET 另外要求 `:query`。权限的数据范围与各资源原有查询和编辑规则一致。
 - 菜单接口可带 `parentId` 查询参数，使用十进制字符串。省略表示根菜单。GET 和 PUT 使用相同父菜单范围。其余资源按完整后台列表排序，包括隐藏记录。
-- PUT 请求体示例为 `{"ids":["42","12","17"]}`。`ids` 必须为非空数组（即使当前列表为空也不能提交空数组），每项须为非空白的合法 ID 字符串，且该范围内每条记录恰好出现一次。成功返回 `OK`，`data` 固定为 `null`，不返回新版本（再次调整前需重新 GET 排序列表和版本）。顺序变化时，服务端按提交顺序写入从 0 开始的排序值。
-- 参数无效返回 400，权限不足返回 403，缺少版本返回 428。版本摘要覆盖排序范围、父 ID、各记录 ID 及实际 `sortOrder` 数值；成员、顺序或任一记录的排序值已变时均返回 412，页面需重新加载后调整。
+- PUT 请求体示例为 `{"ids":["42","12","17"]}`。`ids` 必须为非空数组（即使当前列表为空也不能提交空数组），每项须为非空白的合法 ID 字符串，且该范围内每条记录恰好出现一次。成功返回 `OK`，`data` 固定为 `null`。顺序变化时，服务端按提交顺序写入从 0 开始的排序值。
+- 参数无效返回 400，权限不足返回 403。
 
 GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。
 
@@ -639,8 +639,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询本人资料
 >
 > 访问权限：登录本人
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -694,8 +692,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改本人资料
 >
 > 访问权限：登录本人
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -705,7 +701,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `nickname` | string | 否 | 提供时不可为 null，1~64 字符 |
 | `email` | string | 否 | 合法邮箱，≤254 字符，唯一；已绑定时不能清空，可为 null |
 | `emailCode` | string | 更换或首次绑定时必填 | 新邮箱收到的六位验证码 |
@@ -713,8 +708,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `intro` | string | 否 | 纯文本 ≤500 字符；null 清空；四项至少提供一项 |
 
 请求参数样例：
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"nickname":"新落叶","email":"new@example.test","emailCode":"012345","avatar":null,"intro":null}
@@ -1172,8 +1165,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询菜单详情
 >
 > 访问权限：后台（`sys:menu:query`）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -1225,7 +1216,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 返回完整持久化菜单字段和 X-Revision，不按启用、可见性或本人菜单授权过滤。
+- 返回完整持久化菜单字段，不按启用、可见性或本人菜单授权过滤。
 - 摘要覆盖 MenuWrite 全部业务字段（含稳定 menuCode），不包含审计时间、子节点及 role_menu 集合。
 
 <a id="api-34"></a>
@@ -1311,8 +1302,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改菜单节点
 >
 > 访问权限：后台（`sys:menu:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -1323,7 +1312,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `menuId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `parentId` | string | 是，可为 null | 根节点 null；D/M 父为 D 或 null；B 父必须为 M |
 | `menuName` | string | 是 | 1~64 字符 |
 | `menuType` | string | 是 | D 目录、M 页面、B 按钮 |
@@ -1339,8 +1327,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/menus/110`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"parentId":"100","menuName":"文章扩展页","menuType":"M","routeName":"ArticleExtra","path":"/content/articles-extra",
@@ -1367,11 +1353,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 同时校验身份、两项权限和版本。
+- 同时校验身份、两项权限。
 - 检查自引用、移入后代、完整祖先链和类型变化对全部后代的约束，禁止并发移动产生环；menuCode 不可改。字段与门禁校验同创建，NULL 必须实际清空。
 - 停用、隐藏、移动及修改访问权限均保留角色关联及会话；再次查询即可看到变更。移动不自动授予新祖先，修改访问权限不自动授予新权限；需显式重新保存角色授权。
 
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换菜单状态](#batch-menus-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- 本接口只修改资料，保留当前 status。状态统一使用[批量切换菜单状态](#batch-menus-status)，单个目标也提交一项 ID。创建时仍可指定初始状态。
 
 <a id="group-3"></a>
 
@@ -1469,8 +1455,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询用户详情
 >
 > 访问权限：后台（`sys:user:query`，全局查询，SELF 不缩小范围）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -1510,7 +1494,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - `roles[]` 仅含 `roleId`、`roleCode`、`roleName`、`status`（0 禁用、1 启用），供用户管理详情展示，不要求额外的 `sys:role:query`，也不能据此判断当前有效权限。
 - 列表、创建和更新用户响应同步增加 `roles`，原有字段保留。
 
-- 详情返回与本人资料共用的 X-Revision；版本仍只由原有用户业务字段和完整 roleIds 生成。角色名称和启用状态、密码、登录信息及审计时间不参与该版本。
 - 不返回密码哈希、第三方身份凭据或会话 Token。
 
 | HTTP 状态 | code | 说明 |
@@ -1598,8 +1581,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改用户资料
 >
 > 访问权限：后台（`sys:user:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -1610,7 +1591,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `userId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `nickname` | string | 是 | 1~64 字符 |
 | `email` | string | 是 | 合法邮箱，≤254 字符，唯一；仅当前未绑定时可传 null |
 | `emailCode` | string | 更换或首次绑定时必填 | 新邮箱收到的六位验证码 |
@@ -1620,8 +1600,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/users/12`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"nickname":"落叶","email":"new@example.test","emailCode":"012345","avatar":null,"intro":null}
@@ -1647,7 +1625,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 本接口修改昵称、邮箱、头像和简介。创建时可指定初始状态，已有用户可在用户列表的操作列点击「启用」或「禁用」。
-- 单条操作复用[启用/禁用用户接口](#batch-user-enable)，在 items 中提交一项。
+- 单条操作复用[启用/禁用用户接口](#batch-user-enable)，在 ids 中提交一项。
 
 <a id="api-20"></a>
 
@@ -1662,8 +1640,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：分配用户角色
 >
 > 访问权限：后台（`sys:user:assignRole`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -1674,14 +1650,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `userId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `roleIds` | string[] | 是 | 0~100 个，不重复、存在且启用；[] 清空；整体替换 |
 
 请求参数样例：
 
 `/api/v1/admin/users/12/roles`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"roleIds":["3"]}
@@ -1706,8 +1679,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 整体替换，不接受隐藏的增量追加；If-Revision 来自该用户详情，受最后管理员保护。集合中的角色必须全部存在且启用；任一项无效整笔返回 400。
-- 角色实际变化后撤销目标全部会话，会话撤销失败则保留原角色并返回 503；同一集合的顺序不同不算变更，保持版本和会话。
+- 整体替换，不接受隐藏的增量追加，受最后管理员保护。集合中的角色必须全部存在且启用；任一项无效整笔返回 400。
+- 角色实际变化后撤销目标全部会话，会话撤销失败则保留原角色并返回 503；同一集合的顺序不同不算变更，保持会话。
 
 <a id="group-4"></a>
 
@@ -1765,7 +1738,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 以下规则适用于三个会话接口。接受管理端 Cookie 或已登记的手机 Bearer，均不接受查询参数和请求体，响应使用 `Cache-Control: no-store`。
 
 - 两个删除操作都要求操作者的 `X-Expected-User-Id`，网页请求还须校验管理端来源。删除写入 `revoke-sessions` 操作日志。
-- 会话变更独立于用户资料版本，无需 `If-Revision`。找不到目标账号，或指定会话已失效、属于其他账号时，返回 `404/NOT_FOUND`。
+- 找不到目标账号，或指定会话已失效、属于其他账号时，返回 `404/NOT_FOUND`。
 - 操作者会话无效返回 `401/UNAUTHENTICATED`，权限不足或来源不符返回 `403/FORBIDDEN`，预期操作者缺失或不符返回 `409/SESSION_ACCOUNT_CHANGED`。
 - 其他错误见[通用错误码](API.md#errors)。
 
@@ -1971,8 +1944,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询角色详情
 >
 > 访问权限：后台（`sys:role:query`）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2079,8 +2050,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改角色
 >
 > 访问权限：后台（`sys:role:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2091,7 +2060,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `roleId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `roleName` | string | 是 | 1~64 字符 |
 | `description` | string | 是，可为 null | ≤255 字符，须显式提交（可为 null） |
 | `dataScope` | string | 是 | ALL/SELF，须显式提交 |
@@ -2099,8 +2067,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/roles/4`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"roleName":"内容编辑","description":null,"dataScope":"SELF"}
@@ -2127,7 +2093,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - `roleCode` 不可改；`dataScope` 实际变化时撤销全部关联用户的所有会话（包含禁用用户），撤销失败则回滚数据库修改。
 - 仅修改 `roleName`/`description` 不撤销会话。管理员角色仍须满足最后有效管理员保护，不能缩为 SELF。
-- 本接口只修改资料，不接收 `status`，保留当前状态。状态统一使用[批量切换角色状态](#batch-roles-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- 本接口只修改资料，不接收 `status`，保留当前状态。状态统一使用[批量切换角色状态](#batch-roles-status)，单个目标也提交一项 ID。创建时仍可指定初始状态。
 
 <a id="api-26"></a>
 
@@ -2142,8 +2108,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：配置角色权限与菜单
 >
 > 访问权限：后台（`sys:role:grant`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2154,15 +2118,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `roleId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `permissionIds` | string[] | 是 | ≤1000 个，不重复；整体替换，权限存在且启用 |
 | `menuIds` | string[] | 是 | ≤1000 个，不重复；存在且启用，自动补齐祖先；页面/按钮权限须显式列在 permissionIds |
 
 请求参数样例：
 
 `/api/v1/admin/roles/4/grants`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"permissionIds":["1","10","11"],"menuIds":["110","1011"]}
@@ -2190,7 +2151,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 同时完整替换两类授权；menuIds 补齐祖先，最终集合升序返回。
 - 选择的节点及祖先均须存在、启用且符合父类型和无环约束；页面/按钮所需权限必须显式列入 permissionIds 并启用，不静默扩大授权。
 - permissionIds 可包含无菜单的独立接口权限，[] 可清空；任一无效整笔返回 400/VALIDATION_ERROR。
-- 最终集合实际变化后撤销全部关联用户的所有会话，会话撤销失败则保留原授权并返回 503；输入顺序或祖先显式/自动补齐不同但最终集合相同，保留版本及会话。
+- 最终集合实际变化后撤销全部关联用户的所有会话，会话撤销失败则保留原授权并返回 503；输入顺序或祖先显式/自动补齐不同但最终集合相同，保留会话。
 - admin 授权受最后有效管理员保护。
 
 <a id="group-5"></a>
@@ -2277,8 +2238,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询权限详情
 >
 > 访问权限：后台（`sys:permission:query`）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2385,8 +2344,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改权限字典项
 >
 > 访问权限：后台（`sys:permission:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2397,7 +2354,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `permissionId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `permissionName` | string | 是 | 1~64 字符 |
 | `module` | string | 是 | [a-z][a-z0-9_]{0,31} |
 | `description` | string | 是，可为 null | ≤255 字符，须显式提交（可为 null） |
@@ -2405,8 +2361,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/permissions/114`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"permissionName":"导出文章","module":"blog","description":null}
@@ -2432,8 +2386,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - `permissionCode` 创建后不可改，PUT 不接受 `permissionCode` 或 `status`。
-- 确认会话有效、账号启用且拥有权限后校验版本；同值 PUT 仍须校验版本，业务值相同可保留原版本。仅修改名称、模块或说明不撤销会话。
-- 本接口只修改资料，保留当前 `status`。状态切换、最后管理员保护和关联会话撤销统一使用[批量切换权限状态](#batch-permissions-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- 确认会话有效、账号启用且拥有权限再写入。仅修改名称、模块或说明不撤销会话。
+- 本接口只修改资料，保留当前 `status`。状态切换、最后管理员保护和关联会话撤销统一使用[批量切换权限状态](#batch-permissions-status)，单个目标也提交一项 ID。创建时仍可指定初始状态。
 
 <a id="admin-group-7"></a>
 
@@ -2549,8 +2503,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询后台文章完整详情，供文章列表的详情弹窗与编辑回填共用
 >
 > 访问权限：后台（`blog:article:query`，ALL/SELF）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2630,10 +2582,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 详情和编辑预览都使用此接口。返回当前资料、分类、升序标签和 Markdown 原文；`X-Revision` 对应本次返回的资料、关联和正文。
+- 详情和编辑预览都使用此接口。返回当前资料、分类、升序标签和 Markdown 原文。
 - 草稿、下架、私密及回收站文章均可按查询权限查看；回收站仍禁止编辑和发布。
 
-- 读取不增加文章阅读量，不修改状态、更新时间或版本。
+- 读取不增加文章阅读量，不修改状态、更新时间。
 - 不存在及超出 SELF 范围统一返回 `404/NOT_FOUND`；无后台入口或查询权限返回 `403/FORBIDDEN`；未登录返回 `401/UNAUTHENTICATED`；ID 格式错误返回 `400/VALIDATION_ERROR`；正文缺失返回 `503/SERVICE_UNAVAILABLE`，不伪造空正文。
 
 - 管理端在文章标题和操作列提供“详情”入口，打开后独立展示加载、失败重试或完整详情，不将列表数据当作详情。详情只读，不能因查看而要求编辑/发布权限；列表和回收站共用此入口。
@@ -2654,8 +2606,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 访问权限：后台（`blog:article:create`）
 >
 > 成功状态：`201 Created`
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2708,7 +2658,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。创建阶段正文和封面均不能引用任何本站文章附件，取得文章 ID 后再通过[编辑文章](#api-43)添加本站附件引用。
-- 创建成功返回详情 `Location` 与当前聚合 `X-Revision`。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
+- 创建成功返回详情 `Location`。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
 
 <a id="api-43"></a>
 
@@ -2723,8 +2673,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：编辑文章
 >
 > 访问权限：后台（`blog:article:update`，ALL/SELF；已发布文章另需 `blog:article:publish` 及对应范围；引用本站文章附件时另需 `blog:file:query` 及对应范围）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2735,7 +2683,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `articleId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 1~200 字符 |
 | `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
 | `summary` | string | 是 | 0~500 字符，须显式提交，不可为 null |
@@ -2752,8 +2699,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/articles/101`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"title":"第一片落叶","slug":"first-leaf","summary":"记录与分享","categoryId":null,"coverUrl":null,
@@ -2913,8 +2858,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询分类详情
 >
 > 访问权限：后台（`blog:category:query`，全局查询，SELF 不缩小范围）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -2947,8 +2890,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 隐藏分类也能查看，status 为 0 隐藏、1 展示。`X-Revision` 对应本次返回的详情；ID 保留十进制字符串，时间使用 UTC 毫秒格式。
-- 详情查询不修改资源或文章关联，编辑、批量操作继续使用原有版本规则。
+- 隐藏分类也能查看，status 为 0 隐藏、1 展示。ID 保留十进制字符串，时间使用 UTC 毫秒格式。
+- 详情查询不修改资源或文章关联，批量操作遵循[统一约定](#admin-batch)。
 
 - 查看详情只需查询权限，无需编辑或删除权限。
 - 描述按文本展示，可空描述显示未填写。
@@ -3034,8 +2977,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改分类
 >
 > 访问权限：后台（`blog:category:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3046,7 +2987,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `categoryId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `categoryName` | string | 是 | 1~64，按库排序规则唯一 |
 | `slug` | string | 是 | ASCII slug ≤100，区分大小写唯一 |
 | `description` | string | 是，可为 null | ≤255，须显式提交（可为 null） |
@@ -3055,8 +2995,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/categories/1`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"categoryName":"技术","slug":"tech","description":null,"sortOrder":0}
@@ -3082,7 +3020,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 后台(blog:category:update)。本接口只完整替换名称、slug、说明和排序，保留当前展示状态。
-- 展示/隐藏统一使用[批量切换分类状态](#batch-category-status)，单个分类也提交一项 items。
+- 展示/隐藏统一使用[批量切换分类状态](#batch-category-status)，单个分类也提交一项 ID。
 
 <a id="api-54"></a>
 
@@ -3155,8 +3093,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询标签详情
 >
 > 访问权限：后台（`blog:tag:query`，全局查询，SELF 不缩小范围）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3189,8 +3125,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 标签没有展示状态、描述或排序字段。`X-Revision` 对应本次返回的详情；ID 保留十进制字符串，时间使用 UTC 毫秒格式。
-- 详情查询不修改资源或文章关联，编辑、批量操作继续使用原有版本规则。
+- 标签没有展示状态、描述或排序字段。ID 保留十进制字符串，时间使用 UTC 毫秒格式。
+- 详情查询不修改资源或文章关联，批量操作遵循[统一约定](#admin-batch)。
 
 - 查看详情只需查询权限，无需编辑或删除权限。
 
@@ -3272,8 +3208,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改标签
 >
 > 访问权限：后台（`blog:tag:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3284,15 +3218,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `tagId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `tagName` | string | 是 | 1~64，按库排序规则唯一 |
 | `slug` | string | 是 | ASCII slug ≤100，区分大小写唯一 |
 
 请求参数样例：
 
 `/api/v1/admin/tags/1`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"tagName":"Java","slug":"java"}
@@ -3318,7 +3249,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 仅修改标签名称和别名，保留创建时间及文章关联。内容发生变化时，数据库自动刷新 `updateTime`。
-- 取得标签行锁后复核权限并校验版本。版本已过期时返回 HTTP 412 和 `REVISION_CONFLICT`，原标签及关联不变。
+- 取得标签行锁后复核权限。
 
 <a id="admin-group-9"></a>
 
@@ -3409,7 +3340,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 后台不套用公开审核状态或文章可见性过滤。
 
 - **管理端交互。** 评论表格在默认和筛选时都省略 `parentId`，主评论和各层回复在同一套分页中平铺。通过顶部审核状态下拉框和“查询”提交筛选，表头复选框只选择本页记录。
-- “查看”打开详情弹窗。审核前读取详情 `X-Revision`，删除前确认将一并删除全部层级回复。操作后清空选择，保留已提交筛选和当前页。
+- “查看”打开详情弹窗。删除前确认将一并删除全部层级回复。操作后清空选择，保留已提交筛选和当前页。
 
 <a id="api-64"></a>
 
@@ -3424,8 +3355,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询后台评论详情
 >
 > 访问权限：后台（`blog:comment:query`，ALL/SELF）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3492,7 +3421,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 参数格式：`application/json`
 
-外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`root` 和 `records[]` 各项字段同 [1.9.1 分页查询后台评论](#api-63) 的 `data.records[]`。`parentId` 指向直接回复目标，`hasChildren` 为 `null`。本接口不返回 `X-Revision`，审核前请读取详情。`data` 字段如下。
+外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`root` 和 `records[]` 各项字段同 [1.9.1 分页查询后台评论](#api-63) 的 `data.records[]`。`parentId` 指向直接回复目标，`hasChildren` 为 `null`。`data` 字段如下。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
@@ -3529,7 +3458,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 根及回复的 `hasChildren` 在此查询中为 null，不用于递归展开。
 
 - 只在上述后台查询范围内展示待审、驳回及私密内容；评论正文按纯文本显示，留言的 Markdown 使用后端清理后的 `htmlContent`。
-- 该入口不返回编辑版本，审核仍先通过原详情接口读取 `X-Revision`，按现有批量审核规则提交。
+- 审核直接提交 ID 和状态。
 
 | HTTP / code | 说明 |
 | --- | --- |
@@ -3648,8 +3577,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询后台留言详情
 >
 > 访问权限：后台（`blog:message:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3713,7 +3640,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 参数格式：`application/json`
 
-外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`root` 和 `records[]` 各项字段同 [1.10.1 分页查询后台留言](#api-115) 的 `data.records[]`。`parentId` 指向直接回复目标，`hasChildren` 为 `null`。本接口不返回 `X-Revision`，审核前请读取详情。`data` 字段如下。
+外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`root` 和 `records[]` 各项字段同 [1.10.1 分页查询后台留言](#api-115) 的 `data.records[]`。`parentId` 指向直接回复目标，`hasChildren` 为 `null`。`data` 字段如下。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
@@ -3751,7 +3678,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 根及回复的 `hasChildren` 在此查询中为 null，不用于递归展开。
 
 - 只在上述后台查询范围内展示待审、驳回及私密内容；评论正文按纯文本显示，留言的 Markdown 使用后端清理后的 `htmlContent`。
-- 该入口不返回编辑版本，审核仍先通过原详情接口读取 `X-Revision`，按现有批量审核规则提交。
+- 审核直接提交 ID 和状态。
 
 | HTTP / code | 说明 |
 | --- | --- |
@@ -3926,8 +3853,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询友链详情
 >
 > 访问权限：后台（`blog:link:query`，全局查询，SELF 不缩小范围）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -3969,8 +3894,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 任一状态、任一来源的友链均可查看。`X-Revision` 对应本次返回的详情，ID 为十进制字符串，时间为 UTC 毫秒格式。
-- 版本由 `linkId`、`linkName`、`url`、`avatar`、`description`、`sortOrder`、`status` 和 `applicantId` 计算。
+- 任一状态、任一来源的友链均可查看。ID 为十进制字符串，时间为 UTC 毫秒格式。
 
 - 查看详情只需查询权限，无需编辑或删除权限。
 - 描述按文本展示，可空字段显示未填写；友链头像复用图片预览组件，地址只展示，不由服务端抓取。
@@ -4059,7 +3983,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 后台创建的友链来源为 `ADMIN`。绑定后，目标用户可在博客查询和撤回这条本人申请，并占用一条申请名额。后台绑定不扣减每日提交次数。
 - 目标用户已有申请时返回 `409/STATE_CONFLICT`。
 - 账号 ID 格式无效、账号不存在或已禁用，或传入 `source`、`applicant` 等未声明字段时返回 `400/VALIDATION_ERROR`。名称和 URL 可以重复。
-- 创建后可通过 `Location` 查询完整详情并取得版本。
+- 创建后可通过 `Location` 查询完整详情。
 
 <a id="api-74"></a>
 
@@ -4074,8 +3998,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改友链资料
 >
 > 访问权限：后台（`blog:link:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4086,7 +4008,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `linkId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `linkName` | string | 是 | 1~100，不要求唯一 |
 | `url` | string | 是 | 绝对 HTTP(S) URL，最长 2048 字符，不要求唯一 |
 | `avatar` | string | 是，可为 null | 公开 HTTP(S) 图片地址，最长 2048 字符 |
@@ -4097,8 +4018,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/links/1`
-
-`If-Revision: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"`
 
 ```json
 {"linkName":"示例友站","url":"https://example.com","avatar":null,"description":"友站简介","sortOrder":0,"applicantId":"12"}
@@ -4130,8 +4049,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 新选账号不存在或已禁用、账号 ID 格式非法，或传入 `status`、`source`、`applicant` 等未声明字段时返回 `400/VALIDATION_ERROR`。
 - 保留已绑定的禁用账号时仍可编辑站点资料。
 
-  缺少 `If-Revision` 返回 `428/PRECONDITION_REQUIRED`，格式错误返回 `400/VALIDATION_ERROR`，版本已变化返回 `412/REVISION_CONFLICT`，目标已被申请人或其他管理员删除时返回 `404/NOT_FOUND`。
-  成功响应携带当前 `X-Revision`。
+  目标已被申请人或其他管理员删除时返回 `404/NOT_FOUND`。
 
 <a id="admin-group-12"></a>
 
@@ -4209,8 +4127,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询配置详情
 >
 > 访问权限：后台（`blog:config:query`）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4259,8 +4175,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改配置
 >
 > 访问权限：后台（`blog:config:update`）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4271,7 +4185,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `configKey` | string | 是 | [Path] 仅 site/comment/message，未知键 404 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `configValue` | object | 是 | 完整白名单对象，UTF-8 ≤16 KiB。`site` 须精确包含 `title`（1~100 字）、`description`（0~500 字）、`icp`（0~100 字）、`publicSecurityRecord`（0~100 字，以上字符串去首尾空白按 Unicode 字符计长）和 `startDate`（`null` 或合法 `YYYY-MM-DD`，年份 0001~9999）；`comment`/`message` 须精确包含布尔值 `enabled` 与 `reviewRequired` |
 | `description` | string | 是，可为 null | ≤255 字符 |
 | `isPublic` | 整数 | 是 | site 为 0/1；comment/message 必须 0 |
@@ -4279,8 +4192,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/configs/site`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"configValue":{"title":"DriftingLeaves","description":"记录与分享","icp":"","publicSecurityRecord":"",
@@ -4445,7 +4356,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 元数据不可修改，不返回 X-Revision；previewUrl 为需鉴权的后台路径。
+- 元数据不可修改；previewUrl 为需鉴权的后台路径。
 
 <a id="api-82"></a>
 
@@ -4627,8 +4538,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：读取最近一次解析结果，不触发解析
 >
 > 访问权限：后台（`blog:file:query`，ALL 可查全部，SELF 只查本人上传的原音频）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4638,7 +4547,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 参数格式：`application/json`
 
-返回 200。所有字段均保留，缺失值为 null。没有缓存时只有 `audioFileId` 有值，仍返回版本。
+返回 200。所有字段均保留，缺失值为 null。没有缓存时只有 `audioFileId` 有值。
 
 | 参数名 | 类型 | 备注 |
 | --- | --- | --- |
@@ -4681,7 +4590,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 版本依次按原音频 ID、缓存有无、解析状态、解析器版本、错误码、标题、歌手、专辑、毫秒时长、封面 ID、歌词 ID 和歌词格式计算，不含解析时间和 URL。
 - 封面和歌词归原音频上传者。后台按各自文件 ID [预览原文件](#api-83)，分别检查文件查询范围。响应不含 OSS Key、本地路径或原始异常。
 
 <a id="audio-metadata-reparse"></a>
@@ -4697,12 +4605,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：同步读取站内原音频并更新解析缓存，不抓取外链
 >
 > 访问权限：后台（`blog:file:query` 和 `blog:file:upload`，分别检查原文件范围，任一为 SELF 时只允许本人上传的音频）
->
-> 版本校验：请求携带 `If-Revision`，响应返回最新 `X-Revision`
 
 #### 请求参数
 
-路径参数和文件限制同[查询音频缓存](#audio-metadata)。无查询参数和请求体。请求头 `If-Revision` 原样携带查询缓存返回的版本，缺失返回 428，格式错误、多个值或通配符返回 400，版本过期返回 412，须重新查询并确认。
+路径参数和文件限制同[查询音频缓存](#audio-metadata)。无查询参数和请求体。
 
 #### 响应数据
 
@@ -4710,8 +4616,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 封面和歌词分别按 `MUSIC_COVER`、`LYRIC` 校验并保存。锁定原音频和相关文件后复核权限、范围和版本，在同一事务中替换缓存及其 `AUDIO_METADATA` 引用。存储不可用返回 503。存储或事务失败时保留原缓存和引用，清理本次新增对象。
-- 无需音乐修改权限。重新解析不改曲目、曲目版本或公开歌单。要应用新结果，须另行[修改音乐](#api-124)，保存时使用加锁后读到的最新缓存。
+- 封面和歌词分别按 `MUSIC_COVER`、`LYRIC` 校验并保存。锁定原音频和相关文件后复核权限、范围，在同一事务中替换缓存及其 `AUDIO_METADATA` 引用。存储不可用返回 503。存储或事务失败时保留原缓存和引用，清理本次新增对象。
+- 无需音乐修改权限。重新解析不改曲目或公开歌单。要应用新结果，须另行[修改音乐](#api-124)，保存时使用加锁后读到的最新缓存。
 
 <a id="admin-group-14"></a>
 
@@ -4730,8 +4636,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询后台站长资料
 >
 > 访问权限：后台（`site:ownerProfile:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4774,7 +4678,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 固定profileId=1。展示资料与登录资料独立，只有publicEmail可公开；禁止从sys_user.email自动补全。头像和URL遵守公开资源约束。
-- 未配置时data=null，仍返回代表空资源的X-Revision。
+- 未配置时data=null。
 
 <a id="api-90"></a>
 
@@ -4789,8 +4693,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：设置站长资料
 >
 > 访问权限：后台（`site:ownerProfile:update`，ALL）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4800,7 +4702,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `nickname` | string | 是 | 公开昵称，1~64 字 |
 | `tagline` | string | 是 | 个人标签或一句话介绍，最多 100 字，可为空串 |
 | `description` | string | 是，可为 null | 公开简介，null 表示清空，1~500 字 |
@@ -4811,8 +4712,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `location` | string | 是，可为 null | 自愿公开的所在地，1~100 字 |
 
 请求参数样例：
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"nickname":"落叶","tagline":"记录与分享","description":null,"avatar":null,"website":"https://example.test",
@@ -4838,7 +4737,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 固定profileId=1。展示资料与登录资料独立，只有publicEmail可公开；禁止从sys_user.email自动补全。头像和URL遵守公开资源约束。
-- 首次设置前也要先用 GET 获取空资料的版本，再用 PUT 创建或完整替换资料。成功均返回 200；管理保护检查点未初始化时返回 `503/SERVICE_UNAVAILABLE`。
+- 用 PUT 创建或完整替换资料。成功均返回 200；管理保护检查点未初始化时返回 `503/SERVICE_UNAVAILABLE`。
 
 <a id="api-92"></a>
 
@@ -4915,8 +4814,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询社交链接详情
 >
 > 访问权限：后台（`home:social:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -4962,8 +4859,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 访问权限：后台（`home:social:create`，ALL）
 >
 > 成功状态：`201 Created`
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5021,8 +4916,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改社交链接
 >
 > 访问权限：后台（`home:social:update`，ALL）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5033,7 +4926,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `id` | string | 是 | [Path] 社交链接 ID，十进制正整数字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `name` | string | 是 | 社交平台或链接名称，1~64 字 |
 | `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`），禁止任意HTML |
 | `url` | string | 是 | 1~2048 字符；外部 HTTP(S) 目标链接，或经过校验的 `mailto:` 单一邮箱（邮箱 ≤254 字符，不接受查询参数或 `#` 片段） |
@@ -5042,8 +4934,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/home/social-links/21`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"name":"GitHub","icon":"github","url":"https://github.com/example","sortOrder":0}
@@ -5070,7 +4960,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 完整替换；隐藏后公开入口立即不返回。
 
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换社交链接状态](#batch-home-social-links-status)，单个目标也提交一项 items。
+- 本接口只修改资料，保留当前 status。状态统一使用[批量切换社交链接状态](#batch-home-social-links-status)，单个目标也提交一项 ID。
 - 创建时仍可指定初始状态。
 
 <a id="admin-group-15"></a>
@@ -5157,8 +5047,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询简历经历详情
 >
 > 访问权限：后台（`cv:experience:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5204,8 +5092,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 访问权限：后台（`cv:experience:create`，ALL）
 >
 > 成功状态：`201 Created`
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5268,8 +5154,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改简历经历
 >
 > 访问权限：后台（`cv:experience:update`，ALL）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5280,7 +5164,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `id` | string | 是 | [Path] 经历 ID，十进制正整数字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `experienceType` | 整数 | 是 | 0 教育、1 工作或实习、2 项目 |
 | `title` | string | 是 | 学校、公司或项目名称，1~200 字 |
 | `subtitle` | string | 是，可为 null | 专业、职位或项目角色，1~200 字 |
@@ -5293,8 +5176,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/cv/experiences/31`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"experienceType":0,"title":"示例大学","subtitle":"计算机科学","logoUrl":null,"content":"学习与项目实践",
@@ -5322,7 +5203,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 完整替换，允许切换经历类型；仅有SELF范围拒绝。
 
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换简历经历状态](#batch-cv-experiences-status)，单个目标也提交一项 items。
+- 本接口只修改资料，保留当前 status。状态统一使用[批量切换简历经历状态](#batch-cv-experiences-status)，单个目标也提交一项 ID。
 - 创建时仍可指定初始状态。
 
 <a id="api-104"></a>
@@ -5399,8 +5280,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询技能详情
 >
 > 访问权限：后台（`cv:skill:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5446,8 +5325,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 访问权限：后台（`cv:skill:create`，ALL）
 >
 > 成功状态：`201 Created`
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5505,8 +5382,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改简历技能
 >
 > 访问权限：后台（`cv:skill:update`，ALL）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5517,7 +5392,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `id` | string | 是 | [Path] 技能 ID，十进制正整数字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `name` | string | 是 | 技能名称，1~64 字 |
 | `description` | string | 是，可为 null | 技能描述，1~500 字 |
 | `icon` | string | 是，可为 null | ≤2048；公开 HTTP(S) 图片地址或服务端白名单图标键（`document`/`setting`/`home`/`chart`/`folder`/`tag`/`chat`/`link`/`picture`/`music`/`mail`/`user`/`lock`/`menu`/`key`/`github`） |
@@ -5526,8 +5400,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/cv/skills/41`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {"name":"Java","description":"后端开发","icon":null,"sortOrder":0}
@@ -5554,7 +5426,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 完整替换。图标使用白名单键或公开 HTTP(S) 图片地址，不接受任意SVG/HTML。
 
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换技能状态](#batch-cv-skills-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- 本接口只修改资料，保留当前 status。状态统一使用[批量切换技能状态](#batch-cv-skills-status)，单个目标也提交一项 ID。创建时仍可指定初始状态。
 
 <a id="admin-group-16"></a>
 
@@ -5628,7 +5500,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 筛选条件取交集，按 sortOrder、musicId 升序。列表返回已保存的生效值，不返回逐项版本。
+- 筛选条件取交集，按 sortOrder、musicId 升序。列表返回已保存的生效值。
 - 用 audioFileId 单独[查询音频缓存](#audio-metadata)。音乐查询权限不包含文件查询权限。
 
 <a id="api-122"></a>
@@ -5644,8 +5516,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询音乐详情
 >
 > 访问权限：后台（`blog:music:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5680,8 +5550,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 详情、写入和批量操作使用同一曲目版本。原摘要增加 `album`、`audioFileId` 和按固定顺序排列的 `overrideFields`，不含缓存、临时地址、创建和更新时间。即使显示内容相同，改变覆盖项也会改变版本。
-
 <a id="api-123"></a>
 
 ### 1.16.3 创建音乐
@@ -5697,8 +5565,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 访问权限：后台（`blog:music:create`，ALL；引用本站音乐文件时另需 `blog:file:query` 及对应范围）
 >
 > 成功状态：`201 Created`
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5796,8 +5662,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：修改音乐
 >
 > 访问权限：后台（`blog:music:update`，ALL；引用本站音乐文件时另需 `blog:file:query` 及对应范围）
->
-> 版本校验：请求携带 `If-Revision`，响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -5808,7 +5672,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | `id` | string | 是 | [Path] 音乐 ID，十进制正整数字符串 |
-| `If-Revision` | string | 是 | [Header] 原样携带详情 `X-Revision` |
 | `title` | string | 是 | 曲目标题，1~200 字 |
 | `artist` | string | 是，可为 null | 作者或歌手，1~200 字 |
 | `album` | string | 是 | 1~200 字或 null |
@@ -5823,8 +5686,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 请求参数样例：
 
 `/api/v1/admin/music/51`
-
-`If-Revision: "<revision-from-detail>"`
 
 ```json
 {
@@ -5862,9 +5723,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 完整替换资料，[覆盖、清空及恢复默认值](#music-overrides)与创建相同。曲目版本不锁定预览时的缓存。引用本站音乐文件时（即使曲目处于隐藏状态）同样执行 `blog:file:query` 权限/范围、文件类型与存储可用性校验，规则同[创建音乐](#api-123)。
+- 完整替换资料，[覆盖、清空及恢复默认值](#music-overrides)与创建相同。引用本站音乐文件时（即使曲目处于隐藏状态）同样执行 `blog:file:query` 权限/范围、文件类型与存储可用性校验，规则同[创建音乐](#api-123)。
 
-- 本接口只修改资料，保留当前 status。状态统一使用[批量切换音乐状态](#batch-music-status)，单个目标也提交一项 items。创建时仍可指定初始状态。
+- 本接口只修改资料，保留当前 status。状态统一使用[批量切换音乐状态](#batch-music-status)，单个目标也提交一项 ID。创建时仍可指定初始状态。
 
 <a id="admin-group-17"></a>
 
@@ -5947,8 +5808,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询邮件订阅详情
 >
 > 访问权限：后台（`blog:rss:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -6024,7 +5883,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `visitorId` | string | 是 | 统计访客ID，不是登录身份 |
 | `fingerprint` | string | 是 | ASCII统计标识，不可作为鉴权凭据 |
-| `totalViews` | string | 是 | 当前保留的关联浏览明细条数，所有站点合计，无明细为"0"；清理明细后减少，不参与 X-Revision |
+| `totalViews` | string | 是 | 当前保留的关联浏览明细条数，所有站点合计，无明细为"0"；清理明细后减少 |
 | `ipAddress` | string | 是 | 最近IP，仅后台可见，可为 null |
 | `userAgent` | string | 是 | ≤1024，最近User-Agent，可为 null |
 | `country` | string | 是 | 国家，可为 null |
@@ -6071,8 +5930,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 > 接口描述：查询访客详情
 >
 > 访问权限：后台（`blog:visitor:query`，ALL）
->
-> 版本校验：响应返回 `X-Revision`
 
 #### 请求参数
 
@@ -6106,8 +5963,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```
 
 #### 补充说明
-
-- X-Revision 覆盖封禁标记、到期时间和封禁目标。未保存封禁 IP 时，最近访问 IP 变化会使版本过期；浏览次数、访问时间及 UA 不参与版本。
 
 <a id="admin-group-19"></a>
 
@@ -6657,7 +6512,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 日志不可编辑，无X-Revision；不返回原始HTTP请求体、异常堆栈、SQL或任何凭据。
+- 日志不可编辑；不返回原始HTTP请求体、异常堆栈、SQL或任何凭据。
 
 <a id="operation-log-types"></a>
 
@@ -6721,10 +6576,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `ids` | string[] | 无版本操作必填 | 选中的 ID，用于评论或留言分支删除、文件、浏览记录和日志清理 |
-| `items` | object[] | 有版本操作必填 | 每个目标各带一个版本，不与 `ids` 同传 |
-| `\|- id` | string | 是 | 目标 ID |
-| `\|- revision` | string | 是 | 目标详情返回的 `X-Revision`，保留双引号 |
+| `ids` | string[] | 是 | 选中的目标 ID |
 | `status` | 整数 | 状态操作必填 | 所有选中目标使用同一状态，取值见各接口 |
 | `blockedUntil` | string | 封禁时必填 | 传 null 表示永久封禁，否则传晚于服务端校验时刻的 UTC 时间 |
 
@@ -6732,63 +6584,35 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 该上限只限制显式选中的目标数，不截断分支删除的后代。
 
-`items[].revision` 原样使用各自单条详情 GET 的 X-Revision，包含引号；格式为双引号包裹的 64 位小写十六进制摘要，不接受 `*`。列表没有逐条版本，提交前须读取详情并保留用户确认时的版本。请求不发送 If-Revision；发送该头返回 400，不能以单一版本替代逐条版本。无版本操作不接受 revision 字段。权限和范围通过后，缺失或 null 的逐条版本返回 428，格式错误返回 400，过期返回 412。
+普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。
 
 除文件批量删除外，任何一项失败，整批都不生效。
 
-服务端先检查所有目标的权限、数据范围、存在性、版本和业务状态。任一项失败时，数据和成功审计都不保存，只返回一个错误结果。
+服务端先检查所有目标的权限、数据范围、存在性和业务状态。任一项失败时，数据和成功审计都不保存，只返回一个错误结果。
 
 一个目标越出 SELF 范围或不存在均为 404，不披露具体越权目标。
 
-字段错误路径可使用 `items[0].id`、`ids[1]`；权限、版本和状态错误不返回目标详情。
+字段错误路径可使用 `ids[1]`；权限和状态错误不返回目标详情。
 
 审计、会话撤销和邮件发送规则见[开发约定](API_CONTRACT.md#batch-contract)。
 
-成功时返回 HTTP 200，外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。除文件删除逐项返回结果外，删除或移入回收站后 `data` 固定为 `null`。其余操作返回 `data.items`，顺序与请求一致，每个目标对应一项。
+成功时返回 HTTP 200，外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。除文件删除逐项返回结果外，`data` 固定为 `null`。
 
-| 参数名 | 类型 | 是否必须 | 备注 |
-| --- | --- | --- | --- |
-| `items` | object[] | 是 | 只返回 ID 和版本，正文、邮箱、私密留言及用户资料另查详情 |
-| `\|- id` | string | 是 | 目标 ID |
-| `\|- revision` | string | 是 | 写入后的版本，内容不变时可保持原版本 |
+**批量审核**使用 `{"ids":["301","302"],"status":1}`。评论和留言均以 1 表示通过，2 表示驳回。
 
-**批量审核示例**（评论和留言通用）。`status=1` 表示通过，`status=2` 表示驳回。摘要仅演示 JSON 转义。
-
-```json
-{"items":[{"id":"301","revision":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""},
-  {"id":"302","revision":"\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\""}],
-  "status":1}
-```
-
-```json
-{
-  "code": "OK", "msg": "成功",
-  "data": {"items":[{"id":"301","revision":"\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\""},
-    {"id":"302","revision":"\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\""}]},
-  "errors": []
-}
-```
-
-**无版本删除**使用 `{"ids":["401","402"]}`。同时选择父子节点时，按分支并集清理。
+**分支删除**使用 `{"ids":["401","402"]}`。同时选择父子节点时，按分支并集清理。
 
 **永久封禁**须显式传 `blockedUntil: null`。
 
 ```json
-{"items":[{"id":"501","revision":"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""}],
-  "blockedUntil":null}
+{"ids":["501"],"blockedUntil":null}
 ```
 
-普通整批错误示例：HTTP 412，全部数据库写入回滚，不自动获取新版本重试：
-
-```json
-{"code":"REVISION_CONFLICT","msg":"资料已有更新，请刷新详情后再操作。","data":null,"errors":[]}
-```
-
-所有入口均沿用[错误码](API.md#errors)：未认证 401，无权限或缺少规定的 ALL 为 403，不存在/范围外 404，状态或引用冲突 409，旧版本 412，缺版本 428，请求超限 413，限流 429，依赖服务不可用 503；未预期异常 500。
+所有入口均沿用[错误码](API.md#errors)：未认证 401，无权限或缺少规定的 ALL 为 403，不存在/范围外 404，状态或引用冲突 409，请求超限 413，限流 429，依赖服务不可用 503；未预期异常 500。
 
 权限检查不因目标已处于同状态而省略。
 
-超时或响应丢失先重新查询确认；除存在待清理对象的文件删除可按原 ID 重试（见[批量删除文件](#batch-file-delete)）外，删除后重放返回 404，旧版本重放返回 412，不承诺通用幂等键。
+超时或响应丢失先重新查询确认；除存在待清理对象的文件删除可按原 ID 重试（见[批量删除文件](#batch-file-delete)）外，删除后重放返回 404，不承诺通用幂等键。
 
 <a id="api-44"></a>
 
@@ -6799,10 +6623,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/articles/batch-status`
 
 - 权限：`blog:article:publish`，逐篇检查 ALL/SELF；目标状态为发布且引用本站文章附件时，另需 `blog:file:query` 及对应文件范围
-- 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 发布、2 下架）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`（status=1 发布、2 下架）。
+- 响应：`data=null`。
 
-回收站文章不得操作；草稿不能直接下架（返回 `409/STATE_CONFLICT`）。
+锁定文章时若发现新增的附件或标签未加锁，返回 `409/STATE_CONFLICT`，需重新读取文章。回收站文章不得操作；草稿不能直接下架（返回 `409/STATE_CONFLICT`）。
 仅在目标状态为发布（`status=1`）时按[业务规则](API_CONTRACT.md#model-12-4)逐篇检查正文可发布性、来源链接及附件可用性（引用本站附件还需 `blog:file:query` 权限与文件范围）；下架（`status=2`）不执行可发布性与附件检查。
 首次发布各自写服务端发布时间，重发保留原首次时间；仅文章首次发布且当时可见性为公开（`visibility=1`）时在整批提交后触发订阅通知（首次私密发布已写入发布时间，后续再改公开或重发不触发通知）。
 
@@ -6815,11 +6639,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/articles/batch-recycle`
 
 - 权限：`blog:article:delete`，逐篇检查 ALL/SELF
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 移入回收站只改变回收时间，保留原状态、正文、标签关联、slug、评论、点赞和附件引用。
-目标已在回收站时仍校验版本，通过后保留原回收时间。
+目标已在回收站时保留原回收时间。
 任一目标失败，整批文章保留原状。
 详见[文章开发约定](API_CONTRACT.md#model-12-4)。
 
@@ -6832,10 +6656,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/articles/batch-restore`
 
 - 权限：`blog:article:restore`，逐篇检查 ALL/SELF
-- 请求体：`items[]`（`id`、`revision`）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`。
+- 响应：`data=null`。
 
-- 按[批量公共约定](#admin-batch)提交回收站详情中的版本。
 - 全部目标必须在回收站，否则返回 `409/STATE_CONFLICT`，整批保留原状。
 - 恢复统一设置 `status=2`、`deletedAt=null`，保留正文、标签关联、评论、点赞、附件引用和首次发布时间。
 - 重新公开须主动发布。
@@ -6849,10 +6672,9 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/articles/batch-permanent-delete`
 
 - 权限：同时具备 `blog:article:delete`、`blog:article:purge`；两项范围分别逐篇检查
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
-- 按[批量公共约定](#admin-batch)提交回收站详情中的版本。
 - 全部目标须先回收，任一目标处于正常状态或评论关系异常时返回 `409/STATE_CONFLICT`。
 - 先从末层回复开始删除全部评论，清理正文、标签关联、点赞和附件引用，再删除文章。
 - 分类、标签、文件元数据、文件对象、历史审计和浏览明细仍保留，浏览明细的 `articleId` 置空。
@@ -6868,10 +6690,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/categories/batch-delete`
 
 - 权限：`blog:category:delete`；全局字典
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-5)将所选分类下文章的 categoryId 置 null，不删除文章；关联变化使文章业务版本失效，编辑前需重新读取文章。
+按[业务规则](API_CONTRACT.md#model-12-5)将所选分类下文章的 categoryId 置 null，不删除文章
 
 <a id="api-58"></a>
 
@@ -6882,10 +6704,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/tags/batch-delete`
 
 - 权限：`blog:tag:delete`；全局字典
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-5)清理相应文章标签关联，不删除文章或其他标签；关联集合变化使文章业务版本失效，编辑前需重新读取文章。
+按[业务规则](API_CONTRACT.md#model-12-5)清理相应文章标签关联，不删除文章或其他标签
 
 <a id="api-65"></a>
 
@@ -6896,8 +6718,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/comments/batch-review`
 
 - 权限：`blog:comment:review`；SELF 按每条评论所属文章的 authorId 检查（手机 Bearer 另需 `blog:comment:query`，查询与审核范围取交集，任一为 SELF 均限本人文章）
-- 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 通过、2 驳回）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`（status=1 通过、2 驳回）。
+- 响应：`data=null`。
 
 按[业务规则](API_CONTRACT.md#model-12-6)，只改显式选中的节点，不递归审核后代。
 审核通过子节点不自动通过祖先，也不绕过公开父链条件；驳回父节点会隐藏整条分支，后代自身状态保持。
@@ -6914,7 +6736,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-- 不要求版本，按[业务规则](API_CONTRACT.md#model-12-6)物理清理目标及任意作者、任意审核状态的全部层级回复，不生成占位。
+- 按[业务规则](API_CONTRACT.md#model-12-6)物理清理目标及任意作者、任意审核状态的全部层级回复，不生成占位。
 - 先核验所有显式 ID 存在且可访问，再求分支并集；父子同时选中不因先删父节点导致后续误报 404，重叠节点只清理一次。
 - 未选中的祖先和兄弟保留。
 
@@ -6927,8 +6749,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/messages/batch-review`
 
 - 权限：`blog:message:review`（ALL；手机 Bearer 须同时具备 `blog:message:query` 与 `blog:message:review` 的 ALL 范围）
-- 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 通过、2 驳回）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`（status=1 通过、2 驳回）。
+- 响应：`data=null`。
 
 - 按[业务规则](API_CONTRACT.md#model-12-10)的完整父链与私密性规则执行，只变更所选节点；记录不存在返回 `404/NOT_FOUND`。
 - 通过校验基于整批拟提交的最终状态：被选中且本次通过的祖先可满足子节点条件，未选中的隐藏祖先仍导致整批 409，不由请求数组顺序决定结果。
@@ -6946,7 +6768,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-不要求版本，按[业务规则](API_CONTRACT.md#model-12-10)，物理清理目标与全部后代，含悄悄话、其他作者回复，并同步解除对应的本站文件引用关系（不直接删除文件对象）。
+按[业务规则](API_CONTRACT.md#model-12-10)，物理清理目标与全部后代，含悄悄话、其他作者回复，并同步解除对应的本站文件引用关系（不直接删除文件对象）。
 全部显式 ID 先校验，再对重叠分支求并集并按子到父清理；任一原始目标不存在整批 404。
 关闭留言开关不阻止历史清理。
 
@@ -6959,14 +6781,14 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/links/batch-delete`
 
 - 权限：`blog:link:delete`；全局资源，SELF 授权也可操作全部目标
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 - 可物理删除任一状态的友链。
 - 若友链已绑定账号，[本人申请查询](API_BLOG.md#link-application-get)随即不再返回该申请。
 - 申请名额释放，当日已用次数保留，申请人可在剩余额度内重新提交。
 - 展示中的记录从公开列表移除，同步解除对应的本站文件引用关系（不直接删除文件对象），外部站点和图标资源不受影响。
-- 任一目标已删除或版本不符时整批失败。当前后台单条删除按钮检查 `blog:link:delete`，多选删除按钮额外要求 `ALL`。
+- 任一目标已删除时整批失败。当前后台单条删除按钮检查 `blog:link:delete`，多选删除按钮额外要求 `ALL`。
 
 <a id="api-84"></a>
 
@@ -6994,7 +6816,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 任何状态的文章、音乐、音频缓存或站内展示内容仍引用时返回 409/RESOURCE_IN_USE，不存在或范围外返回 404。
 - 元数据和审计提交后删除存储对象，清理失败返回 503，可按同一文件 id 重试。
 - 重试时发现新引用也返回 409，解除引用后可再次重试。
-- 不要求版本。
 - 见[文件一致性约定](API_CONTRACT.md#file-consistency)。
 
 ```json
@@ -7021,7 +6842,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/home/social-links/batch-delete`
 
 - 权限：`home:social:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 按[业务规则](API_CONTRACT.md#model-12-9)，删除后各公开端不再显示这些链接，并同步解除对应的本站文件引用关系（不直接删除文件对象）；不修改站长资料，不删除外部图标。
@@ -7035,7 +6856,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/cv/experiences/batch-delete`
 
 - 权限：`cv:experience:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 按[业务规则](API_CONTRACT.md#model-12-9)，允许混选教育、工作和项目类型，并同步解除对应的本站文件引用关系（不直接删除文件对象），不修改其他经历或站长资料。
@@ -7049,7 +6870,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/cv/skills/batch-delete`
 
 - 权限：`cv:skill:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 按[业务规则](API_CONTRACT.md#model-12-9)，删除后不再展示这些技能，并同步解除对应的本站文件引用关系（不直接删除文件对象），不删除外部图标或改写其他技能排序。
@@ -7063,7 +6884,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/music/batch-delete`
 
 - 权限：`blog:music:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 按[业务规则](API_CONTRACT.md#model-12-11)，只删除曲目和对应的 MUSIC 引用，保留音频缓存及其 AUDIO_METADATA 引用。删除后曲目从播放列表移除，不直接删除文件对象，也不下载或删除外部音频、歌词与封面。
@@ -7077,8 +6898,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/rss-subscriptions/batch-status`
 
 - 权限：`blog:rss:update`（ALL）
-- 请求体：`items[]`（`id`、`revision`）和 `status`（status=1 激活、2 退订）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`（status=1 激活、2 退订）。
+- 响应：`data=null`。
 
 - 订阅邮箱验证与退订限制见[业务规则](API_CONTRACT.md#model-12-12)。
 - 激活须逐条确认订阅邮箱与当前账号邮箱一致、订阅邮箱已验证、所属账号启用，不补写 verifiedAt、不替换邮箱或触发确认邮件；任一不满足则整批 409。
@@ -7095,7 +6916,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/rss-subscriptions/batch-delete`
 
 - 权限：`blog:rss:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 按[业务规则](API_CONTRACT.md#model-12-12)，清理记录后旧确认/退订链接不能恢复该记录，不删除本站用户，也不把账号联系邮箱作为已验证订阅邮箱。
@@ -7109,8 +6930,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/visitors/batch-block`
 
 - 权限：`blog:visitor:block`（ALL）
-- 请求体：`items[]`（`id`、`revision`）和 `blockedUntil`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]` 和 `blockedUntil`。
+- 响应：`data=null`。
 
 - 仅当前封禁仍然生效时复用已保存的封禁 IP；首次封禁或原封禁已过期后重新封禁时，均重新选取该记录最近的可信客户端 IP。
 - 无可用地址返回 `400/VALIDATION_ERROR`，整批回滚。
@@ -7126,10 +6947,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/visitors/batch-unblock`
 
 - 权限：`blog:visitor:unblock`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`。
+- 响应：`data=null`。
 
-将所选记录的 `isBlocked` 设为 0，清空 `blockedUntil` 和 `blockedIpAddress`。同一 IP 若还有其他记录上的有效封禁，仍然受限。已解封同样校验版本。
+将所选记录的 `isBlocked` 设为 0，清空 `blockedUntil` 和 `blockedIpAddress`。同一 IP 若还有其他记录上的有效封禁，仍然受限。
 
 <a id="api-142"></a>
 
@@ -7140,7 +6961,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/visitors/batch-delete`
 
 - 权限：`blog:visitor:delete`（ALL）
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 - 按[业务规则](API_CONTRACT.md#model-12-13)，浏览明细保留且 visitorId 置 null，因此 PV 不变、基于非 null 访客的 UV 可能减少；不删除浏览记录、不减少文章累计阅读、不删除本站用户。
@@ -7159,7 +6980,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-不要求版本，按[业务规则](API_CONTRACT.md#model-12-13)删除所选明细；基于保留明细的 PV/UV 及报表随之重算，不反向扣减文章累计 viewCount，不删除访客。
+按[业务规则](API_CONTRACT.md#model-12-13)删除所选明细；基于保留明细的 PV/UV 及报表随之重算，不反向扣减文章累计 viewCount，不删除访客。
 
 <a id="api-153"></a>
 
@@ -7173,7 +6994,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-不要求版本，按[业务规则](API_CONTRACT.md#model-12-14)的显式 ID 清理与审计要求；整批清理本身新增一条审计，与清理操作一起保存，不被本次目标集合删除，也不递归产生清理日志。
+按[业务规则](API_CONTRACT.md#model-12-14)的显式 ID 清理与审计要求；整批清理本身新增一条审计，与清理操作一起保存，不被本次目标集合删除，也不递归产生清理日志。
 不存在按条件清空所有日志或公开创建/编辑日志入口。
 
 <a id="api-25"></a>
@@ -7185,7 +7006,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/roles/batch-delete`
 
 - 权限：`sys:role:delete`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 - 按[业务规则](API_CONTRACT.md#model-12-2)，任何内置 admin/author/member 角色均令整批 409。
@@ -7201,7 +7022,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/permissions/batch-delete`
 
 - 权限：`sys:permission:delete`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 - 按[业务规则](API_CONTRACT.md#model-12-2)，固定后端权限禁止删除（409/STATE_CONFLICT），被任意菜单引用时整批 409/RESOURCE_IN_USE；只清理角色权限关联，不自动删菜单或角色。
@@ -7216,7 +7037,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/menus/batch-delete`
 
 - 权限：`sys:menu:delete`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
 - 按[业务规则](API_CONTRACT.md#model-12-3)的叶子限制：按删除前的菜单树判断，任一目标有子节点即整批 409/RESOURCE_IN_USE；即使子节点也在本次集合中，仍须先另批删除子节点，不隐式递归删除目录。
@@ -7229,10 +7050,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/users/batch-enable`
 
 - 权限：`sys:user:update`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`。
+- 响应：`data=null`。
 
-只将所选用户 status 改为 1，不修改资料或角色，不恢复已撤销的会话。已启用用户仍须校验版本，状态无变化时保留版本。不接受 status 或其他附加字段。
+只将所选用户 status 改为 1，不修改资料或角色，不恢复已撤销的会话。不接受 status 或其他附加字段。
 
 <a id="batch-user-disable"></a>
 
@@ -7241,13 +7062,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/users/batch-disable`
 
 - 权限：`sys:user:update`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`。
+- 响应：`data=null`。
 
 - 只将所选用户 status 改为 0，不修改资料或角色；实际从启用转为禁用时撤销该账号全部本站会话。
-- 同状态也须校验版本。
 - 按整批最终状态保护最后有效管理员，违反返回 `409/LAST_ADMIN`，整批回滚。
-- 允许选择操作者本人，须在主动撤销会话前完成全部校验及结果版本计算。
+- 允许选择操作者本人，须在主动撤销会话前完成全部校验。
 
 <a id="batch-user-delete"></a>
 
@@ -7256,11 +7076,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `POST /api/v1/admin/users/batch-delete`
 
 - 权限：`sys:user:delete`；全局资源
-- 请求体：`items[]`（`id`、`revision`）。
+- 请求体：`ids[]`。
 - 响应：`data` 固定为 `null`。
 
-- 物理删除用户；一个用户也提交只有一项的 items，不另设单条删除入口。
-- 重新校验权限、存在性及每项版本后才能写入。
+- 物理删除用户；一个用户也提交只有一项的 ids，不另设单条删除入口。
+- 重新校验权限及存在性后才能写入。
 - 任一目标仍被文章（含回收站）、评论、上传文件或留言引用，返回 `409/RESOURCE_IN_USE`，整批保留；须先按各模块规则处理引用，不能以删除用户为由自动删除内容。
 - 删除后的整批结果必须保留最后有效管理员，否则 `409/LAST_ADMIN`。
 - 应用清理角色关联、OAuth 绑定、点赞、友链申请额度、邮件订阅及用户头像对应的本站文件引用关系（不直接删除文件对象）。
@@ -7276,20 +7096,20 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/categories/batch-status`
 
 - 权限：`blog:category:update`；全局字典，SELF 也可操作全部分类
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数，0 隐藏、1 展示；全部目标采用同一目标状态
 
-- 显式指定状态，同状态请求通过版本校验后返回成功且保持原版本。
+- 显式指定状态，同状态请求通过校验后返回成功。
 - `status` 缺失、为 null 或超出 0/1 时返回 400。
-- 校验当前会话、后台访问权限和更新权限；全部存在性和版本检查通过后，仅更新发生变化的 status。
+- 校验当前会话、后台访问权限和更新权限；全部目标检查通过后，仅更新发生变化的 status。
 - 隐藏分类不下架文章，不清空文章关联；前台分类列表和按 slug 查询详情不再返回该分类，公开文章仍可阅读且 category 为 null。
 - 创建时仍可指定初始 status（默认 1），编辑资料不再修改 status。
 
 ### 状态入口补充约定
 
-- 以下 8 个接口和分类状态接口都要求逐项提交版本，整批使用同一状态。
-- 重新校验权限、目标和版本。同状态也要校验版本，保留原版本，不更新记录或撤销会话。公开端按新状态展示。行内操作与多选操作共用入口，编辑资料不修改 `status`。
+- 以下 8 个接口和分类状态接口都提交选中的 ID，整批使用同一状态。
+- 重新校验权限和目标。同状态时不更新记录或撤销会话。公开端按新状态展示。行内操作与多选操作共用入口，编辑资料不修改 `status`。
 
 <a id="batch-links-status"></a>
 
@@ -7298,18 +7118,16 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/links/batch-status`
 
 - 权限：`blog:link:update`；全局资源，SELF 也可操作全部目标
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0 待审核、1 通过并展示、2 驳回/下架
 
 - 任一来源的友链都可切换到任一状态。
 - 设置为 2 后，待审核申请被驳回，展示中的友链下架，两种结果共用同一个状态值。
 - 只有 `status=1` 的记录进入公开列表。
 - 状态切换只改状态，[本人申请查询](API_BLOG.md#link-application-get)返回同一 `linkId` 的新状态，申请仍占用该账号的申请名额。
-- 同状态提交仍校验版本，成功时沿用原版本。
-- 状态切换和删除均使用[批量公共约定](#admin-batch)，各项提交对应详情的 `X-Revision`。
+- 状态切换和删除均使用[批量公共约定](#admin-batch)。
 - 申请人先删除时，对该目标返回 `404/NOT_FOUND`。
-- 任一目标缺版本返回 `428/PRECONDITION_REQUIRED`，格式错误返回 `400/VALIDATION_ERROR`，版本过期返回 `412/REVISION_CONFLICT`。
 - 失败时整批回滚，客户端可重新查询列表或详情确认最新状态。
 
 <a id="batch-music-status"></a>
@@ -7319,8 +7137,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/music/batch-status`
 
 - 权限：`blog:music:update`；须 ALL 范围
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0隐藏、1展示
 
 展示前校验文件查询范围、类型、歌词后缀和存储可用性。文件权限不能由音乐 ALL 权限替代。隐藏不建立新的公开引用，不改文件或曲目资料。
@@ -7332,8 +7150,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/home/social-links/batch-status`
 
 - 权限：`home:social:update`；须 ALL 范围
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0隐藏、1展示
 
 保留其他资料及关联，只修改展示状态。
@@ -7345,8 +7163,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/cv/experiences/batch-status`
 
 - 权限：`cv:experience:update`；须 ALL 范围
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0隐藏、1展示
 
 保留其他资料及关联，只修改展示状态。
@@ -7358,8 +7176,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/cv/skills/batch-status`
 
 - 权限：`cv:skill:update`；须 ALL 范围
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0隐藏、1展示
 
 保留其他资料及关联，只修改展示状态。
@@ -7371,12 +7189,12 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/roles/batch-status`
 
 - 权限：`sys:role:update`；全局资源，SELF 也可操作全部目标
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0禁用、1启用
 
 按整批最终结果保护最后管理员，违反返回409/LAST_ADMIN。
-只撤销状态确有变化的角色关联用户的全部会话，去重后执行；版本和校验须在撤销操作者会话前完成。
+只撤销状态确有变化的角色关联用户的全部会话，去重后执行；校验须在撤销操作者会话前完成。
 角色权限、菜单关联及 dataScope 保留，撤销失败使数据库整批回滚，已撤销会话不恢复。
 
 <a id="batch-permissions-status"></a>
@@ -7386,8 +7204,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/permissions/batch-status`
 
 - 权限：`sys:permission:update`；全局资源，SELF 也可操作全部目标
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0禁用、1启用
 
 管理员必需权限状态变化后按整批最终结果保护最后管理员，违反返回409/LAST_ADMIN；状态实际变化才去重撤销全部关联用户会话。
@@ -7401,11 +7219,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 `PUT /api/v1/admin/menus/batch-status`
 
 - 权限：`sys:menu:update`；全局资源，SELF 也可操作全部目标
-- 请求体：`items[]`（`id`、`revision`）和 `status`。
-- 响应：`data.items[]` 按请求顺序返回 `id` 和写入后的 `revision`。
+- 请求体：`ids[]`和 `status`。
+- 响应：`data=null`。
 - `status`：必填整数；0禁用、1启用
 
-每个菜单都要校验版本。
 只修改显式选中节点的 status，不级联改写后代状态；禁用父节点仍截断整支可见菜单。
 保留路由、isVisible、keepAlive、权限及角色关联，不撤销独立接口授权或会话。
 父节点可以参与状态批量操作，批量删除仍仅限叶子。

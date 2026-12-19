@@ -52,7 +52,7 @@ internal val audioExtensionsByMime = mapOf(
 private const val MAX_TEXT_PREVIEW_BYTES = 1024L * 1024
 private const val STREAM_BUFFER_SIZE = 64 * 1024
 
-/** 发起手机接口请求，统一保留状态码、业务错误、版本和重试时间。 */
+/** 发起手机接口请求，统一保留状态码、业务错误和重试时间。 */
 internal fun request(
   origin: String,
   namespace: ApiNamespace,
@@ -322,7 +322,7 @@ private fun readJsonReply(connection: HttpURLConnection, status: Int): ApiReply 
   }
   return ApiReply(
     status, envelope?.optString("code", "INVALID_RESPONSE") ?: "INVALID_RESPONSE",
-    envelope?.opt("data"), connection.getHeaderField("X-Revision"),
+    envelope?.opt("data"),
     connection.getHeaderField("Retry-After")?.toIntOrNull(),
     connection.getHeaderField("Location"),
     envelope?.optString("msg")?.takeIf { status in 400..499 && it.isNotBlank() }
@@ -369,12 +369,11 @@ internal data class ApiReply(
   val status: Int,
   val code: String,
   val data: Any? = null,
-  val revision: String? = null,
   val retryAfter: Int? = null,
   val location: String? = null,
   val message: String? = null
 ) {
-  /** 业务权限不足和版本冲突不代表会话失效。 */
+  /** 业务权限不足和业务冲突不代表会话失效。 */
   val endsSession: Boolean
     get() = (status == 401 && code == "UNAUTHENTICATED") ||
       (status == 403 && code == "ACCOUNT_DISABLED") ||
@@ -385,7 +384,6 @@ internal data class ApiReply(
     .put("status", status)
     .put("code", code)
     .put("data", if (includeData) data else null)
-    .put("revision", revision)
     .put("retryAfter", retryAfter)
     .put("location", location)
     .put("message", message)

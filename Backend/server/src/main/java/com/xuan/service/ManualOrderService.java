@@ -1,14 +1,12 @@
 package com.xuan.service;
 
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.RequestMessages;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ManualOrderMapper;
 import com.xuan.mapper.ManualOrderScope;
 import com.xuan.model.ManualOrderRow;
-import com.xuan.model.ResourceVersion;
 import com.xuan.utils.IdUtils;
-import com.xuan.utils.RevisionUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,32 +25,30 @@ public class ManualOrderService {
     private final ManualOrderMapper mapper;
 
     /**
-     * 读取指定范围的完整顺序及版本。
+     * 读取指定范围的完整顺序。
      *
      * @param scope 排序资源类型
      * @param parentId 菜单父级 ID，其他范围传 null
-     * @return 完整顺序及排序版本
+     * @return 完整顺序
      */
-    public ResourceVersion<List<ManualOrderRow>> snapshot(ManualOrderScope scope, Long parentId) {
+    public List<ManualOrderRow> snapshot(ManualOrderScope scope, Long parentId) {
         List<ManualOrderRow> rows = mapper.list(scope, parentId, false);
-        return new ResourceVersion<>(rows, revision(scope, parentId, rows));
+        return rows;
     }
 
     /**
-     * 锁住排序范围后重新查权限和版本，避免覆盖同时提交的排序。
+     * 锁住排序范围后重新查权限，避免覆盖同时提交的排序。
      *
      * @param scope 排序资源类型
      * @param parentId 菜单父级 ID，其他范围传 null
      * @param orderedIds 按新顺序排列的完整 ID 列表
-     * @param suppliedRevision 客户端提交的排序版本
      * @param checkPermission 等锁后复核修改权限的回调
      */
-    public void save(ManualOrderScope scope, Long parentId, List<String> orderedIds, String suppliedRevision,
+    public void save(ManualOrderScope scope, Long parentId, List<String> orderedIds,
                      Runnable checkPermission) {
-        // 1. 锁定整个排序范围，等锁后复核权限，再检查快照版本。
+        // 1. 锁定整个排序范围，等锁后复核权限。
         List<ManualOrderRow> rows = mapper.list(scope, parentId, true);
         checkPermission.run();
-        RevisionUtils.check(revision(scope, parentId, rows), suppliedRevision, RequestMessages.ORDER_CHANGED);
 
         // 2. 每个 ID 只能移除一次，拒绝重复、遗漏和跨范围的记录。
         if (orderedIds.size() != rows.size()) {
@@ -97,27 +93,11 @@ public class ManualOrderService {
     }
 
     /**
-     * 按原顺序拼接范围、父级、记录 ID 和排序值，展示名不参与版本计算。
-     *
-     * @param scope 排序资源类型
-     * @param parentId 菜单父级 ID，其他范围传 null
-     * @param rows 按当前顺序读取的记录
-     * @return 带双引号的业务版本
-     */
-    private String revision(ManualOrderScope scope, Long parentId, List<ManualOrderRow> rows) {
-        StringBuilder value = new StringBuilder().append(scope).append(':').append(parentId).append(';');
-        for (ManualOrderRow row : rows) {
-            value.append(row.id()).append(':').append(row.sortOrder()).append(';');
-        }
-        return RevisionUtils.formatDigest(value.toString());
-    }
-
-    /**
      * 对无效排序统一返回参数错误。
      *
      * @return 排序范围校验异常
      */
     private BusinessException invalidOrder() {
-        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR, RequestMessages.INCOMPLETE_ORDER);
+        return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INCOMPLETE_ORDER);
     }
 }

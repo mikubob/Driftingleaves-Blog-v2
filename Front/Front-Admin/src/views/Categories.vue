@@ -31,7 +31,6 @@ const saving = ref(false)
 const deleting = ref(false)
 const changingStatus = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({ categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
 
@@ -50,7 +49,6 @@ function edit(row) {
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     Object.assign(form, { categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
     dialog.value = true
@@ -60,7 +58,6 @@ function edit(row) {
     (signal) => categoryApi.getDetail(row.categoryId, signal),
     (result) => {
       id.value = row.categoryId
-      revision.value = result.revision
       initialStatus.value = result.data.status
       Object.assign(form, {
         categoryName: result.data.categoryName,
@@ -94,12 +91,11 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await categoryApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await categoryApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(categoryApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(categoryApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -136,8 +132,8 @@ async function changeStatus(row) {
     return
   }
   try {
-    // 2. 重新取得版本后提交状态变更。
-    const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
+    // 2. 提交状态变更。
+    const payload = prepareBatch('categoryId', [row])
     await categoryApi.updateStatus({ ...payload, status })
     ElMessage.success(`${title}成功`)
     load()
@@ -170,7 +166,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(categoryApi.resource, 'categoryId', [row])
+    const payload = prepareBatch('categoryId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await categoryApi.deleteBatch(payload)
     ElMessage.success('分类已删除')

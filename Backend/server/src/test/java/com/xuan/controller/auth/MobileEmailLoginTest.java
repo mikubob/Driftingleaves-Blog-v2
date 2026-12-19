@@ -1,19 +1,19 @@
 package com.xuan.controller.auth;
 
-import com.xuan.client.IpLocationResolver;
 import com.xuan.config.WebJsonConfig;
 import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
 import com.xuan.handle.GlobalExceptionHandler;
+import com.xuan.integration.AuthRateLimiter;
+import com.xuan.integration.CaptchaStore;
+import com.xuan.integration.IpLocationResolver;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.UserMapper;
 import com.xuan.properties.AuthProperties;
-import com.xuan.ratelimit.AuthRateLimiter;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.impl.AuthServiceImpl;
 import com.xuan.service.impl.UserServiceImpl;
-import com.xuan.session.SessionManager;
-import com.xuan.store.CaptchaStore;
-import com.xuan.store.EmailCodeStore;
+import com.xuan.support.EmailCodeStore;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -120,7 +120,7 @@ class MobileEmailLoginTest {
 
     private MockMvc mvc() {
         UserServiceImpl userService = new UserServiceImpl(users, null, null, null, authorization,
-                null, null, sessions, null, mapper, clock, emailCodes, limits, new AuthProperties(),
+                null, null, sessions, null, clock, emailCodes, limits, new AuthProperties(),
                 mock(IpLocationResolver.class), null, null);
         AuthServiceImpl authService = new AuthServiceImpl(userService, null, null, sessions, limits, captchas);
         return MockMvcBuilders.standaloneSetup(new AuthController(authService))

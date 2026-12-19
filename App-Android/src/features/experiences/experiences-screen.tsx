@@ -6,7 +6,6 @@ import {
   batchDeleteExperiences,
   batchUpdateExperienceStatus,
   createExperience,
-  prepareExperienceBatchItems,
   readExperienceDetail,
   readExperiences,
   readExperienceSortOrder,
@@ -38,7 +37,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
-import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseExperiences, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -104,11 +103,10 @@ export default function ExperiencesScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ experience: ExperienceItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ experience: ExperienceItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [initialStatus, setInitialStatus] = useState<ExperienceStatus>(1);
   const [expTypeInput, setExpTypeInput] = useState<ExperienceType>(0);
   const [titleInput, setTitleInput] = useState('');
@@ -122,7 +120,6 @@ export default function ExperiencesScreen() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -231,7 +228,7 @@ export default function ExperiencesScreen() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  /** 打开经历详情抽屉并拉取最新详情与版本号。 */
+  /** 打开经历详情抽屉并拉取最新详情。 */
   async function openDetail(experienceId: string) {
     if (!generation) return;
     const attempt = ++detailRequest.current;
@@ -260,7 +257,6 @@ export default function ExperiencesScreen() {
   function openCreate() {
     setEditorMode('create');
     setEditId(null);
-    setEditRevision(null);
     setInitialStatus(1);
     setExpTypeInput(typeTab === 'all' ? 0 : (Number(typeTab) as ExperienceType));
     setTitleInput('');
@@ -272,15 +268,13 @@ export default function ExperiencesScreen() {
     setSortInput('0');
     setStatusInput(1);
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 从详情数据进入编辑表单并回显当前字段与版本号。 */
-  function openEditFromDetail(data: { experience: ExperienceItem; revision: string }) {
+  /** 从详情数据进入编辑表单并回显当前字段。 */
+  function openEditFromDetail(data: { experience: ExperienceItem }) {
     setDetailId(null);
     setEditorMode('edit');
     setEditId(data.experience.experienceId);
-    setEditRevision(data.revision);
     setInitialStatus(data.experience.status);
     setExpTypeInput(data.experience.experienceType);
     setTitleInput(data.experience.title);
@@ -292,46 +286,6 @@ export default function ExperiencesScreen() {
     setSortInput(String(data.experience.sortOrder));
     setStatusInput(data.experience.status);
     setFormError('');
-    setFormConflict(false);
-  }
-
-  /** 发生版本冲突时重新读取服务端最新版本，可选保留本地输入或重置表单。 */
-  async function reloadEditVersion(keepInputs: boolean) {
-    if (!generation || !editId) return;
-    try {
-      // 1. 重新读取最新详情并同步版本号与初始状态。
-      const latest = await readExperienceDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setInitialStatus(latest.experience.status);
-
-      // 2. 选择放弃修改时用服务端最新内容覆写表单字段。
-      if (!keepInputs) {
-        setExpTypeInput(latest.experience.experienceType);
-        setTitleInput(latest.experience.title);
-        setSubtitleInput(latest.experience.subtitle ?? '');
-        setLogoUrlInput(latest.experience.logoUrl ?? '');
-        setContentInput(latest.experience.content);
-        setStartDateInput(latest.experience.startDate);
-        setEndDateInput(latest.experience.endDate ?? '');
-        setSortInput(String(latest.experience.sortOrder));
-        setStatusInput(latest.experience.status);
-      }
-
-      // 3. 清除冲突标记并提示用户。
-      setFormConflict(false);
-      setFormError('');
-      setNotice({
-        text: keepInputs ? '已同步最新版本并保留当前输入' : '已重置为服务端最新内容',
-        tone: 'neutral',
-      });
-    } catch (failure) {
-      if (isSessionEnded(failure)) {
-        setEditorMode(null);
-        void restore();
-      } else {
-        setFormError(sessionErrorText(failure, '重新读取最新版本失败'));
-      }
-    }
   }
 
   /** 选择本地图片并上传为经历 Logo，成功后回填地址。 */
@@ -355,7 +309,7 @@ export default function ExperiencesScreen() {
     }
   }
 
-  /** 校验并提交新建或编辑简历经历；编辑时若状态变化会使用最新版本号同步状态。 */
+  /** 校验并提交新建或编辑简历经历；编辑时若状态变化会同步状态。 */
   async function submitEditor() {
     if (!generation || !editorMode || saving || uploadingLogo) return;
 
@@ -411,8 +365,8 @@ export default function ExperiencesScreen() {
         setNotice({ text: '简历经历已创建', tone: 'success' });
         resetPaging();
         void load(1);
-      } else if (editId && editRevision) {
-        const saved = await updateExperience(generation, editId, editRevision, {
+      } else if (editId) {
+        await updateExperience(generation, editId, {
           experienceType: expTypeInput,
           title,
           subtitle: subtitleInput.trim() || null,
@@ -422,9 +376,8 @@ export default function ExperiencesScreen() {
           endDate: endDate || null,
           sortOrder,
         });
-        setEditRevision(saved.revision);
         if (statusInput !== initialStatus) {
-          await batchUpdateExperienceStatus(generation, [{ id: editId, revision: saved.revision }], statusInput);
+          await batchUpdateExperienceStatus(generation, [editId], statusInput);
           setInitialStatus(statusInput);
         }
         setEditorMode(null);
@@ -433,13 +386,10 @@ export default function ExperiencesScreen() {
         void load(1);
       }
     } catch (failure) {
-      // 3. 区分会话失效、版本冲突与其他提交错误。
+      // 3. 区分会话失效与其他提交错误。
       if (isSessionEnded(failure)) {
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该经历已被其他端修改，请读取最新版本后重新保存。');
       } else {
         setFormError(sessionErrorText(failure, '保存简历经历失败'));
       }
@@ -448,18 +398,13 @@ export default function ExperiencesScreen() {
     }
   }
 
-  /** 批量更新经历展示状态，提交前先拉取各条记录最新版本号。 */
+  /** 批量更新经历展示状态。 */
   async function runBatchStatus(ids: string[], nextStatus: ExperienceStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取目标记录的版本号并提交批量状态更新。
-      const items = await prepareExperienceBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchUpdateExperienceStatus(generation, items, nextStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateExperienceStatus(generation, ids, nextStatus);
 
       // 2. 清理选择态与抽屉，刷新列表。
       setSelectedIds([]);
@@ -469,9 +414,6 @@ export default function ExperiencesScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -479,18 +421,13 @@ export default function ExperiencesScreen() {
     }
   }
 
-  /** 批量删除选中的简历经历，提交前先获取各条记录最新版本号。 */
+  /** 批量删除选中的简历经历。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 准备批量删除所需的版本凭证并执行删除。
-      const items = await prepareExperienceBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchDeleteExperiences(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteExperiences(generation, ids);
 
       // 2. 关闭确认弹窗与详情抽屉，重置列表。
       setConfirmDeleteIds(null);
@@ -501,9 +438,6 @@ export default function ExperiencesScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除简历经历失败'), tone: 'error' });
     } finally {
@@ -927,22 +861,6 @@ export default function ExperiencesScreen() {
               </ThemedText>
             ) : null}
 
-            {formConflict ? (
-              <View style={styles.conflictActions}>
-                <ActionButton
-                  label="读取最新并保留输入"
-                  variant="secondary"
-                  onPress={() => void reloadEditVersion(true)}
-                  disabled={saving}
-                />
-                <ActionButton
-                  label="放弃修改并重置"
-                  variant="ghost"
-                  onPress={() => void reloadEditVersion(false)}
-                  disabled={saving}
-                />
-              </View>
-            ) : null}
 
             <ActionButton
               label={saving ? '保存中…' : '保存简历经历'}
@@ -1043,6 +961,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.control,
     padding: 12,
   },
-  conflictActions: { gap: 8 },
   confirmBox: { gap: 14, paddingBottom: 12 },
 });

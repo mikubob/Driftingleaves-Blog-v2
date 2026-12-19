@@ -1,6 +1,6 @@
 package com.xuan.utils;
 
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,7 +34,7 @@ class SitePathUtilsTest {
     void rejectsUnsafeOrExternalPaths(String input) {
         BusinessException error = assertThrows(BusinessException.class, () -> SitePathUtils.path(input));
         assertEquals(400, error.getStatus());
-        assertEquals(ErrorCode.VALIDATION_ERROR, error.getCode());
+        assertEquals(ErrorCodeConstant.VALIDATION_ERROR, error.getCode());
     }
 
     @Test
@@ -53,6 +53,6 @@ class SitePathUtilsTest {
         BusinessException error = assertThrows(BusinessException.class,
                 () -> SitePathUtils.referer(referer));
         assertEquals(400, error.getStatus());
-        assertEquals(ErrorCode.VALIDATION_ERROR, error.getCode());
+        assertEquals(ErrorCodeConstant.VALIDATION_ERROR, error.getCode());
     }
 }

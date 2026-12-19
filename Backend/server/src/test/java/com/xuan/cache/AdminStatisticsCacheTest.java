@@ -1,7 +1,7 @@
 package com.xuan.cache;
 
 import com.xuan.cache.AdminStatisticsCache.Range;
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.mapper.StatisticsMapper;
 import com.xuan.vo.AdminStatisticsVO;
 import com.xuan.vo.ArticleViewMetricVO;
@@ -67,7 +67,7 @@ class AdminStatisticsCacheTest {
         assertEquals("12", second.getFirst().getPageViewCount());
         assertEquals(first, second);
         verify(mapper, times(1)).viewTrend(lower, upper, null, "day");
-        var reports = cacheManager.getCache(CacheNames.ADMIN_STATS);
+        var reports = cacheManager.getCache(CacheConstant.ADMIN_STATS);
         assertNotNull(reports.get("viewTrend:2026-01-01:2026-01-02:"));
 
         cache.viewTrend(range, "blog");
@@ -108,10 +108,10 @@ class AdminStatisticsCacheTest {
         verify(mapper, times(1)).articles(lower, upper, 10);
         verify(mapper, times(1)).referers(lower, upper, "blog", 5);
 
-        assertNotNull(cacheManager.getCache(CacheNames.ADMIN_STATS).get("overview:2026-03-01:2026-03-31:blog"));
-        assertNotNull(cacheManager.getCache(CacheNames.ADMIN_STATS).get("provinces:2026-03-01:2026-03-31:"));
-        assertNotNull(cacheManager.getCache(CacheNames.ADMIN_STATS).get("articles:2026-03-01:2026-03-31:10"));
-        assertNotNull(cacheManager.getCache(CacheNames.ADMIN_STATS).get("referers:2026-03-01:2026-03-31:blog:5"));
+        assertNotNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("overview:2026-03-01:2026-03-31:blog"));
+        assertNotNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("provinces:2026-03-01:2026-03-31:"));
+        assertNotNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("articles:2026-03-01:2026-03-31:10"));
+        assertNotNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("referers:2026-03-01:2026-03-31:blog:5"));
     }
 
     @Test
@@ -144,6 +144,6 @@ class AdminStatisticsCacheTest {
         assertNull(cache.overview(new Range(day, day), null, now));
         assertNull(cache.overview(new Range(day, day), null, now));
         verify(mapper, times(2)).overview(lower, upper, null, now);
-        assertNull(cacheManager.getCache(CacheNames.ADMIN_STATS).get("overview:2026-04-01:2026-04-01:"));
+        assertNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("overview:2026-04-01:2026-04-01:"));
     }
 }

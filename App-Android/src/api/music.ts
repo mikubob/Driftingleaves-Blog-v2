@@ -50,8 +50,6 @@ export type MusicCreatePayload = MusicWritePayload & {
   status: MusicStatus;
 };
 
-export type MusicRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 const MUSIC_FILE_PATH_PATTERN = /^\/api\/v1\/blog\/music\/files\/([1-9]\d{0,18})\/content$/;
 
@@ -104,7 +102,7 @@ export async function readMusicList(
   if (params.keyword?.trim()) query.set('keyword', params.keyword.trim());
   if (params.status === 0 || params.status === 1) query.set('status', String(params.status));
 
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/music?${query.toString()}`, null, null);
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/music?${query.toString()}`, null);
   const { data } = parseReply<MusicPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidMusic)) {
     throw new SessionError('INVALID_RESPONSE');
@@ -112,20 +110,20 @@ export async function readMusicList(
   return data;
 }
 
-/** 查询音乐详情及 X-Revision。 */
+/** 查询音乐详情。 */
 export async function readMusicDetail(
   generation: string,
   musicId: string,
-): Promise<{ music: MusicItem; revision: string }> {
+): Promise<{ music: MusicItem }> {
   if (!isValidId(musicId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/music/${musicId}`, null, null);
-  const { data, revision } = parseReply<MusicItem>(raw);
-  if (!isValidMusic(data) || !revision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/music/${musicId}`, null);
+  const { data } = parseReply<MusicItem>(raw);
+  if (!isValidMusic(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { music: data, revision };
+  return { music: data };
 }
 
 /** 输入时保留原文，提交时再处理空值和数字。 */
@@ -191,7 +189,7 @@ export function musicPayload(draft: MusicDraft, audioUrl: string, sortOrder: num
 export async function createMusic(
   generation: string,
   payload: MusicCreatePayload,
-): Promise<{ music: MusicItem; revision: string }> {
+): Promise<{ music: MusicItem }> {
   const body = JSON.stringify({
     title: payload.title,
     artist: payload.artist,
@@ -205,25 +203,24 @@ export async function createMusic(
     sortOrder: payload.sortOrder,
     status: payload.status,
   });
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'POST', '/music', body, null);
-  const { data, revision, location } = parseReply<MusicItem>(raw, 201);
-  if (!isValidMusic(data) || !revision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'POST', '/music', body);
+  const { data, location } = parseReply<MusicItem>(raw, 201);
+  if (!isValidMusic(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
   if (location && location !== `/api/v1/admin/music/${data.musicId}`) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { music: data, revision };
+  return { music: data };
 }
 
-/** 更新背景音乐完整资料，携带 If-Revision。 */
+/** 更新背景音乐完整资料。 */
 export async function updateMusic(
   generation: string,
   musicId: string,
-  revision: string,
   payload: MusicWritePayload,
-): Promise<{ music: MusicItem; revision: string }> {
-  if (!isValidId(musicId) || !revision) {
+): Promise<{ music: MusicItem }> {
+  if (!isValidId(musicId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const body = JSON.stringify({
@@ -238,94 +235,65 @@ export async function updateMusic(
     lyricType: payload.lyricType,
     sortOrder: payload.sortOrder,
   });
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'PUT', `/music/${musicId}`, body, revision);
-  const { data, revision: nextRevision } = parseReply<MusicItem>(raw);
-  if (!isValidMusic(data) || !nextRevision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'PUT', `/music/${musicId}`, body);
+  const { data } = parseReply<MusicItem>(raw);
+  if (!isValidMusic(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { music: data, revision: nextRevision };
+  return { music: data };
 }
 
 /** 批量切换音乐展示状态。 */
 export async function batchUpdateMusicStatus(
   generation: string,
-  items: readonly MusicRevisionTarget[],
+  ids: readonly string[],
   status: MusicStatus,
-): Promise<MusicRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/music/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: MusicRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除音乐。 */
-export async function batchDeleteMusic(generation: string, items: readonly MusicRevisionTarget[]): Promise<void> {
+export async function batchDeleteMusic(generation: string, ids: readonly string[]): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/music/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选音乐的最新版本。 */
-export async function prepareMusicBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<MusicRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: MusicRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readMusicDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取音乐完整排序列表与 X-Revision。 */
+/** 读取音乐完整排序列表。 */
 export async function readMusicSortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/music/sort-order', null, null);
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+): Promise<{ items: ManualOrderItem[] }> {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', '/music/sort-order', null);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((item) => isValidId(item?.id) && typeof item.label === 'string' && typeof item.sortOrder === 'number')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 保存音乐完整顺序与 If-Revision。 */
-export async function saveMusicSortOrder(generation: string, ids: string[], revision: string): Promise<void> {
+/** 保存音乐完整顺序。 */
+export async function saveMusicSortOrder(generation: string, ids: string[]): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/music/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

@@ -1,17 +1,22 @@
 package com.xuan.service.impl;
 
-import com.xuan.constant.ArticleMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.cache.ArticleCache;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.ArticleLikeMapper;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.UserMapper;
+import com.xuan.model.ArticleRow;
 import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IArticleLikeService;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import com.xuan.vo.LikeStateVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -20,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 
 /**
  * 查询和修改文章点赞明细，写入时与文章发布、下架和回收共用文章锁。
@@ -34,16 +40,17 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     private final IUserService userService;
     private final SessionManager sessionManager;
     private final AuthorizationProvider authorizationProvider;
+    private final ApplicationEventPublisher events;
 
     /**
      * 在永久删除文章的事务中清理点赞记录。
      *
-     * @param articleId 待清理的文章 ID
+     * @param articleIds 待清理的文章 ID
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void deleteByArticle(long articleId) {
-        articleLikeMapper.deleteByArticle(articleId);
+    public void deleteByArticle(List<Long> articleIds) {
+        articleLikeMapper.deleteByArticle(articleIds);
     }
 
     /**
@@ -57,29 +64,27 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     public LikeStateVO state(long article) {
         // 1. 查询本人状态只要求会话有效和文章公开。
         long actor = requireCurrent(false);
-        requirePublic(article);
+        requirePublic(articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC), false));
 
         // 2. 在同一只读事务中读取本人的点赞记录。
         return articleLikeMapper.state(article, actor);
     }
 
     /**
-     * 为文章点赞，先锁住文章，再按文章和用户查询点赞记录；唯一键冲突时让事务失败。
+     * 为文章点赞，重复请求保留原点赞时间。
      *
      * @param article 文章 ID
      * @return 操作后的点赞状态及总数
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheConstant.ARTICLES, CacheConstant.SEARCH, CacheConstant.RANKINGS}, allEntries = true)
     public LikeStateVO like(long article) {
         // 1. 锁住用户和文章后复核权限与公开状态。
         long actor = lockArticle(article);
 
-        // 2. 已点赞时跳过写入，避免重复插入。
-        if (!articleLikeMapper.state(article, actor).isLiked()) {
-            articleLikeMapper.add(article, actor);
-        }
-
+        // 2. 唯一键保证重复点赞幂等，只在写入后统计一次。
+        articleLikeMapper.add(article, actor);
         return articleLikeMapper.state(article, actor);
     }
 
@@ -91,6 +96,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheConstant.ARTICLES, CacheConstant.SEARCH, CacheConstant.RANKINGS}, allEntries = true)
     public LikeStateVO unlike(long article) {
         // 1. 先锁用户和文章，非公开文章保留原点赞记录。
         long actor = lockArticle(article);
@@ -110,11 +116,12 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
         // 1. 校验写权限后先锁用户，再锁文章。
         long actor = requireCurrent(true);
         userMapper.lockById(actor);
-        articleMapper.scoped(article, null, true);
+        ArticleRow row = articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC), true);
 
         // 2. 等锁期间会话、权限或文章状态可能变化，拿到锁后重新检查。
         requireCurrent(true);
-        requirePublic(article);
+        requirePublic(row);
+        events.publishEvent(new ArticleCache.Detail(row.getSlug()));
         return actor;
     }
 
@@ -136,12 +143,12 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     /**
      * 只允许对公开文章读取或修改点赞，其他状态统一返回 404。
      *
-     * @param article 文章 ID
+     * @param row 当前公开文章的标识
      */
-    private void requirePublic(long article) {
-        if (articleMapper.publicById(article, LocalDateTime.now(ZoneOffset.UTC)) == null) {
+    private void requirePublic(ArticleRow row) {
+        if (row == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(),
-                    ErrorCode.NOT_FOUND, ArticleMessages.ARTICLE_NOT_FOUND);
+                    ErrorCodeConstant.NOT_FOUND, MessageConstant.ARTICLE_NOT_FOUND);
         }
     }
 }

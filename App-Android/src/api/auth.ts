@@ -79,14 +79,14 @@ function isCapabilities(data: Capabilities) {
 
 /** 按当前账号代次读取本人资料、权限或菜单资源。 */
 export async function readResource<K extends SessionResource>(generation: string, resource: K) {
-  const { data, revision } = parseReply<Resources[K]>(await nativeSession().read(apiBaseUrl, generation, resource));
+  const { data } = parseReply<Resources[K]>(await nativeSession().read(apiBaseUrl, generation, resource));
   if (!data ||
       (resource === 'me' && !isResourceId((data as User).userId)) ||
       (resource === 'menus' && !Array.isArray(data)) ||
       (resource === 'capabilities' && !isCapabilities(data as Capabilities))) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { data, revision };
+  return { data };
 }
 
 /** 退出当前账号并清理本机凭据，同时通知服务端撤销会话。 */

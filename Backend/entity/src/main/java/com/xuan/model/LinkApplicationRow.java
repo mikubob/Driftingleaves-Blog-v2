@@ -10,7 +10,7 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 加锁时读取申请人 ID，用于更新和检查版本。
+ * 加锁时读取申请人 ID，用于核对关联账号。
  */
 @Data
 @SuperBuilder

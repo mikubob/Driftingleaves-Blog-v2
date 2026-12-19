@@ -1,6 +1,6 @@
 package com.xuan.config;
 
-import com.xuan.constant.CacheNames;
+import com.xuan.constant.CacheConstant;
 import com.xuan.properties.AuthProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -115,24 +115,24 @@ public class RedisCacheConfig implements CachingConfigurer {
 
         // 2. 按数据更新频率分配有效期
         Map<String, RedisCacheConfiguration> configs = new LinkedHashMap<>();
-        for (String name : List.of(CacheNames.HOME, CacheNames.SOCIAL, CacheNames.EXPERIENCES,
-                CacheNames.SKILLS, CacheNames.LINKS, CacheNames.MUSIC, CacheNames.CONFIGS)) {
+        for (String name : List.of(CacheConstant.HOME, CacheConstant.SOCIAL, CacheConstant.EXPERIENCES,
+                CacheConstant.SKILLS, CacheConstant.LINKS, CacheConstant.MUSIC, CacheConstant.CONFIGS)) {
             configs.put(name, defaults.entryTtl(Duration.ofHours(1)));
         }
-        for (String name : List.of(CacheNames.CATEGORIES, CacheNames.TAGS, CacheNames.AUTHORS,
-                CacheNames.ARCHIVES, CacheNames.RSS, CacheNames.SITEMAP)) {
+        for (String name : List.of(CacheConstant.CATEGORIES, CacheConstant.TAGS, CacheConstant.AUTHORS,
+                CacheConstant.ARCHIVES, CacheConstant.RSS, CacheConstant.SITEMAP)) {
             configs.put(name, defaults);
         }
-        configs.put(CacheNames.ARTICLE_DETAIL, defaults.entryTtl(Duration.ofMinutes(15)));
-        configs.put(CacheNames.ARTICLES, defaults.entryTtl(Duration.ofMinutes(10)));
-        for (String name : List.of(CacheNames.STATISTICS, CacheNames.ADMIN_STATS, CacheNames.USER_AUTHZ)) {
+        configs.put(CacheConstant.ARTICLE_DETAIL, defaults.entryTtl(Duration.ofMinutes(15)));
+        configs.put(CacheConstant.ARTICLES, defaults.entryTtl(Duration.ofMinutes(10)));
+        for (String name : List.of(CacheConstant.STATISTICS, CacheConstant.ADMIN_STATS, CacheConstant.USER_AUTHZ)) {
             configs.put(name, defaults.entryTtl(Duration.ofMinutes(5)));
         }
-        for (String name : List.of(CacheNames.SEARCH, CacheNames.RANKINGS, CacheNames.IP_BLOCK)) {
+        for (String name : List.of(CacheConstant.SEARCH, CacheConstant.RANKINGS, CacheConstant.IP_BLOCK)) {
             configs.put(name, defaults.entryTtl(Duration.ofSeconds(60)));
         }
-        configs.put(CacheNames.COMMENTS, defaults.entryTtl(Duration.ofSeconds(30)));
-        configs.put(CacheNames.MESSAGES, defaults.entryTtl(Duration.ofSeconds(30)));
+        configs.put(CacheConstant.COMMENTS, defaults.entryTtl(Duration.ofSeconds(30)));
+        configs.put(CacheConstant.MESSAGES, defaults.entryTtl(Duration.ofSeconds(30)));
 
         // 3. 分批扫描清理整域，同步写入以捕获异常。
         RedisCacheWriter writer = RedisCacheWriter.create(factory, options -> options

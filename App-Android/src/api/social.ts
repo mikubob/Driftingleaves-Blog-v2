@@ -37,8 +37,6 @@ export type SocialLinkUpdatePayload = {
   sortOrder: number;
 };
 
-export type SocialRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -75,7 +73,6 @@ export async function readSocialLinks(
     'GET',
     `/home/social-links?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<SocialLinkPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidSocialLink)) {
@@ -84,11 +81,11 @@ export async function readSocialLinks(
   return data;
 }
 
-/** 查询社交链接详情及 X-Revision。 */
+/** 查询社交链接详情。 */
 export async function readSocialLinkDetail(
   generation: string,
   socialId: string,
-): Promise<{ social: SocialLinkItem; revision: string }> {
+): Promise<{ social: SocialLinkItem }> {
   if (!isValidId(socialId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
@@ -98,13 +95,12 @@ export async function readSocialLinkDetail(
     'GET',
     `/home/social-links/${socialId}`,
     null,
-    null,
   );
-  const { data, revision } = parseReply<SocialLinkItem>(raw);
-  if (!isValidSocialLink(data) || !revision) {
+  const { data } = parseReply<SocialLinkItem>(raw);
+  if (!isValidSocialLink(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { social: data, revision };
+  return { social: data };
 }
 
 /** 新建社交链接。 */
@@ -124,7 +120,6 @@ export async function createSocialLink(
       sortOrder: payload.sortOrder,
       status: payload.status,
     }),
-    null,
   );
   const { data, location } = parseReply<SocialLinkItem>(raw, 201);
   if (!isValidSocialLink(data)) {
@@ -136,14 +131,13 @@ export async function createSocialLink(
   return data;
 }
 
-/** 更新社交链接，携带 If-Revision。 */
+/** 更新社交链接。 */
 export async function updateSocialLink(
   generation: string,
   socialId: string,
-  revision: string,
   payload: SocialLinkUpdatePayload,
-): Promise<{ social: SocialLinkItem; revision: string }> {
-  if (!isValidId(socialId) || !revision) {
+): Promise<{ social: SocialLinkItem }> {
+  if (!isValidId(socialId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -157,103 +151,72 @@ export async function updateSocialLink(
       url: payload.url,
       sortOrder: payload.sortOrder,
     }),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<SocialLinkItem>(raw);
-  if (!isValidSocialLink(data) || !nextRevision) {
+  const { data } = parseReply<SocialLinkItem>(raw);
+  if (!isValidSocialLink(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { social: data, revision: nextRevision };
+  return { social: data };
 }
 
 /** 批量切换社交链接展示状态。 */
 export async function batchUpdateSocialLinkStatus(
   generation: string,
-  items: readonly SocialRevisionTarget[],
+  ids: readonly string[],
   status: SocialStatus,
-): Promise<SocialRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/home/social-links/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: SocialRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除社交链接。 */
 export async function batchDeleteSocialLinks(
   generation: string,
-  items: readonly SocialRevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/home/social-links/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选社交链接的最新版本。 */
-export async function prepareSocialLinkBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<SocialRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: SocialRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readSocialLinkDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取社交链接完整排序列表与 X-Revision。 */
+/** 读取社交链接完整排序列表。 */
 export async function readSocialLinkSortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
+): Promise<{ items: ManualOrderItem[] }> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'GET',
     '/home/social-links/sort-order',
     null,
-    null,
   );
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((row) => row && typeof row.id === 'string' && typeof row.label === 'string')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 保存社交链接完整顺序，携带 If-Revision。 */
+/** 保存社交链接完整顺序。 */
 export async function saveSocialLinkSortOrder(
   generation: string,
   ids: readonly string[],
-  revision: string,
 ): Promise<void> {
-  if (!revision || ids.length === 0 || !ids.every(isValidId)) {
+  if (ids.length === 0 || !ids.every(isValidId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -262,7 +225,6 @@ export async function saveSocialLinkSortOrder(
     'PUT',
     '/home/social-links/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

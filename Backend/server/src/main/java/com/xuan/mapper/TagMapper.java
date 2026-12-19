@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 文章标签数据访问接口。
@@ -55,17 +56,18 @@ public interface TagMapper extends BaseMapper<BlogTag> {
     int updateTag(@Param("id") long id, @Param("tagName") String tagName, @Param("slug") String slug);
 
     /**
-     * 在文章写事务内按 ID 升序加共享锁，防止标签在保存关联时被删除。
+     * 按主键升序锁定已有标签，文章保存使用共享锁，删除使用排他锁。
      *
-     * @param id 标签 ID
-     * @return 锁定的标签 ID，不存在时返回 null
+     * @param ids 标签 ID 集合
+     * @param shared 是否只保护关联
      */
-    Long lockSharedById(@Param("id") long id);
+    List<Long> lockIds(@Param("ids") List<Long> ids, @Param("shared") boolean shared);
 
     /**
      * 根据标签 ID 删除文章关联。
      *
-     * @param id 标签 ID
+     * @param ids 标签 ID 集合
      */
-    void deleteArticleTags(@Param("id") long id);
+    void deleteArticleTags(@Param("ids") List<Long> ids);
+
 }

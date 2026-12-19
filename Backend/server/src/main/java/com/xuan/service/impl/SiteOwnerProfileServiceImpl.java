@@ -2,21 +2,19 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.CacheNames;
-import com.xuan.constant.ErrorCode;
-import com.xuan.constant.SiteMessages;
+import com.xuan.constant.CacheConstant;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
 import com.xuan.mapper.SiteOwnerProfileMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.model.ResourceVersion;
 import com.xuan.security.AdminGuard;
 import com.xuan.service.ISiteOwnerProfileService;
-import com.xuan.store.FileReferences;
-import com.xuan.utils.RevisionUtils;
-import com.xuan.utils.UrlPolicy;
+import com.xuan.support.FileReferences;
+import com.xuan.utils.UrlUtils;
 import com.xuan.vo.SiteOwnerProfilePublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -25,9 +23,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
-
-import java.util.Arrays;
 
 /**
  * 站长资料服务实现类，管理公开资料和头像引用，展示邮箱独立于登录邮箱。
@@ -40,7 +35,6 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     private final SiteOwnerProfileMapper siteOwnerProfileMapper;
     private final UserMapper userMapper;
     private final AdminGuard adminGuard;
-    private final JsonMapper jsonMapper;
     private final FileReferences fileReferences;
 
     /**
@@ -50,7 +44,7 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    @Cacheable(cacheNames = CacheNames.HOME, key = "'profile'", unless = "#result == null")
+    @Cacheable(cacheNames = CacheConstant.HOME, key = "'profile'", unless = "#result == null")
     public SiteOwnerProfilePublicVO publicProfile() {
         SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
         if (row == null) {
@@ -69,48 +63,45 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
     }
 
     /**
-     * 查询站长资料及版本。
+     * 查询站长资料。
      *
-     * @return 站长资料详情及当前版本
+     * @return 站长资料详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ResourceVersion<SiteOwnerProfile> detail() {
+    public SiteOwnerProfile detail() {
         adminGuard.requireAll("site:ownerProfile:query");
-        SiteOwnerProfile saved = siteOwnerProfileMapper.selectById(1L);
-        return profile(saved);
+        return siteOwnerProfileMapper.selectById(1L);
     }
 
     /**
      * 设置或更新站长资料。
      *
      * @param request 站长资料写入参数
-     * @param revision 客户端提交的版本
-     * @return 保存后的站长资料及版本
+     * @return 保存后的站长资料
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.UPDATE, target = "home:profile", permission = "site:ownerProfile:update")
-    @CacheEvict(cacheNames = CacheNames.HOME, allEntries = true)
-    public ResourceVersion<SiteOwnerProfile> replace(SiteOwnerProfileWriteDTO request, String revision) {
+    @CacheEvict(cacheNames = CacheConstant.HOME, allEntries = true)
+    public SiteOwnerProfile replace(SiteOwnerProfileWriteDTO request) {
         // 1. 校验展示链接，再锁住管理保护行，避免并发创建站长资料。
-        if (!UrlPolicy.valid(request.getAvatar())
-                || !UrlPolicy.valid(request.getWebsite())
-                || !UrlPolicy.valid(request.getGithubUrl())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCode.VALIDATION_ERROR,
-                    SiteMessages.INVALID_OWNER_DISPLAY_URL);
+        if (!UrlUtils.valid(request.getAvatar())
+                || !UrlUtils.valid(request.getWebsite())
+                || !UrlUtils.valid(request.getGithubUrl())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.INVALID_OWNER_DISPLAY_URL);
         }
         if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCode.SERVICE_UNAVAILABLE,
-                    SiteMessages.PROTECTION_ROLE_NOT_INITIALIZED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
+                    MessageConstant.PROTECTION_ROLE_NOT_INITIALIZED);
         }
         adminGuard.requireAll("site:ownerProfile:update");
 
-        // 2. 锁定操作者和站长资料，等待锁后复核权限，再检查版本。
+        // 2. 锁定操作者和站长资料，等待锁后复核权限。
         adminGuard.lockActorAndRequireAll("site:ownerProfile:update");
         SiteOwnerProfile row = siteOwnerProfileMapper.lockProfile();
         adminGuard.requireAll("site:ownerProfile:update");
-        RevisionUtils.check(profile(row).getRevision(), revision);
 
         // 3. 首次保存执行插入，已有记录执行完整替换。
         boolean create = row == null;
@@ -132,24 +123,8 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
             siteOwnerProfileMapper.replace(row);
         }
 
-        // 4. 同步头像引用，回查最新资料和版本。
+        // 4. 同步头像引用，回查最新资料。
         fileReferences.images("OWNER", 1L, row.getAvatar());
-        SiteOwnerProfile saved = siteOwnerProfileMapper.selectById(1L);
-        return profile(saved);
-    }
-
-    /**
-     * 计算站长资料版本，未设置时也有版本，不包含数据库时间或账号资料。
-     *
-     * @param row 站长资料记录
-     * @return 站长资料详情及版本
-     */
-    private ResourceVersion<SiteOwnerProfile> profile(SiteOwnerProfile row) {
-        Object value = row == null ? null : Arrays.asList(row.getNickname(), row.getTagline(),
-                row.getDescription(), row.getAvatar(), row.getWebsite(), row.getPublicEmail(), row.getGithubUrl(),
-                row.getLocation());
-        String json = jsonMapper.writeValueAsString(value);
-        String revision = RevisionUtils.formatDigest(json);
-        return new ResourceVersion<>(row, revision);
+        return siteOwnerProfileMapper.selectById(1L);
     }
 }

@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.constant.AccessManagementMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.dto.OperationLogQueryDTO;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationLogType;
@@ -126,17 +126,15 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "sys:log", permission = "sys:log:delete")
     public void deleteBatch(List<String> ids) {
-        // 1. 按 ID 升序处理，每次锁住操作者和目标记录后都要复核删除权限。
+        // 锁定操作者并鉴权，按 ID 升序锁住整批目标，复核权限后再报告缺失。
         List<Long> sorted = BatchUtils.ids(ids);
-        for (long id : sorted) {
-            adminGuard.lockResource("sys:log:delete", true, () -> operationLogMapper.lockById(id),
-                    AccessManagementMessages.AUDIT_LOG_NOT_FOUND);
+        List<Long> locked = adminGuard.lockResource("sys:log:delete", true,
+                () -> operationLogMapper.lockIds(sorted), MessageConstant.AUDIT_LOG_NOT_FOUND);
+        if (locked.size() != sorted.size()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                    MessageConstant.AUDIT_LOG_NOT_FOUND);
         }
-
-        // 2. 确认所有目标都存在后再批量删除操作日志。
-        for (long id : sorted) {
-            operationLogMapper.deleteById(id);
-        }
+        operationLogMapper.deleteLocked(sorted);
     }
 
     /**
@@ -147,8 +145,8 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     private SysOperationLog required(SysOperationLog row) {
         if (row == null) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCode.NOT_FOUND,
-                    AccessManagementMessages.AUDIT_LOG_NOT_FOUND);
+            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
+                    MessageConstant.AUDIT_LOG_NOT_FOUND);
         }
         return row;
     }

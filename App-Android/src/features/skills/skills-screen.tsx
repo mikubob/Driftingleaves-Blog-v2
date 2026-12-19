@@ -8,7 +8,6 @@ import {
   batchDeleteSkills,
   batchUpdateSkillStatus,
   createSkill,
-  prepareSkillBatchItems,
   readSkillDetail,
   readSkills,
   readSkillSortOrder,
@@ -36,7 +35,7 @@ import { useUploadProgress } from '@/hooks/use-upload-progress';
 import { FileUploadProgress } from '@/components/file-upload-progress';
 import { ImageUploadField } from '@/components/image-upload-field';
 import { IconPreview } from '@/components/icon-preview';
-import { apiBaseUrl, hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, hasNextPage, isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 import { canBrowseSkills, hasAllScope, hasPermission, useSession } from '@/session/session';
 
@@ -86,11 +85,10 @@ export default function SkillsScreen() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [detailData, setDetailData] = useState<{ skill: SkillItem; revision: string } | null>(null);
+  const [detailData, setDetailData] = useState<{ skill: SkillItem } | null>(null);
 
   const [editorMode, setEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRevision, setEditRevision] = useState<string | null>(null);
   const [initialStatus, setInitialStatus] = useState<SkillStatus>(1);
   const [nameInput, setNameInput] = useState('');
   const [descInput, setDescInput] = useState('');
@@ -100,7 +98,6 @@ export default function SkillsScreen() {
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const { progress, trackUpload } = useUploadProgress();
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
@@ -208,7 +205,7 @@ export default function SkillsScreen() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   }
 
-  /** 打开技能详情抽屉并读取最新详情与版本号。 */
+  /** 打开技能详情抽屉并读取最新详情。 */
   async function openDetail(skillId: string) {
     if (!generation) return;
     const attempt = ++detailRequest.current;
@@ -237,7 +234,6 @@ export default function SkillsScreen() {
   function openCreate() {
     setEditorMode('create');
     setEditId(null);
-    setEditRevision(null);
     setInitialStatus(1);
     setNameInput('');
     setDescInput('');
@@ -245,15 +241,13 @@ export default function SkillsScreen() {
     setSortInput('0');
     setStatusInput(1);
     setFormError('');
-    setFormConflict(false);
   }
 
-  /** 从技能详情进入编辑表单并回显当前字段与版本号。 */
-  function openEditFromDetail(data: { skill: SkillItem; revision: string }) {
+  /** 从技能详情进入编辑表单并回显当前字段。 */
+  function openEditFromDetail(data: { skill: SkillItem }) {
     setDetailId(null);
     setEditorMode('edit');
     setEditId(data.skill.skillId);
-    setEditRevision(data.revision);
     setInitialStatus(data.skill.status);
     setNameInput(data.skill.name);
     setDescInput(data.skill.description ?? '');
@@ -261,42 +255,6 @@ export default function SkillsScreen() {
     setSortInput(String(data.skill.sortOrder));
     setStatusInput(data.skill.status);
     setFormError('');
-    setFormConflict(false);
-  }
-
-  /** 发生版本冲突时重新读取最新技能详情，可选保留本地输入或重置为服务端内容。 */
-  async function reloadEditVersion(keepInputs: boolean) {
-    if (!generation || !editId) return;
-    try {
-      // 1. 拉取最新版本并更新版本号和初始状态。
-      const latest = await readSkillDetail(generation, editId);
-      setEditRevision(latest.revision);
-      setInitialStatus(latest.skill.status);
-
-      // 2. 不保留本地输入时用服务端数据重置表单。
-      if (!keepInputs) {
-        setNameInput(latest.skill.name);
-        setDescInput(latest.skill.description ?? '');
-        setIconInput(latest.skill.icon ?? '');
-        setSortInput(String(latest.skill.sortOrder));
-        setStatusInput(latest.skill.status);
-      }
-
-      // 3. 清除冲突状态并提示用户。
-      setFormConflict(false);
-      setFormError('');
-      setNotice({
-        text: keepInputs ? '已同步最新版本并保留当前输入' : '已重置为服务端最新内容',
-        tone: 'neutral',
-      });
-    } catch (failure) {
-      if (isSessionEnded(failure)) {
-        setEditorMode(null);
-        void restore();
-      } else {
-        setFormError(sessionErrorText(failure, '重新读取最新版本失败'));
-      }
-    }
   }
 
   /** 选择本地图片并上传为技能图标，成功后回填地址。 */
@@ -320,7 +278,7 @@ export default function SkillsScreen() {
     }
   }
 
-  /** 校验并提交新建或编辑简历技能；编辑时若状态变化会使用最新版本号同步状态。 */
+  /** 校验并提交新建或编辑简历技能；编辑时若状态变化会同步状态。 */
   async function submitEditor() {
     if (!generation || !editorMode || saving || uploadingIcon) return;
 
@@ -352,16 +310,15 @@ export default function SkillsScreen() {
         setNotice({ text: '简历技能已创建', tone: 'success' });
         resetPaging();
         void load(1);
-      } else if (editId && editRevision) {
-        const saved = await updateSkill(generation, editId, editRevision, {
+      } else if (editId) {
+        await updateSkill(generation, editId, {
           name,
           description: descInput.trim() || null,
           icon: iconInput.trim() || null,
           sortOrder,
         });
-        setEditRevision(saved.revision);
         if (statusInput !== initialStatus) {
-          await batchUpdateSkillStatus(generation, [{ id: editId, revision: saved.revision }], statusInput);
+          await batchUpdateSkillStatus(generation, [editId], statusInput);
           setInitialStatus(statusInput);
         }
         setEditorMode(null);
@@ -370,13 +327,10 @@ export default function SkillsScreen() {
         void load(1);
       }
     } catch (failure) {
-      // 3. 区分会话失效、版本冲突与普通错误。
+      // 3. 区分会话失效与普通错误。
       if (isSessionEnded(failure)) {
         setEditorMode(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该技能已被其他端修改，请读取最新版本后重新保存。');
       } else {
         setFormError(sessionErrorText(failure, '保存简历技能失败'));
       }
@@ -385,18 +339,13 @@ export default function SkillsScreen() {
     }
   }
 
-  /** 批量更新技能展示状态，提交前先拉取各条记录最新版本号。 */
+  /** 批量更新技能展示状态。 */
   async function runBatchStatus(ids: string[], nextStatus: SkillStatus) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取目标技能最新版本号并提交批量状态更新。
-      const items = await prepareSkillBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchUpdateSkillStatus(generation, items, nextStatus);
+      // 1. 按所选 ID 提交批量操作。
+      await batchUpdateSkillStatus(generation, ids, nextStatus);
 
       // 2. 清理选择态与抽屉，刷新列表。
       setSelectedIds([]);
@@ -406,9 +355,6 @@ export default function SkillsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '状态变更失败'), tone: 'error' });
     } finally {
@@ -416,18 +362,13 @@ export default function SkillsScreen() {
     }
   }
 
-  /** 批量删除选中的简历技能，提交前先获取各条记录最新版本号。 */
+  /** 批量删除选中的简历技能。 */
   async function executeDelete(ids: string[]) {
     if (!generation || batchBusy || ids.length === 0) return;
-    const attempt = requestNumber.current;
     setBatchBusy(true);
     try {
-      // 1. 拉取批量删除所需的版本凭证并执行删除。
-      const items = await prepareSkillBatchItems(generation, ids, () => attempt !== requestNumber.current);
-      if (attempt !== requestNumber.current) {
-        return;
-      }
-      await batchDeleteSkills(generation, items);
+      // 1. 按所选 ID 提交批量操作。
+      await batchDeleteSkills(generation, ids);
 
       // 2. 关闭弹窗与详情抽屉，重置分页列表。
       setConfirmDeleteIds(null);
@@ -438,9 +379,6 @@ export default function SkillsScreen() {
       resetPaging();
       void load(1);
     } catch (failure) {
-      if (failure instanceof SessionError && failure.code === 'ABORTED') {
-        return;
-      }
       if (isSessionEnded(failure)) void restore();
       else setNotice({ text: sessionErrorText(failure, '删除简历技能失败'), tone: 'error' });
     } finally {
@@ -748,22 +686,6 @@ export default function SkillsScreen() {
               </ThemedText>
             ) : null}
 
-            {formConflict ? (
-              <View style={styles.conflictActions}>
-                <ActionButton
-                  label="读取最新并保留输入"
-                  variant="secondary"
-                  onPress={() => void reloadEditVersion(true)}
-                  disabled={saving}
-                />
-                <ActionButton
-                  label="放弃修改并重置"
-                  variant="ghost"
-                  onPress={() => void reloadEditVersion(false)}
-                  disabled={saving}
-                />
-              </View>
-            ) : null}
 
             <ActionButton
               label={saving ? '保存中…' : '保存简历技能'}
@@ -851,6 +773,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.control,
     padding: 12,
   },
-  conflictActions: { gap: 8 },
   confirmBox: { gap: 14, paddingBottom: 12 },
 });

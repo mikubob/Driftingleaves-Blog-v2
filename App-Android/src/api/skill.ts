@@ -37,8 +37,6 @@ export type SkillUpdatePayload = {
   sortOrder: number;
 };
 
-export type SkillRevisionTarget = { id: string; revision: string };
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -74,7 +72,6 @@ export async function readSkills(
     'GET',
     `/cv/skills?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<SkillPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidSkill)) {
@@ -83,20 +80,20 @@ export async function readSkills(
   return data;
 }
 
-/** 查询简历技能详情及 X-Revision。 */
+/** 查询简历技能详情。 */
 export async function readSkillDetail(
   generation: string,
   skillId: string,
-): Promise<{ skill: SkillItem; revision: string }> {
+): Promise<{ skill: SkillItem }> {
   if (!isValidId(skillId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
-  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/cv/skills/${skillId}`, null, null);
-  const { data, revision } = parseReply<SkillItem>(raw);
-  if (!isValidSkill(data) || !revision) {
+  const raw = await nativeSession().adminRequest(apiBaseUrl, generation, 'GET', `/cv/skills/${skillId}`, null);
+  const { data } = parseReply<SkillItem>(raw);
+  if (!isValidSkill(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { skill: data, revision };
+  return { skill: data };
 }
 
 /** 新建简历技能。 */
@@ -113,7 +110,6 @@ export async function createSkill(generation: string, payload: SkillCreatePayloa
       sortOrder: payload.sortOrder,
       status: payload.status,
     }),
-    null,
   );
   const { data, location } = parseReply<SkillItem>(raw, 201);
   if (!isValidSkill(data)) {
@@ -125,14 +121,13 @@ export async function createSkill(generation: string, payload: SkillCreatePayloa
   return data;
 }
 
-/** 更新简历技能，携带 If-Revision。 */
+/** 更新简历技能。 */
 export async function updateSkill(
   generation: string,
   skillId: string,
-  revision: string,
   payload: SkillUpdatePayload,
-): Promise<{ skill: SkillItem; revision: string }> {
-  if (!isValidId(skillId) || !revision) {
+): Promise<{ skill: SkillItem }> {
+  if (!isValidId(skillId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -146,103 +141,72 @@ export async function updateSkill(
       icon: payload.icon,
       sortOrder: payload.sortOrder,
     }),
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<SkillItem>(raw);
-  if (!isValidSkill(data) || !nextRevision) {
+  const { data } = parseReply<SkillItem>(raw);
+  if (!isValidSkill(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { skill: data, revision: nextRevision };
+  return { skill: data };
 }
 
 /** 批量切换简历技能展示状态。 */
 export async function batchUpdateSkillStatus(
   generation: string,
-  items: readonly SkillRevisionTarget[],
+  ids: readonly string[],
   status: SkillStatus,
-): Promise<SkillRevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/cv/skills/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: SkillRevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除简历技能。 */
 export async function batchDeleteSkills(
   generation: string,
-  items: readonly SkillRevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/cv/skills/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选简历技能的最新版本。 */
-export async function prepareSkillBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<SkillRevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: SkillRevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readSkillDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取简历技能完整排序列表与 X-Revision。 */
+/** 读取简历技能完整排序列表。 */
 export async function readSkillSortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
+): Promise<{ items: ManualOrderItem[] }> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'GET',
     '/cv/skills/sort-order',
     null,
-    null,
   );
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((row) => row && typeof row.id === 'string' && typeof row.label === 'string')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 保存简历技能完整顺序，携带 If-Revision。 */
+/** 保存简历技能完整顺序。 */
 export async function saveSkillSortOrder(
   generation: string,
   ids: readonly string[],
-  revision: string,
 ): Promise<void> {
-  if (!revision || ids.length === 0 || !ids.every(isValidId)) {
+  if (ids.length === 0 || !ids.every(isValidId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   const raw = await nativeSession().adminRequest(
@@ -251,7 +215,6 @@ export async function saveSkillSortOrder(
     'PUT',
     '/cv/skills/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

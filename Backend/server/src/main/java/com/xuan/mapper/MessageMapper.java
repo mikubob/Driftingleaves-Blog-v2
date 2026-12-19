@@ -3,7 +3,6 @@ package com.xuan.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.entity.BlogMessage;
-import com.xuan.model.MessageNode;
 import com.xuan.model.MessageRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,7 +24,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param parentId 待展开的父留言 ID
      * @return 目标留言的祖先和回复节点
      */
-    List<MessageNode> publicReplyBranch(@Param("rootId") long rootId, @Param("parentId") long parentId);
+    List<BlogMessage> publicReplyBranch(@Param("rootId") long rootId, @Param("parentId") long parentId);
 
     /**
      * 分页查询对当前读者可见的顶层根留言节点，走 idx_message_public 索引。
@@ -34,7 +33,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param viewer 当前登录用户 ID，匿名访问为 null
      * @return 可见根留言节点分页结果
      */
-    IPage<MessageNode> visibleRootPage(IPage<MessageNode> page, @Param("viewer") Long viewer);
+    IPage<BlogMessage> visibleRootPage(IPage<BlogMessage> page, @Param("viewer") Long viewer);
 
     /**
      * 批量查询指定根留言下的全部回复节点，走 idx_message_root 索引。
@@ -42,7 +41,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param rootIds 根留言 ID 集合
      * @return 回复节点列表
      */
-    List<MessageNode> nodesByRoots(@Param("rootIds") Collection<Long> rootIds);
+    List<BlogMessage> nodesByRoots(@Param("rootIds") Collection<Long> rootIds);
 
     /**
      * 查询单棵留言会话树的全部节点（根节点及全部回复），用于回复分页、会话详情与删树。
@@ -50,7 +49,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param rootId 会话根留言 ID
      * @return 会话树节点列表
      */
-    List<MessageNode> treeNodes(@Param("rootId") long rootId);
+    List<BlogMessage> treeNodes(@Param("rootId") long rootId);
 
     /**
      * 批量查询多棵留言会话树的全部节点（根节点及全部回复），供本人留言列表计算可见性。
@@ -58,7 +57,7 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @param rootIds 会话根留言 ID 集合
      * @return 多棵会话树节点列表
      */
-    List<MessageNode> treeNodesByRoots(@Param("rootIds") Collection<Long> rootIds);
+    List<BlogMessage> treeNodesByRoots(@Param("rootIds") Collection<Long> rootIds);
 
     /**
      * 统计指定根留言之前对当前用户可见的根留言数量，用于计算前台跳转页码。
@@ -88,14 +87,6 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
      * @return 留言记录，不存在或越界时返回 null
      */
     MessageRow scoped(@Param("id") long id, @Param("user") Long user);
-
-    /**
-     * 使用 FOR UPDATE 锁定留言记录，调用方按从根到目标顺序加锁。
-     *
-     * @param id 留言 ID
-     * @return 锁定的留言记录，不存在时返回 null
-     */
-    BlogMessage lockById(@Param("id") long id);
 
     /**
      * 分页查询本人或后台留言列表。
@@ -135,12 +126,13 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("end") LocalDateTime end,
             @Param("rootOnly") boolean rootOnly);
 
-    /**
-     * 更新留言审核状态，并在 SQL 中限制归属范围。
-     *
-     * @param row 待更新的留言实体
-     * @param user 留言作者用户 ID，可为空
-     * @return 受影响行数
-     */
-    int change(@Param("row") BlogMessage row, @Param("user") Long user);
+
+    /** 仅更新状态发生变化的审核目标。 */
+    int review(@Param("ids") List<Long> ids, @Param("status") int status);
+
+    /** 按主键顺序锁住目标、上级和待删除的回复。 */
+    List<BlogMessage> lockBatch(@Param("ids") List<Long> ids);
+
+    /** 定位选中留言所属会话。 */
+    List<Long> roots(@Param("ids") List<Long> ids);
 }

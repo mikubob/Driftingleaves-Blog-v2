@@ -119,7 +119,7 @@ test('JSON 歌词同秒取最后一句，回退时重新定位', () => {
   assert.equal(findLyricText([], 0), '')
 })
 
-test('发码只提交邮箱和用途，验证码头保留前导零，未返回版本时为 null', async () => {
+test('发码只提交邮箱和用途，验证码头保留前导零', async () => {
   const captcha = { captchaId: 'a'.repeat(43), code: '001234' }
   const body = { email: 'leaf@example.org', purpose: 'LOGIN' }
   let sent
@@ -128,7 +128,7 @@ test('发码只提交邮箱和用途，验证码头保留前导零，未返回�
     return { status: 200, headers: {}, data: JSON.stringify({ code: 'OK', data: null, errors: [] }) }
   }
   const result = await requestEmailCode(body, captcha)
-  assert.deepEqual(result, { data: null, revision: null })
+  assert.deepEqual(result, { data: null })
   assert.equal(sent.baseURL, '/api/v1')
   assert.equal(sent.url, '/blog/auth/email-code')
   assert.equal(sent.method, 'post')
@@ -141,7 +141,7 @@ test('发码只提交邮箱和用途，验证码头保留前导零，未返回�
   assert.deepEqual(JSON.parse(sent.data), body)
 })
 
-test('恢复会话跳过旧账号，编辑资料携带当前账号和版本并保留显式清空字段', async () => {
+test('恢复会话跳过旧账号，编辑资料携带当前账号并保留显式清空字段', async () => {
   const user = {
     userId: '13', username: 'leaf', nickname: '叶子', email: null,
     avatar: null, intro: null, hasPassword: true,
@@ -150,20 +150,26 @@ test('恢复会话跳过旧账号，编辑资料携带当前账号和版本并�
   let sent
   http.defaults.adapter = async (config) => {
     sent = config
-    return { status: 200, headers: { 'X-Revision': '"v2"' }, data: { code: 'OK', data: user, errors: [] } }
+    return { status: 200, headers: {}, data: { code: 'OK', data: user, errors: [] } }
   }
   await getCurrentUser({ expectedUserId: null })
   assert.equal(sent.url, '/blog/me')
   assert.equal(sent.headers.has('X-Expected-User-Id'), false)
 
-  const result = await updateProfile({ intro: null, emailCode: undefined }, '"v1"')
+  const result = await updateProfile({ intro: null, emailCode: undefined })
   assert.equal(sent.url, '/blog/me/profile')
   assert.equal(sent.method, 'patch')
   assert.equal(sent.headers.get('X-Expected-User-Id'), user.userId)
-  assert.equal(sent.headers.get('If-Revision'), '"v1"')
   assert.deepEqual(JSON.parse(sent.data), { intro: null })
-  assert.equal(result.revision, '"v2"')
-  await assert.rejects(updateProfile({}, 'v1'), /缺少有效编辑版本/)
+  assert.deepEqual(result.data, user)
+})
+
+test('资料邮箱重复时保留业务提示和当前会话', async () => {
+  bindSessionState(() => '13', assert.fail, assert.fail)
+  http.defaults.adapter = async () => ({
+    status: 409, headers: {}, data: { code: 'UNIQUE_CONFLICT', msg: '邮箱已存在', errors: [] },
+  })
+  await assert.rejects(updateProfile({ email: 'leaf@example.com' }), /邮箱已存在/)
 })
 
 test('文章分页保留大整数并忽略空关键词，拒绝无效记录及错误的点赞计数', async () => {
@@ -248,16 +254,6 @@ for (const [status, code] of [[401, 'UNAUTHENTICATED'], [409, 'SESSION_ACCOUNT_C
     assert.deepEqual(calls, [status])
   })
 }
-
-test('412 和 428 分别提示合并修改和重新加载版本', async () => {
-  for (const [status, message] of [
-    [412, '内容已更新，请保留当前输入，重新加载详情后合并修改。'],
-    [428, '缺少编辑版本，请重新加载详情后操作。'],
-  ]) {
-    http.defaults.adapter = async () => ({ status, data: { code: 'ERROR' } })
-    await assert.rejects(request(path), { status, message })
-  }
-})
 
 test('异常响应按状态上报，封禁和服务端错误始终上报', async () => {
   const reports = []

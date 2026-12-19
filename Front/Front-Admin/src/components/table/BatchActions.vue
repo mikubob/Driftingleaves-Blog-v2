@@ -94,7 +94,7 @@ async function confirmBlock(extra) {
 }
 
 /**
- * 批量操作前先读取所有选中记录的版本，再确认操作对象，最后只发送一次批量请求。
+ * 批量操作前先确认操作对象，最后只发送一次批量请求。
  * @param {Object} action 批量操作配置
  * @param {Object[]} [rows] 记录列表
  * @param {Object} [extra] 附加提交字段
@@ -112,8 +112,8 @@ async function execute(action, rows = selected.value, extra = {}) {
   const originalGeneration = generation
   busy.value = true
   try {
-    // 1. 读取选中记录的版本，列表已刷新时要求重新选择。
-    const payload = await prepareBatch(props.resource, props.idKey, targets, action.revision !== false, action.matchDetail)
+    // 1. 校验选中记录的 ID，列表已刷新时要求重新选择。
+    const payload = prepareBatch(props.idKey, targets)
     if (originalGeneration !== generation) {
       throw new Error('列表已刷新，请重新选择记录。')
     }

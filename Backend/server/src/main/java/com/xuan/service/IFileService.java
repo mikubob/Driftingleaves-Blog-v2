@@ -5,7 +5,6 @@ import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogAudioMetadata;
 import com.xuan.entity.BlogFile;
 import com.xuan.model.FileContent;
-import com.xuan.model.ResourceVersion;
 import com.xuan.result.PageResult;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
@@ -29,7 +28,7 @@ public interface IFileService extends IService<BlogFile> {
     PageResult<FileVO> listFiles(FileQueryDTO query);
 
     /**
-     * 根据 ID 查询文件资料，按文件查询权限限定范围；文件资料不能编辑，不生成版本。
+     * 根据 ID 查询文件资料，按文件查询权限限定范围；文件资料不能编辑。
      *
      * @param id 文件 ID
      * @return 权限范围内的文件资料
@@ -58,32 +57,30 @@ public interface IFileService extends IService<BlogFile> {
     FileVO commitUpload(MultipartFile file, BlogFile row, BlogAudioMetadata metadata, List<BlogFile> derived);
 
     /**
-     * 在文件查询范围内读取音频缓存和版本。
+     * 在文件查询范围内读取音频缓存。
      *
      * @param id 文件 ID
-     * @return 音频解析结果及缓存版本
+     * @return 音频解析结果
      */
-    ResourceVersion<AudioMetadataVO> audioMetadata(long id);
+    AudioMetadataVO audioMetadata(long id);
 
     /**
      * 在事务外重新读取音频并保存新派生文件。
      *
      * @param id 文件 ID
-     * @param revision 客户端持有的音频缓存版本
-     * @return 重新解析后的音频资料及版本
+     * @return 重新解析后的音频资料
      */
-    ResourceVersion<AudioMetadataVO> reparse(long id, String revision);
+    AudioMetadataVO reparse(long id);
 
     /**
-     * 通过事务代理锁定原文件，复核权限和版本后替换缓存和引用。
+     * 通过事务代理锁定原文件，复核权限后替换缓存和引用。
      *
      * @param id 文件 ID
-     * @param revision 客户端持有的音频缓存版本
      * @param metadata 音频解析结果
      * @param derived 已保存的派生文件
-     * @return 更新后的音频资料及版本
+     * @return 更新后的音频资料
      */
-    ResourceVersion<AudioMetadataVO> commitReparse(long id, String revision,
+    AudioMetadataVO commitReparse(long id,
             BlogAudioMetadata metadata, List<BlogFile> derived);
 
     /**

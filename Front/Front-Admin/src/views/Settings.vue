@@ -12,7 +12,6 @@ const { formError, reportFormError } = useFormError()
 const key = ref('site')
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
-const revision = ref('')
 const form = reactive({
   title: '',
   description: '',
@@ -44,7 +43,6 @@ function load() {
   return run(
     (signal) => settingApi.getSetting(key.value, signal),
     (result) => {
-      revision.value = result.revision
       Object.assign(form, result.data.configValue, {
         remark: result.data.description || '',
         isPublic: result.data.isPublic
@@ -74,14 +72,13 @@ async function save() {
             startDate: form.startDate || null,
           }
         : { enabled: form.enabled, reviewRequired: form.reviewRequired }
-    // 1. 随编辑字段提交加载时取得的版本。
-    const result = await settingApi.saveSetting(key.value, {
+    // 1. 提交编辑字段。
+    await settingApi.saveSetting(key.value, {
       configValue,
       description: nullable(form.remark),
       isPublic: key.value === 'site' ? form.isPublic : 0,
-    }, revision.value)
-    // 2. 用保存响应中的版本继续编辑。
-    revision.value = result.revision
+    })
+    // 2. 提示保存成功。
     ElMessage.success('配置已保存')
   } catch (failure) {
     reportFormError(failure)

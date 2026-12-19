@@ -19,7 +19,7 @@ import java.io.Serial;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class BatchBinaryStatusDTO extends BatchRevisionDTO {
+public class BatchBinaryStatusDTO extends BatchIdsDTO {
 
     @Serial
     private static final long serialVersionUID = 1L;

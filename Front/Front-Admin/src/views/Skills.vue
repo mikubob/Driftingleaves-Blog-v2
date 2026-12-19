@@ -33,7 +33,6 @@ const saving = ref(false)
 const deleting = ref(false)
 const uploading = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(1)
 const form = reactive({ name: '', description: '', icon: '', sortOrder: 0, status: 1 })
 
@@ -52,7 +51,6 @@ function edit(row) {
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
-    revision.value = ''
     initialStatus.value = 1
     Object.assign(form, { name: '', description: '', icon: '', sortOrder: 0, status: 1 })
     dialog.value = true
@@ -62,7 +60,6 @@ function edit(row) {
     (signal) => skillApi.getDetail(row.skillId, signal),
     (result) => {
       id.value = row.skillId
-      revision.value = result.revision
       const data = result.data
       initialStatus.value = data.status
       Object.assign(form, {
@@ -98,12 +95,11 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await skillApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await skillApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(skillApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(skillApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -139,7 +135,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(skillApi.resource, 'skillId', [row])
+    const payload = prepareBatch('skillId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await skillApi.deleteBatch(payload)
     ElMessage.success('简历技能已删除')

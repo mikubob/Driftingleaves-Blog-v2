@@ -45,7 +45,7 @@ class MobileAuthenticationTest {
   @Test
   fun otherResponsesNeverTriggerVerification() {
     for (reply in listOf(ApiReply(201, "OK"), ApiReply(403, "FORBIDDEN"), ApiReply(401, "AUTH_FAILED"),
-      ApiReply(412, "REVISION_CONFLICT"), ApiReply(500, "UNAUTHENTICATED"))) {
+      ApiReply(409, "STATE_CONFLICT"), ApiReply(500, "UNAUTHENTICATED"))) {
       assertSame(reply, reply.verifyAuthentication(session) { error("不应请求本人资料") })
       assertFalse(reply.endsSession)
     }

@@ -1,6 +1,6 @@
 package com.xuan.properties;
 
-import com.xuan.constant.FileMessages;
+import com.xuan.constant.MessageConstant;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -34,7 +34,7 @@ public class FileProperties {
      *
      * @return 所有来源是否符合部署约束
      */
-    @AssertTrue(message = FileMessages.INVALID_FILE_PUBLIC_ORIGINS)
+    @AssertTrue(message = MessageConstant.INVALID_FILE_PUBLIC_ORIGINS)
     public boolean isOriginsValid() {
         if (publicOrigins == null) {
             return false;

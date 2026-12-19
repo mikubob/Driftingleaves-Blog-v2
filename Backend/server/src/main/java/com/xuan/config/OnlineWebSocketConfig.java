@@ -1,6 +1,6 @@
 package com.xuan.config;
 
-import com.xuan.interceptor.OnlineHandshakeInterceptor;
+import com.xuan.websocket.OnlineHandshakeInterceptor;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.websocket.OnlineWebSocketHandler;
 import lombok.RequiredArgsConstructor;

@@ -1,6 +1,6 @@
 package com.xuan.service.impl;
 
-import com.xuan.constant.SiteConfigKeys;
+import com.xuan.constant.SiteConfigConstant;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogSiteConfig;
@@ -34,8 +34,8 @@ class FeedServiceTest {
         SiteConfigMapper config = mock(SiteConfigMapper.class);
         PublicSiteProperties sites = new PublicSiteProperties();
         sites.setBlogBaseUrl("https://blog.example.test");
-        when(config.selectById(SiteConfigKeys.SITE)).thenReturn(BlogSiteConfig.builder()
-                .isPublic(SiteConfigKeys.PUBLIC).configValue("{\"title\":\"测试站点\",\"description\":\"测试简介\"}").build());
+        when(config.selectById(SiteConfigConstant.SITE)).thenReturn(BlogSiteConfig.builder()
+                .isPublic(SiteConfigConstant.PUBLIC).configValue("{\"title\":\"测试站点\",\"description\":\"测试简介\"}").build());
         when(feed.recent(any())).thenReturn(List.of(BlogArticle.builder().articleId(1L).slug("demo")
                 .title("测试文章").publishTime(LocalDateTime.of(2026, 1, 1, 0, 0)).build()));
         when(articles.contentsByIds(List.of(1L))).thenReturn(List.of(BlogArticleContent.builder()

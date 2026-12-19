@@ -37,11 +37,6 @@ export type CategoryUpdatePayload = {
   sortOrder: number;
 };
 
-export type RevisionTarget = {
-  id: string;
-  revision: string;
-};
-
 const ID_PATTERN = /^[1-9]\d{0,18}$/;
 
 function isValidId(value: unknown): value is string {
@@ -84,7 +79,6 @@ export async function readCategories(
     'GET',
     `/categories?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<CategoryPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidCategory)) {
@@ -93,11 +87,11 @@ export async function readCategories(
   return data;
 }
 
-/** 查询单个分类详情及带引号的 X-Revision。 */
+/** 查询单个分类详情。 */
 export async function readCategoryDetail(
   generation: string,
   categoryId: string,
-): Promise<{ category: CategoryItem; revision: string }> {
+): Promise<{ category: CategoryItem }> {
   if (!isValidId(categoryId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
@@ -107,13 +101,12 @@ export async function readCategoryDetail(
     'GET',
     `/categories/${categoryId}`,
     null,
-    null,
   );
-  const { data, revision } = parseReply<CategoryItem>(raw);
-  if (!isValidCategory(data) || !revision) {
+  const { data } = parseReply<CategoryItem>(raw);
+  if (!isValidCategory(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { category: data, revision };
+  return { category: data };
 }
 
 /** 创建分类并校验 201 与 Location 响应头。 */
@@ -127,7 +120,6 @@ export async function createCategory(
     'POST',
     '/categories',
     JSON.stringify(payload),
-    null,
   );
   const { data, location } = parseReply<CategoryItem>(raw, 201);
   if (!isValidCategory(data)) {
@@ -139,14 +131,13 @@ export async function createCategory(
   return data;
 }
 
-/** 更新分类完整资料（不含展示状态），携带 If-Revision。 */
+/** 更新分类完整资料（不含展示状态）。 */
 export async function updateCategory(
   generation: string,
   categoryId: string,
-  revision: string,
   payload: CategoryUpdatePayload,
-): Promise<{ category: CategoryItem; revision: string }> {
-  if (!isValidId(categoryId) || !revision) {
+): Promise<{ category: CategoryItem }> {
+  if (!isValidId(categoryId)) {
     throw new SessionError('VALIDATION_ERROR');
   }
   // 显式保留 description 字段（允许为 null），满足后台完整替换校验。
@@ -162,101 +153,70 @@ export async function updateCategory(
     'PUT',
     `/categories/${categoryId}`,
     body,
-    revision,
   );
-  const { data, revision: nextRevision } = parseReply<CategoryItem>(raw);
-  if (!isValidCategory(data) || !nextRevision) {
+  const { data } = parseReply<CategoryItem>(raw);
+  if (!isValidCategory(data)) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { category: data, revision: nextRevision };
+  return { category: data };
 }
 
 /** 批量切换分类展示状态，单条同样走此接口。 */
 export async function batchUpdateCategoryStatus(
   generation: string,
-  items: readonly RevisionTarget[],
+  ids: readonly string[],
   status: CategoryStatus,
-): Promise<RevisionTarget[]> {
+): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'PUT',
     '/categories/batch-status',
-    JSON.stringify({ items, status }),
-    null,
+    JSON.stringify({ ids, status }),
   );
-  const { data } = parseReply<{ items?: RevisionTarget[] }>(raw);
-  if (!data || !Array.isArray(data.items)) {
-    throw new SessionError('INVALID_RESPONSE');
-  }
-  return data.items;
+  parseReply(raw);
 }
 
 /** 批量删除分类，单条同样走此接口。 */
 export async function batchDeleteCategories(
   generation: string,
-  items: readonly RevisionTarget[],
+  ids: readonly string[],
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'POST',
     '/categories/batch-delete',
-    JSON.stringify({ items }),
-    null,
+    JSON.stringify({ ids }),
   );
   parseReply(raw);
 }
 
-/** 顺序读取所选分类的最新版本，任一条失败立即中止整批操作。 */
-export async function prepareCategoryBatchItems(
-  generation: string,
-  ids: readonly string[],
-  shouldCancel?: () => boolean,
-): Promise<RevisionTarget[]> {
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0 || unique.length > 100 || !unique.every(isValidId)) {
-    throw new SessionError('VALIDATION_ERROR');
-  }
-  const items: RevisionTarget[] = [];
-  for (const id of unique) {
-    if (shouldCancel?.()) {
-      throw new SessionError('ABORTED');
-    }
-    const { revision } = await readCategoryDetail(generation, id);
-    items.push({ id, revision });
-  }
-  return items;
-}
-
-/** 读取分类完整排序列表与 X-Revision。 */
+/** 读取分类完整排序列表。 */
 export async function readCategorySortOrder(
   generation: string,
-): Promise<{ items: ManualOrderItem[]; revision: string }> {
+): Promise<{ items: ManualOrderItem[] }> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
     generation,
     'GET',
     '/categories/sort-order',
     null,
-    null,
   );
-  const { data, revision } = parseReply<ManualOrderItem[]>(raw);
+  const { data } = parseReply<ManualOrderItem[]>(raw);
   if (
-    !revision ||
     !Array.isArray(data) ||
     !data.every((item) => isValidId(item?.id) && typeof item.label === 'string' && typeof item.sortOrder === 'number')
   ) {
     throw new SessionError('INVALID_RESPONSE');
   }
-  return { items: data, revision };
+  return { items: data };
 }
 
-/** 提交调整后的完整分类 ID 顺序与 If-Revision。 */
+/** 提交调整后的完整分类 ID 顺序。 */
 export async function saveCategorySortOrder(
   generation: string,
   ids: string[],
-  revision: string,
 ): Promise<void> {
   const raw = await nativeSession().adminRequest(
     apiBaseUrl,
@@ -264,7 +224,6 @@ export async function saveCategorySortOrder(
     'PUT',
     '/categories/sort-order',
     JSON.stringify({ ids }),
-    revision,
   );
   parseReply(raw);
 }

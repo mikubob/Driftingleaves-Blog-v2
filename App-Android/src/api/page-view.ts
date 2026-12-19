@@ -70,7 +70,6 @@ export async function readPageViews(
     'GET',
     `/page-views?${query.toString()}`,
     null,
-    null,
   );
   const { data } = parseReply<PageViewPage>(raw);
   if (!data || !Array.isArray(data.records) || !data.records.every(isValidPageView)) {
@@ -91,7 +90,6 @@ export async function batchDeletePageViews(generation: string, ids: readonly str
     'POST',
     '/page-views/batch-delete',
     JSON.stringify({ ids: unique }),
-    null,
   );
   parseReply(raw);
 }

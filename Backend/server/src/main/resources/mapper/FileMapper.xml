@@ -172,4 +172,26 @@
         )
     </select>
 
+    <!-- 公开下载同时核验文章可见性和指定附件引用 -->
+    <select id="publicAttachment" resultType="com.xuan.entity.BlogFile">
+        SELECT <include refid="fileColumns"/>
+        FROM blog_file
+        WHERE file_id = #{fileId}
+          AND EXISTS (
+              SELECT 1
+              FROM blog_article a
+              JOIN blog_file_reference r ON r.source_key = CAST(a.article_id AS CHAR)
+              WHERE a.article_id = #{articleId}
+                AND r.source_type = 'ARTICLE' AND r.file_id = #{fileId}
+                AND <include refid="com.xuan.mapper.ArticleMapper.publicCondition"/>
+          )
+    </select>
+
+
+    <!-- 按来源批量清理文件引用。 -->
+    <delete id="clearSources">
+        DELETE FROM blog_file_reference
+        WHERE source_type = #{type} AND source_key IN
+        <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </delete>
 </mapper>

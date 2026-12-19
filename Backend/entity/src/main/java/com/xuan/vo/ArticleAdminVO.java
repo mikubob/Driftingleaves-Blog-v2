@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 后台列表只给文章资料，不带大段正文和单条版本。
+ * 后台列表只给文章资料，不带大段正文。
  */
 @Data
 @SuperBuilder

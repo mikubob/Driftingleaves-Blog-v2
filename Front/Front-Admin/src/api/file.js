@@ -3,16 +3,15 @@ import { apiRoot, request } from '../utils/request.js'
 export const resource = '/admin/files'
 const UPLOAD_TIMEOUT_MS = 600000
 
-/** 查询站内音频的内嵌信息和缓存版本。 */
+/** 查询站内音频的内嵌信息。 */
 export function getAudioMetadata(fileId, signal) {
   return request(`${resource}/${fileId}/audio-metadata`, { signal })
 }
 
-/** 使用音频缓存版本重新解析，返回最新信息和版本。 */
-export function reparseAudioMetadata(fileId, revision, signal) {
+/** 重新解析音频，返回最新信息。 */
+export function reparseAudioMetadata(fileId, signal) {
   return request(`${resource}/${fileId}/audio-metadata/reparse`, {
     method: 'POST',
-    revision,
     signal
   })
 }
@@ -21,7 +20,7 @@ export function reparseAudioMetadata(fileId, revision, signal) {
  * 查询文件详情。
  * @param {string} id 记录ID
  * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<Object>} 响应数据和编辑版本
+ * @returns {Promise<Object>} 响应数据
  */
 export function getDetail(id, signal) {
   return request(`${resource}/${id}`, { signal })
@@ -30,7 +29,7 @@ export function getDetail(id, signal) {
 /**
  * 批量删除文件。
  * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据和编辑版本
+ * @returns {Promise<Object>} 响应数据
  */
 export function deleteBatch(body) {
   return request(`${resource}/batch-delete`, { method: 'POST', body })
@@ -40,7 +39,7 @@ export function deleteBatch(body) {
  * 提交附件表单并回传上传进度。
  * @param {FormData} body 附件表单
  * @param {Function} [onUploadProgress] 上传百分比回调
- * @returns {Promise<Object>} 响应数据和编辑版本
+ * @returns {Promise<Object>} 响应数据
  */
 export function uploadAttachment(body, onUploadProgress) {
   return request(resource, { method: 'POST', body, onUploadProgress, timeout: UPLOAD_TIMEOUT_MS })

@@ -364,7 +364,7 @@
 - `Origin` 须在 `app.sites` 中明确允许，按最长路径前缀匹配站点。`pagePath` 格式非法（含 query 或 fragment）或 `siteCode` 不符返回 `400/VALIDATION_ERROR`；`Origin` 不合法或合法路径与站点归属不符返回 `403/FORBIDDEN`。
 - 拒绝查询参数、未知字段、重复字段及类型错误。
 - 每 60 秒每可信 IP 120 次、每在线浏览器键 30 次。429 按 `Retry-After` 等待，Redis 不可用返回 503。
-- 响应为 `Cache-Control: no-store`，无版本头。申请不增加人数，票据仅限同端、同源的一次 `join`。
+- 响应为 `Cache-Control: no-store`。申请不增加人数，票据仅限同端、同源的一次 `join`。
 
 <a id="home-online-websocket"></a>
 

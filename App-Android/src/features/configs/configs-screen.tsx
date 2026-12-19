@@ -25,7 +25,7 @@ import { ToastPill, type ToastTone } from '@/components/toast-pill';
 import { DASHBOARD_HREF } from '@/constants/routes';
 import { cardShadow, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
+import { isSessionEnded, sessionErrorText } from '@/lib/api-client';
 import { dateForPicker, dateFromPicker, validDateOnly } from '@/lib/date-only.mjs';
 import { canBrowseConfigs, hasPermission, useSession } from '@/session/session';
 
@@ -43,7 +43,7 @@ function formatLocalTime(iso?: string) {
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
-/** 站点配置管理页面，按配置键维护站点信息、评论设置与留言设置，并处理并发版本冲突。 */
+/** 站点配置管理页面，按配置键维护站点信息、评论设置与留言设置。 */
 export default function ConfigsScreen() {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -62,7 +62,6 @@ export default function ConfigsScreen() {
   const [activeKey, setActiveKey] = useState<ConfigKey | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
-  const [revision, setRevision] = useState<string | null>(null);
   const [serverSnapshot, setServerSnapshot] = useState<ConfigItem | null>(null);
 
   // 站点信息字段
@@ -82,7 +81,6 @@ export default function ConfigsScreen() {
   const [remarkInput, setRemarkInput] = useState('');
 
   const [formError, setFormError] = useState('');
-  const [formConflict, setFormConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: ToastTone }>();
 
@@ -149,32 +147,22 @@ export default function ConfigsScreen() {
     setRemarkInput(config.description ?? '');
   }
 
-  /** 按配置键打开详情抽屉并拉取最新配置与版本号，支持冲突时仅刷新版本并保留输入。 */
-  async function openDetail(configKey: ConfigKey, keepInputs = false) {
+  /** 按配置键打开详情抽屉并拉取最新配置。 */
+  async function openDetail(configKey: ConfigKey) {
     if (!generation) return;
-    // 1. 递增详情请求序号，非保留输入模式下重置旧版本快照与冲突状态。
+    // 1. 递增详情请求序号。
     const attempt = ++detailRequest.current;
     setActiveKey(configKey);
     setDetailLoading(true);
     setDetailError('');
     setFormError('');
-    if (!keepInputs) {
-      setRevision(null);
-      setServerSnapshot(null);
-      setFormConflict(false);
-    }
+    setServerSnapshot(null);
     try {
-      // 2. 读取最新配置详情；保留输入时仅更新版本号并提示，否则用服务端内容覆盖表单。
+      // 2. 读取最新配置详情。
       const result = await readConfigDetail(generation, configKey);
       if (attempt !== detailRequest.current) return;
-      setRevision(result.revision);
       setServerSnapshot(result.config);
-      if (!keepInputs) {
-        fillFormFromConfig(result.config);
-      } else {
-        setFormConflict(false);
-        setNotice({ text: '已同步最新版本，已保留你的当前输入', tone: 'neutral' });
-      }
+      fillFormFromConfig(result.config);
     } catch (failure) {
       if (attempt !== detailRequest.current) return;
       if (isSessionEnded(failure)) {
@@ -192,7 +180,7 @@ export default function ConfigsScreen() {
 
   /** 校验并保存当前打开的配置项，评论与留言策略固定保持仅后台可见。 */
   async function submitSave() {
-    if (!generation || !activeKey || !revision || saving) return;
+    if (!generation || !activeKey || !serverSnapshot || saving) return;
     setFormError('');
 
     // 1. 按配置键校验并组装请求载荷与公开标记。
@@ -227,28 +215,23 @@ export default function ConfigsScreen() {
       isPublic = 0;
     }
 
-    // 2. 携带并发版本号提交更新，并同步最新快照与外层配置列表。
+    // 2. 提交更新，并同步最新快照与外层配置列表。
     setSaving(true);
     try {
-      const saved = await updateConfig(generation, activeKey, revision, {
+      const saved = await updateConfig(generation, activeKey, {
         configValue,
         description: remarkInput.trim() || null,
         isPublic,
       });
-      setRevision(saved.revision);
       setServerSnapshot(saved.config);
       fillFormFromConfig(saved.config);
-      setFormConflict(false);
       setNotice({ text: `「${configLabels[activeKey]}」已保存`, tone: 'success' });
       void loadList();
     } catch (failure) {
-      // 3. 区分会话失效、412 版本冲突与普通保存错误。
+      // 3. 区分会话失效与普通保存错误。
       if (isSessionEnded(failure)) {
         setActiveKey(null);
         void restore();
-      } else if (failure instanceof SessionError && (failure.status === 412 || failure.code === 'REVISION_CONFLICT')) {
-        setFormConflict(true);
-        setFormError('该配置已被其他端修改。可点击“读取最新并保留输入”后重新提交。');
       } else {
         setFormError(sessionErrorText(failure, '保存配置失败'));
       }
@@ -347,7 +330,7 @@ export default function ConfigsScreen() {
               label="保存配置"
               loading={saving}
               onPress={() => void submitSave()}
-              disabled={!revision}
+              disabled={!serverSnapshot}
             />
           ) : undefined}
           dismissDisabled={saving}
@@ -551,22 +534,6 @@ export default function ConfigsScreen() {
                 </ThemedText>
               ) : null}
 
-              {formConflict ? (
-                <View style={styles.conflictActions}>
-                  <ActionButton
-                    label="读取最新并保留输入"
-                    variant="secondary"
-                    onPress={() => void openDetail(activeKey, true)}
-                    disabled={saving}
-                  />
-                  <ActionButton
-                    label="放弃修改并重置"
-                    variant="ghost"
-                    onPress={() => void openDetail(activeKey, false)}
-                    disabled={saving}
-                  />
-                </View>
-              ) : null}
 
               {!canUpdate ? (
                 <ThemedText type="small" themeColor="textMuted">
@@ -652,8 +619,5 @@ const styles = StyleSheet.create({
   switchText: {
     flex: 1,
     gap: 2,
-  },
-  conflictActions: {
-    gap: 8,
   },
 });

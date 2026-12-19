@@ -38,7 +38,6 @@ const saving = ref(false)
 const deleting = ref(false)
 const uploading = ref(false)
 const id = ref('')
-const revision = ref('')
 const initialStatus = ref(0)
 const users = ref(null)
 const { run: queryUsers, loading: loadingUsers, error: usersError } = useLatestRequest()
@@ -95,7 +94,6 @@ async function edit(row) {
   cancelEditLoad()
   if (!row) {
     id.value = ''
-    revision.value = ''
     currentApplicant.value = null
     initialStatus.value = 0
     Object.assign(form, {
@@ -111,7 +109,7 @@ async function edit(row) {
     loadUsers()
     return
   }
-  // 2. 编辑时只回填当前请求的详情和版本，忽略已取消的响应。
+  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
   const controller = new AbortController()
   editController = controller
   try {
@@ -120,7 +118,6 @@ async function edit(row) {
       return
     }
     id.value = row.linkId
-    revision.value = result.revision
     const data = result.data
     currentApplicant.value = data.applicant
     initialStatus.value = data.status
@@ -166,12 +163,11 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料，编辑时用详情版本检查并发修改。
-    const saved = await linkApi.save(id.value, body, revision.value)
-    revision.value = saved.revision
+    // 1. 先保存资料。
+    await linkApi.save(id.value, body)
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新，仅使用本次保存返回的版本。
-      await syncRowStatus(linkApi.resource, id.value, saved.revision, 'batch-status', {
+      // 2. 状态有变化才单独更新。
+      await syncRowStatus(linkApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
@@ -207,7 +203,7 @@ async function remove(row) {
     return
   }
   try {
-    const payload = await prepareBatch(linkApi.resource, 'linkId', [row])
+    const payload = prepareBatch('linkId', [row])
     // 2. 确认后通过批量接口提交当前记录。
     await linkApi.deleteBatch(payload)
     ElMessage.success('友链已删除')

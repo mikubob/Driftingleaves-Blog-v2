@@ -12,7 +12,7 @@ type ReviewResource = `review/${ReviewQueue}?page=${number}`;
 type ReviewDetailResource = `review/${ReviewQueue}/${string}`;
 type ArticleResource = `articles/${string}` | `${'categories' | 'tags'}?page=${number}&pageSize=100`;
 
-type Reply<T> = { status: number; code: string; data?: T; revision?: string; retryAfter?: number; location?: string; message?: string };
+type Reply<T> = { status: number; code: string; data?: T; retryAfter?: number; location?: string; message?: string };
 
 type NativeMobileSession = {
   addListener(
@@ -36,11 +36,9 @@ type NativeMobileSession = {
   sendLoginEmailCode(baseUrl: string, email: string, captchaId: string, code: string): Promise<string>;
   emailLogin(baseUrl: string, generation: string, email: string, emailCode: string, captchaId: string, code: string): Promise<string>;
   read(baseUrl: string, generation: string, resource: SessionResource | ReviewResource | ReviewDetailResource | ArticleResource): Promise<string>;
-  saveArticle(baseUrl: string, generation: string, id: string | null, revision: string | null, body: string): Promise<string>;
-  publishArticle(baseUrl: string, generation: string, id: string, revision: string): Promise<string>;
+  saveArticle(baseUrl: string, generation: string, id: string | null, body: string): Promise<string>;
   pickArticleImage(generation: string): Promise<string | null>;
   uploadArticleImage(baseUrl: string, generation: string, uri: string, cover: boolean, uploadId: string): Promise<string>;
-  submitReview(baseUrl: string, generation: string, queue: ReviewQueue, id: string, revision: string, status: number): Promise<string>;
   replyToMessage(baseUrl: string, generation: string, id: string, content: string): Promise<string>;
   adminRequest(
     baseUrl: string,
@@ -48,7 +46,6 @@ type NativeMobileSession = {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     bodyJson: string | null,
-    revision: string | null,
   ): Promise<string>;
   pickAdminFile(generation: string, kind: 'image' | 'audio' | 'lyric' | 'any'): Promise<string | null>;
   uploadAdminFile(
@@ -141,8 +138,7 @@ export function parseReply<T>(json: string, expected = 200) {
     }
     throw error;
   }
-  if (!reply || !Number.isInteger(reply.status) || typeof reply.code !== 'string' || !reply.code ||
-      (reply.revision !== undefined && typeof reply.revision !== 'string')) {
+  if (!reply || !Number.isInteger(reply.status) || typeof reply.code !== 'string' || !reply.code) {
     throw new SessionError('INVALID_RESPONSE');
   }
   if (reply.status !== expected || reply.code !== 'OK') {
@@ -193,8 +189,6 @@ export function sessionErrorText(error: unknown, fallback: string) {
       return '此账号已停用';
     case 'NOT_FOUND':
       return '目标记录不存在或无权访问';
-    case 'REVISION_CONFLICT':
-      return '数据已被其他人修改，请重新读取后再提交';
     case 'UNIQUE_CONFLICT':
       return '名称或 URL 标识已存在，请更换后重试';
     case 'STATE_CONFLICT':

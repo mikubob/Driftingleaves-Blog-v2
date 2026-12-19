@@ -1,6 +1,6 @@
 package com.xuan.properties;
 
-import com.xuan.constant.RateLimitDefaults;
+import com.xuan.constant.RateLimitConstant;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -50,7 +50,7 @@ public class AuthProperties {
 
         /** 限流窗口时长（秒）。 */
         @Min(1)
-        private int windowSeconds = RateLimitDefaults.WINDOW_SECONDS;
+        private int windowSeconds = RateLimitConstant.WINDOW_SECONDS;
 
         /** 窗口内允许的密码登录失败次数。 */
         @Min(1)

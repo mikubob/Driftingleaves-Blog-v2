@@ -1,12 +1,12 @@
 package com.xuan.security;
 
 import com.xuan.constant.AuthConstant;
-import com.xuan.constant.AuthMessages;
-import com.xuan.constant.ErrorCode;
+import com.xuan.constant.ErrorCodeConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
+import com.xuan.integration.SessionManager;
 import com.xuan.mapper.UserMapper;
 import com.xuan.service.IUserService;
-import com.xuan.session.SessionManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -74,7 +74,7 @@ class AdminGuardTest {
 
     @Test
     void invalidSessionStopsBeforePermissionsAndTarget() {
-        BusinessException expired = new BusinessException(401, ErrorCode.UNAUTHENTICATED, AuthMessages.LOGIN_REQUIRED);
+        BusinessException expired = new BusinessException(401, ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
         doThrow(expired).when(sessions).requireActive("test-session", 7L);
         assertSame(expired, assertThrows(BusinessException.class,
                 () -> guard.lockResource(UPDATE, false, () -> fail("不应锁目标"), "文章不存在")));
@@ -88,8 +88,8 @@ class AdminGuardTest {
         BusinessException error = assertThrows(BusinessException.class,
                 () -> guard.lockResource(UPDATE, true, () -> null, "文章不存在"));
         assertEquals(403, error.getStatus());
-        assertEquals(ErrorCode.FORBIDDEN, error.getCode());
-        assertEquals(AuthMessages.MANAGE_ALL_FORBIDDEN, error.getMessage());
+        assertEquals(ErrorCodeConstant.FORBIDDEN, error.getCode());
+        assertEquals(MessageConstant.MANAGE_ALL_FORBIDDEN, error.getMessage());
     }
 
     @Test
@@ -97,7 +97,7 @@ class AdminGuardTest {
         BusinessException error = assertThrows(BusinessException.class,
                 () -> guard.lockResource(UPDATE, false, () -> null, "文章不存在"));
         assertEquals(404, error.getStatus());
-        assertEquals(ErrorCode.NOT_FOUND, error.getCode());
+        assertEquals(ErrorCodeConstant.NOT_FOUND, error.getCode());
         assertEquals("文章不存在", error.getMessage());
     }
 }
