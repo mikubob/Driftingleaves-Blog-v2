@@ -43,10 +43,11 @@ import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.properties.AuthProperties;
+import com.xuan.service.IOperationLogService;
 import com.xuan.utils.IpUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.vo.ArticleAdminDetailVO;
 import com.xuan.vo.FileVO;
 import com.xuan.vo.MenuVO;
@@ -134,8 +135,8 @@ public class OperationLogAspect {
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
             "startDate", SiteConfigConstant.ENABLED, SiteConfigConstant.REVIEW_REQUIRED);
     private final OperationLogMapper operationLogMapper;
-    private final FailureAuditWriter failureAuditWriter;
-    private final SessionManager sessionManager;
+    private final IOperationLogService operationLogService;
+    private final SessionUtils sessionUtils;
     private final AuthProperties authProperties;
     private final Clock clock;
     private final JsonMapper jsonMapper;
@@ -155,7 +156,7 @@ public class OperationLogAspect {
             throw new IllegalStateException("操作审计必须在业务写事务内执行");
         }
         SysOperationLog log = new SysOperationLog();
-        log.setUserId(sessionManager.currentUserId());
+        log.setUserId(sessionUtils.currentUserId());
         Map<String, Object> data = operationData(point);
         OperationLogType operationType = operation.type();
         if (data.get("ids") instanceof List<?> ids && ids.size() == 1) {
@@ -186,7 +187,7 @@ public class OperationLogAspect {
                     if (log.getErrorMessage() == null) {
                         log.setErrorMessage("TRANSACTION_NOT_COMMITTED");
                     }
-                    failureAuditWriter.write(log);
+                    operationLogService.writeFailure(log);
                 }
             }
         });

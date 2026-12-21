@@ -1,27 +1,26 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.CategoryCreateDTO;
-import com.xuan.dto.CategoryQueryDTO;
 import com.xuan.dto.CategoryUpdateDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogCategory;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.vo.CategoryPublicDetailVO;
+import com.xuan.vo.ManualOrderVO;
 
 import java.util.List;
 
 /**
  * 分类业务接口，分类全站共用，SELF 也能操作全部分类，不按作者筛选。
  */
-public interface ICategoryService extends IService<BlogCategory> {
+public interface ICategoryService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      */
-    List<ManualOrderRow> manualOrder();
+    List<ManualOrderVO> manualOrder();
 
     /**
      * 保存手动排序。
@@ -49,7 +48,7 @@ public interface ICategoryService extends IService<BlogCategory> {
      *
      * @param query 分页及筛选条件
      */
-    PageResult<BlogCategory> listCategories(CategoryQueryDTO query);
+    PageResult<BlogCategory> listCategories(KeywordStatusQueryDTO query);
 
     /**
      * 获取分类详情，不存在就返回 404。
@@ -66,7 +65,7 @@ public interface ICategoryService extends IService<BlogCategory> {
     BlogCategory create(CategoryCreateDTO request);
 
     /**
-     * 根据 ID 更新分类，先锁住分类，再完整替换资料，保留展示状态。
+     * 根据 ID 更新分类，完整替换资料，保留展示状态。
      *
      * @param id 分类 ID
      * @param request 分类写入参数

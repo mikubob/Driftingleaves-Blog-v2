@@ -37,15 +37,6 @@
         ORDER BY sort_order ASC, music_id ASC
     </select>
 
-    <!-- 加行锁查询音乐记录 -->
-    <select id="lockById" resultType="com.xuan.entity.BlogMusic">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM blog_music
-        WHERE music_id = #{id}
-        FOR UPDATE
-    </select>
-
     <!-- 完整更新音乐资料，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE blog_music

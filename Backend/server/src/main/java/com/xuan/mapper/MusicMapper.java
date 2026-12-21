@@ -2,13 +2,12 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.entity.BlogFile;
 import com.xuan.entity.BlogMusic;
 import com.xuan.vo.MusicPublicVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-
 
 /**
  * 音乐数据访问接口。
@@ -32,15 +31,7 @@ public interface MusicMapper extends BaseMapper<BlogMusic> {
      * @return 音乐分页结果
      */
     IPage<BlogMusic> resourcePage(IPage<BlogMusic> page,
-            @Param("query") DisplayQueryDTO query);
-
-    /**
-     * 加行锁查询音乐记录，调用方须处于写事务内。
-     *
-     * @param id 音乐 ID
-     * @return 锁定的音乐记录，不存在时返回 null
-     */
-    BlogMusic lockById(@Param("id") long id);
+            @Param("query") KeywordStatusQueryDTO query);
 
     /**
      * 完整更新音乐资料，显式写入可空字段以支持清空。

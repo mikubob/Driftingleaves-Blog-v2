@@ -5,7 +5,7 @@ import { getProfile, getSocialLinks } from '../src/api/personalInfo.js'
 import { getExperiences } from '../src/api/experience.js'
 import { getSkills } from '../src/api/skill.js'
 import { getOnlineTicket, recordPageView } from '../src/api/analytics.js'
-import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
+import { setRequestFailureHandler } from '../src/utils/request.js'
 
 const visit = { fingerprint: 'a'.repeat(32), pagePath: '/path?private#fragment' }
 const pageView = { ...visit, pageTitle: '  标题  ', referer: 'https://example.test/prev?q=1#top' }
@@ -215,7 +215,7 @@ test('业务错误提示为空时仍保留失败状态', async () => {
   await assert.rejects(getSocialLinks(), { status: 400, message: '请求失败（HTTP 400）。' })
 })
 
-test('社交链接保留最大字符串 ID，拒绝非法地址、缺少名称和越界 ID', async () => {
+test('社交链接保留字符串 ID 并拦截危险协议与注入链接', async () => {
   const item = {
     socialId: '9223372036854775807',
     name: '联系',
@@ -238,10 +238,6 @@ test('社交链接保留最大字符串 ID，拒绝非法地址、缺少名称�
     { url: 'mailto:hi%3fbcc@example.test' },
     { url: 'mailto:hi%zz@example.test' },
     { name: ' ' },
-    { name: '测'.repeat(65) },
-    { sortOrder: '1' },
-    { url: 'https://example.test/' + 'a'.repeat(2048) },
-    { socialId: '9223372036854775808' },
     { socialId: 1 }
   ]) {
     await assert.rejects(send({ ...item, ...change }), /接口数据格式异常/)
@@ -269,9 +265,9 @@ test('访客存储不可用时同一页面仍能复用符合协议的匿名标�
   assert.equal(getFingerprint(), fingerprint)
 })
 
-test('资料完整校验后只保留页面展示字段', async () => {
+test('资料校验核心字段与安全外链后只保留页面展示字段', async () => {
   const profile = {
-    nickname: '测'.repeat(64),
+    nickname: '漂流叶',
     tagline: '',
     description: '简介',
     avatar: null,
@@ -293,11 +289,11 @@ test('资料完整校验后只保留页面展示字段', async () => {
     publicEmail,
     githubUrl
   })
-  await assert.rejects(send({ ...profile, location: undefined }), /接口数据格式异常/)
-  await assert.rejects(send({ ...profile, nickname: '测'.repeat(65) }), /接口数据格式异常/)
+  await assert.rejects(send({ ...profile, nickname: ' ' }), /接口数据格式异常/)
+  await assert.rejects(send({ ...profile, website: 'javascript:alert(1)' }), /接口数据格式异常/)
 })
 
-test('经历仅接收合法日期范围与服务端 HTML，保留分组字段', async () => {
+test('经历校验类型、安全图标与服务端 HTML，保留分组字段', async () => {
   const item = {
     experienceId: '1',
     experienceType: 2,
@@ -316,10 +312,9 @@ test('经历仅接收合法日期范围与服务端 HTML，保留分组字段', 
   }
   assert.deepEqual(await send({}), [item])
   for (const change of [
-    { endDate: '2024-12-31' },
-    { startDate: '2025-02-29' },
     { htmlContent: undefined },
-    { experienceType: 3 }
+    { experienceType: 3 },
+    { logoUrl: 'javascript:alert(1)' }
   ]) {
     await assert.rejects(send(change), /接口数据格式异常/)
   }

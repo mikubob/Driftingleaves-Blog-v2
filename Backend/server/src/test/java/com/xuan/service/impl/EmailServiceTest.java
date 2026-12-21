@@ -1,0 +1,80 @@
+package com.xuan.service.impl;
+
+import com.xuan.exception.BusinessException;
+import com.xuan.properties.MailProperties;
+import com.xuan.properties.PublicSiteProperties;
+import jakarta.mail.Multipart;
+import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** 使用真实 MIME 消息验证双格式正文，替换外部 SMTP 发送。 */
+class EmailServiceTest {
+
+    @Test
+    void sendsBothBodyFormatsAndHidesTransportFailure() throws Exception {
+        MailProperties properties = new MailProperties();
+        JavaMailSender sender = mock(JavaMailSender.class);
+        MimeMessage message = new JavaMailSenderImpl().createMimeMessage();
+        when(sender.createMimeMessage()).thenReturn(message);
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        beans.addBean("sender", sender);
+        var client = new EmailServiceImpl(null, null, null, null, null, beans.getBeanProvider(JavaMailSender.class),
+                "sender@example.test", properties, null, null, null, null);
+
+        client.send("reader@example.test", "通知", "正文", "<p>正文</p>");
+        verify(sender).send(message);
+        assertEquals("DriftingLeaves <sender@example.test>", message.getFrom()[0].toString());
+        Multipart parts = (Multipart) message.getContent();
+        while (parts.getCount() == 1) {
+            parts = (Multipart) parts.getBodyPart(0).getContent();
+        }
+        assertEquals("正文", parts.getBodyPart(0).getContent());
+        assertEquals("<p>正文</p>", parts.getBodyPart(1).getContent());
+
+        doThrow(new MailSendException("SMTP detail")).when(sender).send(message);
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> client.send("reader@example.test", "通知", "正文", "<p>正文</p>"));
+        assertEquals(503, failure.getStatus());
+        assertFalse(failure.getMessage().contains("SMTP detail"));
+    }
+
+    @Test
+    void missingOrDisabledSenderFailsOnlyWhenSending() {
+        MailProperties properties = new MailProperties();
+        StaticListableBeanFactory beans = new StaticListableBeanFactory();
+        var client = new EmailServiceImpl(null, null, null, null, null, beans.getBeanProvider(JavaMailSender.class),
+                "sender@example.test", properties, null, null, null, null);
+        assertEquals(503, assertThrows(BusinessException.class,
+                () -> client.send("reader@example.test", "通知", "正文", "<p>正文</p>")).getStatus());
+        properties.setEnabled(false);
+        beans.addBean("sender", mock(JavaMailSender.class));
+        assertEquals(503, assertThrows(BusinessException.class,
+                () -> client.send("reader@example.test", "通知", "正文", "<p>正文</p>")).getStatus());
+    }
+
+    @Test
+    void mailLinksUseBlogBaseAndAllowPageOverrides() {
+        var sites = new PublicSiteProperties();
+        sites.setBlogBaseUrl("https://blog.example.test/posts/");
+        var notifier = new EmailServiceImpl(null, null, null, null, null, null, null, new MailProperties(),
+                sites, null, null, null);
+        assertEquals("https://blog.example.test/posts/subscription/confirm?ticket=abc",
+                notifier.link("", "confirm", "abc"));
+        assertEquals("https://blog.example.test/posts/subscription/unsubscribe?ticket=def",
+                notifier.link(null, "unsubscribe", "def"));
+        assertEquals("https://other.example.test/finish?lang=zh&ticket=abc#result",
+                notifier.link("https://other.example.test/finish?lang=zh#result", "confirm", "abc"));
+    }
+}

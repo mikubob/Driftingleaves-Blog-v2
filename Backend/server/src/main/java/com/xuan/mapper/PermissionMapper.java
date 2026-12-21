@@ -33,14 +33,6 @@ public interface PermissionMapper extends BaseMapper<SysPermission> {
     List<Long> userIds(@Param("permissionId") long permissionId);
 
     /**
-     * 使用 FOR UPDATE 查询并锁定权限记录，调用方须处于写事务内。
-     *
-     * @param permissionId 权限 ID
-     * @return 锁定的权限记录，不存在时返回 null
-     */
-    SysPermission lockById(@Param("permissionId") long permissionId);
-
-    /**
      * 更新权限名称、模块和说明，保留权限编码和状态。
      *
      * @param permission 待更新的权限实体

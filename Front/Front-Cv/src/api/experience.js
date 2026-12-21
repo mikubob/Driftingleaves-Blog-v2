@@ -1,23 +1,4 @@
-import {
-  getAllPages,
-  isDate,
-  isId,
-  textField,
-  assertResponse,
-  isNullableWebUrl,
-  isText
-} from '../utils/request.js'
-
-const experienceFields = {
-  experienceId: isId,
-  experienceType: (value) => [0, 1, 2].includes(value),
-  title: textField(200),
-  subtitle: textField(200, { nullable: true }),
-  logoUrl: isNullableWebUrl,
-  startDate: isDate,
-  endDate: (value) => value === null || isDate(value),
-  htmlContent: isText
-}
+import { assertResponse, getAllPages, isSafeUrl } from '../utils/request.js'
 
 /**
  * 按接口顺序读取全部可见经历。
@@ -25,9 +6,37 @@ const experienceFields = {
  * @returns {Promise<object[]>} 教育、工作和项目经历
  */
 export async function getExperiences(signal) {
-  const records = await getAllPages('/cv/experiences', experienceFields, signal)
+  const records = await getAllPages('/cv/experiences', signal)
   assertResponse(
-    records.every(({ startDate, endDate }) => endDate === null || startDate <= endDate)
+    records.every(
+      (item) =>
+        item &&
+        typeof item.experienceId === 'string' &&
+        [0, 1, 2].includes(item.experienceType) &&
+        typeof item.title === 'string' &&
+        typeof item.htmlContent === 'string' &&
+        (item.logoUrl == null || isSafeUrl(item.logoUrl))
+    )
   )
-  return records
+  return records.map(
+    ({
+      experienceId,
+      experienceType,
+      title,
+      subtitle = null,
+      logoUrl = null,
+      startDate,
+      endDate = null,
+      htmlContent
+    }) => ({
+      experienceId,
+      experienceType,
+      title,
+      subtitle,
+      logoUrl,
+      startDate,
+      endDate,
+      htmlContent
+    })
+  )
 }

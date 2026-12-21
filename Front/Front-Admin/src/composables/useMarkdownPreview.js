@@ -3,11 +3,9 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { config } from 'md-editor-v3'
 import highlighter from 'highlight.js/lib/common'
 import xss from 'xss'
-import { createPreviewFilter } from '../utils/previewSanitizer.mjs'
-import { uniqueHeadingId } from '../utils/markdownAnchors.mjs'
+import { createPreviewFilter, uniqueHeadingId } from '../utils/markdown.js'
 import 'md-editor-v3/lib/style.css'
-import '../assets/styles/markdown-preview.scss'
-import '../assets/styles/markdown-code.scss'
+import '../assets/styles/markdown.scss'
 
 export const previewThemes = ['default', 'github', 'vuepress', 'mk-cute', 'smart-blue', 'cyanosis']
 const filter = createPreviewFilter(xss)

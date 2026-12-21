@@ -1,16 +1,15 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import * as experienceApi from '@/api/experience.js'
+import { nullable, useFormError } from '@/utils/form.js'
+import { experienceApi } from '@/api/resource.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import ImagePreview from '@/components/media/ImagePreview.vue'
 import ResourceDetail from '@/components/common/ResourceDetail.vue'
-import { computed, defineAsyncComponent, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
 import { can } from '@/stores/session.js'
 import { formatTime } from '@/utils/format.js'
-import { nullable } from '@/utils/form.js'
-import { useList } from '@/composables/useList.js'
+import { useDialogRequest, useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
@@ -69,33 +68,21 @@ function switchType(type) {
   load(true)
 }
 
-let editController
-
-/**
- * 取消未完成的经历详情拉取请求，防止快速切换记录时旧响应覆盖表单。
- * @returns {void}
- */
-function cancelEditLoad() {
-  editController?.abort()
-  editController = undefined
-}
-
-onBeforeUnmount(cancelEditLoad)
-onDeactivated(cancelEditLoad)
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
+function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
   // 1. 取消上次加载，新增时直接初始化表单。
-  cancelEditLoad()
   if (!row) {
+    dialogRequest.cancel()
     id.value = ''
     initialStatus.value = 1
     Object.assign(form, {
@@ -113,34 +100,26 @@ async function edit(row) {
     return
   }
   // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
-  const controller = new AbortController()
-  editController = controller
-  try {
-    const result = await experienceApi.getDetail(row.experienceId, controller.signal)
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.experienceId
-    const data = result.data
-    initialStatus.value = data.status
-    Object.assign(form, {
-      experienceType: data.experienceType,
-      title: data.title,
-      subtitle: data.subtitle || '',
-      logoUrl: data.logoUrl || '',
-      content: data.content,
-      startDate: data.startDate,
-      endDate: data.endDate || '',
-      sortOrder: data.sortOrder,
-      status: data.status,
-    })
-    dialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  return dialogRequest.run(
+    (signal) => experienceApi.getDetail(row.experienceId, signal),
+    (result) => {
+      id.value = row.experienceId
+      const data = result.data
+      initialStatus.value = data.status
+      Object.assign(form, {
+        experienceType: data.experienceType,
+        title: data.title,
+        subtitle: data.subtitle || '',
+        logoUrl: data.logoUrl || '',
+        content: data.content,
+        startDate: data.startDate,
+        endDate: data.endDate || '',
+        sortOrder: data.sortOrder,
+        status: data.status,
+      })
+      dialog.value = true
+    },
+  )
 }
 
 /**

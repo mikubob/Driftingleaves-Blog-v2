@@ -4,24 +4,28 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.xuan.entity.base.AuditedEntity;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
-import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
  * 账号和个人资料放在这里，停用用 status，避免删除文章作者记录。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
 @TableName("sys_user")
-public class SysUser implements Serializable {
+public class SysUser extends AuditedEntity {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -36,6 +40,7 @@ public class SysUser implements Serializable {
 
     // 密码保存为 BCrypt 哈希；NULL 表示没设本站密码，不能密码登录
     @TableField("password_hash")
+    @ToString.Exclude
     private String passwordHash;
 
     // 用户昵称
@@ -69,13 +74,4 @@ public class SysUser implements Serializable {
     // 最近登录属地
     @TableField("last_login_location")
     private String lastLoginLocation;
-
-    // 创建时间由数据库填写，应用不用赋值
-    @TableField("create_time")
-    private LocalDateTime createTime;
-
-    // 修改记录时数据库自动更新时间，应用不用赋值
-    @TableField("update_time")
-    private LocalDateTime updateTime;
-
 }

@@ -2,7 +2,7 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.entity.HomeSocialLink;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -24,7 +24,7 @@ public interface SocialMapper extends BaseMapper<HomeSocialLink> {
      * @return 社交链接分页结果
      */
     IPage<HomeSocialLink> resourcePage(IPage<HomeSocialLink> page,
-            @Param("query") DisplayQueryDTO query,
+            @Param("query") KeywordStatusQueryDTO query,
             @Param("publicOnly") boolean publicOnly);
 
     /**
@@ -33,14 +33,6 @@ public interface SocialMapper extends BaseMapper<HomeSocialLink> {
      * @return 公开社交链接列表
      */
     List<HomeSocialLink> publicItems();
-
-    /**
-     * 加行锁查询社交链接记录，调用方须处于写事务内。
-     *
-     * @param id 社交链接 ID
-     * @return 锁定的社交链接记录，不存在时返回 null
-     */
-    HomeSocialLink lockById(@Param("id") long id);
 
     /**
      * 完整更新社交链接资料，显式写入可空字段以支持清空。

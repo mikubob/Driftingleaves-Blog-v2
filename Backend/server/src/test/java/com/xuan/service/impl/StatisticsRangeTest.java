@@ -1,15 +1,14 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.AdminStatisticsCache.Range;
-import com.xuan.cache.AdminStatisticsCache;
+import com.xuan.config.RateLimitConfiguration;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.AuthRateLimiter;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.StatisticsMapper;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
+import com.xuan.service.impl.StatisticsReportService.Range;
+import com.xuan.utils.SessionUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,16 +27,16 @@ import static org.mockito.Mockito.when;
 
 /** 校验统计区间和十年边界，不连接数据库。 */
 class StatisticsRangeTest {
-    private final AdminStatisticsCache cache = mock(AdminStatisticsCache.class);
+    private final StatisticsReportService cache = mock(StatisticsReportService.class);
     private final IUserService users = mock(IUserService.class);
     private final AuthorizationProvider authorization = mock(AuthorizationProvider.class);
-    private final SessionManager sessions = mock(SessionManager.class);
+    private final SessionUtils sessions = mock(SessionUtils.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<HttpServletRequest> requestProvider = mock(ObjectProvider.class);
     private final StatisticsServiceImpl service = new StatisticsServiceImpl(mock(StatisticsMapper.class),
-            cache, new AdminGuard(null, users, sessions, authorization), clock,
-            mock(AuthRateLimiter.class), requestProvider);
+            cache, new AdminGuard(users, sessions, authorization), clock,
+            mock(RateLimitConfiguration.class), requestProvider);
 
     StatisticsRangeTest() {
         when(users.requireCurrent()).thenReturn(7L);

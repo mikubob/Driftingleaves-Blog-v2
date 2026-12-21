@@ -36,8 +36,7 @@ public class CategoryController {
     @GetMapping
     public Result<PageResult<CategoryPublicDetailVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
         log.info("分页查询公开分类列表");
-        PageResult<CategoryPublicDetailVO> pageResult = categoryService.publicCategories(query);
-        return Result.ok(pageResult);
+        return Result.ok(categoryService.publicCategories(query));
     }
 
     /**
@@ -50,7 +49,6 @@ public class CategoryController {
     public Result<CategoryPublicDetailVO> detail(@PathVariable @Size(max = 100)
             @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*") String slug) {
         log.info("根据 slug 查询公开分类详情: slug={}", slug);
-        CategoryPublicDetailVO detail = categoryService.publicDetail(slug);
-        return Result.ok(detail);
+        return Result.ok(categoryService.publicDetail(slug));
     }
 }

@@ -4,7 +4,6 @@ import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
-import jakarta.servlet.http.HttpServletResponse;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -76,6 +75,6 @@ public final class SitePathUtils {
      * 返回路径错误，不带可能含凭据的原始输入。
      */
     private static BusinessException invalid() {
-        return new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_TRACKING_PATH);
+        return new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_TRACKING_PATH);
     }
 }

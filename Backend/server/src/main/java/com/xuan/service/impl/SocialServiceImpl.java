@@ -2,27 +2,25 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.SocialCreateDTO;
 import com.xuan.dto.SocialWriteDTO;
 import com.xuan.entity.HomeSocialLink;
+import com.xuan.enumeration.ManualOrderScope;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.mapper.ManualOrderScope;
+import com.xuan.handler.AdminGuard;
 import com.xuan.mapper.SocialMapper;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
 import com.xuan.service.ISocialService;
-import com.xuan.service.ManualOrderService;
-import com.xuan.support.FileReferences;
 import com.xuan.utils.BatchUtils;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.utils.UrlUtils;
+import com.xuan.vo.ManualOrderVO;
 import com.xuan.vo.SocialPublicVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -32,7 +30,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -41,12 +38,12 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink> implements ISocialService {
+public class SocialServiceImpl implements ISocialService {
 
     private final ManualOrderService manualOrderService;
     private final SocialMapper socialMapper;
     private final AdminGuard adminGuard;
-    private final FileReferences fileReferences;
+    private final FileUrlUtils fileUrls;
 
     /**
      * 查询公开社交链接列表。
@@ -75,7 +72,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<HomeSocialLink> listItems(DisplayQueryDTO query) {
+    public PageResult<HomeSocialLink> listItems(KeywordStatusQueryDTO query) {
         adminGuard.requireAll("home:social:query");
         Page<HomeSocialLink> page = new Page<>(query.getPage(), query.getPageSize());
         IPage<HomeSocialLink> rows = socialMapper.resourcePage(page, query, false);
@@ -92,8 +89,7 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public HomeSocialLink detail(long id) {
         adminGuard.requireAll("home:social:query");
-        HomeSocialLink row = requireItem(socialMapper.selectById(id));
-        return row;
+        return requireItem(socialMapper.selectById(id));
     }
 
     /**
@@ -103,26 +99,24 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * @return 创建后的社交链接
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.CREATE, target = "home:social", permission = "home:social:create")
     @CacheEvict(cacheNames = CacheConstant.SOCIAL, allEntries = true)
     public HomeSocialLink create(SocialCreateDTO request) {
-        // 1. 校验图标和跳转地址。
+        // 校验图标和跳转地址。
         validate(request);
 
-        // 2. 锁住操作者后复核新增权限。
-        adminGuard.lockActorAndRequireAll("home:social:create");
+        adminGuard.requireAll("home:social:create");
 
-        // 3. 保存社交链接和初始状态。
+        // 保存社交链接和初始状态。
         HomeSocialLink row = new HomeSocialLink();
         assign(row, request);
         row.setStatus(request.getStatus());
         socialMapper.insert(row);
 
-        // 4. 同步图标引用，再回查保存后的资料。
-        fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
-        HomeSocialLink saved = socialMapper.selectById(row.getSocialId());
-        return saved;
+        // 同步图标引用，再回查保存后的资料。
+        fileUrls.images("SOCIAL", row.getSocialId(), row.getIcon());
+        return socialMapper.selectById(row.getSocialId());
     }
 
     /**
@@ -133,44 +127,44 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * @return 更新后的社交链接
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.UPDATE, target = "home:social", permission = "home:social:update", targetIdArgument = 0)
     @CacheEvict(cacheNames = CacheConstant.SOCIAL, allEntries = true)
     public HomeSocialLink update(long id, SocialWriteDTO request) {
-        // 1. 校验图标和跳转地址。
+        // 校验图标和跳转地址。
         validate(request);
 
-        // 2. 依次锁住操作者和社交链接，复核权限。
-        HomeSocialLink row = lockSocial(id, "update");
+        HomeSocialLink row = loadSocial(id, "update");
 
-        // 3. 替换允许编辑的字段，保留当前状态。
+        // 替换允许编辑的字段，保留当前状态。
         assign(row, request);
         socialMapper.replace(row);
 
-        // 4. 同步图标引用，再回查保存后的资料。
-        fileReferences.images("SOCIAL", row.getSocialId(), row.getIcon());
-        HomeSocialLink saved = socialMapper.selectById(id);
-        return saved;
+        // 同步图标引用，再回查保存后的资料。
+        fileUrls.images("SOCIAL", row.getSocialId(), row.getIcon());
+        return socialMapper.selectById(id);
     }
 
     /**
-     * 批量删除社交链接，先加锁并检查全部目标，任一失败则整批回滚。
+     * 批量删除社交链接，先检查全部目标，任一失败则整批回滚。
      *
      * @param items 选中的记录 ID
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "home:social", permission = "home:social:delete")
     @CacheEvict(cacheNames = CacheConstant.SOCIAL, allEntries = true)
     public void deleteBatch(List<String> items) {
-        // 1. 按 ID 升序加锁，逐条复核删除权限。
-        List<HomeSocialLink> rows = lockBatch(items, "delete");
+        adminGuard.requireAll("home:social:delete");
+        List<Long> ids = BatchUtils.ids(items);
+        List<HomeSocialLink> rows = socialMapper.selectByIds(ids);
+        BatchUtils.requireCount(ids, rows.size(), MessageConstant.PROFILE_NOT_FOUND);
 
-        // 2. 全部校验通过后删除社交链接并清理文件引用。
+        // 全部校验通过后删除社交链接并清理文件引用。
         for (HomeSocialLink row : rows) {
             long id = row.getSocialId();
             socialMapper.deleteById(id);
-            fileReferences.clear("SOCIAL", id);
+            fileUrls.clear("SOCIAL", id);
         }
     }
 
@@ -181,21 +175,22 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * @param status 目标状态
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "home:social", permission = "home:social:update")
     @CacheEvict(cacheNames = CacheConstant.SOCIAL, allEntries = true)
     public void changeStatusBatch(List<String> items, int status) {
-        // 1. 按 ID 升序加锁，逐条复核更新权限。
-        List<HomeSocialLink> rows = lockBatch(items, "update");
+        adminGuard.requireAll("home:social:update");
+        List<Long> ids = BatchUtils.ids(items);
+        List<HomeSocialLink> rows = socialMapper.selectByIds(ids);
+        BatchUtils.requireCount(ids, rows.size(), MessageConstant.PROFILE_NOT_FOUND);
 
-        // 2. 只写入发生变化的状态。
+        // 只写入发生变化的状态。
         for (HomeSocialLink row : rows) {
             if (row.getStatus() != status) {
                 socialMapper.updateStatus(row.getSocialId(), status);
                 row.setStatus(status);
             }
         }
-
     }
 
     /**
@@ -204,28 +199,25 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
      * @return 完整顺序
      */
     @Override
-    public List<ManualOrderRow> manualOrder() {
+    public List<ManualOrderVO> manualOrder() {
         adminGuard.requireAll("home:social:query");
         adminGuard.requireAll("home:social:update");
         return manualOrderService.snapshot(ManualOrderScope.SOCIAL, null);
     }
 
     /**
-     * 保存社交链接排序，拒绝覆盖已变更的顺序。
+     * 保存社交链接排序，提交的 ID 必须与当前范围完全一致。
      *
      * @param orderedIds 按新顺序排列的完整 ID 列表
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.SORT_ORDER, target = "home:social", permission = "home:social:update")
     @CacheEvict(cacheNames = CacheConstant.SOCIAL, allEntries = true)
     public void saveManualOrder(List<String> orderedIds) {
-        // 1. 锁住操作者后复核更新权限。
-        adminGuard.lockActorAndRequireAll("home:social:update");
+        adminGuard.requireAll("home:social:update");
 
-        // 2. 排序服务锁住全部记录后再次检查权限，再保存顺序。
-        manualOrderService.save(ManualOrderScope.SOCIAL, null, orderedIds,
-                () -> adminGuard.requireAll("home:social:update"));
+        manualOrderService.save(ManualOrderScope.SOCIAL, null, orderedIds);
     }
 
     /**
@@ -259,32 +251,15 @@ public class SocialServiceImpl extends ServiceImpl<SocialMapper, HomeSocialLink>
     }
 
     /**
-     * 按 ID 升序锁定并检查整批记录，全部通过后才允许写入。
-     *
-     * @param items 选中的记录 ID
-     * @param operation 操作权限后缀
-     * @return 按 ID 升序锁定的记录
-     */
-    private List<HomeSocialLink> lockBatch(List<String> items, String operation) {
-        List<HomeSocialLink> rows = new ArrayList<>(items.size());
-        for (long item : BatchUtils.ids(items)) {
-            long id = item;
-            HomeSocialLink row = lockSocial(id, operation);
-            rows.add(row);
-        }
-        return rows;
-    }
-
-    /**
-     * 锁住操作者和目标记录，每次等待结束后重新检查原 Token、账号启用状态和本次操作权限。
+     * 确认操作权限后读取目标记录。
      *
      * @param id 社交链接 ID
      * @param operation 操作权限后缀
-     * @return 已锁定的社交链接记录
+     * @return 社交链接记录
      */
-    private HomeSocialLink lockSocial(long id, String operation) {
-        return adminGuard.lockResource("home:social:" + operation, true,
-                () -> socialMapper.lockById(id), MessageConstant.PROFILE_NOT_FOUND);
+    private HomeSocialLink loadSocial(long id, String operation) {
+        return adminGuard.requireResource("home:social:" + operation, true,
+                () -> socialMapper.selectById(id), MessageConstant.PROFILE_NOT_FOUND);
     }
 
     /**

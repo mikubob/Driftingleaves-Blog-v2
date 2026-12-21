@@ -12,7 +12,7 @@
     </select>
 
     <!-- 按类型和主键取下一批地图条目，分类和标签须有关联的公开文章 -->
-    <select id="sitemap" resultType="com.xuan.model.SitemapRow">
+    <select id="sitemap" resultType="com.xuan.dto.SitemapRow">
         SELECT kind, resource_id, slug, updated_at
         FROM (
             SELECT

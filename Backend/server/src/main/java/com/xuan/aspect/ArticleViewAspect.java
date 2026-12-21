@@ -1,7 +1,7 @@
 package com.xuan.aspect;
 
-import com.xuan.cache.ArticleCache;
 import com.xuan.result.PageResult;
+import com.xuan.service.impl.ArticleViewService;
 import com.xuan.vo.ArticlePublicDetailVO;
 import com.xuan.vo.ArticlePublicVO;
 import com.xuan.vo.LikedArticleVO;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ArticleViewAspect {
 
-    private final ArticleCache views;
+    private final ArticleViewService views;
 
     /** 详情命中和回源成功都计一次。 */
     @AfterReturning(pointcut = "execution(* com.xuan.service.IArticleService.publicDetail(..))", returning = "detail")

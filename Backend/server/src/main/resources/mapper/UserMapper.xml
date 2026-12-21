@@ -14,8 +14,8 @@
         r.role_id, r.role_code, r.role_name, r.status
     </sql>
 
-    <!-- 登录和账号写入锁定用户时需要的字段 -->
-    <sql id="lockedUserColumns">
+    <!-- 登录和账号查询字段 -->
+    <sql id="accountColumns">
         user_id, username, password_hash, nickname, email, avatar, intro, status,
         last_login_time, last_login_ip, last_login_location, create_time, update_time
     </sql>
@@ -110,8 +110,8 @@
         FOR UPDATE
     </select>
 
-    <!-- 按角色 ID 升序加行锁查询候选角色列表 -->
-    <select id="lockRoles" resultType="com.xuan.entity.SysRole">
+    <!-- 按角色 ID 升序查询候选角色列表 -->
+    <select id="loadRoles" resultType="com.xuan.entity.SysRole">
         SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
         FROM sys_role
         WHERE role_id IN
@@ -119,7 +119,6 @@
             #{id}
         </foreach>
         ORDER BY role_id
-        FOR UPDATE
     </select>
 
     <!-- 完整更新后台用户资料，显式写入可空字段以支持清空 -->
@@ -180,35 +179,18 @@
           ) = #{requiredCount}
     </select>
 
-    <!-- BCrypt 校验期间不占用用户行锁 -->
+    <!-- 读取登录凭据和账号状态 -->
     <select id="loginCredentials" resultType="com.xuan.entity.SysUser">
-        SELECT user_id, password_hash
+        SELECT <include refid="accountColumns"/>
         FROM sys_user
         WHERE username = #{username}
     </select>
 
-    <!-- 按用户名加行锁查询用户记录 -->
-    <select id="lockByUsername" resultType="com.xuan.entity.SysUser">
-        SELECT <include refid="lockedUserColumns"/>
-        FROM sys_user
-        WHERE username = #{username}
-        FOR UPDATE
-    </select>
-
-    <!-- 按邮箱加行锁查询用户记录 -->
-    <select id="lockByEmail" resultType="com.xuan.entity.SysUser">
-        SELECT <include refid="lockedUserColumns"/>
+    <!-- 按邮箱查询用户记录 -->
+    <select id="byEmail" resultType="com.xuan.entity.SysUser">
+        SELECT <include refid="accountColumns"/>
         FROM sys_user
         WHERE email = #{email}
-        FOR UPDATE
-    </select>
-
-    <!-- 按用户 ID 加行锁查询用户记录 -->
-    <select id="lockById" resultType="com.xuan.entity.SysUser">
-        SELECT <include refid="lockedUserColumns"/>
-        FROM sys_user
-        WHERE user_id = #{userId}
-        FOR UPDATE
     </select>
 
     <!-- 更新本人允许修改的资料字段，显式写入可空字段以支持清空 -->
@@ -240,14 +222,6 @@
         WHERE role_code = 'member'
           AND status = 1
     </insert>
-
-    <!-- 共享锁定用户，防止保存引用期间账号被删除 -->
-    <select id="lockSharedById" resultType="long">
-        SELECT user_id
-        FROM sys_user
-        WHERE user_id = #{id}
-        FOR SHARE
-    </select>
 
     <!-- 删除账号前解除第三方账号绑定 -->
     <delete id="deleteOAuthBindings">
@@ -294,11 +268,4 @@
         WHERE user_id IN <include refid="batchIds"/>
     </update>
 
-    <!-- 按主键升序锁住操作者和目标账号。 -->
-    <select id="lockUsers" resultType="com.xuan.entity.SysUser">
-        SELECT <include refid="lockedUserColumns"/>
-        FROM sys_user FORCE INDEX (PRIMARY)
-        WHERE user_id IN <include refid="batchIds"/>
-        ORDER BY user_id FOR UPDATE
-    </select>
 </mapper>

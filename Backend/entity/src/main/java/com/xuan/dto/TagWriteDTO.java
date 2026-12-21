@@ -1,8 +1,8 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -21,13 +21,13 @@ public class TagWriteDTO implements Serializable {
 
     // 标签名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String tagName;
 
     // URL别名
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
-    @TextLength(max = 100)
+    @Size(max = 100)
     private String slug;
 
     /**

@@ -2,13 +2,13 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xuan.dto.ArticleFilter;
+import com.xuan.dto.ArticleRow;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogCategory;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogTag;
-import com.xuan.model.ArticleFilter;
-import com.xuan.model.ArticleRow;
 import com.xuan.vo.ArchiveVO;
 import com.xuan.vo.ArticlePublicVO.Navigation;
 import com.xuan.vo.AuthorPublicVO;
@@ -67,12 +67,12 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
             @Param("now") LocalDateTime now);
 
     /**
-     * 加锁查询文章下的完整评论节点，调用方须先持有文章行锁。
+     * 查询文章下的完整评论节点。
      *
      * @param ids 文章 ID
      * @return 评论节点列表
      */
-    List<BlogComment> lockComments(@Param("ids") List<Long> ids);
+    List<BlogComment> loadComments(@Param("ids") List<Long> ids);
 
     /**
      * 删除回收站文章，按作者范围限制可删除的记录。
@@ -84,14 +84,13 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     int deleteScoped(@Param("ids") List<Long> ids, @Param("author") Long author);
 
     /**
-     * 按权限范围查询文章。lock 为 true 时锁住文章行，调用方须在事务内先拿齐本次操作所需的文件和标签锁。
+     * 按权限范围查询文章。
      *
      * @param id 文章 ID
      * @param author SELF 范围作者 ID，ALL 范围为 null
-     * @param lock 是否加行锁
      * @return 范围内的文章记录，不存在或越界时返回 null
      */
-    ArticleRow scoped(@Param("id") long id, @Param("author") Long author, @Param("lock") boolean lock);
+    ArticleRow scoped(@Param("id") long id, @Param("author") Long author);
 
     /**
      * 根据区分大小写的 slug 查询公开文章。
@@ -103,13 +102,13 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     ArticleRow publicBySlug(@Param("slug") String slug, @Param("now") LocalDateTime now);
 
     /**
-     * 按 slug 共享锁定公开文章。调用方在同一事务内保存浏览明细，防止文章中途被删。
+     * 按 slug 查询公开文章，供保存浏览明细使用。
      *
      * @param slug 文章路径标识
      * @param now 当前 UTC 时间
      * @return 文章 ID 和路径标识，未公开时返回 null
      */
-    ArticleRow lockPublicArticleForTracking(@Param("slug") String slug, @Param("now") LocalDateTime now);
+    ArticleRow publicArticleForTracking(@Param("slug") String slug, @Param("now") LocalDateTime now);
 
     /**
      * 根据文章 ID 查询公开文章
@@ -153,7 +152,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<ArticleTagRow> tagsByArticles(@Param("ids") Collection<Long> ids);
 
     /**
-     * 查询文章关联的标签 ID ，供写操作按顺序加锁。
+     * 查询文章关联的标签 ID 。
      *
      * @param ids 文章 ID 列表
      * @return 去重且升序的标签 ID
@@ -177,12 +176,12 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<BlogCategory> categoriesByIds(@Param("ids") Collection<Long> ids);
 
     /**
-     * 加共享锁检查分类是否存在
+     * 检查分类是否存在
      *
      * @param id 分类 ID
      * @return 存在的分类 ID，不存在时返回 null
      */
-    Long lockCategory(@Param("id") long id);
+    Long loadCategory(@Param("id") long id);
 
     /**
      * 更新文章可写资料，并在 SQL 中限制操作者作者范围。
@@ -239,23 +238,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @param id 文章 ID
      * @param tags 标签 ID 集合
      */
-    void addTags(@Param("id") long id, @Param("tags") Collection<Long> tags);
-
-    /**
-     * 查询文章引用的全部站内文件 ID，按文件 ID 升序排列。
-     *
-     * @param id 文章 ID
-     * @return 文件 ID 列表
-     */
-    List<Long> fileIds(@Param("id") long id);
-
-    /**
-     * 批量查询多篇文章引用的去重站内文件 ID，按文件 ID 升序排列。
-     *
-     * @param ids 文章 ID 集合
-     * @return 文件 ID 列表
-     */
-    List<Long> fileIdsByArticles(@Param("ids") Collection<Long> ids);
+    int addTags(@Param("id") long id, @Param("tags") Collection<Long> tags);
 
     /**
      * 清空文章的全部站内文件引用关联
@@ -275,7 +258,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     /** 按累计阅读量更新，重试同一批次不会重复计数。 */
     int syncViews(@Param("id") long id, @Param("total") BigInteger total);
 
-    /** 在文章锁内保存全部祖先可见的评论数。 */
+    /** 保存全部祖先可见的评论数。 */
     void updateCommentCount(@Param("id") long id, @Param("count") long count);
 
     /**
@@ -341,13 +324,10 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
         private Long articleId;
     }
 
-    /** 点赞期间共享锁保护文章，允许其他用户并发点赞。 */
-    ArticleRow publicIdentity(@Param("id") long id, @Param("now") LocalDateTime now,
-            @Param("lock") boolean lock);
+    /** 点赞前查询公开文章。 */
+    ArticleRow publicIdentity(@Param("id") long id, @Param("now") LocalDateTime now);
 
-    /** 按主键顺序锁定整批文章，锁后使用返回的作者复核范围。 */
-    List<ArticleRow> lockBatch(@Param("ids") List<Long> ids);
+    /** 按主键顺序查询整批文章并核对作者范围。 */
+    List<ArticleRow> loadBatch(@Param("ids") List<Long> ids);
 
-    /** 关联加锁前确认整批文章在授权范围内。 */
-    int scopedCount(@Param("ids") List<Long> ids, @Param("author") Long author);
 }

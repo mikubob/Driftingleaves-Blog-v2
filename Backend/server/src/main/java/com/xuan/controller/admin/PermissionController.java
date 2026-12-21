@@ -1,6 +1,5 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
@@ -25,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+
 /**
  * 管理端权限接口
  */
@@ -46,8 +47,7 @@ public class PermissionController {
     @SaCheckPermission("sys:permission:query")
     public Result<PageResult<PermissionVO>> list(@Valid @ModelAttribute PermissionQueryDTO query) {
         log.info("分页查询权限列表");
-        PageResult<PermissionVO> pageResult = permissionService.listPermissions(query);
-        return Result.ok(pageResult);
+        return Result.ok(permissionService.listPermissions(query));
     }
 
     /**

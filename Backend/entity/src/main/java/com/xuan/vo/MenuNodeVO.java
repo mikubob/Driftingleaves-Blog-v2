@@ -1,78 +1,45 @@
 package com.xuan.vo;
 
+import com.xuan.entity.SysMenu;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
+import lombok.experimental.SuperBuilder;
+import org.springframework.beans.BeanUtils;
 
 import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * 菜单树数据，后台保留全部状态，本人菜单仅保留已授权且全部上级有效的节点，按钮不生成路由。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-public class MenuNodeVO implements Serializable {
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public class MenuNodeVO extends MenuVO {
 
     @Serial
     private static final long serialVersionUID = 1L;
-
-    // 菜单ID
-    private Long menuId;
-
-    // 父级ID
-    private Long parentId;
-
-    // 菜单编码
-    private String menuCode;
-
-    // 菜单名称
-    private String menuName;
-
-    // 菜单类型
-    private String menuType;
-
-    // 路由名称
-    private String routeName;
-
-    // 路由路径
-    private String path;
-
-    // 前端组件
-    private String component;
-
-    // 图标
-    private String icon;
-
-    // 权限ID
-    private Long permissionId;
-
-    // 排序权重
-    private Integer sortOrder;
-
-    // 是否显示 0-隐藏 1-显示
-    private Integer isVisible;
-
-    // 是否缓存页面 0-否 1-是
-    private Integer keepAlive;
-
-    // 状态
-    private Integer status;
-
-    // 创建时间
-    private LocalDateTime createTime;
-
-    // 更新时间
-    private LocalDateTime updateTime;
 
     // 权限编码
     private String permissionCode;
 
     // 子级列表
     private List<MenuNodeVO> children;
+
+    /** 仅复制响应模型声明的字段。 */
+    public static MenuNodeVO from(SysMenu row, List<MenuNodeVO> children) {
+        if (row == null) {
+            return null;
+        }
+        MenuNodeVO result = new MenuNodeVO();
+        BeanUtils.copyProperties(row, result);
+        result.setChildren(children);
+        return result;
+    }
 }

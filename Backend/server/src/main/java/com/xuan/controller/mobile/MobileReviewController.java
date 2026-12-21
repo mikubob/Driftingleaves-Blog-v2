@@ -1,8 +1,8 @@
 package com.xuan.controller.mobile;
 
 import com.xuan.result.Result;
-import com.xuan.service.IMobileReviewService;
-import com.xuan.service.IMobileReviewService.QueuePage;
+import com.xuan.service.IMobileAdminService;
+import com.xuan.service.IMobileAdminService.QueuePage;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MobileReviewController {
 
-    private final IMobileReviewService mobileReviewService;
+    private final IMobileAdminService mobileAdminService;
 
     /**
      * 分页查询待审评论
@@ -35,7 +35,7 @@ public class MobileReviewController {
             @RequestParam(defaultValue = "1") @Min(1) @Max(100000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int pageSize) {
         log.info("分页查询待审评论");
-        return Result.ok(mobileReviewService.comments(page, pageSize));
+        return Result.ok(mobileAdminService.comments(page, pageSize));
     }
 
     /**
@@ -50,6 +50,6 @@ public class MobileReviewController {
             @RequestParam(defaultValue = "1") @Min(1) @Max(100000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(50) int pageSize) {
         log.info("分页查询待审留言");
-        return Result.ok(mobileReviewService.messages(page, pageSize));
+        return Result.ok(mobileAdminService.messages(page, pageSize));
     }
 }

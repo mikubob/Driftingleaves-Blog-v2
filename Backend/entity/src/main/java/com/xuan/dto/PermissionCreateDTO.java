@@ -1,10 +1,10 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -23,13 +23,13 @@ public class PermissionCreateDTO implements Serializable {
 
     // 权限编码
     @NotNull
-    @TextLength(min = 1, max = 100)
+    @Size(min = 1, max = 100)
     @Pattern(regexp = "admin:access|[a-z][a-z0-9]*:[a-z][A-Za-z0-9]*:[a-z][A-Za-z0-9]*", message = "{validation.permissionCode}")
     private String permissionCode;
 
     // 权限名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String permissionName;
 
     // 所属模块
@@ -38,7 +38,7 @@ public class PermissionCreateDTO implements Serializable {
     private String module;
 
     // 描述
-    @TextLength(max = 255)
+    @Size(max = 255)
     private String description;
 
     // 状态

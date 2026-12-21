@@ -1,5 +1,7 @@
 package com.xuan.result;
 
+import java.util.function.Function;
+
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
 import java.util.List;
@@ -27,5 +29,10 @@ public record PageResult<T>(int page, int pageSize, String total, String totalPa
         return new PageResult<>(Math.toIntExact(page.getCurrent()), Math.toIntExact(page.getSize()),
                 Long.toString(page.getTotal()),
                 Long.toString(page.getPages()), List.copyOf(page.getRecords()));
+    }
+
+    /** 保留分页信息，仅转换当前页记录。 */
+    public <V> PageResult<V> map(Function<T, V> convert) {
+        return new PageResult<>(page, pageSize, total, totalPages, records.stream().map(convert).toList());
     }
 }

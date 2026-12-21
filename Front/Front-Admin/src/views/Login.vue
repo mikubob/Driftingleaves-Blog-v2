@@ -1,6 +1,6 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useFormError, validatePassword } from '@/utils/form.js'
+import { useLatestRequest } from '@/composables/useList.js'
 import * as authApi from '@/api/auth.js'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -8,7 +8,6 @@ import CaptchaField from '@/components/form/CaptchaField.vue'
 import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
 import { acceptSession } from '@/stores/session.js'
 import { firstPage, registerMenuRoutes } from '@/router/index.js'
-import { validatePassword } from '@/utils/form.js'
 import { User, Lock, ArrowRight } from '@element-plus/icons-vue'
 
 const { formError, reportFormError } = useFormError()

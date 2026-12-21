@@ -2,15 +2,16 @@ package com.xuan.service.impl;
 
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.FriendLinkMapper;
 import com.xuan.mapper.SiteConfigMapper;
 import com.xuan.mapper.SkillMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
+import com.xuan.utils.SessionUtils;
 import com.xuan.vo.AdminLinkVO;
+import com.xuan.vo.UserSummaryVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,9 +28,9 @@ class ContentScopeTest {
 
     private final UserMapper users = mock(UserMapper.class);
     private final IUserService accounts = mock(IUserService.class);
-    private final SessionManager sessions = mock(SessionManager.class);
+    private final SessionUtils sessions = mock(SessionUtils.class);
     private final AuthorizationProvider permissions = mock(AuthorizationProvider.class);
-    private final AdminGuard guard = new AdminGuard(users, accounts, sessions, permissions);
+    private final AdminGuard guard = new AdminGuard(accounts, sessions, permissions);
     private final JsonMapper json = JsonMapper.builder().build();
 
     @BeforeEach
@@ -45,7 +46,7 @@ class ContentScopeTest {
         when(permissions.requireScope(1L, "blog:link:query")).thenReturn("SELF");
         FriendLinkMapper mapper = mock(FriendLinkMapper.class);
         AdminLinkVO link = AdminLinkVO.builder().linkId(10L)
-                .applicant(AdminLinkVO.Applicant.builder().userId(2L).build()).build();
+                .applicant(UserSummaryVO.builder().userId(2L).build()).build();
         when(mapper.adminLinkDetail(10L)).thenReturn(link);
         FriendLinkServiceImpl service = new FriendLinkServiceImpl(null, mapper, users, accounts, sessions,
                 guard, null, null);

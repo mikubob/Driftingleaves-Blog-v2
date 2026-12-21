@@ -2,8 +2,8 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xuan.dto.MessageRow;
 import com.xuan.entity.BlogMessage;
-import com.xuan.model.MessageRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -126,12 +126,11 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("end") LocalDateTime end,
             @Param("rootOnly") boolean rootOnly);
 
-
     /** 仅更新状态发生变化的审核目标。 */
     int review(@Param("ids") List<Long> ids, @Param("status") int status);
 
-    /** 按主键顺序锁住目标、上级和待删除的回复。 */
-    List<BlogMessage> lockBatch(@Param("ids") List<Long> ids);
+    /** 按主键顺序查询目标、上级和待删除的回复。 */
+    List<BlogMessage> loadBatch(@Param("ids") List<Long> ids);
 
     /** 定位选中留言所属会话。 */
     List<Long> roots(@Param("ids") List<Long> ids);

@@ -1,6 +1,5 @@
 package com.xuan.service.impl;
 
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
@@ -10,10 +9,10 @@ import com.xuan.dto.ConfigWriteDTO;
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.handler.AdminGuard;
 import com.xuan.mapper.SiteConfigMapper;
-import com.xuan.security.AdminGuard;
 import com.xuan.service.ISiteConfigService;
-import com.xuan.support.FileReferences;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.vo.ConfigVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -36,18 +35,18 @@ import java.util.Set;
 
 /**
  * 站点配置服务实现类，管理站点信息、评论和留言开关。
- * 后台按配置权限访问全站设置，SELF 也可操作。修改评论策略时与新增评论共用配置行锁。
+ * 后台按配置权限访问全站设置，SELF 也可操作。
  */
 @Service
 @RequiredArgsConstructor
-public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSiteConfig> implements ISiteConfigService {
+public class SiteConfigServiceImpl implements ISiteConfigService {
 
     private static final Set<String> KEYS = Set.of(SiteConfigConstant.SITE, SiteConfigConstant.COMMENT, SiteConfigConstant.MESSAGE);
 
     private final SiteConfigMapper siteConfigMapper;
     private final AdminGuard adminGuard;
     private final JsonMapper jsonMapper;
-    private final FileReferences fileReferences;
+    private final FileUrlUtils fileUrls;
 
     /**
      * 只返回标记为公开的站点信息，防止泄露审核策略。
@@ -96,29 +95,26 @@ public class SiteConfigServiceImpl extends ServiceImpl<SiteConfigMapper, BlogSit
      * @return 更新后的站点配置
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:config", permission = "blog:config:update")
     @CacheEvict(cacheNames = {CacheConstant.CONFIGS, CacheConstant.RSS, CacheConstant.SITEMAP},
             allEntries = true, condition = "#p0 == '" + SiteConfigConstant.SITE + "'")
     public ConfigVO update(String key, ConfigWriteDTO request) {
-        // 1. 锁住操作者，检查更新权限和配置键。
-        adminGuard.lockActorAndRequireScope("blog:config:update");
+        adminGuard.requireScope("blog:config:update");
         requireKey(key);
 
-        // 2. 等待配置锁期间会话或权限可能失效，拿到锁后重新检查。
-        BlogSiteConfig row = siteConfigMapper.lockByKey(key);
-        adminGuard.requireScope("blog:config:update");
+        BlogSiteConfig row = siteConfigMapper.selectById(key);
         requireConfig(row);
 
-        // 3. 按配置类型校验字段和公开范围，再保存配置。
+        // 按配置类型校验字段和公开范围，再保存配置。
         Map<String, Object> value = policy(key, request.getConfigValue(), request.getIsPublic());
         row.setConfigValue(jsonMapper.writeValueAsString(value));
         row.setDescription(request.getDescription());
         row.setIsPublic(request.getIsPublic());
         siteConfigMapper.updateConfig(row);
 
-        // 4. 同步图片引用，再回查配置。
-        fileReferences.images("CONFIG", key, row.getConfigValue());
+        // 同步图片引用，再回查配置。
+        fileUrls.images("CONFIG", key, row.getConfigValue());
         BlogSiteConfig saved = siteConfigMapper.selectById(key);
         return view(saved);
     }

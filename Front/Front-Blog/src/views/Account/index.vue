@@ -7,7 +7,7 @@ import {
 } from '@/api/account.js'
 import { setArticleLike } from '@/api/article.js'
 import { deleteDiscussion } from '@/api/discussion.js'
-import { validatePassword } from '@/utils/form.js'
+import { validatePassword } from '@/utils/format.js'
 import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
 import { can, logout, session, sessionRevoked } from '@/stores/session.js'
 import { useResource } from '@/composables/useResource.js'

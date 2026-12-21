@@ -3,15 +3,13 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getCommentPage, getMessagePage, deleteDiscussion } from '@/api/discussion.js'
 import { isId, pageNumber } from '@/utils/request.js'
-import { discussionView } from '@/utils/presentation.js'
 import { session, can } from '@/stores/session.js'
 import { useResource } from '@/composables/useResource.js'
-import { formatDateTime } from '@/utils/format.js'
+import { discussionView, formatDateTime } from '@/utils/format.js'
 import ListPager from '@/components/common/ListPager.vue'
 import LoadFailure from '@/components/common/LoadFailure.vue'
 import ResourceState from '@/components/common/ResourceState.vue'
 import SafeHtml from '@/components/common/SafeHtml.vue'
-import DiscussionMeta from '@/components/discussion/DiscussionMeta.vue'
 
 /** 按讨论类型加载评论或留言，传入父 ID 时显示对应的回复。 */
 const props = defineProps({
@@ -262,7 +260,28 @@ async function doDelete(item) {
           <span v-if="!isComment && c.isSecret === 1" :class="itemPrefix + '-pending'">悄悄话</span>
           <span v-if="c.status === 2" :class="itemPrefix + '-pending'">未通过</span>
           <span v-if="c.status === 0" :class="itemPrefix + '-pending'">未审核</span>
-          <DiscussionMeta :item="c" />
+          <span class="discussion-meta-item" aria-label="IP 属地">
+            <svg class="discussion-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+            {{ c.location || '未知' }}
+          </span>
+          <span class="discussion-meta-item" aria-label="操作系统">
+            <svg class="discussion-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect width="20" height="14" x="2" y="3" rx="2" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+            {{ c.userAgentOs || '未知' }}
+          </span>
+          <span class="discussion-meta-item" aria-label="浏览器">
+            <svg class="discussion-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <circle cx="12" cy="12" r="4" />
+              <path d="M21.17 8H2.83M21.17 16H2.83M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+            </svg>
+            {{ c.userAgentBrowser || '未知' }}
+          </span>
           <time :class="itemPrefix + '-date'" :datetime="c.createTime">{{ formatDateTime(c.createTime) }}</time>
         </div>
         <p v-if="activeContext === c.id && c.replyTarget" class="reply-quote">{{ c.replyTarget.content }}</p>

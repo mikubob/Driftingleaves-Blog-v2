@@ -45,8 +45,7 @@ public class ArticleController {
     @GetMapping("/articles")
     public Result<PageResult<ArticlePublicVO>> list(@Valid @ModelAttribute ArticleQueryDTO query) {
         log.info("分页查询公开文章列表");
-        PageResult<ArticlePublicVO> pageResult = articleService.publicArticles(query);
-        return Result.ok(pageResult);
+        return Result.ok(articleService.publicArticles(query));
     }
 
     /**
@@ -59,8 +58,7 @@ public class ArticleController {
     public Result<ArticlePublicDetailVO> detail(@PathVariable @Size(max = 200)
             @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*") String slug) {
         log.info("根据 slug 查询公开文章详情: slug={}", slug);
-        ArticlePublicDetailVO detail = articleService.publicDetail(slug);
-        return Result.ok(detail);
+        return Result.ok(articleService.publicDetail(slug));
     }
 
     /**
@@ -74,8 +72,7 @@ public class ArticleController {
     public Result<PageResult<ArchiveVO>> archives(@RequestParam(defaultValue = "1") @Min(1) @Max(100000) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int pageSize) {
         log.info("分页查询文章归档: page={}, pageSize={}", page, pageSize);
-        PageResult<ArchiveVO> pageResult = articleService.archives(page, pageSize);
-        return Result.ok(pageResult);
+        return Result.ok(articleService.archives(page, pageSize));
     }
 
     /**
@@ -93,7 +90,6 @@ public class ArticleController {
             @Pattern(regexp = ContentConstant.ARTICLE_RANK_VIEWS + "|" + ContentConstant.ARTICLE_RANK_LIKES) String metric,
             @RequestParam(defaultValue = "5") @Min(1) @Max(20) int limit) {
         log.info("查询热门文章排行: period={}, metric={}, limit={}", period, metric, limit);
-        List<HotArticleVO> rankings = articleService.rankings(period, metric, limit);
-        return Result.ok(rankings);
+        return Result.ok(articleService.rankings(period, metric, limit));
     }
 }

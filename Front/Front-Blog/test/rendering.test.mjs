@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import xss from 'xss'
-import { createPreviewFilter } from '../src/utils/previewSanitizer.mjs'
+import { createPreviewFilter } from '../src/utils/markdown.js'
 import { interpolateCount } from '../src/utils/format.js'
 
 test('滚动计数在安全整数范围外仍精确，支持递增、递减和中途切换', () => {

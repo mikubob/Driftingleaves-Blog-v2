@@ -1,15 +1,14 @@
 <script setup>
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useLatestRequest, useList } from '@/composables/useList.js'
 import { batchStatus } from '@/utils/batch.js'
 import * as articleApi from '@/api/article.js'
 import * as categoryApi from '@/api/category.js'
 import * as tagApi from '@/api/tag.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
-import { computed, defineAsyncComponent, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { can } from '@/stores/session.js'
 import { formatCount, formatTime } from '@/utils/format.js'
-import { useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
@@ -39,10 +38,13 @@ const categories = ref([])
 const tags = ref([])
 const detail = ref(null)
 const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detailError = ref('')
 const selectedArticle = ref(null)
-let detailController
+const {
+  run: loadDetail,
+  cancel: cancelDetail,
+  loading: detailLoading,
+  error: detailError,
+} = useLatestRequest()
 const busy = ref(false)
 const trash = computed(() => filters.trash === 1)
 
@@ -61,31 +63,16 @@ function switchTrash(value) {
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function view(row) {
-  // 1. 切换文章时取消旧请求并清空正文。
-  detailController?.abort()
-  const controller = new AbortController()
-  detailController = controller
+function view(row) {
   selectedArticle.value = row
   detail.value = null
-  detailError.value = ''
-  detailLoading.value = true
   detailVisible.value = true
-  try {
-    const result = await articleApi.getDetail(row.articleId, controller.signal)
-    // 2. 只展示仍在查看的文章。
-    if (!controller.signal.aborted) {
+  return loadDetail(
+    (signal) => articleApi.getDetail(row.articleId, signal),
+    (result) => {
       detail.value = result.data
-    }
-  } catch (failure) {
-    if (!controller.signal.aborted) {
-      detailError.value = failure.message
-    }
-  } finally {
-    if (detailController === controller) {
-      detailLoading.value = false
-    }
-  }
+    },
+  )
 }
 
 /**
@@ -93,11 +80,10 @@ async function view(row) {
  * @returns {void}
  */
 function closeDetail() {
-  detailController?.abort()
+  cancelDetail()
   detailVisible.value = false
 }
 
-onBeforeUnmount(closeDetail)
 onDeactivated(closeDetail)
 
 /**

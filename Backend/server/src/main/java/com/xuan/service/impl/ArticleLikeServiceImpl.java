@@ -1,18 +1,16 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.ArticleCache;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
+import com.xuan.dto.ArticleRow;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.ArticleLikeMapper;
 import com.xuan.mapper.ArticleMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.model.ArticleRow;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IArticleLikeService;
 import com.xuan.service.IUserService;
+import com.xuan.utils.SessionUtils;
 import com.xuan.vo.LikeStateVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
@@ -28,7 +26,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * 查询和修改文章点赞明细，写入时与文章发布、下架和回收共用文章锁。
+ * 查询和修改文章点赞明细。
  */
 @Service
 @RequiredArgsConstructor
@@ -36,9 +34,8 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
 
     private final ArticleLikeMapper articleLikeMapper;
     private final ArticleMapper articleMapper;
-    private final UserMapper userMapper;
     private final IUserService userService;
-    private final SessionManager sessionManager;
+    private final SessionUtils sessionUtils;
     private final AuthorizationProvider authorizationProvider;
     private final ApplicationEventPublisher events;
 
@@ -64,7 +61,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
     public LikeStateVO state(long article) {
         // 1. 查询本人状态只要求会话有效和文章公开。
         long actor = requireCurrent(false);
-        requirePublic(articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC), false));
+        requirePublic(articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC)));
 
         // 2. 在同一只读事务中读取本人的点赞记录。
         return articleLikeMapper.state(article, actor);
@@ -77,13 +74,12 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      * @return 操作后的点赞状态及总数
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = {CacheConstant.ARTICLES, CacheConstant.SEARCH, CacheConstant.RANKINGS}, allEntries = true)
     public LikeStateVO like(long article) {
-        // 1. 锁住用户和文章后复核权限与公开状态。
-        long actor = lockArticle(article);
+        long actor = loadArticle(article);
 
-        // 2. 唯一键保证重复点赞幂等，只在写入后统计一次。
+        // 唯一键保证重复点赞幂等，只在写入后统计一次。
         articleLikeMapper.add(article, actor);
         return articleLikeMapper.state(article, actor);
     }
@@ -95,33 +91,28 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      * @return 取消后的点赞状态及总数
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = {CacheConstant.ARTICLES, CacheConstant.SEARCH, CacheConstant.RANKINGS}, allEntries = true)
     public LikeStateVO unlike(long article) {
-        // 1. 先锁用户和文章，非公开文章保留原点赞记录。
-        long actor = lockArticle(article);
+        long actor = loadArticle(article);
 
-        // 2. 删除本人的记录后重新查询，未点赞时也返回当前状态。
+        // 删除本人的记录后重新查询，未点赞时也返回当前状态。
         articleLikeMapper.remove(article, actor);
         return articleLikeMapper.state(article, actor);
     }
 
     /**
-     * 先锁用户再锁文章，等待结束后重新确认点赞权限与文章公开状态。
+     * 确认点赞权限与文章公开状态。
      *
      * @param article 文章 ID
      * @return 已通过复核的当前账号 ID
      */
-    private long lockArticle(long article) {
-        // 1. 校验写权限后先锁用户，再锁文章。
+    private long loadArticle(long article) {
         long actor = requireCurrent(true);
-        userMapper.lockById(actor);
-        ArticleRow row = articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC), true);
+        ArticleRow row = articleMapper.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC));
 
-        // 2. 等锁期间会话、权限或文章状态可能变化，拿到锁后重新检查。
-        requireCurrent(true);
         requirePublic(row);
-        events.publishEvent(new ArticleCache.Detail(row.getSlug()));
+        events.publishEvent(new ArticleViewService.Detail(row.getSlug()));
         return actor;
     }
 
@@ -133,7 +124,7 @@ public class ArticleLikeServiceImpl implements IArticleLikeService {
      */
     private long requireCurrent(boolean write) {
         long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        sessionUtils.requireActive(sessionUtils.currentToken(), actor);
         if (write) {
             authorizationProvider.requireScope(actor, "blog:article:like");
         }

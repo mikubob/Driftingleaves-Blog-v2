@@ -2,8 +2,8 @@ package com.xuan.controller.blog;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.dto.MessageCreateDTO;
-import com.xuan.dto.MessagePublicQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMessageService;
@@ -39,10 +39,9 @@ public class MessageController {
      * @return 留言分页结果
      */
     @GetMapping
-    public Result<PageResult<MessagePublicVO>> list(@Valid @ModelAttribute MessagePublicQueryDTO query) {
+    public Result<PageResult<MessagePublicVO>> list(@Valid @ModelAttribute DiscussionPublicQueryDTO query) {
         log.info("分页查询前台留言列表");
-        PageResult<MessagePublicVO> pageResult = messageService.publicMessages(query);
-        return Result.ok(pageResult);
+        return Result.ok(messageService.publicMessages(query));
     }
 
     /**

@@ -167,6 +167,12 @@ export function sessionErrorText(error: unknown, fallback: string) {
   }
 
   switch (error.code) {
+    case 'INVALID_RESPONSE':
+      return '服务器返回的数据格式不正确，请稍后重试';
+    case 'INTERNAL_ERROR':
+      return '服务器内部出错，请稍后重试';
+    case 'IDENTITY_MISMATCH':
+      return '服务器返回的账号与本机登录账号不一致，请切换账号后重新登录';
     case 'REQUEST_AUTH_REJECTED':
       return '当前账号仍已登录，此接口未接受手机凭据';
     case 'SESSION_CHECK_FAILED':

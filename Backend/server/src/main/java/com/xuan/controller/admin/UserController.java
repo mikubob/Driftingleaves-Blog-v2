@@ -5,13 +5,13 @@ import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.EmailChangeCodeDTO;
+import com.xuan.dto.EmailAddressDTO;
 import com.xuan.dto.UserRolesDTO;
-import com.xuan.integration.SessionManager.MobileDevice;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IUserService;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.SessionUtils.MobileDevice;
 import com.xuan.vo.UserAdminVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -54,8 +54,7 @@ public class UserController {
     public Result<PageResult<UserAdminVO>> list(@Valid @ModelAttribute AdminUserQueryDTO query) {
         log.info("分页查询用户列表");
         Long roleId = IdUtils.parse(query.getRoleId());
-        PageResult<UserAdminVO> pageResult = userService.adminList(query, roleId);
-        return Result.ok(pageResult);
+        return Result.ok(userService.adminList(query, roleId));
     }
 
     /**
@@ -125,9 +124,9 @@ public class UserController {
     @PostMapping("/{userId}/email-change-code")
     @SaCheckPermission("sys:user:update")
     public Result<Void> emailChangeCode(@PathVariable String userId,
-            @Valid @RequestBody EmailChangeCodeDTO body, HttpServletRequest request) {
+            @Valid @RequestBody EmailAddressDTO body, HttpServletRequest request) {
         log.info("向目标用户的新邮箱发送绑定验证码");
-        userService.sendAdminEmailChangeCode(IdUtils.parse(userId), body.email(), request);
+        userService.sendAdminEmailChangeCode(IdUtils.parse(userId), body.getEmail(), request);
         return Result.ok(null);
     }
 

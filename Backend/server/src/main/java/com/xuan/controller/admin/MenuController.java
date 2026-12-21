@@ -1,16 +1,15 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.Result;
 import com.xuan.service.IMenuService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.ManualOrderVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.MenuVO;
 import jakarta.validation.Valid;
@@ -26,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -47,7 +47,7 @@ public class MenuController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("sys:menu:update")
-    public Result<List<ManualOrderRow>> manualOrder(@RequestParam(required = false) String parentId) {
+    public Result<List<ManualOrderVO>> manualOrder(@RequestParam(required = false) String parentId) {
         log.info("查询菜单排序");
         return Result.ok(menuService.manualOrder(IdUtils.parse(parentId)));
     }
@@ -64,7 +64,7 @@ public class MenuController {
     public Result<Void> saveManualOrder(@RequestParam(required = false) String parentId,
             @Valid @RequestBody ManualOrderDTO body) {
         log.info("保存菜单排序");
-        menuService.saveManualOrder(IdUtils.parse(parentId), body.ids());
+        menuService.saveManualOrder(IdUtils.parse(parentId), body.getIds());
         return Result.ok(null);
     }
 
@@ -77,8 +77,7 @@ public class MenuController {
     @SaCheckPermission("sys:menu:query")
     public Result<List<MenuNodeVO>> tree() {
         log.info("查询后台菜单树");
-        List<MenuNodeVO> menuTree = menuService.tree();
-        return Result.ok(menuTree);
+        return Result.ok(menuService.tree());
     }
 
     /**

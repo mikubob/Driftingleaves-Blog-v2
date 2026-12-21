@@ -1,13 +1,11 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.DiscussionConversationQueryDTO;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.dto.MessageAdminQueryDTO;
 import com.xuan.dto.MessageCreateDTO;
 import com.xuan.dto.MessageEditDTO;
 import com.xuan.dto.MessageOwnQueryDTO;
-import com.xuan.dto.MessagePublicQueryDTO;
-import com.xuan.entity.BlogMessage;
 import com.xuan.result.PageResult;
 import com.xuan.vo.DiscussionConversationVO;
 import com.xuan.vo.MessagePrivateVO;
@@ -19,14 +17,14 @@ import java.util.List;
 /**
  * 留言业务接口，公开、本人和后台操作分别检查可见范围及归属。
  */
-public interface IMessageService extends IService<BlogMessage> {
+public interface IMessageService {
 
     /**
      * 分页查询根留言或整组回复，未登录和已登录用户都只统计自己能看到的留言。
      *
      * @param query 分页与筛选条件
      */
-    PageResult<MessagePublicVO> publicMessages(MessagePublicQueryDTO query);
+    PageResult<MessagePublicVO> publicMessages(DiscussionPublicQueryDTO query);
 
     /**
      * 校验算术验证码并发表留言，验证码在开启数据库事务前完成核验。
@@ -51,13 +49,6 @@ public interface IMessageService extends IService<BlogMessage> {
      * @param query 分页与筛选条件
      */
     PageResult<MessagePrivateVO> ownMessages(MessageOwnQueryDTO query);
-
-    /**
-     * 根据 ID 查询本人留言，查询他人留言返回 404。
-     *
-     * @param id 留言 ID
-     */
-    MessagePrivateVO ownDetail(long id);
 
     /**
      * 根据 ID 删除本人留言及全部子回复，只能选择自己的留言。

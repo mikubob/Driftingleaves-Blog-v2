@@ -9,6 +9,7 @@ import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISubscriptionService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.SubscriptionAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,10 +41,10 @@ public class SubscriptionController {
      */
     @GetMapping
     @SaCheckPermission("blog:rss:query")
-    public Result<PageResult<BlogRssSubscription>> list(@Valid @ModelAttribute SubscriptionQueryDTO query) {
+    public Result<PageResult<SubscriptionAdminVO>> list(@Valid @ModelAttribute SubscriptionQueryDTO query) {
         log.info("分页查询邮件订阅列表");
         PageResult<BlogRssSubscription> pageResult = subscriptionService.listSubscriptions(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(SubscriptionAdminVO::from));
     }
 
     /**
@@ -54,9 +55,9 @@ public class SubscriptionController {
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:rss:query")
-    public Result<BlogRssSubscription> detail(@PathVariable String id) {
+    public Result<SubscriptionAdminVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询订阅详情: id={}", id);
-        return Result.ok(subscriptionService.detail(IdUtils.parse(id)));
+        return Result.ok(SubscriptionAdminVO.from(subscriptionService.detail(IdUtils.parse(id))));
     }
 
     /**

@@ -1,10 +1,9 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.dto.AdminEmailCodeDTO;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.dto.AdminUserQueryDTO;
 import com.xuan.dto.AdminUserUpdateDTO;
+import com.xuan.dto.EmailAddressDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
 import com.xuan.dto.LoginDTO;
@@ -13,10 +12,9 @@ import com.xuan.dto.PasswordSetDTO;
 import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.dto.RegisterDTO;
 import com.xuan.dto.UserRolesDTO;
-import com.xuan.entity.SysUser;
-import com.xuan.integration.SessionManager.MobileDevice;
-import com.xuan.model.LoginSession;
 import com.xuan.result.PageResult;
+import com.xuan.utils.SessionUtils.LoginSession;
+import com.xuan.utils.SessionUtils.MobileDevice;
 import com.xuan.vo.CapabilitiesVO;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MenuNodeVO;
@@ -29,7 +27,7 @@ import java.util.List;
 /**
  * 用户业务接口，操作者取自当前会话。用户管理为全局操作，SELF 不缩小目标范围。
  */
-public interface IUserService extends IService<SysUser> {
+public interface IUserService {
 
     /**
      * 分页查询用户，先检查后台入口和查询权限；列表和总数使用相同条件，返回全部已分配角色。
@@ -69,7 +67,7 @@ public interface IUserService extends IService<SysUser> {
     UserAdminVO adminCreate(AdminUserCreateDTO request);
 
     /**
-     * 根据 ID 更新用户资料，先拿保护锁和用户锁，再重新检查身份、权限；状态单独批量修改。
+     * 根据 ID 更新用户资料，检查身份、权限；状态单独批量修改。
      *
      * @param userId 目标用户 ID
      * @param request 已校验的完整资料，不含密码、用户名和角色
@@ -117,7 +115,7 @@ public interface IUserService extends IService<SysUser> {
     MeVO register(RegisterDTO request);
 
     /**
-     * 使用用户名和密码登录，锁前验证密码，锁后复核账号和凭据，按登录端指定的有效秒数生成独立 Token，并记录登录时间。
+     * 使用用户名和密码登录，按登录端指定的有效秒数生成独立 Token，并记录登录时间。
      *
      * @param request 已完成入口校验的本站登录凭据
      * @param timeoutSeconds 登录端决定的本站会话有效秒数
@@ -134,14 +132,14 @@ public interface IUserService extends IService<SysUser> {
     void sendEmailCode(EmailCodeDTO request);
 
     /**
-     * 发送后台登录验证码，先按当前邮箱锁住用户，检查启用状态和后台权限。
+     * 发送后台登录验证码，按当前邮箱查询用户，检查启用状态和后台权限。
      *
      * @param request 后台登录邮箱
      */
-    void sendAdminEmailCode(AdminEmailCodeDTO request);
+    void sendAdminEmailCode(EmailAddressDTO request);
 
     /**
-     * 按当前绑定邮箱锁用户，消费对应登录端的邮件验证码，后台还检查入口权限。
+     * 按当前绑定邮箱查询用户，消费对应登录端的邮件验证码，后台还检查入口权限。
      *
      * @param request 邮箱和登录验证码
      * @param timeoutSeconds 当前端的会话有效秒数
@@ -158,7 +156,7 @@ public interface IUserService extends IService<SysUser> {
     MeVO me();
 
     /**
-     * 修改当前用户资料，加锁，只更新允许修改的字段，没传的字段保持不变。
+     * 修改当前用户资料，只更新允许修改的字段，没传的字段保持不变。
      *
      * @param request 已完成入口校验并保留字段出现性的 PATCH 请求
      * @return 更新后的脱敏资料
@@ -209,7 +207,7 @@ public interface IUserService extends IService<SysUser> {
     List<OAuthBindingVO> bindings();
 
     /**
-     * 解除第三方绑定，在用户锁内确认仍有其他登录方式，解绑后撤销全部会话。
+     * 解除第三方绑定，确认仍有其他登录方式，解绑后撤销全部会话。
      *
      * @param source 待解绑的平台标识，必须在服务端启用的名单中
      */
@@ -222,7 +220,7 @@ public interface IUserService extends IService<SysUser> {
      */
     long requireCurrent();
 
-    /** 锁内复核并撤销当前手机会话。 */
+    /** 复核并撤销当前手机会话。 */
     void logoutMobile();
 
     /**
@@ -235,7 +233,7 @@ public interface IUserService extends IService<SysUser> {
     long resolveOAuth(String source, String uuid);
 
     /**
-     * 绑定第三方账号，在原用户锁内重新检查会话，不创建或切换其他账号。
+     * 绑定第三方账号，检查会话，不创建或切换其他账号。
      *
      * @param userId 发起 BIND 时从本站会话保存的用户 ID
      * @param tokenHash 发起时原 Token 的摘要，用于重新检查有效性和最近认证
@@ -246,7 +244,7 @@ public interface IUserService extends IService<SysUser> {
     OAuthBindingVO bindOAuth(long userId, String tokenHash, String source, String uuid);
 
     /**
-     * 使用第三方账号登录，一次性使用票据后，在用户锁内确认原身份仍已绑定，再创建会话；兑换等待不能刷新认证时间。
+     * 使用第三方账号登录，一次性使用票据后，确认原身份仍已绑定，再创建会话；兑换等待不能刷新认证时间。
      *
      * @param userId 已消费 LOGIN 票据关联的用户 ID
      * @param source 票据记录的平台标识

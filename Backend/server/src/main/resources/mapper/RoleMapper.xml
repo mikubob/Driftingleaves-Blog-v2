@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.RoleMapper">
 
-    <!-- 角色分页和写入前锁定记录共用的字段 -->
+    <!-- 角色分页和写入前查询记录共用的字段 -->
     <sql id="roleColumns">
         role_id, role_code, role_name, description, data_scope, status, create_time, update_time
     </sql>
@@ -49,14 +49,6 @@
         ORDER BY user_id
     </select>
 
-    <!-- 加行锁查询角色记录 -->
-    <select id="lockById" resultType="com.xuan.entity.SysRole">
-        SELECT <include refid="roleColumns"/>
-        FROM sys_role
-        WHERE role_id = #{roleId}
-        FOR UPDATE
-    </select>
-
     <!-- 完整更新角色资料与数据范围，显式写入可空说明字段 -->
     <update id="updateRole">
         UPDATE sys_role
@@ -66,8 +58,8 @@
         WHERE role_id = #{role.roleId}
     </update>
 
-    <!-- 按 ID 升序加行锁查询启用状态的权限 ID -->
-    <select id="lockEnabledPermissions" resultType="long">
+    <!-- 按 ID 升序查询启用状态的权限 ID -->
+    <select id="loadEnabledPermissions" resultType="long">
         SELECT permission_id
         FROM sys_permission
         WHERE permission_id IN
@@ -76,7 +68,6 @@
         </foreach>
           AND status = 1
         ORDER BY permission_id
-        FOR UPDATE
     </select>
 
     <!-- 查询全部菜单节点（含禁用项） -->

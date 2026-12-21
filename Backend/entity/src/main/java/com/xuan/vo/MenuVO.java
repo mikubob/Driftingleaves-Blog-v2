@@ -1,9 +1,11 @@
 package com.xuan.vo;
 
+import com.xuan.entity.SysMenu;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+import org.springframework.beans.BeanUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -13,7 +15,7 @@ import java.time.LocalDateTime;
  * 这里只返回后台菜单本身的字段，不带子节点，也不按本人访问条件筛选。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 public class MenuVO implements Serializable {
@@ -68,4 +70,14 @@ public class MenuVO implements Serializable {
 
     // 更新时间
     private LocalDateTime updateTime;
+
+    /** 仅复制响应模型声明的字段。 */
+    public static MenuVO from(SysMenu row) {
+        if (row == null) {
+            return null;
+        }
+        MenuVO result = new MenuVO();
+        BeanUtils.copyProperties(row, result);
+        return result;
+    }
 }

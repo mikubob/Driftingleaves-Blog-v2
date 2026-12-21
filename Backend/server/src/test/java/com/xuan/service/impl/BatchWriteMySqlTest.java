@@ -19,12 +19,12 @@ import java.util.concurrent.TimeoutException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 在独立 MySQL 事务中检查批量写入和共享锁，测试结束回滚。 */
+/** 在独立 MySQL 事务中检查批量写入和并发点赞，测试结束回滚。 */
 class BatchWriteMySqlTest {
 
-    /** 两个用户必须能同时持有同一文章的共享锁，重复点赞不增加总数。 */
+    /** 两个用户必须能同时点赞同一文章，重复点赞不增加总数。 */
     @Test
-    void concurrentLikesShareArticleLock() throws Exception {
+    void concurrentLikesAreIdempotent() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         long article = database.jdbc().queryForObject("""
                 SELECT MIN(article_id) FROM blog_article
@@ -32,34 +32,41 @@ class BatchWriteMySqlTest {
                 """, Long.class);
         ArticleMapper articles = database.sessions().getMapper(ArticleMapper.class);
         ArticleLikeMapper likes = database.sessions().getMapper(ArticleLikeMapper.class);
-        CyclicBarrier bothLocked = new CyclicBarrier(2);
-        // 命名管道依次建连，两个事务仍须同时持有文章共享锁。
+        CyclicBarrier bothReady = new CyclicBarrier(2);
+        // 选用尚未点赞的账号，避免为准备数据在并发事务中先删除不存在的行。
+        List<Long> actors = database.jdbc().queryForList("""
+                SELECT user_id FROM sys_user u WHERE NOT EXISTS (
+                    SELECT 1 FROM blog_article_like l WHERE l.article_id = ? AND l.user_id = u.user_id
+                ) ORDER BY user_id LIMIT 2
+                """, Long.class, article);
+        assertEquals(2, actors.size());
         CompletableFuture<Void> connected = new CompletableFuture<>();
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var jobs = List.of(1L, 2L).stream().map(actor -> CompletableFuture.runAsync(() -> {
-                if (actor == 2L) {
+            var jobs = actors.stream().map(actor -> CompletableFuture.runAsync(() -> {
+                if (actor.equals(actors.getLast())) {
                     connected.orTimeout(5, TimeUnit.SECONDS).join();
                 }
                 database.transaction().executeWithoutResult(status -> {
                     connected.complete(null);
                     status.setRollbackOnly();
-                    var row = articles.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC), true);
+                    var row = articles.publicIdentity(article, LocalDateTime.now(ZoneOffset.UTC));
                     assertEquals(article, row.getArticleId());
-                    await(bothLocked);
-                    likes.remove(article, actor);
+                    await(bothReady);
                     long before = likes.state(article, actor).getLikeCount();
                     likes.add(article, actor);
                     likes.add(article, actor);
                     var state = likes.state(article, actor);
                     assertTrue(state.isLiked());
                     assertEquals(before + 1, state.getLikeCount());
+                    likes.remove(article, actor);
+                    assertEquals(before, likes.state(article, actor).getLikeCount());
                 });
             }, executor)).toList();
             jobs.forEach(CompletableFuture::join);
         }
     }
 
-    /** 如果共享锁退化为排他锁，首个事务超时后释放锁并报告失败。 */
+    /** 同时开始两次写入，等待超时则报告失败。 */
     private void await(CyclicBarrier barrier) {
         try {
             barrier.await(5, TimeUnit.SECONDS);
@@ -73,7 +80,7 @@ class BatchWriteMySqlTest {
 
     /** 批量恢复保留首次发布时间，重复审核不重复写入。 */
     @Test
-    void batchChangesUseLockedRows() throws Exception {
+    void batchChangesPersistForAllTargets() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         ArticleMapper articles = database.sessions().getMapper(ArticleMapper.class);
         CommentMapper comments = database.sessions().getMapper(CommentMapper.class);
@@ -82,13 +89,13 @@ class BatchWriteMySqlTest {
             status.setRollbackOnly();
             List<Long> ids = database.jdbc().queryForList(
                     "SELECT article_id FROM blog_article WHERE deleted_at IS NULL ORDER BY article_id LIMIT 2", Long.class);
-            assertEquals(2, articles.lockBatch(ids).size());
+            assertEquals(2, articles.loadBatch(ids).size());
             LocalDateTime first = LocalDateTime.of(2025, 1, 1, 0, 0);
             articles.updateStatus(ids, null, 1, first);
-            var published = articles.lockBatch(ids);
+            var published = articles.loadBatch(ids);
             assertEquals(2, articles.recycle(ids, null, first));
             assertEquals(2, articles.restore(ids, null, 2));
-            var restored = articles.lockBatch(ids);
+            var restored = articles.loadBatch(ids);
             for (int index = 0; index < 2; index++) {
                 assertEquals(2, restored.get(index).getStatus());
                 assertEquals(published.get(index).getPublishTime(), restored.get(index).getPublishTime());
@@ -98,10 +105,10 @@ class BatchWriteMySqlTest {
                     "SELECT comment_id FROM blog_comment ORDER BY comment_id LIMIT 2", Long.class);
             assertEquals(2, comments.locate(commentIds, null).size());
             comments.review(commentIds, 0);
-            assertEquals(2, comments.lockBatch(commentIds).size());
+            assertEquals(2, comments.loadBatch(commentIds).size());
             assertEquals(2, comments.review(commentIds, 1));
             assertEquals(0, comments.review(commentIds, 1));
-            assertEquals(1, comments.lockBatch(commentIds).getFirst().getStatus());
+            assertEquals(1, comments.loadBatch(commentIds).getFirst().getStatus());
 
             List<Long> messageIds = database.jdbc().queryForList(
                     "SELECT message_id FROM blog_message WHERE parent_id IS NULL ORDER BY message_id LIMIT 2", Long.class);
@@ -109,7 +116,7 @@ class BatchWriteMySqlTest {
             messages.review(messageIds, 0);
             assertEquals(2, messages.review(messageIds, 1));
             assertEquals(0, messages.review(messageIds, 1));
-            assertEquals(1, messages.lockBatch(messageIds).getFirst().getStatus());
+            assertEquals(1, messages.loadBatch(messageIds).getFirst().getStatus());
         });
     }
 }

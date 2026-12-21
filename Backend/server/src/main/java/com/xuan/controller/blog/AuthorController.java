@@ -35,8 +35,7 @@ public class AuthorController {
     @GetMapping
     public Result<PageResult<AuthorPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
         log.info("分页查询公开文章作者列表");
-        PageResult<AuthorPublicVO> pageResult = articleService.publicAuthors(query);
-        return Result.ok(pageResult);
+        return Result.ok(articleService.publicAuthors(query));
     }
 
     /**
@@ -48,7 +47,6 @@ public class AuthorController {
     @GetMapping("/{userId}")
     public Result<AuthorPublicVO> detail(@PathVariable String userId) {
         log.info("根据 ID 查询公开作者资料: userId={}", userId);
-        AuthorPublicVO author = articleService.publicAuthor(IdUtils.parse(userId));
-        return Result.ok(author);
+        return Result.ok(articleService.publicAuthor(IdUtils.parse(userId)));
     }
 }

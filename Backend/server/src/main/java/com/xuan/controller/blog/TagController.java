@@ -36,8 +36,7 @@ public class TagController {
     @GetMapping
     public Result<PageResult<TagPublicDetailVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
         log.info("分页查询公开标签列表");
-        PageResult<TagPublicDetailVO> pageResult = tagService.publicTags(query);
-        return Result.ok(pageResult);
+        return Result.ok(tagService.publicTags(query));
     }
 
     /**
@@ -50,7 +49,6 @@ public class TagController {
     public Result<TagPublicDetailVO> detail(@PathVariable @Size(max = 100)
             @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*") String slug) {
         log.info("根据 slug 查询公开标签详情: slug={}", slug);
-        TagPublicDetailVO detail = tagService.publicDetail(slug);
-        return Result.ok(detail);
+        return Result.ok(tagService.publicDetail(slug));
     }
 }

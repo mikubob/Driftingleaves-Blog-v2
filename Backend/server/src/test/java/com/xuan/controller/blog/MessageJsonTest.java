@@ -1,9 +1,9 @@
 package com.xuan.controller.blog;
 
-import com.xuan.config.WebJsonConfig;
+import com.xuan.config.WebMvcConfiguration;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.dto.MessageCreateDTO;
 import com.xuan.dto.MessageOwnQueryDTO;
-import com.xuan.dto.MessagePublicQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.service.IMessageService;
 import com.xuan.vo.MessagePrivateVO;
@@ -61,7 +61,7 @@ class MessageJsonTest {
                 .messageId(22L).content("私密测试留言").htmlContent("<p>私密测试留言</p>")
                 .contentFormat(0).isSecret(1).status(0).notifyReply(0).isOwn(true)
                 .createTime(CREATED).updateTime(CREATED).build();
-        when(service.publicMessages(any(MessagePublicQueryDTO.class)))
+        when(service.publicMessages(any(DiscussionPublicQueryDTO.class)))
                 .thenReturn(new PageResult<>(1, 10, "1", "1", List.of(publicMessage)));
         when(service.ownMessages(any(MessageOwnQueryDTO.class)))
                 .thenReturn(new PageResult<>(1, 10, "1", "1", List.of(ownMessage)));
@@ -94,7 +94,7 @@ class MessageJsonTest {
 
     private static JsonMapper configuredMapper() {
         JsonMapper.Builder builder = JsonMapper.builder();
-        new WebJsonConfig().webJsonCustomizer().customize(builder);
+        new WebMvcConfiguration(null, null).webJsonCustomizer().customize(builder);
         return builder.build();
     }
 

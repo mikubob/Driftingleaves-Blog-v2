@@ -1,9 +1,9 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -35,15 +35,15 @@ public class PageViewCreateDTO implements Serializable {
     private String siteCode;
 
     // 页面路径
-    @NotNull @TextLength(min = 1, max = 2048)
+    @NotNull @Size(min = 1, max = 2048)
     private String pagePath;
 
     // 页面标题
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String pageTitle;
 
     // 来源页面
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String referer;
 
     // 文章ID

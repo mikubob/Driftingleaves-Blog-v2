@@ -1,13 +1,13 @@
 package com.xuan.service.impl;
 
-import com.xuan.config.WebJsonConfig;
+import com.xuan.config.WebMvcConfiguration;
 import com.xuan.constant.AuthConstant;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.AliOssClient;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
@@ -15,16 +15,14 @@ import com.xuan.mapper.UserMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
 import com.xuan.properties.ImageProperties;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IFileService;
 import com.xuan.service.IUserService;
-import com.xuan.support.AudioMetadataExtractor;
-import com.xuan.support.FileContentValidator;
-import com.xuan.support.FileReferences;
-import com.xuan.support.FileStore;
-import com.xuan.support.FileUrlResolver;
-import com.xuan.support.MusicAttachmentResolver;
+import com.xuan.utils.AliOssUtil;
+import com.xuan.utils.AudioMetadataUtils;
+import com.xuan.utils.FileStorageUtils;
+import com.xuan.utils.FileUploadUtils;
+import com.xuan.utils.FileUrlUtils;
+import com.xuan.utils.SessionUtils;
 import org.jaudiotagger.audio.AudioFile;
 import org.jaudiotagger.audio.AudioFileIO;
 import org.jaudiotagger.tag.FieldKey;
@@ -66,7 +64,7 @@ class AudioMetadataTest {
     @Test
     void validatesOverrides() {
         JsonMapper.Builder builder = JsonMapper.builder();
-        new WebJsonConfig().webJsonCustomizer().customize(builder);
+        new WebMvcConfiguration(null, null).webJsonCustomizer().customize(builder);
         JsonMapper json = builder.build();
         String form = """
                 {"title":"歌","artist":null,"durationSeconds":null,"coverUrl":null,
@@ -79,7 +77,7 @@ class AudioMetadataTest {
         for (String invalid : List.of("null", "[null]", "[\"ALBUM\",\"ALBUM\"]", "[\"UNKNOWN\"]")) {
             assertFalse(json.readValue(prefix + invalid + "}", MusicWriteDTO.class).isComplete());
         }
-        assertThrows(RuntimeException.class, () -> json.readValue(prefix + "[1]}", MusicWriteDTO.class));
+        assertFalse(json.readValue(prefix + "[1]}", MusicWriteDTO.class).isComplete());
     }
 
     /** 提交失败时清理原音频和两份派生文件，保留既有文件。 */
@@ -97,7 +95,7 @@ class AudioMetadataTest {
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(directory);
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
-        FileStore store = new FileStore(properties, new AliOssProperties(), beans.getBeanProvider(AliOssClient.class));
+        FileStorageUtils store = new FileStorageUtils(properties, new AliOssProperties(), beans.getBeanProvider(AliOssUtil.class));
         IFileService failing = mock(IFileService.class);
         doAnswer(call -> {
             assertEquals(2, call.getArgument(3, List.class).size());
@@ -109,10 +107,10 @@ class AudioMetadataTest {
         beans.registerSingleton("files", failing);
         ImageProperties images = new ImageProperties();
         images.setEnabled(false);
-        FileContentValidator policy = new FileContentValidator(JsonMapper.builder().build());
+        FileUploadUtils policy = new FileUploadUtils(JsonMapper.builder().build());
         FileServiceImpl service = new FileServiceImpl(beans.getBeanProvider(IFileService.class), null, null,
-                null, mock(AdminGuard.class), mock(SessionManager.class),
-                policy, store, images, null, null, new AudioMetadataExtractor(policy, images), null, null);
+                null, mock(AdminGuard.class), mock(SessionUtils.class),
+                policy, store, images, null, null, new AudioMetadataUtils(policy, images), null, null);
         MockMultipartFile upload = new MockMultipartFile("file", "song.mp3", "audio/mpeg", Files.readAllBytes(path));
         assertThrows(IllegalStateException.class, () -> service.upload(upload, false, "SONG"));
         try (var paths = Files.walk(directory)) {
@@ -129,7 +127,7 @@ class AudioMetadataTest {
         AudioMetadataMapper metadata = db.sessions().getMapper(AudioMetadataMapper.class);
         UserMapper users = db.sessions().getMapper(UserMapper.class);
         IUserService accounts = mock(IUserService.class);
-        SessionManager sessions = mock(SessionManager.class);
+        SessionUtils sessions = mock(SessionUtils.class);
         AuthorizationProvider permissions = mock(AuthorizationProvider.class);
         when(accounts.requireCurrent()).thenReturn(1L);
         when(sessions.currentUserId()).thenReturn(1L);
@@ -138,20 +136,21 @@ class AudioMetadataTest {
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(directory);
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
-        FileStore store = new FileStore(properties, new AliOssProperties(),
-                beans.getBeanProvider(AliOssClient.class));
-        FileReferences references = new FileReferences(files, store);
+        FileStorageUtils store = new FileStorageUtils(properties, new AliOssProperties(),
+                beans.getBeanProvider(AliOssUtil.class));
+        FileUrlUtils urls = new FileUrlUtils(properties, new AliOssProperties(), files);
+        FileUrlUtils references = urls;
         JsonMapper json = JsonMapper.builder().build();
         ImageProperties images = new ImageProperties();
-        FileContentValidator policy = new FileContentValidator(json);
+        FileUploadUtils policy = new FileUploadUtils(json);
         ObjectProvider<IFileService> proxy = beans.getBeanProvider(IFileService.class);
-        AdminGuard guard = new AdminGuard(users, accounts, sessions, permissions);
+        AdminGuard guard = new AdminGuard(accounts, sessions, permissions);
         FileServiceImpl service = new FileServiceImpl(proxy, files, null, tracks, guard, sessions,
                 policy, store, images, null, db.transaction().getTransactionManager(),
-                new AudioMetadataExtractor(policy, images), metadata, references);
+                new AudioMetadataUtils(policy, images), metadata, references);
         beans.registerSingleton("files", service);
         MusicServiceImpl music = new MusicServiceImpl(null, tracks, guard, accounts, sessions, permissions, json,
-                new MusicAttachmentResolver(mock(FileUrlResolver.class)), store, files, references, metadata);
+                store, files, references, metadata);
 
         Path path = Files.copy(Path.of("src/test/resources/audio/silent.mp3"), directory.resolve("song.mp3"));
         AudioFile audio = AudioFileIO.read(path.toFile());
@@ -168,7 +167,8 @@ class AudioMetadataTest {
             // 1. 仅缓存引用不能公开文件，任一权限限制为本人时都要限制上传者。
             long id = service.upload(upload, false, "SONG").getFileId();
             var initial = service.audioMetadata(id);
-            long lyric = initial.lyricFileId();
+            long lyric = initial.getLyricFileId();
+            assertEquals("/api/v1/blog/music/files/" + lyric + "/content", initial.getLyricUrl());
             assertEquals(400, assertThrows(BusinessException.class, () -> service.audioMetadata(lyric)).getStatus());
             assertTrue(files.hasReference(lyric));
             assertNull(tracks.publicFile(lyric));
@@ -182,8 +182,12 @@ class AudioMetadataTest {
 
             // 2. 空数组恢复缓存，主动清空按表序返回。
             String url = "/api/v1/blog/music/files/" + id + "/content";
-            MusicCreateDTO request = MusicCreateDTO.builder().title("预览").audioUrl(url)
-                    .overrideFields(List.of()).sortOrder(1).status(1).build();
+            MusicCreateDTO request = new MusicCreateDTO();
+            request.setTitle("预览");
+            request.setAudioUrl(url);
+            request.setOverrideFields(List.of());
+            request.setSortOrder(1);
+            request.setStatus(1);
             BlogMusic created = music.create(request);
             long track = created.getMusicId();
             assertEquals("秋日", created.getTitle());
@@ -193,10 +197,14 @@ class AudioMetadataTest {
             db.jdbc().update("UPDATE blog_music SET override_fields = NULL WHERE music_id = ?", track);
             assertEquals(List.of(), music.detail(track).getOverrideFields());
             assertNotNull(tracks.publicFile(lyric));
-            assertTrue(music.publicItems(new com.xuan.dto.DisplayQueryDTO()).records().stream()
+            assertTrue(music.publicItems(new com.xuan.dto.PageQueryDTO()).records().stream()
                     .anyMatch(item -> item.getMusicId() == track && "四季".equals(item.getAlbum())));
-            MusicWriteDTO manual = MusicWriteDTO.builder().title("手填").audioUrl(url).album("现场")
-                    .overrideFields(List.of("LYRIC", "ALBUM", "ARTIST")).sortOrder(1).build();
+            MusicWriteDTO manual = new MusicWriteDTO();
+            manual.setTitle("手填");
+            manual.setAudioUrl(url);
+            manual.setAlbum("现场");
+            manual.setOverrideFields(List.of("LYRIC", "ALBUM", "ARTIST"));
+            manual.setSortOrder(1);
             var changed = music.update(track, manual);
             assertNull(changed.getArtist());
             assertNull(changed.getLyricUrl());
@@ -206,13 +214,13 @@ class AudioMetadataTest {
             assertEquals(List.of(), music.update(track, request).getOverrideFields());
             var refreshed = service.reparse(id);
             assertNotNull(tracks.publicFile(lyric));
-            assertNull(tracks.publicFile(refreshed.lyricFileId()));
+            assertNull(tracks.publicFile(refreshed.getLyricFileId()));
             assertEquals(409, assertThrows(BusinessException.class, () -> service.delete(id)).getStatus());
             references.clear("MUSIC", track);
             tracks.deleteById(track);
             service.delete(id);
             assertNull(metadata.selectById(id));
-            assertNull(files.selectById(refreshed.lyricFileId()));
+            assertNull(files.selectById(refreshed.getLyricFileId()));
         });
     }
 }

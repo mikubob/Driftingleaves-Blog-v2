@@ -1,12 +1,12 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
+import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogMusic;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
+import com.xuan.vo.ManualOrderVO;
 import com.xuan.vo.MusicPublicVO;
 
 import java.util.List;
@@ -14,13 +14,13 @@ import java.util.List;
 /**
  * 音乐业务接口，公开展示和后台管理使用同一份资料。
  */
-public interface IMusicService extends IService<BlogMusic> {
+public interface IMusicService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      */
-    List<ManualOrderRow> manualOrder();
+    List<ManualOrderVO> manualOrder();
 
     /**
      * 保存手动排序。
@@ -34,14 +34,14 @@ public interface IMusicService extends IService<BlogMusic> {
      *
      * @param query 分页及筛选条件
      */
-    PageResult<MusicPublicVO> publicItems(DisplayQueryDTO query);
+    PageResult<MusicPublicVO> publicItems(PageQueryDTO query);
 
     /**
      * 分页查询后台音乐，查询权限必须有 ALL 范围。
      *
      * @param query 分页及筛选条件
      */
-    PageResult<BlogMusic> listItems(DisplayQueryDTO query);
+    PageResult<BlogMusic> listItems(KeywordStatusQueryDTO query);
 
     /**
      * 根据 ID 查询音乐详情，资料在同一个只读事务中读取。
@@ -51,14 +51,14 @@ public interface IMusicService extends IService<BlogMusic> {
     BlogMusic detail(long id);
 
     /**
-     * 新增音乐，先锁住操作者，资料和成功日志一起提交。
+     * 新增音乐，资料和成功日志一起提交。
      *
      * @param request 曲目写入参数
      */
     BlogMusic create(MusicCreateDTO request);
 
     /**
-     * 根据 ID 更新音乐，加锁后重新检查原会话、ALL 范围，再完整替换资料。
+     * 根据 ID 更新音乐，检查原会话、ALL 范围，再完整替换资料。
      *
      * @param id 曲目 ID
      * @param request 曲目写入参数

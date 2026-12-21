@@ -1,19 +1,19 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.SocialCreateDTO;
 import com.xuan.dto.SocialWriteDTO;
 import com.xuan.entity.HomeSocialLink;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISocialService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.ManualOrderVO;
+import com.xuan.vo.SocialAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -47,7 +48,7 @@ public class SocialController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("home:social:update")
-    public Result<List<ManualOrderRow>> manualOrder() {
+    public Result<List<ManualOrderVO>> manualOrder() {
         log.info("查询社交链接排序");
         return Result.ok(socialService.manualOrder());
     }
@@ -62,7 +63,7 @@ public class SocialController {
     @SaCheckPermission("home:social:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存社交链接排序");
-        socialService.saveManualOrder(body.ids());
+        socialService.saveManualOrder(body.getIds());
         return Result.ok(null);
     }
 
@@ -74,10 +75,10 @@ public class SocialController {
      */
     @GetMapping
     @SaCheckPermission("home:social:query")
-    public Result<PageResult<HomeSocialLink>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
+    public Result<PageResult<SocialAdminVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询社交链接列表");
         PageResult<HomeSocialLink> pageResult = socialService.listItems(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(SocialAdminVO::from));
     }
 
     /**
@@ -88,9 +89,9 @@ public class SocialController {
      */
     @GetMapping("/{id}")
     @SaCheckPermission("home:social:query")
-    public Result<HomeSocialLink> detail(@PathVariable String id) {
+    public Result<SocialAdminVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询社交链接详情: id={}", id);
-        return Result.ok(socialService.detail(IdUtils.parse(id)));
+        return Result.ok(SocialAdminVO.from(socialService.detail(IdUtils.parse(id))));
     }
 
     /**
@@ -101,11 +102,11 @@ public class SocialController {
      */
     @PostMapping
     @SaCheckPermission("home:social:create")
-    public ResponseEntity<Result<HomeSocialLink>> create(@Valid @RequestBody SocialCreateDTO request) {
+    public ResponseEntity<Result<SocialAdminVO>> create(@Valid @RequestBody SocialCreateDTO request) {
         log.info("新增社交链接");
         HomeSocialLink result = socialService.create(request);
         String location = "/api/v1/admin/home/social-links/" + result.getSocialId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(SocialAdminVO.from(result)));
     }
 
     /**
@@ -117,10 +118,10 @@ public class SocialController {
      */
     @PutMapping("/{id}")
     @SaCheckPermission("home:social:update")
-    public Result<HomeSocialLink> update(@PathVariable String id,
+    public Result<SocialAdminVO> update(@PathVariable String id,
             @Valid @RequestBody SocialWriteDTO request) {
         log.info("更新社交链接: id={}", id);
-        return Result.ok(socialService.update(IdUtils.parse(id), request));
+        return Result.ok(SocialAdminVO.from(socialService.update(IdUtils.parse(id), request)));
     }
 
     /**

@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { apiRoot, http } from '../src/utils/request.js'
+import { apiRoot, http, setRequestFailureHandler } from '../src/utils/request.js'
 import { getOnlineTicket, recordPageView } from '../src/api/analytics.js'
-import { getProfile } from '../src/api/personalInfo.js'
-import { getSocialLinks } from '../src/api/socialMedia.js'
-import { getSiteConfig } from '../src/api/systemConfig.js'
-import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
+import { getProfile, getSiteConfig, getSocialLinks } from '../src/api/site.js'
 
 const visit = { fingerprint: 'a'.repeat(32), pagePath: '/path?private#fragment' }
 const pageView = { ...visit, pageTitle: '  标题  ', referer: 'https://example.test/prev?q=1#top' }
@@ -171,7 +168,7 @@ test('异常响应体按 HTTP 状态决定是否触发异常页', async () => {
   assert.equal(failures.length, 5)
 })
 
-test('HTTP 和业务码都成功时仍校验 data 及其字段', async () => {
+test('HTTP 和业务码都成功时校验统一封装与必要字段', async () => {
   respond(400, { code: 'OK', msg: '成功', errors: [], data: null })
   await assert.rejects(getProfile(), { status: 400 })
   respond(200, { code: 1, data: null })
@@ -195,7 +192,7 @@ test('业务错误提示为空时仍保留失败状态', async () => {
   await assert.rejects(getSocialLinks(), { status: 400, message: '请求失败（HTTP 400）。' })
 })
 
-test('社交链接保留最大字符串 ID，拒绝非法地址、缺少名称和越界 ID', async () => {
+test('社交链接保留字符串 ID 并拦截危险或注入协议链接', async () => {
   const item = {
     socialId: '9223372036854775807',
     name: '联系',
@@ -218,25 +215,19 @@ test('社交链接保留最大字符串 ID，拒绝非法地址、缺少名称�
     { url: 'mailto:hi%3fbcc@example.test' },
     { url: 'mailto:hi%zz@example.test' },
     { name: ' ' },
-    { name: '测'.repeat(65) },
-    { sortOrder: '1' },
-    { url: 'https://example.test/' + 'a'.repeat(2048) },
-    { socialId: '9223372036854775808' },
     { socialId: 1 }
   ]) {
     await assert.rejects(send({ ...item, ...change }), /接口数据格式异常/)
   }
 })
 
-test('资料完整校验后只保留页面展示字段', async () => {
+test('资料校验核心字段与安全头像地址后仅保留页面展示字段', async () => {
   const profile = {
-    nickname: '测'.repeat(64),
+    nickname: '漂流叶',
     tagline: '',
     description: '简介',
-    avatar: null,
+    avatar: 'https://example.test/avatar.webp',
     website: 'https://example.test',
-    publicEmail: 'hi@example.test',
-    githubUrl: null,
     location: '长沙'
   }
   function send(data) {
@@ -245,11 +236,11 @@ test('资料完整校验后只保留页面展示字段', async () => {
   }
   const { nickname, tagline, avatar, description } = profile
   assert.deepEqual(await send(profile), { nickname, tagline, avatar, description })
-  await assert.rejects(send({ ...profile, location: undefined }), /接口数据格式异常/)
-  await assert.rejects(send({ ...profile, nickname: '测'.repeat(65) }), /接口数据格式异常/)
+  await assert.rejects(send({ ...profile, nickname: ' ' }), /接口数据格式异常/)
+  await assert.rejects(send({ ...profile, avatar: 'javascript:alert(1)' }), /接口数据格式异常/)
 })
 
-test('站点配置校验说明和 UTC 修改时间，仅返回公开展示值', async () => {
+test('站点配置返回公开展示值并拒绝异常配置项', async () => {
   const configValue = {
     title: '主页',
     description: '',
@@ -260,8 +251,6 @@ test('站点配置校验说明和 UTC 修改时间，仅返回公开展示值', 
   const item = {
     configKey: 'site',
     isPublic: 1,
-    description: null,
-    updateTime: '2025-02-28T10:15:00.000Z',
     configValue
   }
   function send(data) {
@@ -270,12 +259,9 @@ test('站点配置校验说明和 UTC 修改时间，仅返回公开展示值', 
   }
   assert.deepEqual(await send([item]), configValue)
   await assert.rejects(send([item, item]), /接口数据格式异常/)
-  for (const change of [
-    { isPublic: 0 },
-    { description: undefined },
-    { updateTime: '2025-02-29T10:15:00.000Z' },
-    { configValue: { ...configValue, title: '' } }
-  ]) {
-    await assert.rejects(send([{ ...item, ...change }]), /接口数据格式异常/)
-  }
+  await assert.rejects(send([{ ...item, configKey: 'other' }]), /接口数据格式异常/)
+  await assert.rejects(
+    send([{ ...item, configValue: { ...configValue, title: '' } }]),
+    /接口数据格式异常/
+  )
 })

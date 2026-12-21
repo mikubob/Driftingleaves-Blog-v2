@@ -1,6 +1,5 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.AdminArticleQueryDTO;
 import com.xuan.dto.ArticleWriteDTO;
@@ -26,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+
 /**
  * 管理端文章接口
  */
@@ -47,8 +48,7 @@ public class ArticleController {
     @SaCheckPermission("blog:article:query")
     public Result<PageResult<ArticleAdminVO>> list(@Valid @ModelAttribute AdminArticleQueryDTO query) {
         log.info("分页查询后台文章列表");
-        PageResult<ArticleAdminVO> pageResult = articleService.adminArticles(query);
-        return Result.ok(pageResult);
+        return Result.ok(articleService.adminArticles(query));
     }
 
     /**
@@ -89,7 +89,7 @@ public class ArticleController {
     @PutMapping("/{articleId}")
     @SaCheckPermission("blog:article:update")
     public Result<ArticleAdminDetailVO> update(@PathVariable String articleId,
-            @Validated(ArticleWriteDTO.Replace.class) @RequestBody ArticleWriteDTO body) {
+            @Validated(ArticleWriteDTO.Update.class) @RequestBody ArticleWriteDTO body) {
         log.info("更新文章: articleId={}", articleId);
         return Result.ok(articleService.update(IdUtils.parse(articleId), body));
     }

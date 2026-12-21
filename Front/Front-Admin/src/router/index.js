@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { apiRoot } from '@/utils/request.js'
-import { reportNotFound } from '@/utils/notFound.mjs'
+import { apiRoot, reportNotFound } from '@/utils/request.js'
 import { allowedPages, pageRegistry } from '@/router/navigation.js'
 import { session } from '@/stores/session.js'
 import RequestFailure from '@/components/common/RequestFailure.vue'

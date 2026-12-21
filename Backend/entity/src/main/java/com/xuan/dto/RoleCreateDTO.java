@@ -1,10 +1,10 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -28,11 +28,11 @@ public class RoleCreateDTO implements Serializable {
 
     // 角色名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String roleName;
 
     // 描述
-    @TextLength(max = 255)
+    @Size(max = 255)
     private String description;
 
     // 数据范围 ALL-全部 SELF-本人

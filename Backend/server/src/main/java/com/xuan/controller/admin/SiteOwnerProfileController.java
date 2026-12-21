@@ -2,9 +2,9 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.SiteOwnerProfileWriteDTO;
-import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.result.Result;
 import com.xuan.service.ISiteOwnerProfileService;
+import com.xuan.vo.SiteOwnerProfileAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,9 +32,9 @@ public class SiteOwnerProfileController {
      */
     @GetMapping
     @SaCheckPermission("site:ownerProfile:query")
-    public Result<SiteOwnerProfile> detail() {
+    public Result<SiteOwnerProfileAdminVO> detail() {
         log.info("查询站长资料");
-        return Result.ok(siteOwnerProfileService.detail());
+        return Result.ok(SiteOwnerProfileAdminVO.from(siteOwnerProfileService.detail()));
     }
 
     /**
@@ -45,8 +45,8 @@ public class SiteOwnerProfileController {
      */
     @PutMapping
     @SaCheckPermission("site:ownerProfile:update")
-    public Result<SiteOwnerProfile> replace(@Valid @RequestBody SiteOwnerProfileWriteDTO request) {
+    public Result<SiteOwnerProfileAdminVO> replace(@Valid @RequestBody SiteOwnerProfileWriteDTO request) {
         log.info("更新站长资料");
-        return Result.ok(siteOwnerProfileService.replace(request));
+        return Result.ok(SiteOwnerProfileAdminVO.from(siteOwnerProfileService.replace(request)));
     }
 }

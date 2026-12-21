@@ -1,6 +1,5 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.dto.SubscriptionWriteDTO;
 import com.xuan.entity.BlogRssSubscription;
@@ -12,7 +11,7 @@ import java.util.List;
 /**
  * 邮件订阅业务接口，必须先验证当前邮箱，与 RSS 订阅独立。
  */
-public interface ISubscriptionService extends IService<BlogRssSubscription> {
+public interface ISubscriptionService {
 
     /**
      * 查询本人订阅，未申请订阅时返回 null。
@@ -28,7 +27,7 @@ public interface ISubscriptionService extends IService<BlogRssSubscription> {
     SubscriptionVO request(SubscriptionWriteDTO request);
 
     /**
-     * 确认订阅，在用户锁内检查并一次性使用本次申请的票据，然后保存激活状态。
+     * 确认订阅，无需登录，凭一次性票据激活仍符合条件的申请。
      *
      * @param ticket 邮件中的一次性确认票据
      */
@@ -40,7 +39,7 @@ public interface ISubscriptionService extends IService<BlogRssSubscription> {
     void cancelOwn();
 
     /**
-     * 根据邮件票据取消订阅，只能取消票据对应轮次的订阅，重复退订也返回成功。
+     * 根据邮件票据取消订阅，只能取消票据对应的订阅，重复退订也返回成功。
      *
      * @param ticket 邮件中的退订票据
      */

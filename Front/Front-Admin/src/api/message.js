@@ -1,41 +1,24 @@
 import { request } from '../utils/request.js'
+import { deleteResourceBatch, getResourceDetail, reviewResourceBatch } from './resource.js'
 
 export const resource = '/admin/messages'
 
-/**
- * 查询留言详情。
- * @param {string} id 记录ID
- * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<Object>} 响应数据
- */
+/** 查询留言详情。 */
 export function getDetail(id, signal) {
-  return request(`${resource}/${id}`, { signal })
+  return getResourceDetail(resource, id, signal)
 }
 
-/**
- * 批量删除留言。
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 批量删除留言。 */
 export function deleteBatch(body) {
-  return request(`${resource}/batch-delete`, { method: 'POST', body })
+  return deleteResourceBatch(resource, body)
 }
 
-/**
- * 批量审核留言。
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 批量审核留言。 */
 export function review(body) {
-  return request(`${resource}/batch-review`, { method: 'PUT', body })
+  return reviewResourceBatch(resource, body)
 }
 
-/**
- * 回复留言。
- * @param {string} id 记录ID
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 回复留言。 */
 export function reply(id, body) {
   return request(`${resource}/${id}/replies`, { method: 'POST', body })
 }

@@ -18,7 +18,7 @@ public interface IArticleLikeService {
     LikeStateVO state(long article);
 
     /**
-     * 为文章点赞，锁住文章后重新检查原会话、点赞权限和公开状态，重复点赞仍返回 true。
+     * 为文章点赞，检查原会话、点赞权限和公开状态，重复点赞仍返回 true。
      *
      * @param article 文章 ID
      * @return 操作后的点赞状态及总数
@@ -34,7 +34,7 @@ public interface IArticleLikeService {
     LikeStateVO unlike(long article);
 
     /**
-     * 永久删除文章时清理点赞。调用方须已锁定目标记录。
+     * 永久删除文章时清理点赞。
      *
      * @param articleIds 待清理的文章 ID
      */

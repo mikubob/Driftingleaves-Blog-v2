@@ -2,7 +2,6 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
@@ -11,9 +10,9 @@ import com.xuan.dto.PageViewQueryDTO;
 import com.xuan.entity.BlogPageView;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.handler.AdminGuard;
 import com.xuan.mapper.PageViewMapper;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
 import com.xuan.service.IPageViewService;
 import com.xuan.utils.BatchUtils;
 import com.xuan.utils.IdUtils;
@@ -36,7 +35,7 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageView> implements IPageViewService {
+public class PageViewServiceImpl implements IPageViewService {
 
     private final PageViewMapper pageViewMapper;
     private final AdminGuard adminGuard;
@@ -93,23 +92,17 @@ public class PageViewServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVie
     }
 
     /**
-     * 批量删除浏览记录，先加锁并检查全部目标，任一失败则整批回滚。
+     * 批量删除浏览记录，核对删除数量，缺失时整批回滚。
      *
      * @param ids 浏览记录 ID 列表
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:view", permission = "blog:view:delete")
     @CacheEvict(cacheNames = CacheConstant.STATISTICS, allEntries = true)
     public void deleteBatch(List<String> ids) {
-        // 锁定操作者并鉴权，按 ID 升序锁住整批目标，复核权限后再报告缺失。
         List<Long> sorted = BatchUtils.ids(ids);
-        List<Long> locked = adminGuard.lockResource("blog:view:delete", true,
-                () -> pageViewMapper.lockIds(sorted), MessageConstant.PAGE_VIEW_NOT_FOUND);
-        if (locked.size() != sorted.size()) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
-                    MessageConstant.PAGE_VIEW_NOT_FOUND);
-        }
-        pageViewMapper.deleteLocked(sorted);
+        adminGuard.requireAll("blog:view:delete");
+        BatchUtils.requireCount(sorted, pageViewMapper.deleteByIds(sorted), MessageConstant.PAGE_VIEW_NOT_FOUND);
     }
 }

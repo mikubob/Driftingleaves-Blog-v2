@@ -3,10 +3,11 @@ package com.xuan.aspect;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.AdminUserCreateDTO;
 import com.xuan.entity.SysOperationLog;
-import com.xuan.integration.SessionManager;
 import com.xuan.mapper.OperationLogMapper;
 import com.xuan.properties.AuthProperties;
+import com.xuan.service.IOperationLogService;
 import com.xuan.service.impl.OperationLogServiceImpl;
+import com.xuan.utils.SessionUtils;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.AfterEach;
@@ -33,9 +34,9 @@ import static org.mockito.Mockito.when;
 class OperationLogAspectTest {
 
     private final OperationLogMapper mapper = mock(OperationLogMapper.class);
-    private final FailureAuditWriter failures = mock(FailureAuditWriter.class);
+    private final IOperationLogService failures = mock(IOperationLogService.class);
     private final OperationLogAspect aspect = new OperationLogAspect(mapper, failures,
-            mock(SessionManager.class), new AuthProperties(), Clock.systemUTC(), JsonMapper.builder().build());
+            mock(SessionUtils.class), new AuthProperties(), Clock.systemUTC(), JsonMapper.builder().build());
 
     /** 开启日志切面所需的事务同步。 */
     @BeforeEach
@@ -101,7 +102,7 @@ class OperationLogAspectTest {
         TransactionSynchronizationManager.getSynchronizations().getFirst()
                 .afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
         ArgumentCaptor<SysOperationLog> recorded = ArgumentCaptor.forClass(SysOperationLog.class);
-        verify(failures).write(recorded.capture());
+        verify(failures).writeFailure(recorded.capture());
         SysOperationLog log = recorded.getValue();
         assertTrue(log.getOperationData().contains("audit-test"));
         assertFalse(log.getOperationData().contains("private-"));

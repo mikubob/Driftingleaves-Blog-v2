@@ -1,6 +1,8 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.xuan.dto.RankingQueryDTO;
+import com.xuan.dto.RefererRankingQueryDTO;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.result.Result;
 import com.xuan.service.IStatisticsService;
@@ -41,8 +43,7 @@ public class StatisticsController {
     @GetMapping("/overview")
     public Result<AdminStatisticsVO> overview(@Valid @ModelAttribute StatisticsQueryDTO query) {
         log.info("查询后台统计总览");
-        AdminStatisticsVO overview = statisticsService.overview(query);
-        return Result.ok(overview);
+        return Result.ok(statisticsService.overview(query));
     }
 
     /**
@@ -54,8 +55,7 @@ public class StatisticsController {
     @GetMapping("/page-views")
     public Result<List<ViewTrendVO>> views(@Valid @ModelAttribute StatisticsQueryDTO query) {
         log.info("查询浏览量趋势");
-        List<ViewTrendVO> trend = statisticsService.viewTrend(query);
-        return Result.ok(trend);
+        return Result.ok(statisticsService.viewTrend(query));
     }
 
     /**
@@ -67,8 +67,7 @@ public class StatisticsController {
     @GetMapping("/visitors")
     public Result<List<VisitorTrendVO>> visitors(@Valid @ModelAttribute StatisticsQueryDTO query) {
         log.info("查询访客趋势");
-        List<VisitorTrendVO> trend = statisticsService.visitorTrend(query);
-        return Result.ok(trend);
+        return Result.ok(statisticsService.visitorTrend(query));
     }
 
     /**
@@ -80,8 +79,7 @@ public class StatisticsController {
     @GetMapping("/provinces")
     public Result<List<ProvinceMetricVO>> provinces(@Valid @ModelAttribute StatisticsQueryDTO query) {
         log.info("查询访客省份分布");
-        List<ProvinceMetricVO> provinces = statisticsService.provinces(query);
-        return Result.ok(provinces);
+        return Result.ok(statisticsService.provinces(query));
     }
 
     /**
@@ -91,10 +89,9 @@ public class StatisticsController {
      * @return 文章访问排行列表
      */
     @GetMapping("/articles")
-    public Result<List<ArticleViewMetricVO>> articles(@Valid @ModelAttribute StatisticsQueryDTO query) {
+    public Result<List<ArticleViewMetricVO>> articles(@Valid @ModelAttribute RankingQueryDTO query) {
         log.info("查询文章访问排行");
-        List<ArticleViewMetricVO> articles = statisticsService.articles(query);
-        return Result.ok(articles);
+        return Result.ok(statisticsService.articles(query));
     }
 
     /**
@@ -104,9 +101,8 @@ public class StatisticsController {
      * @return 访问来源排行列表
      */
     @GetMapping("/referers")
-    public Result<List<RefererMetricVO>> referers(@Valid @ModelAttribute StatisticsQueryDTO query) {
+    public Result<List<RefererMetricVO>> referers(@Valid @ModelAttribute RefererRankingQueryDTO query) {
         log.info("查询访问来源排行");
-        List<RefererMetricVO> referers = statisticsService.referers(query);
-        return Result.ok(referers);
+        return Result.ok(statisticsService.referers(query));
     }
 }

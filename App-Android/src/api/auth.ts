@@ -77,12 +77,20 @@ function isCapabilities(data: Capabilities) {
     Object.values(dataScopes).every((scope) => scope === 'ALL' || scope === 'SELF');
 }
 
+// 导航会递归读取子菜单和标题，避免损坏的节点在进入后台后才触发异常。
+function isMenuTree(nodes: unknown): nodes is Menu[] {
+  return Array.isArray(nodes) && nodes.every((node) =>
+    typeof node?.menuType === 'string' &&
+    (node.menuName == null || typeof node.menuName === 'string') &&
+    (node.children == null || isMenuTree(node.children)));
+}
+
 /** 按当前账号代次读取本人资料、权限或菜单资源。 */
 export async function readResource<K extends SessionResource>(generation: string, resource: K) {
   const { data } = parseReply<Resources[K]>(await nativeSession().read(apiBaseUrl, generation, resource));
   if (!data ||
       (resource === 'me' && !isResourceId((data as User).userId)) ||
-      (resource === 'menus' && !Array.isArray(data)) ||
+      (resource === 'menus' && !isMenuTree(data)) ||
       (resource === 'capabilities' && !isCapabilities(data as Capabilities))) {
     throw new SessionError('INVALID_RESPONSE');
   }

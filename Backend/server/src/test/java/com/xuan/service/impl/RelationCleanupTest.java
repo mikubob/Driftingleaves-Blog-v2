@@ -1,6 +1,5 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.UserAuthCache;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.StatusConstant;
@@ -9,7 +8,8 @@ import com.xuan.dto.TagWriteDTO;
 import com.xuan.dto.UserRolesDTO;
 import com.xuan.entity.BlogTag;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.AuthorizationMapper;
 import com.xuan.mapper.OAuthBindingMapper;
@@ -17,11 +17,10 @@ import com.xuan.mapper.OperationLogMapper;
 import com.xuan.mapper.PageViewMapper;
 import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
-import com.xuan.support.ArticleAttachmentResolver.References;
-import com.xuan.support.ArticleAttachmentResolver;
+import com.xuan.utils.FileUrlUtils;
+import com.xuan.utils.FileUrlUtils.References;
+import com.xuan.utils.SessionUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -139,7 +138,7 @@ class RelationCleanupTest {
     void disablingLastAdminRollsBackWholeBatchBeforeRevokingSessions() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         JdbcTemplate jdbc = database.jdbc();
-        SessionManager sessions = actor(1L);
+        SessionUtils sessions = actor(1L);
         UserServiceImpl service = userService(database, sessions);
         long other = createUser(jdbc, "relations-admin-protection");
         List<String> items = List.of(
@@ -160,9 +159,10 @@ class RelationCleanupTest {
     @Test
     void removingLastAdminRoleRollsBackAssignments() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
-        SessionManager sessions = actor(1L);
+        SessionUtils sessions = actor(1L);
         UserServiceImpl service = userService(database, sessions);
-        UserRolesDTO clearRoles = new UserRolesDTO(List.of());
+        UserRolesDTO clearRoles = new UserRolesDTO();
+        clearRoles.setRoleIds(List.of());
 
         BusinessException blocked = assertThrows(BusinessException.class,
                 () -> database.transaction().executeWithoutResult(
@@ -178,7 +178,8 @@ class RelationCleanupTest {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         UserServiceImpl service = userService(database, actor(1L));
         long id = createUser(database.jdbc(), "relations-grant");
-        UserRolesDTO roles = new UserRolesDTO(List.of(3L));
+        UserRolesDTO roles = new UserRolesDTO();
+        roles.setRoleIds(List.of(3L));
         var cache = caches.getCache(CacheConstant.USER_AUTHZ);
         cache.put(id, List.of());
         cache.put(1L, List.of("admin"));
@@ -198,17 +199,17 @@ class RelationCleanupTest {
     }
 
     /** 使用真实账号和授权查询，以内存缓存和模拟会话隔离外部依赖。 */
-    private UserServiceImpl userService(RelationsMySqlTestDatabase database, SessionManager sessions) {
+    private UserServiceImpl userService(RelationsMySqlTestDatabase database, SessionUtils sessions) {
         UserMapper users = database.sessions().getMapper(UserMapper.class);
         AuthorizationMapper grants = database.sessions().getMapper(AuthorizationMapper.class);
-        UserAuthCache cache = new UserAuthCache(grants, caches, database.transaction().getTransactionManager());
+        AuthorizationService cache = new AuthorizationService(grants, caches);
         AuthorizationProvider authorization = new AuthorizationProvider(grants, cache);
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         OAuthBindingMapper bindings = database.sessions().getMapper(OAuthBindingMapper.class);
         UserServiceImpl service = new UserServiceImpl(users, null, bindings, grants, authorization,
                 cache, null, sessions, null, null, null, null, null, null,
-                database.fileReferences(), beans.getBeanProvider(AdminGuard.class));
-        beans.addBean("adminGuard", new AdminGuard(users, service, sessions, authorization));
+                database.fileUrls(), beans.getBeanProvider(AdminGuard.class));
+        beans.addBean("adminGuard", new AdminGuard(service, sessions, authorization));
         return service;
     }
 
@@ -234,11 +235,10 @@ class RelationCleanupTest {
     void tagUpdateLeavesTimestampsToDatabase() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         JdbcTemplate jdbc = database.jdbc();
-        SessionManager session = actor(1L);
+        SessionUtils session = actor(1L);
         AuthorizationProvider authorization = new AuthorizationProvider(
-                database.sessions().getMapper(AuthorizationMapper.class), mock(UserAuthCache.class));
-        AdminGuard guard = new AdminGuard(database.sessions().getMapper(UserMapper.class),
-                userService(database, session), session, authorization);
+                database.sessions().getMapper(AuthorizationMapper.class), mock(AuthorizationService.class));
+        AdminGuard guard = new AdminGuard(userService(database, session), session, authorization);
         TagServiceImpl tags = new TagServiceImpl(database.sessions().getMapper(TagMapper.class),
                 guard);
         database.transaction().executeWithoutResult(status -> {
@@ -276,15 +276,15 @@ class RelationCleanupTest {
         when(deleterIdentity.requireCurrent()).thenReturn(deleter);
         AuthorizationProvider authorization = mock(AuthorizationProvider.class);
         when(authorization.requireScope(1L, "blog:article:create")).thenReturn("ALL");
-        AdminGuard deleterGuard = new AdminGuard(users, deleterIdentity, actor(deleter), authorization);
+        AdminGuard deleterGuard = new AdminGuard(deleterIdentity, actor(deleter), authorization);
         TagServiceImpl tags = new TagServiceImpl(tagMapper, deleterGuard);
-        SessionManager writerSession = actor(1L);
-        AdminGuard writerGuard = new AdminGuard(users, writerIdentity, writerSession, authorization);
-        ArticleAttachmentResolver attachments = mock(ArticleAttachmentResolver.class);
+        SessionUtils writerSession = actor(1L);
+        AdminGuard writerGuard = new AdminGuard(writerIdentity, writerSession, authorization);
+        FileUrlUtils attachments = mock(FileUrlUtils.class);
         when(attachments.inspect(null, "标签并发测试", null)).thenReturn(new References(null, "<p>测试</p>", Set.of()));
         ArticleServiceImpl articles = new ArticleServiceImpl(database.sessions().getMapper(ArticleMapper.class), null,
-                tags, null, null, writerGuard, null, null, writerIdentity, writerSession, authorization,
-                attachments, null, database.fileReferences());
+                null, null, writerGuard, null, null, writerIdentity, writerSession, authorization,
+                null, attachments);
 
         jdbc.update("INSERT INTO blog_tag (tag_name, slug) VALUES ('关系并发测试', 'relations-concurrent-tag')");
         long tagId = jdbc.queryForObject("SELECT tag_id FROM blog_tag WHERE slug = 'relations-concurrent-tag'", Long.class);
@@ -366,8 +366,8 @@ class RelationCleanupTest {
     }
 
     /** 模拟已认证会话，数据库写入使用真正的 Mapper。 */
-    private SessionManager actor(long userId) {
-        SessionManager session = mock(SessionManager.class);
+    private SessionUtils actor(long userId) {
+        SessionUtils session = mock(SessionUtils.class);
         when(session.currentUserId()).thenReturn(userId);
         return session;
     }
@@ -377,9 +377,9 @@ class RelationCleanupTest {
         return jdbc.queryForObject(sql, Integer.class, parameters);
     }
 
-    /** 在隔离库核对批量锁顺序和实际删除数量，回滚后保留演示数据。 */
+    /** 在隔离库核对批量删除数量，回滚后保留演示数据。 */
     @Test
-    void locksAndDeletesLogAndViewBatches() throws Exception {
+    void deletesLogAndViewBatches() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         OperationLogMapper logs = database.sessions().getMapper(OperationLogMapper.class);
         PageViewMapper views = database.sessions().getMapper(PageViewMapper.class);
@@ -389,12 +389,10 @@ class RelationCleanupTest {
                     "SELECT log_id FROM sys_operation_log ORDER BY log_id LIMIT 2", Long.class);
             List<Long> viewIds = database.jdbc().queryForList(
                     "SELECT view_id FROM blog_page_view ORDER BY view_id LIMIT 2", Long.class);
-            assertEquals(logIds, logs.lockIds(logIds.reversed()));
-            assertEquals(viewIds, views.lockIds(viewIds.reversed()));
-            assertEquals(2, logs.deleteLocked(logIds));
-            assertEquals(2, views.deleteLocked(viewIds));
-            assertTrue(logs.lockIds(logIds).isEmpty());
-            assertTrue(views.lockIds(viewIds).isEmpty());
+            assertEquals(2, logs.deleteByIds(logIds));
+            assertEquals(2, views.deleteByIds(viewIds));
+            assertTrue(logs.selectByIds(logIds).isEmpty());
+            assertTrue(views.selectByIds(viewIds).isEmpty());
         });
     }
 }

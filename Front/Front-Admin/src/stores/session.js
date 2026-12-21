@@ -1,8 +1,39 @@
 import * as authApi from '../api/auth.js'
 import { reactive } from 'vue'
-import { reportRequestFailure } from '../utils/requestFailure.mjs'
-import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
-import { reloadSessionPage, syncSession } from '../utils/sessionSync.mjs'
+import {
+  bindSessionState,
+  invalidateSessionRequests,
+  isId,
+  reportRequestFailure,
+} from '../utils/request.js'
+
+/**
+ * 通知同源标签页重新核验会话，消息只表示会话发生变化。
+ * @param {string} site 站点标识
+ * @param {Function} recheck 会话变化后的核验函数
+ * @returns {Object} 通知其他标签页和关闭通道的方法
+ */
+export function syncSession(site, recheck) {
+  const channel = typeof globalThis.window?.BroadcastChannel === 'function'
+    ? new window.BroadcastChannel('dl-' + site + '-session-changed') : null
+  if (channel) {
+    channel.onmessage = recheck
+  }
+  return {
+    notify: () => channel?.postMessage(null),
+    close: () => channel?.close(),
+  }
+}
+
+/**
+ * 重载页面以丢弃旧账号的界面和待提交内容。
+ * @returns {void}
+ */
+export function reloadSessionPage() {
+  if (globalThis.window && window.location.pathname !== '/oauth/complete') {
+    window.location.reload()
+  }
+}
 
 /** 当前账号、权限和菜单在服务端核验完成后一起生效。 */
 export const session = reactive({

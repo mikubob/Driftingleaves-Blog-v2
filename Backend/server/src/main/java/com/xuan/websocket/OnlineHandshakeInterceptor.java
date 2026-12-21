@@ -1,15 +1,14 @@
 package com.xuan.websocket;
 
+import com.xuan.config.RateLimitConfiguration;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.HttpConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.RedisRateLimiter;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.result.Result;
 import com.xuan.utils.IpUtils;
-import com.xuan.utils.TokenUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -25,7 +24,6 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,7 +38,7 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
 
     private final AuthProperties authProperties;
     private final PublicSiteProperties publicSiteProperties;
-    private final RedisRateLimiter redisRateLimiter;
+    private final RateLimitConfiguration rateLimits;
     private final JsonMapper jsonMapper;
 
     /**
@@ -72,7 +70,7 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
             }
             // 3. 按客户端地址限流并保存握手信息
             String ip = IpUtils.clientIp(servlet, authProperties.getTrustedProxies());
-            redisRateLimiter.hit(List.of(authProperties.getRedisPrefix() + "rate:online:handshake:" + TokenUtils.digest(ip)), 60, 120);
+            rateLimits.handshake(ip);
             attributes.put(ORIGIN_ATTRIBUTE, origin);
             attributes.put(SITE_ATTRIBUTE, site);
             return true;

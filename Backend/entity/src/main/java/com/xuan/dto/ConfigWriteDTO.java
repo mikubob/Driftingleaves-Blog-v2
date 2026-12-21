@@ -1,10 +1,10 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -30,7 +30,7 @@ public class ConfigWriteDTO implements Serializable {
     private Map<String, Object> configValue;
 
     // 描述
-    @TextLength(max = 255)
+    @Size(max = 255)
     private String description;
 
     // 是否公开 0-否 1-是

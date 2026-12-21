@@ -1,19 +1,19 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.entity.CvSkill;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ISkillService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.ManualOrderVO;
+import com.xuan.vo.SkillAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -47,7 +48,7 @@ public class SkillController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("cv:skill:update")
-    public Result<List<ManualOrderRow>> manualOrder() {
+    public Result<List<ManualOrderVO>> manualOrder() {
         log.info("查询技能排序");
         return Result.ok(skillService.manualOrder());
     }
@@ -62,7 +63,7 @@ public class SkillController {
     @SaCheckPermission("cv:skill:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存技能排序");
-        skillService.saveManualOrder(body.ids());
+        skillService.saveManualOrder(body.getIds());
         return Result.ok(null);
     }
 
@@ -74,10 +75,10 @@ public class SkillController {
      */
     @GetMapping
     @SaCheckPermission("cv:skill:query")
-    public Result<PageResult<CvSkill>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
+    public Result<PageResult<SkillAdminVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询技能列表");
         PageResult<CvSkill> pageResult = skillService.listItems(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(SkillAdminVO::from));
     }
 
     /**
@@ -88,9 +89,9 @@ public class SkillController {
      */
     @GetMapping("/{id}")
     @SaCheckPermission("cv:skill:query")
-    public Result<CvSkill> detail(@PathVariable String id) {
+    public Result<SkillAdminVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询技能详情: id={}", id);
-        return Result.ok(skillService.detail(IdUtils.parse(id)));
+        return Result.ok(SkillAdminVO.from(skillService.detail(IdUtils.parse(id))));
     }
 
     /**
@@ -101,11 +102,11 @@ public class SkillController {
      */
     @PostMapping
     @SaCheckPermission("cv:skill:create")
-    public ResponseEntity<Result<CvSkill>> create(@Valid @RequestBody SkillCreateDTO request) {
+    public ResponseEntity<Result<SkillAdminVO>> create(@Valid @RequestBody SkillCreateDTO request) {
         log.info("新增技能");
         CvSkill result = skillService.create(request);
         String location = "/api/v1/admin/cv/skills/" + result.getSkillId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(SkillAdminVO.from(result)));
     }
 
     /**
@@ -117,10 +118,10 @@ public class SkillController {
      */
     @PutMapping("/{id}")
     @SaCheckPermission("cv:skill:update")
-    public Result<CvSkill> update(@PathVariable String id,
+    public Result<SkillAdminVO> update(@PathVariable String id,
             @Valid @RequestBody SkillWriteDTO request) {
         log.info("更新技能: id={}", id);
-        return Result.ok(skillService.update(IdUtils.parse(id), request));
+        return Result.ok(SkillAdminVO.from(skillService.update(IdUtils.parse(id), request)));
     }
 
     /**

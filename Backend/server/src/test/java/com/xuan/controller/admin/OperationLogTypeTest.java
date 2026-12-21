@@ -1,17 +1,16 @@
 package com.xuan.controller.admin;
 
 import com.xuan.annotation.OperationLog;
+import com.xuan.config.RateLimitConfiguration;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.handle.GlobalExceptionHandler;
-import com.xuan.handle.RequestParamAdvice;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
+import com.xuan.handler.GlobalExceptionHandler;
 import com.xuan.mapper.OperationLogMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
 import com.xuan.service.IUserService;
 import com.xuan.service.impl.OperationLogServiceImpl;
+import com.xuan.utils.SessionUtils;
 import com.xuan.vo.OperationLogTypeVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,7 +18,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.type.MethodMetadata;
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
-import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -61,12 +59,12 @@ class OperationLogTypeTest {
         when(userService.requireCurrent()).thenReturn(7L);
         when(authorization.requireScope(7L, "admin:access")).thenReturn("ALL");
         when(authorization.requireScope(7L, "sys:log:query")).thenReturn("ALL");
-        SessionManager sessions = mock(SessionManager.class);
+        SessionUtils sessions = mock(SessionUtils.class);
         when(sessions.currentUserId()).thenReturn(7L);
-        AdminGuard guard = new AdminGuard(mock(UserMapper.class), userService, sessions, authorization);
-        service = new OperationLogServiceImpl(logs, guard, json);
+        AdminGuard guard = new AdminGuard(userService, sessions, authorization);
+        service = new OperationLogServiceImpl(logs, guard, json, null, null);
         mvc = MockMvcBuilders.standaloneSetup(new OperationLogController(service))
-                .setControllerAdvice(new RequestParamAdvice(), new GlobalExceptionHandler())
+                .setControllerAdvice(new GlobalExceptionHandler(mock(RateLimitConfiguration.class)))
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(json))
                 .build();
     }
@@ -114,29 +112,15 @@ class OperationLogTypeTest {
         assertEquals("FORBIDDEN", responseBody(result).path("code").stringValue());
     }
 
-    /** 等待日志锁后只剩 SELF 时优先拒绝，不泄露目标是否存在，也不能删除。 */
+    /** 权限为 SELF 时优先拒绝，不泄露目标是否存在，也不能删除。 */
     @Test
-    void rechecksDeleteScopeAfterLockBeforeReportingMissingLog() {
-        when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("ALL", "SELF");
+    void checksScopeBeforeReadingLogs() {
+        when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("SELF");
 
         BusinessException denied = assertThrows(BusinessException.class, () -> service.deleteBatch(List.of("9")));
 
         assertEquals(403, denied.getStatus());
-        verify(logs).lockIds(List.of(9L));
-        verify(logs, never()).deleteLocked(List.of(9L));
-    }
-
-    /** 拒绝查询参数和请求体。 */
-    @Test
-    void rejectsQueryParametersAndBody() throws Exception {
-        MvcResult query = mvc.perform(get(TYPES_PATH).queryParam("page", "1"))
-                .andExpect(status().isBadRequest())
-                .andReturn();
-        assertEquals("VALIDATION_ERROR", responseBody(query).path("code").stringValue());
-        MvcResult body = mvc.perform(get(TYPES_PATH).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isBadRequest())
-                .andReturn();
-        assertEquals("VALIDATION_ERROR", responseBody(body).path("code").stringValue());
+        verify(logs, never()).deleteByIds(List.of(9L));
     }
 
     /** 核对所有注解声明及批量只选一条时写入的类型码。 */
@@ -164,10 +148,10 @@ class OperationLogTypeTest {
         List<OperationLogTypeVO> entries = service.listTypes();
         Set<String> actual = new HashSet<>();
         for (OperationLogTypeVO entry : entries) {
-            assertTrue(actual.add(entry.code()), "重复的类型码 " + entry.code());
-            assertTrue(entry.code().matches("[A-Za-z0-9:_-]{1,32}"), entry.code());
-            assertTrue(entry.label().codePoints().anyMatch(point -> Character.UnicodeScript.of(point)
-                    == Character.UnicodeScript.HAN), entry.code());
+            assertTrue(actual.add(entry.getCode()), "重复的类型码 " + entry.getCode());
+            assertTrue(entry.getCode().matches("[A-Za-z0-9:_-]{1,32}"), entry.getCode());
+            assertTrue(entry.getLabel().codePoints().anyMatch(point -> Character.UnicodeScript.of(point)
+                    == Character.UnicodeScript.HAN), entry.getCode());
         }
         assertEquals(expected, actual);
     }
@@ -177,16 +161,15 @@ class OperationLogTypeTest {
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
 
-    /** 所有目标存在时按升序锁定，一次删除整批日志。 */
+    /** 所有目标存在时按升序处理，一次删除整批日志。 */
     @Test
     void deletesLogsTogether() {
         when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("ALL");
         List<Long> ids = List.of(4L, 9L);
-        when(logs.lockIds(ids)).thenReturn(ids);
+        when(logs.deleteByIds(ids)).thenReturn(2);
 
         service.deleteBatch(List.of("9", "4"));
 
-        verify(logs).lockIds(ids);
-        verify(logs).deleteLocked(ids);
+        verify(logs).deleteByIds(ids);
     }
 }

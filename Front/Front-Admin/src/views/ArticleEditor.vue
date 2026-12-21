@@ -1,6 +1,6 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useFormError, nullable } from '@/utils/form.js'
+import { useLatestRequest } from '@/composables/useList.js'
 import * as articleApi from '@/api/article.js'
 import * as categoryApi from '@/api/category.js'
 import * as tagApi from '@/api/tag.js'
@@ -13,8 +13,7 @@ import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import { getImage, isId } from '@/utils/request.js'
 import { can } from '@/stores/session.js'
-import { nullable } from '@/utils/form.js'
-import { adminArticleUrl, editorImageUrl } from '@/utils/editorPreview.mjs'
+import { adminArticleUrl, editorImageUrl } from '@/utils/markdown.js'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
 import RequestError from '@/components/common/RequestError.vue'
 import EmojiPicker from '@/components/form/EmojiPicker.vue'
@@ -310,7 +309,8 @@ async function uploadImages(files, callback, cover = false) {
       const { data } = await fileApi.uploadAttachment(body, (percentage) => {
         uploadPercentage.value = percentage
       })
-      urls.push(fileApi.publicContentUrl(data.fileId, id.value))
+      // 启用 CDN 时直接使用后端返回的直链，未启用时回退站内附件路径。
+      urls.push(data.url || fileApi.publicContentUrl(data.fileId, id.value))
     }
     // 2. 封面写回表单，正文图片交给编辑器插入。
     if (cover) {

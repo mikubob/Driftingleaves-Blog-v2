@@ -1,8 +1,35 @@
 import axios from 'axios'
-import { reportRequestFailure } from './requestFailure.mjs'
 
 /** HTTP 请求和在线连接共用同一个接口根路径。 */
 export const apiRoot = `${(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')}/api/v1`
+
+let onFailure = () => {}
+
+/**
+ * 注册异常页处理函数，卸载时省略参数即可清除。
+ * @param {(error: Error) => void} [handler] 页面错误处理函数
+ * @returns {void}
+ */
+export function setRequestFailureHandler(handler = () => {}) {
+  onFailure = handler
+}
+
+/**
+ * 通知异常页，普通统计失败跳过通知，访问被封禁时仍通知。
+ * @param {Error & {code?: string}} error 请求错误
+ * @param {string} path 相对接口路径
+ * @returns {Error} 供调用方继续抛出的原错误
+ */
+export function reportRequestFailure(error, path) {
+  const route = path.split('?')[0]
+  if (
+    error.code === 'ACCESS_BLOCKED' ||
+    !/^\/cv\/analytics\/(page-views|online\/tickets)$/.test(route)
+  ) {
+    onFailure(error)
+  }
+  return error
+}
 
 /** 匿名访问公开接口，使用 fetch 适配器确保同源和跨域均不带 Cookie，保留 HTTP 错误响应供下方统一处理。 */
 export const http = axios.create({
@@ -14,67 +41,24 @@ export const http = axios.create({
   validateStatus: () => true
 })
 
-/**
- * 检查字段是否为字符串。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export const isText = (value) => typeof value === 'string'
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0
 
-/** 昵称、链接名称和错误提示需要可读文本，空白不能作为有效内容。 */
-const hasText = (value) => isText(value) && value.trim().length > 0
-
-/**
- * 按协议的 Unicode 字符上限校验文本，分别处理允许空串和允许 null 的字段。
- * @param {number} max 最大字符数
- * @param {{nullable?: boolean, empty?: boolean}} [options] 允许的空值形式
- */
-export function textField(max, { nullable = false, empty = false } = {}) {
-  return (value) => {
-    if (value === null) {
-      return nullable
-    }
-    return (empty ? isText(value) : hasText(value)) && Array.from(value).length <= max
-  }
-}
-/**
- * 检查字段是否为网页地址或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export const isNullableWebUrl = (value) => value === null || isWebUrl(value)
-/**
- * 检查字段是否为有符号 64 位范围内的正整数字符串。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export const isId = (value) =>
-  isText(value) &&
-  /^[1-9]\d{0,18}$/.test(value) &&
-  (value.length < 19 || value <= '9223372036854775807')
 /**
  * 检查字段是否为非负十进制整数字符串。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
+ * @param {unknown} value 待校验的值
+ * @returns {boolean} 是否为合法计数字符串
  */
-export const isCount = (value) => isText(value) && /^(0|[1-9]\d*)$/.test(value)
+export const isCount = (value) => typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)
 
 /**
  * 检查字段是否为不含用户名和密码的 HTTP(S) 地址。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
+ * @param {unknown} value 待校验的地址
+ * @returns {boolean} 是否为安全的网页地址
  */
-function isWebUrl(value) {
-  if (
-    !isText(value) ||
-    Array.from(value).length > 2048 ||
-    /\p{Cc}/u.test(value) ||
-    !/^https?:\/\//i.test(value) ||
-    /[\s\\]/.test(value)
-  ) {
+export function isSafeUrl(value) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value) || /\p{Cc}|[\s\\]/u.test(value)) {
     return false
   }
-
   try {
     const url = new URL(value)
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
@@ -84,89 +68,27 @@ function isWebUrl(value) {
 }
 
 /**
- * 检查字段是否为有效邮箱地址。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
+ * 检查字段是否为安全的网页地址或无注入参数的 mailto 链接。
+ * @param {unknown} value 待校验的社交链接
+ * @returns {boolean} 是否允许跳转
  */
-export function isEmail(value) {
-  return (
-    isText(value) &&
-    value.length <= 254 &&
-    /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(
-      value
-    )
-  )
-}
-
-/**
- * 检查字段是否为网页地址或不含查询参数和片段的邮件链接。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export function isSocialUrl(value) {
-  if (isWebUrl(value)) {
+export function isSafeSocialUrl(value) {
+  if (isSafeUrl(value)) {
     return true
   }
-  if (!isText(value) || !value.startsWith('mailto:') || /[?#]/.test(value)) {
+  if (typeof value !== 'string' || !value.startsWith('mailto:') || /[?#]/.test(value)) {
     return false
   }
-
-  // 邮件客户端会解码地址，编码后的换行、额外收件人和参数也必须拒绝。
   try {
-    const address = value.slice(7)
-    if (!isEmail(address)) {
-      return false
-    }
-    const email = decodeURIComponent(address)
-    return !/[?#]/.test(email) && isEmail(email)
+    const address = decodeURIComponent(value.slice(7))
+    return !/[?#\p{Cc}\s,]/u.test(address) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
   } catch {
     return false
   }
 }
 
 /**
- * 检查字段是否为本地图标键、网页地址或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export function isIcon(value) {
-  return (
-    value === null ||
-    (isText(value) && ((value.length <= 2048 && /^[\w-]+$/.test(value)) || isWebUrl(value)))
-  )
-}
-
-/**
- * 检查字段是否为真实存在的 YYYY-MM-DD 日期。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否符合格式
- */
-export function isDate(value) {
-  if (!isText(value) || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) {
-    return false
-  }
-
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-/**
- * 逐项校验响应对象的指定字段。
- * @param {unknown} value 待校验的响应对象
- * @param {Record<string, (value: unknown) => boolean>} fields 各字段的校验函数
- * @returns {boolean} 所有指定字段是否通过校验
- */
-export function matchesFields(value, fields) {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    Object.entries(fields).every(([key, validate]) => validate(value[key]))
-  )
-}
-
-/**
- * 响应格式不符时抛出异常，阻止错误数据进入页面。
+ * 响应格式不符时抛出统一异常，阻止错误数据进入页面。
  * @param {boolean} valid 格式校验结果
  * @returns {void}
  */
@@ -228,55 +150,28 @@ export async function request(path, signal, options = {}) {
       ? reportRequestFailure(error, path)
       : error
   }
-  assertResponse(
-    isText(result.msg) &&
-      Array.isArray(result.errors) &&
-      result.errors.length === 0 &&
-      Object.hasOwn(result, 'data')
-  )
+  assertResponse(Array.isArray(result.errors) && Object.hasOwn(result, 'data'))
   return result.data
 }
 
 /**
- * 逐页校验并合并简历记录，供展示和打印使用。
+ * 逐页读取全部公开简历记录，按服务端顺序合并返回。
  * @param {string} path 相对接口路径
- * @param {Record<string, (value: unknown) => boolean>} fields 各字段的校验函数
  * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<object[]>} 按页码顺序合并的记录
+ * @returns {Promise<object[]>} 合并后的记录列表
  */
-export async function getAllPages(path, fields, signal) {
-  // 排序已由服务端完成，校验排序值后仅保留展示字段。
-  const recordFields = { ...fields, sortOrder: Number.isInteger }
-  const keys = Object.keys(fields)
+export async function getAllPages(path, signal) {
   const records = []
   let page = 1
+  const pageSize = 100
 
-  // 1. 按接口上限逐页请求，校验页码和每条记录后再合并。
-  while (page <= 100000) {
-    const data = await request(path, signal, { params: { page, pageSize: 100 } })
-    assertResponse(
-      matchesFields(data, {
-        page: (value) => value === page,
-        pageSize: (value) => value === 100,
-        total: isCount,
-        totalPages: isCount,
-        records: (value) =>
-          Array.isArray(value) &&
-          value.length <= 100 &&
-          value.every((item) => matchesFields(item, recordFields))
-      })
-    )
-    for (const record of data.records) {
-      records.push(Object.fromEntries(keys.map((key) => [key, record[key]])))
-    }
-    // 2. 页码按数字递增，总页数按十进制字符串的长度和字典序比较。
-    const current = String(page)
-    const total = data.totalPages
-    if (current.length > total.length || (current.length === total.length && current >= total)) {
+  while (true) {
+    const data = await request(path, signal, { params: { page, pageSize } })
+    assertResponse(data && Array.isArray(data.records) && isCount(data.totalPages))
+    records.push(...data.records)
+    if (BigInt(page) >= BigInt(data.totalPages) || data.records.length === 0) {
       return records
     }
     page += 1
   }
-
-  throw new Error('简历内容超过接口分页范围，请联系站点管理员。')
 }

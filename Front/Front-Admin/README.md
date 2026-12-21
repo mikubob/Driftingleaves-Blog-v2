@@ -114,7 +114,7 @@ pnpm preview
 
 ## 文章预览
 
-编辑器和已保存预览的排版偏好保存在浏览器中，保存文章时只提交原文。代码高亮使用本地 highlight.js 和 `src/assets/styles/markdown-code.css`。
+编辑器和已保存预览的排版偏好保存在浏览器中，保存文章时只提交原文。代码高亮使用本地 highlight.js 和 `src/assets/styles/markdown.scss`。
 
 ## 生产包体积
 

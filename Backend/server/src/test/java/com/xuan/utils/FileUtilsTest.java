@@ -5,7 +5,6 @@ import com.xuan.constant.HttpConstant;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.FileProperties;
-import com.xuan.support.FileStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -48,7 +47,7 @@ class FileUtilsTest {
     void checksLocalSizeLimit(@TempDir Path root) throws IOException {
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(root);
-        FileStore store = new FileStore(properties, null, null);
+        FileStorageUtils store = new FileStorageUtils(properties, null, null);
         BlogFile file = new BlogFile();
         file.setStorageType(ContentConstant.STORAGE_LOCAL);
         file.setBucket("");

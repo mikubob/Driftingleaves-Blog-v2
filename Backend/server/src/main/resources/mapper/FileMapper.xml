@@ -15,44 +15,12 @@
         size_bytes, create_time
     </sql>
 
-    <!-- 展示图和音乐只按请求中的文件编号读取当前存储空间 -->
-    <sql id="ossFiles">
-        SELECT f.file_id, f.object_key, NULL AS article_id
-        FROM blog_file f
-        WHERE f.storage_type = 'oss' AND f.bucket = #{bucket}
-          AND f.file_id IN
-          <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-    </sql>
-
-    <!-- 按存储桶查询展示图候选文件，公开目录由服务层检查 -->
-    <select id="displayImages" resultType="com.xuan.mapper.FileMapper$PublicFile">
-        <include refid="ossFiles"/>
-    </select>
-
-    <!-- 按引用表主键成对查找，避免展开同一文件的其他文章引用 -->
-    <select id="publicArticleFiles" resultType="com.xuan.mapper.FileMapper$PublicFile">
-        SELECT f.file_id, f.object_key, a.article_id
-        FROM blog_file_reference r
-        JOIN blog_file f ON f.file_id = r.file_id
-        JOIN blog_article a ON a.article_id = CAST(r.source_key AS UNSIGNED)
-        WHERE f.storage_type = 'oss' AND f.bucket = #{bucket}
-          AND r.source_type = 'ARTICLE'
-          AND (r.source_key, r.file_id) IN
-          <foreach collection="pairs" item="pair" open="(" separator="," close=")">
-              (CAST(#{pair.articleId} AS CHAR CHARACTER SET ascii), #{pair.fileId})
-          </foreach>
-          AND <include refid="com.xuan.mapper.ArticleMapper.publicCondition"/>
-    </select>
-
-    <!-- 多首启用曲目共用文件时只返回一行 -->
-    <select id="publicMusicFiles" resultType="com.xuan.mapper.FileMapper$PublicFile">
-        <include refid="ossFiles"/>
-          AND EXISTS (
-              SELECT 1
-              FROM blog_file_reference r
-              JOIN blog_music m ON m.music_id = CAST(r.source_key AS UNSIGNED)
-              WHERE r.file_id = f.file_id AND r.source_type = 'MUSIC' AND m.status = 1
-          )
+    <!-- 使用存储类型、桶和对象键的联合唯一索引，未登记的 CDN 地址按外链处理 -->
+    <select id="ossFiles" resultType="com.xuan.entity.BlogFile">
+        SELECT file_id, object_key
+        FROM blog_file
+        WHERE storage_type = 'oss' AND bucket = #{bucket} AND object_key IN
+        <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
     </select>
 
     <!-- 分页查询文件列表，并在 SQL 中限制上传者权限范围 -->
@@ -82,14 +50,6 @@
         ORDER BY create_time DESC, file_id DESC
     </select>
 
-    <!-- 加行锁查询文件记录，写引用与删文件共用此锁 -->
-    <select id="lockFile" resultType="com.xuan.entity.BlogFile">
-        SELECT <include refid="fileColumns"/>
-        FROM blog_file
-        WHERE file_id = #{id}
-        FOR UPDATE
-    </select>
-
     <!-- 按上传者权限范围查询文件记录 -->
     <select id="scopedFile" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
@@ -98,19 +58,18 @@
         <include refid="uploaderScope"/>
     </select>
 
-    <!-- 按文件 ID 升序加排他锁 -->
-    <sql id="lockFileIds">
+    <!-- 按文件 ID 升序筛选 -->
+    <sql id="loadFileIds">
         WHERE file_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
         ORDER BY file_id
-        FOR UPDATE
     </sql>
 
-    <!-- 批量锁定即将建立引用的文件 -->
-    <select id="lockFiles" resultType="com.xuan.entity.BlogFile">
+    <!-- 批量查询即将建立引用的文件 -->
+    <select id="loadFiles" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
         FROM blog_file
-        <include refid="lockFileIds"/>
+        <include refid="loadFileIds"/>
     </select>
 
     <!-- 清除指定来源的全部文件引用 -->
@@ -132,13 +91,12 @@
         VALUES (#{fileId}, #{uploaderId}, #{storageType}, #{bucket}, #{objectKey})
     </insert>
 
-    <!-- 在上传者范围内锁定待重试的清理记录 -->
+    <!-- 在上传者范围内查询待重试的清理记录 -->
     <select id="pendingDeletion" resultType="com.xuan.entity.BlogFile">
         SELECT file_id, uploader_id, storage_type, bucket, object_key
         FROM blog_file_deletion
         WHERE file_id = #{id}
         <include refid="uploaderScope"/>
-        FOR UPDATE
     </select>
 
     <!-- 存储对象删除成功后移除待清理记录 -->

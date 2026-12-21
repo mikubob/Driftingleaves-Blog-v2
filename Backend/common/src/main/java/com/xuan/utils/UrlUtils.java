@@ -3,7 +3,6 @@ package com.xuan.utils;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
-import jakarta.servlet.http.HttpServletResponse;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -135,7 +134,7 @@ public final class UrlUtils {
      */
     public static void requireValid(String value) {
         if (!valid(value)) {
-            throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_AVATAR_URL);
+            throw new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_AVATAR_URL);
         }
     }
 }

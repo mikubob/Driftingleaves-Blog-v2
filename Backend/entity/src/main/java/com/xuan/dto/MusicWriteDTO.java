@@ -1,18 +1,17 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -26,7 +25,6 @@ import java.util.Set;
  * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 public class MusicWriteDTO implements Serializable {
 
@@ -37,7 +35,7 @@ public class MusicWriteDTO implements Serializable {
     public static final List<String> FIELDS = List.of("TITLE", "ARTIST", "ALBUM", "DURATION", "COVER", "LYRIC");
 
     /** 专辑名称。 */
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String album;
 
     /** 手动指定、无需从音频元数据同步的字段。 */
@@ -45,11 +43,11 @@ public class MusicWriteDTO implements Serializable {
 
     // 标题
     @NotNull
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String title;
 
     // 歌手
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String artist;
 
     // 时长（秒）
@@ -59,16 +57,16 @@ public class MusicWriteDTO implements Serializable {
     private BigDecimal durationSeconds;
 
     // 封面图URL
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String coverUrl;
 
     // 音频URL
     @NotNull
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String audioUrl;
 
     // 歌词URL
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String lyricUrl;
 
     // 歌词类型

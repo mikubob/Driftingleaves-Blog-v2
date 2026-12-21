@@ -31,7 +31,7 @@ public class PublicSiteController {
      *
      * @return 公开配置列表
      */
-    @GetMapping({"/blog/configs", "/cv/configs", "/home/configs"})
+    @GetMapping({"/blog/configs", "/home/configs"})
     public Result<List<ConfigVO>> configs() {
         log.info("查询公开站点配置");
         return Result.ok(siteConfigService.publicConfigs());

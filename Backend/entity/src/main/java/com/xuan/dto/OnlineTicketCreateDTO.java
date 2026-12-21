@@ -1,12 +1,11 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -15,9 +14,7 @@ import java.io.Serializable;
  * 在线入口只接收站点统计标识，身份由 HTTP 会话确定。
  */
 @Data
-@Builder
 @NoArgsConstructor
-@AllArgsConstructor
 public class OnlineTicketCreateDTO implements Serializable {
 
     @Serial
@@ -30,6 +27,7 @@ public class OnlineTicketCreateDTO implements Serializable {
 
     // 三站共用的在线浏览器标识
     @Pattern(regexp = "[a-f0-9]{32}", message = "{validation.onlineBrowserRefresh}")
+    @ToString.Exclude
     private String browserId;
 
     // 站点编码
@@ -39,6 +37,6 @@ public class OnlineTicketCreateDTO implements Serializable {
 
     // 页面路径
     @NotNull
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String pagePath;
 }

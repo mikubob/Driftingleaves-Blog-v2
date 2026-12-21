@@ -5,15 +5,13 @@ import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean;
 import com.xuan.mapper.AudioMetadataMapper;
 import com.xuan.mapper.FileMapper;
 import com.xuan.properties.AliOssProperties;
-import com.xuan.support.FileReferences;
-import com.xuan.support.FileStore;
+import com.xuan.utils.FileUrlUtils;
 import org.apache.ibatis.session.LocalCacheScope;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.URLEncoder;
@@ -25,9 +23,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** 连接通过独立命名管道启动的 MySQL，并加载应用的 Mapper。 */
 record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions, TransactionTemplate transaction) {
 
-    FileReferences fileReferences() {
-        return new FileReferences(sessions.getMapper(FileMapper.class),
-                new FileStore(null, new AliOssProperties(), null));
+    FileUrlUtils fileUrls() {
+        return new FileUrlUtils(null, new AliOssProperties(), sessions.getMapper(FileMapper.class));
     }
 
     /** 使用已导入基线和演示数据的隔离测试库。 */
@@ -42,10 +39,11 @@ record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         assertEquals("relations_legacy", jdbc.queryForObject("SELECT DATABASE()", String.class));
 
-        // 2. 加载应用的 Mapper，并让每次查询重新读取数据库。
+        // 2. 加载应用的 Mapper。
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(AudioMetadataMapper.class);
+        // 测试会混用 JdbcTemplate 准备数据，避免一级缓存遮蔽测试内的直接 SQL 修改。
         configuration.setLocalCacheScope(LocalCacheScope.STATEMENT);
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
         factory.setConfiguration(configuration);
@@ -53,9 +51,8 @@ record RelationsMySqlTestDatabase(JdbcTemplate jdbc, SqlSessionTemplate sessions
         factory.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*Mapper.xml"));
         SqlSessionTemplate sessions = new SqlSessionTemplate(factory.getObject());
 
-        // 3. 使用与业务写入相同的 READ COMMITTED 隔离级别。
+        // 3. 使用数据库默认隔离级别。
         TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         return new RelationsMySqlTestDatabase(jdbc, sessions, transaction);
     }
 }

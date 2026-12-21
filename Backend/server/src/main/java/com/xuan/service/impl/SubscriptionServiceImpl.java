@@ -2,7 +2,6 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
@@ -13,32 +12,26 @@ import com.xuan.entity.BlogRssSubscription;
 import com.xuan.entity.SysUser;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
-import com.xuan.integration.SubscriptionTicketStore;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.SubscriptionMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.model.SubscriptionConfirmation;
-import com.xuan.model.SubscriptionUnsubscribe;
-import com.xuan.properties.MailProperties;
+import com.xuan.properties.AuthProperties;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.EmailService;
 import com.xuan.service.ISubscriptionService;
 import com.xuan.service.IUserService;
-import com.xuan.support.MailClient;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.EmailTemplateUtils;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.utils.TokenUtils;
 import com.xuan.vo.SubscriptionVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,40 +39,28 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
 
-/**
- * 邮件订阅服务实现类，处理申请、确认、退订和后台管理。
- * 写入时先锁用户再锁订阅，邮箱唯一性由数据库保证。确认邮件在数据库提交后发送。
- * Redis 票据不随数据库事务回滚，确认和退订时还要核对订阅记录及对应轮次。
- */
+/** 邮件订阅服务实现类，处理申请、确认、退订和后台管理。 */
 @Service
 @RequiredArgsConstructor
-public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, BlogRssSubscription> implements ISubscriptionService {
+public class SubscriptionServiceImpl implements ISubscriptionService {
 
     private final SubscriptionMapper subscriptionMapper;
     private final UserMapper userMapper;
     private final IUserService userService;
     private final AuthorizationProvider authorizationProvider;
     private final AdminGuard adminGuard;
-    private final SessionManager sessionManager;
-    private final SubscriptionTicketStore subscriptionTicketStore;
-    private final MailClient mailClient;
-    private final MailProperties mailProperties;
+    private final SessionUtils sessionUtils;
+    private final StringRedisTemplate redis;
+    private final AuthProperties auth;
+    private final EmailService notifier;
     private final JsonMapper jsonMapper;
     private final Clock clock;
-    private final PlatformTransactionManager transactions;
 
-    /**
-     * 查询本人订阅。
-     *
-     * @return 本人订阅资料，未申请时为 null
-     */
+    /** 查询本人订阅。 */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SubscriptionVO own() {
@@ -88,39 +69,14 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         return view(row);
     }
 
-    /**
-     * 申请订阅并发送确认邮件。
-     *
-     * @param request 订阅请求参数
-     * @return 当前订阅资料及确认状态
-     */
+    /** 申请订阅并发送确认邮件。 */
     @Override
+    @Transactional
     public SubscriptionVO request(SubscriptionWriteDTO request) {
-        // 1. 先检查本人订阅权限，再在短事务中保存申请并签发确认票据。
         long actor = requireMember("subscribe");
-        TransactionTemplate transaction = new TransactionTemplate(transactions);
-        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        Application application = transaction.execute(status -> applySubscription(actor, request));
-
-        // 2. 待确认记录提交后再发邮件，SMTP 失败返回 503，用户可以重新申请确认信。
-        if (application.ticket() != null) {
-            String url = mailProperties.getConfirmUrl() + "#confirmTicket=" + application.ticket();
-            mailClient.send(application.row().getEmail(), "确认邮件订阅", "请登录发起申请的本站账号，并在固定完成页确认：\n"
-                    + url + "\n链接24小时内有效。未申请可忽略。", EmailTemplateUtils.subscriptionConfirmation(url));
-        }
-        return view(application.row());
-    }
-
-    /** 在申请事务内锁定账号和订阅，复核邮箱后签发本轮确认票据。 */
-    private Application applySubscription(long actor, SubscriptionWriteDTO request) {
-        // 1. 每次等锁后都复核会话和订阅权限。
-        SysUser user = userMapper.lockById(actor);
-        requireMember("subscribe");
-        BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
-        requireMember("subscribe");
-
-        // 2. 申请邮箱必须与账号邮箱一致，已生效的同邮箱订阅无需重发确认信。
-        String email = user.getEmail();
+        SysUser user = userMapper.selectById(actor);
+        BlogRssSubscription row = subscriptionMapper.byUser(actor);
+        String email = user == null ? null : user.getEmail();
         if (email == null || email.isBlank()) {
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
                     MessageConstant.ACCOUNT_EMAIL_REQUIRED);
@@ -131,10 +87,10 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
                     MessageConstant.SUBSCRIPTION_EMAIL_MISMATCH);
         }
         if (row != null && row.getStatus() == StatusConstant.SUBSCRIPTION_ACTIVE && row.getEmail().equals(email)) {
-            return new Application(row, null);
+            return view(row);
         }
 
-        // 3. 新建或重置待确认订阅，换邮箱后必须重新验证。
+        // 新建或重置待确认订阅，换邮箱后必须重新验证。
         boolean create = row == null;
         if (create) {
             row = new BlogRssSubscription();
@@ -148,119 +104,55 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         if (create) {
             subscriptionMapper.insert(row);
         } else {
-            subscriptionMapper.replace(row);
+            save(row);
         }
 
-        // 4. 更新投递轮次使旧退订链接失效，再签发本次申请的确认票据。
-        String ticket = TokenUtils.random();
-        String round = TokenUtils.random();
-        subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
-        SubscriptionConfirmation confirmation = SubscriptionConfirmation.builder()
-                .userId(actor)
-                .subscriptionId(row.getSubscriptionId())
-                .email(row.getEmail())
-                .round(round)
-                .build();
-        String payload = jsonMapper.writeValueAsString(confirmation);
-        subscriptionTicketStore.issue(ticket, actor, round, payload);
         BlogRssSubscription saved = subscriptionMapper.selectById(row.getSubscriptionId());
-        return new Application(saved, ticket);
-    }
-
-    /**
-     * 确认邮箱并激活订阅。
-     *
-     * @param ticket 邮件中的一次性确认票据
-     * @return 已激活的订阅资料
-     */
-    @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SubscriptionVO confirm(String ticket) {
-        // 1. 锁住当前用户及其订阅，锁等待后再次核对原会话。
-        long actor = requireMember("subscribe");
-        SysUser user = userMapper.lockById(actor);
-        requireMember("subscribe");
-        BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
-        requireMember("subscribe");
-
-        // 2. 票据必须匹配当前用户、账号邮箱和申请轮次，验证后只能消费一次。
-        String raw = subscriptionTicketStore.read("confirm", ticket);
-        SubscriptionConfirmation value = confirmation(raw);
-        if (row == null || row.getStatus() != StatusConstant.SUBSCRIPTION_PENDING
-                || value.getUserId() != actor || value.getSubscriptionId() != row.getSubscriptionId()
-                || !value.getEmail().equals(row.getEmail()) || user.getEmail() == null
-                || !row.getEmail().equals(user.getEmail().strip().toLowerCase(Locale.ROOT))) {
-            throw SubscriptionTicketStore.invalid();
-        }
-        subscriptionTicketStore.consume(ticket, actor, value.getRound(), raw);
-
-        // 3. 确认后激活订阅并更新投递轮次，旧退订票据不能影响本轮订阅。
-        row.setStatus(StatusConstant.SUBSCRIPTION_ACTIVE);
-        row.setVerifiedAt(now());
-        row.setSubscribeTime(now());
-        row.setUnsubscribeTime(null);
-        subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
-        subscriptionMapper.replace(row);
-        BlogRssSubscription saved = subscriptionMapper.selectById(row.getSubscriptionId());
+        notifier.confirmAfterCommit(saved);
         return view(saved);
     }
 
-    /**
-     * 取消本人订阅。
-     */
+    /** 只以邮件票据为凭据，账号状态和当前邮箱由数据库同时核对。 */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void cancelOwn() {
-        // 1. 先锁本人再锁订阅，每次等锁后重新检查会话和退订权限。
-        long actor = requireMember("unsubscribe");
-        userMapper.lockById(actor);
-        requireMember("unsubscribe");
-        BlogRssSubscription row = subscriptionMapper.lockByUser(actor);
-        requireMember("unsubscribe");
+    @Transactional
+    public SubscriptionVO confirm(String ticket) {
+        String raw = consumeConfirmation(ticket);
+        var value = readTicket(raw, Confirmation.class);
+        if (subscriptionMapper.activate(value.userId(), value.subscriptionId(), value.email(),
+                value.requestedAt(), now()) != 1) {
+            throw invalid();
+        }
+        return view(subscriptionMapper.selectById(value.subscriptionId()));
+    }
 
-        // 2. 没有订阅时直接成功，重复退订保留原退订时间。
+    /** 取消本人订阅。 */
+    @Override
+    @Transactional
+    public void cancelOwn() {
+        long actor = requireMember("unsubscribe");
+        BlogRssSubscription row = subscriptionMapper.byUser(actor);
         if (row != null) {
             cancel(row);
         }
     }
 
-    /**
-     * 根据邮件票据取消订阅。
-     *
-     * @param ticket 邮件中的退订票据
-     */
+    /** 根据邮件票据取消订阅。 */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     public void cancelTicket(String ticket) {
-        // 1. 从退订票据定位订阅，先确定需要锁定的用户。
-        String raw = subscriptionTicketStore.read("unsubscribe", ticket);
-        SubscriptionUnsubscribe value = unsubscribe(raw);
-        BlogRssSubscription located = subscriptionMapper.selectById(value.getSubscriptionId());
-        if (located == null) {
-            throw SubscriptionTicketStore.invalid();
-        }
-
-        // 2. 先锁用户再锁订阅，核对邮箱、验证时间、订阅时间和投递轮次。
-        userMapper.lockById(located.getUserId());
-        BlogRssSubscription row = subscriptionMapper.lockById(value.getSubscriptionId());
-        if (row == null || !Objects.equals(row.getEmail(), value.getEmail())
-                || !Objects.equals(row.getVerifiedAt(), value.getVerifiedAt())
-                || !Objects.equals(row.getSubscribeTime(), value.getSubscribeTime()) || value.getRound() == null
-                || !Objects.equals(subscriptionTicketStore.deliveryRound(value.getSubscriptionId()), value.getRound())
+        String raw = readUnsubscribe(ticket);
+        var value = readTicket(raw, Unsubscribe.class);
+        BlogRssSubscription row = subscriptionMapper.selectById(value.subscriptionId());
+        if (row == null || !Objects.equals(row.getEmail(), value.email())
+                || !Objects.equals(row.getVerifiedAt(), value.verifiedAt())
+                || !Objects.equals(row.getSubscribeTime(), value.subscribeTime())
                 || !List.of(StatusConstant.SUBSCRIPTION_ACTIVE, StatusConstant.SUBSCRIPTION_UNSUBSCRIBED).contains(row.getStatus())) {
-            throw SubscriptionTicketStore.invalid();
+            throw invalid();
         }
-
-        // 3. 同一轮的链接可以重复使用，已退订时不再写入。
         cancel(row);
     }
 
-    /**
-     * 分页查询订阅。
-     *
-     * @param query 分页与筛选条件
-     * @return 订阅分页结果
-     */
+    /** 分页查询订阅。 */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<BlogRssSubscription> listSubscriptions(SubscriptionQueryDTO query) {
@@ -271,12 +163,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         return PageResult.from(result);
     }
 
-    /**
-     * 根据 ID 查询订阅详情。
-     *
-     * @param id 订阅 ID
-     * @return 订阅详情
-     */
+    /** 根据 ID 查询订阅详情。 */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BlogRssSubscription detail(long id) {
@@ -286,64 +173,33 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         return row;
     }
 
-    /**
-     * 批量删除订阅，先锁住全部所属用户并检查权限，再统一删除。
-     *
-     * @param items 选中的记录 ID
-     */
+    /** 批量删除订阅，检查全站权限，再统一删除。 */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:rss", permission = "blog:rss:delete")
     public void deleteBatch(List<String> items) {
-        // 1. 核对删除权限，按用户 ID 升序锁住操作者和全部订阅者。
-        List<Long> sorted = BatchUtils.ids(items);
-        lockBatchUsers(sorted, "delete");
-
-        // 2. 按订阅 ID 升序加锁，复核权限。
-        for (long item : sorted) {
-            lockAdmin(item, "delete");
-        }
-
-        // 3. 整批校验通过后再删除，避免只删除部分订阅。
-        for (long item : sorted) {
-            long id = item;
-            subscriptionMapper.deleteById(id);
-        }
+        requireAdmin("delete");
+        List<Long> ids = BatchUtils.ids(items);
+        BatchUtils.requireCount(ids, subscriptionMapper.deleteByIds(ids), MessageConstant.SUBSCRIPTION_NOT_FOUND);
     }
 
-    /**
-     * 批量修改订阅状态，先锁住全部所属用户并检查权限，第二轮直接复用已加锁实体更新状态及邮件轮次。
-     *
-     * @param items 选中的记录 ID
-     * @param status 目标订阅状态
-     */
+    /** 验证整批订阅后再修改状态。 */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_STATUS, target = "blog:rss", permission = "blog:rss:update")
     public void changeStatusBatch(List<String> items, int status) {
-        // 1. 核对修改权限，按用户 ID 升序锁住操作者和全部订阅者。
-        List<Long> sorted = BatchUtils.ids(items);
-        lockBatchUsers(sorted, "update");
-
-        // 2. 逐条锁定订阅，启用前还要确认用户仍在使用已验证的邮箱。
-        List<BlogRssSubscription> lockedRows = new ArrayList<>();
-        for (long item : sorted) {
-            BlogRssSubscription row = lockAdmin(item, "update");
+        requireAdmin("update");
+        List<Long> ids = BatchUtils.ids(items);
+        List<BlogRssSubscription> rows = subscriptionMapper.selectByIds(ids);
+        BatchUtils.requireCount(ids, rows.size(), MessageConstant.SUBSCRIPTION_NOT_FOUND);
+        for (BlogRssSubscription row : rows) {
             if (status == StatusConstant.SUBSCRIPTION_ACTIVE) {
                 requireVerifiedCurrentEmail(row);
             }
-            lockedRows.add(row);
-        }
-
-        // 3. 使用已锁定的记录更新状态和投递轮次。
-        for (BlogRssSubscription row : lockedRows) {
             applyStatusChange(row, status);
         }
     }
 
-    /**
-     * 更新已锁定的订阅，重新启用时开始新一轮投递。
-     */
     private void applyStatusChange(BlogRssSubscription row, int status) {
         if (status == StatusConstant.SUBSCRIPTION_UNSUBSCRIBED) {
             cancel(row);
@@ -351,100 +207,62 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
             row.setStatus(StatusConstant.SUBSCRIPTION_ACTIVE);
             row.setSubscribeTime(now());
             row.setUnsubscribeTime(null);
-            subscriptionTicketStore.newDeliveryRound(row.getSubscriptionId());
-            subscriptionMapper.replace(row);
+            save(row);
+        }
+    }
+
+    private void save(BlogRssSubscription row) {
+        if (subscriptionMapper.replace(row) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
+                    MessageConstant.SUBSCRIBER_UNAVAILABLE);
         }
     }
 
     /** 后台只能启用当前账号仍在使用且已验证的邮箱。 */
     private void requireVerifiedCurrentEmail(BlogRssSubscription row) {
         SysUser user = userMapper.selectById(row.getUserId());
-        String email = user.getEmail();
-        if (row.getVerifiedAt() == null || user.getStatus() != StatusConstant.ENABLED || email == null
+        String email = user == null ? null : user.getEmail();
+        if (row.getVerifiedAt() == null || user == null || user.getStatus() != StatusConstant.ENABLED || email == null
                 || !row.getEmail().equals(email.strip().toLowerCase(Locale.ROOT))) {
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
                     MessageConstant.SUBSCRIBER_UNAVAILABLE);
         }
     }
 
-    /**
-     * 按用户 ID 顺序加锁，每次等锁后复核全站权限，最后锁定订阅并复核权限。
-     */
-    private BlogRssSubscription lockAdmin(long item, String operation) {
-        // 1. 定位订阅并收集相关账号
-        long id = item;
-        long actor = requireAdmin(operation);
-        BlogRssSubscription located = required(subscriptionMapper.selectById(id));
-        Set<Long> ids = new TreeSet<>();
-        ids.add(actor);
-        ids.add(located.getUserId());
-        // 2. 按编号顺序锁定账号
-        for (long user : ids) {
-            userMapper.lockById(user);
-            requireAdmin(operation);
-        }
-        // 3. 锁定订阅后复核权限
-        BlogRssSubscription row = subscriptionMapper.lockById(id);
-        requireAdmin(operation);
-        required(row);
-        return row;
-    }
-
-    /**
-     * 取消订阅，已退订时不再修改时间，重复使用旧链接仍返回成功。
-     */
+    /** 取消订阅，已退订时不再修改时间，重复使用旧链接仍返回成功。 */
     private void cancel(BlogRssSubscription row) {
         if (row.getStatus() != StatusConstant.SUBSCRIPTION_UNSUBSCRIBED) {
             row.setStatus(StatusConstant.SUBSCRIPTION_UNSUBSCRIBED);
             row.setUnsubscribeTime(now());
-            subscriptionMapper.replace(row);
+            save(row);
         }
     }
 
-    /**
-     * 本人查询不额外要求后台权限，写入仍检查独立前台权限。
-     */
+    /** 本人查询不额外要求后台权限，写入仍检查独立前台权限。 */
     private long requireMember(String operation) {
         long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        sessionUtils.requireActive(sessionUtils.currentToken(), actor);
         if (operation != null) {
             authorizationProvider.requireScope(actor, "blog:rss:" + operation);
         }
         return actor;
     }
 
-    /**
-     * 确认当前账号具有全站订阅管理权限，返回已核验的操作者 ID。
-     */
+    /** 确认当前账号具有全站订阅管理权限，返回已核验的操作者 ID。 */
     private long requireAdmin(String operation) {
         return adminGuard.requireAll("blog:rss:" + operation);
     }
 
-    /**
-     * 解析订阅确认票据，数据格式错误时按票据无效处理，不返回原始 JSON。
-     */
-    private SubscriptionConfirmation confirmation(String raw) {
+    /** 票据格式错误时不返回原始内容。 */
+    private <T> T readTicket(String raw, Class<T> type) {
         try {
-            return jsonMapper.readValue(raw, SubscriptionConfirmation.class);
+            return jsonMapper.readValue(raw, type);
         } catch (JacksonException error) {
-            throw SubscriptionTicketStore.invalid();
+            throw invalid();
         }
     }
 
-    /**
-     * 读取退订票据，只从专用的 Redis 键中取数据。
-     */
-    private SubscriptionUnsubscribe unsubscribe(String raw) {
-        try {
-            return jsonMapper.readValue(raw, SubscriptionUnsubscribe.class);
-        } catch (JacksonException error) {
-            throw SubscriptionTicketStore.invalid();
-        }
-    }
-
-    /**
-     * 返回本人订阅信息，排除用户 ID 和邮件票据。
-     */
+    /** 返回本人订阅信息，排除用户 ID 和邮件票据。 */
     private SubscriptionVO view(BlogRssSubscription row) {
         return row == null ? null : SubscriptionVO.builder()
                 .subscriptionId(row.getSubscriptionId())
@@ -458,9 +276,7 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
                 .build();
     }
 
-    /**
-     * 检查订阅是否存在，调用前先检查权限。
-     */
+    /** 检查订阅是否存在，调用前先检查权限。 */
     private BlogRssSubscription required(BlogRssSubscription row) {
         if (row == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND,
@@ -469,37 +285,47 @@ public class SubscriptionServiceImpl extends ServiceImpl<SubscriptionMapper, Blo
         return row;
     }
 
-    /**
-     * 获取 UTC 毫秒时间，与数据库和票据保持相同精度。
-     */
+    /** 获取 UTC 毫秒时间，与数据库和票据保持相同精度。 */
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
-    /**
-     * 订阅申请结果，只用于提交后发送邮件，不把票据直接返回给客户端。
-     */
-    private record Application(BlogRssSubscription row, String ticket) {
-
+    public record Confirmation(long userId, long subscriptionId, String email, LocalDateTime requestedAt) {
     }
 
-    /**
-     * 批量操作先查权限，再按用户 ID 升序锁住操作者和所有订阅者。
-     */
-    private void lockBatchUsers(List<Long> items, String operation) {
-        // 1. 汇集操作人和订阅所属用户
-        long actor = requireAdmin(operation);
-        Set<Long> userIds = new TreeSet<>();
-        userIds.add(actor);
-        for (long item : items) {
-            long subscriptionId = item;
-            BlogRssSubscription row = subscriptionMapper.selectById(subscriptionId);
-            required(row);
-            userIds.add(row.getUserId());
+    public record Unsubscribe(long subscriptionId, String email, LocalDateTime verifiedAt, LocalDateTime subscribeTime) {
+    }
+
+    /** 确认票据只允许一次删除成功，兼容没有 GETDEL 的 Redis 版本。 */
+    String consumeConfirmation(String ticket) {
+        String key = ticketKey(auth, "confirm", ticket);
+        String value = read(key);
+        if (!Boolean.TRUE.equals(redis.delete(key))) {
+            throw invalid();
         }
-        // 2. 按统一顺序锁定相关账号
-        for (long id : userIds) {
-            userMapper.lockById(id);
+        return value;
+    }
+
+    String readUnsubscribe(String ticket) {
+        return read(ticketKey(auth, "unsubscribe", ticket));
+    }
+
+    private String read(String key) {
+        String value = redis.opsForValue().get(key);
+        if (value == null) {
+            throw invalid();
         }
+        return value;
+    }
+
+    static String ticketKey(AuthProperties auth, String kind, String ticket) {
+        if (ticket == null || !ticket.matches("[A-Za-z0-9_-]{43}")) {
+            throw invalid();
+        }
+        return auth.getRedisPrefix() + "subscription:" + kind + ":" + TokenUtils.digest(ticket);
+    }
+
+    private static BusinessException invalid() {
+        return new BusinessException(400, "SUBSCRIPTION_TICKET_INVALID", MessageConstant.SUBSCRIPTION_TICKET_INVALID);
     }
 }

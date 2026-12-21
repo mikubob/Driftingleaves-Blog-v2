@@ -44,7 +44,7 @@ async function update(cancel = false) {
     } else if (data.status === 1) {
       ElMessage.success('当前邮箱已订阅。')
     } else {
-      ElMessage.success('确认邮件已发送，请打开邮件中的链接完成邮箱验证。')
+      ElMessage.success('确认邮件已发送，请点击邮件中的链接直接确认订阅。')
     }
     if (cancel) {
       await subscription.reload()

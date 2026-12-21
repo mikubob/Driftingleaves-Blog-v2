@@ -56,15 +56,6 @@
         ORDER BY sort_order ASC, category_id ASC
     </select>
 
-    <!-- 加行锁查询分类记录 -->
-    <select id="lockById" resultType="com.xuan.entity.BlogCategory">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM blog_category
-        WHERE category_id = #{id}
-        FOR UPDATE
-    </select>
-
     <!-- 更新分类展示状态 -->
     <update id="updateStatus">
         UPDATE blog_category

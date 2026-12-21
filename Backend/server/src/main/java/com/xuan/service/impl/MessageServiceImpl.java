@@ -3,7 +3,6 @@ package com.xuan.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.RateLimit;
 import com.xuan.constant.AuthConstant;
@@ -14,41 +13,39 @@ import com.xuan.constant.MessageConstant;
 import com.xuan.constant.SiteConfigConstant;
 import com.xuan.constant.StatusConstant;
 import com.xuan.dto.DiscussionConversationQueryDTO;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.dto.MessageAdminQueryDTO;
 import com.xuan.dto.MessageCreateDTO;
 import com.xuan.dto.MessageEditDTO;
 import com.xuan.dto.MessageOwnQueryDTO;
-import com.xuan.dto.MessagePublicQueryDTO;
+import com.xuan.dto.MessageRow;
 import com.xuan.entity.BlogMessage;
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.CaptchaStore;
-import com.xuan.integration.IpLocationResolver;
-import com.xuan.integration.SessionManager;
-import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.AuthorizationMapper;
+import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
 import com.xuan.mapper.MessageMapper;
 import com.xuan.mapper.SiteConfigMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.model.MessageRow;
 import com.xuan.properties.AuthProperties;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.EmailService;
+import com.xuan.service.ICaptchaService;
 import com.xuan.service.IMessageService;
 import com.xuan.service.IUserService;
-import com.xuan.support.DiscussionConfig;
-import com.xuan.support.DiscussionVisibility;
-import com.xuan.support.FileReferences;
-import com.xuan.support.SubscriptionNotifier;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.DiscussionLocationUtils.ConversationPage;
 import com.xuan.utils.DiscussionLocationUtils;
+import com.xuan.utils.DiscussionLocationUtils.ConversationPage;
+import com.xuan.utils.DiscussionUtils;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.IpLocationResolver;
 import com.xuan.utils.IpUtils;
 import com.xuan.utils.MarkdownUtils;
 import com.xuan.utils.QueryTimeUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.utils.UserAgentUtils;
 import com.xuan.vo.ArticlePublicVO;
 import com.xuan.vo.DiscussionConversationVO;
@@ -79,29 +76,28 @@ import java.util.TreeSet;
 
 /**
  * 留言服务实现类，管理留言、回复和审核。
- * 写入时先锁操作者和配置，再从根留言锁到目标留言。留言和图片引用一起提交，通知在提交后发送。
+ * 留言和图片引用一起提交，通知在提交后发送。
  */
 @Service
 @RequiredArgsConstructor
-public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> implements IMessageService {
+public class MessageServiceImpl implements IMessageService {
 
     private static final int PUBLIC_ROOT_PAGE_SIZE = 10;
 
     private final MessageMapper messageMapper;
     private final AuthorizationMapper authorizationMapper;
     private final SiteConfigMapper siteConfigMapper;
-    private final UserMapper userMapper;
     private final IUserService userService;
-    private final SessionManager sessionManager;
+    private final SessionUtils sessionUtils;
     private final AuthorizationProvider authorizationProvider;
     private final AdminGuard adminGuard;
-    private final SubscriptionNotifier subscriptionNotifier;
+    private final EmailService emailService;
     private final JsonMapper jsonMapper;
     private final IpLocationResolver ipLocationResolver;
-    private final CaptchaStore captchaStore;
+    private final ICaptchaService captchaService;
     private final AuthProperties authProperties;
     private final ObjectProvider<IMessageService> self;
-    private final FileReferences fileReferences;
+    private final FileUrlUtils fileUrls;
 
     /**
      * 校验算术验证码并发表留言，先在事务外核验验证码与客户端信息，再调用事务方法落库。
@@ -112,7 +108,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     public MessagePrivateVO createWithCaptcha(MessageCreateDTO request, HttpServletRequest httpRequest) {
-        captchaStore.verifyArithmetic(httpRequest.getHeader("X-Captcha-Id"), httpRequest.getHeader("X-Captcha-Code"));
+        captchaService.verifyArithmetic(httpRequest.getHeader("X-Captcha-Id"), httpRequest.getHeader("X-Captcha-Code"));
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         String userAgent = httpRequest.getHeader("User-Agent");
         return self.getObject().create(request, clientIp, userAgent);
@@ -141,10 +137,10 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     @Override
     @Cacheable(cacheNames = CacheConstant.MESSAGES, key = "'home'",
-            condition = "#p0.page == 1 && #p0.pageSize == 10 && #p0.parentId == null && @sessionManager.currentToken() == null")
+            condition = "#p0.page == 1 && #p0.pageSize == 10 && #p0.parentId == null && @sessionUtils.currentToken() == null")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<MessagePublicVO> publicMessages(MessagePublicQueryDTO query) {
-        Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
+    public PageResult<MessagePublicVO> publicMessages(DiscussionPublicQueryDTO query) {
+        Long viewer = sessionUtils.currentToken() == null ? null : requireMember(null);
         Long parent = IdUtils.parse(query.getParentId());
         if (parent == null) {
             return loadPublicRoots(query, viewer);
@@ -155,7 +151,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     /**
      * 分页查询顶层可见根留言，仅按当前页根 ID 批量加载回复树统计可见回复数。
      */
-    private PageResult<MessagePublicVO> loadPublicRoots(MessagePublicQueryDTO query, Long viewer) {
+    private PageResult<MessagePublicVO> loadPublicRoots(DiscussionPublicQueryDTO query, Long viewer) {
         // 1. 先分页查询根留言
         IPage<BlogMessage> rootPage = messageMapper.visibleRootPage(
                 new Page<>(query.getPage(), query.getPageSize()), viewer);
@@ -171,7 +167,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         nodes.addAll(messageMapper.nodesByRoots(rootIds));
 
         // 3. 计算回复数并组装当前页
-        TreeMetrics metrics = analyzeTree(nodes, DiscussionVisibility.index(nodes), viewer);
+        TreeMetrics metrics = analyzeTree(nodes, DiscussionUtils.index(nodes), viewer);
         List<MessagePublicVO> rows = publicRows(rootIds, metrics, viewer);
         return new PageResult<>(query.getPage(), query.getPageSize(),
                 Long.toString(rootPage.getTotal()), Long.toString(rootPage.getPages()), rows);
@@ -180,7 +176,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     /**
      * 按目标父留言所属的单一会话根加载该树节点，再校验可见性并分页返回回复。
      */
-    private PageResult<MessagePublicVO> loadPublicReplies(MessagePublicQueryDTO query, long parent, Long viewer) {
+    private PageResult<MessagePublicVO> loadPublicReplies(DiscussionPublicQueryDTO query, long parent, Long viewer) {
         // 1. 先检查父留言及上级的审核和私密限制，不可见时统一返回 404。
         BlogMessage parentRow = messageMapper.selectById(parent);
         if (parentRow == null) {
@@ -189,8 +185,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         long rootId = resolveRootId(parentRow);
         List<BlogMessage> nodes = rootId == parent ? messageMapper.treeNodes(rootId)
                 : messageMapper.publicReplyBranch(rootId, parent);
-        Map<Long, BlogMessage> index = DiscussionVisibility.index(nodes);
-        if (!DiscussionVisibility.visible(parent, index, viewer)) {
+        Map<Long, BlogMessage> index = DiscussionUtils.index(nodes);
+        if (!DiscussionUtils.visible(parent, index, viewer)) {
             throw missing();
         }
 
@@ -230,7 +226,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         // 1. 建立留言父子索引
         Map<Long, List<Long>> children = new HashMap<>();
         for (BlogMessage node : nodes) {
-            if (DiscussionVisibility.visible(node.getMessageId(), index, viewer)) {
+            if (DiscussionUtils.visible(node.getMessageId(), index, viewer)) {
                 children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node.getMessageId());
             }
         }
@@ -271,22 +267,17 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * @return 新发表的留言
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = CacheConstant.MESSAGES, allEntries = true)
     public MessagePrivateVO create(MessageCreateDTO request, String ip, String userAgent) {
-        // 1. 锁住用户和留言开关，每次等待结束后重新检查原会话与权限。
         long actor = requireMember("create");
-        userMapper.lockById(actor);
-        requireMember("create");
-        JsonNode policy = policy(lockConfig());
-        requireMember("create");
+        JsonNode policy = policy(loadConfig());
         requireEnabled(policy);
 
-        // 2. 按主键升序锁定父留言及其上级，确认可以回复，并保留全部上级留言的私密限制。
-        List<BlogMessage> path = lockPath(request.getParentId(), "create", false);
+        List<BlogMessage> path = loadPath(request.getParentId());
         requireReplyable(path, actor, false);
 
-        // 3. 作者取当前会话，管理员免审，其余按站点配置决定审核状态；回复记录顶层根留言 ID。
+        // 作者取当前会话，管理员免审，其余按站点配置决定审核状态；回复记录顶层根留言 ID。
         BlogMessage row = BlogMessage.builder()
                 .userId(actor)
                 .parentId(request.getParentId())
@@ -304,7 +295,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         row.setUserAgentOs(UserAgentUtils.operatingSystem(userAgent));
         row.setUserAgentBrowser(UserAgentUtils.browser(userAgent));
 
-        // 4. 保存留言和图片引用，已通过审核的留言才登记提交后的通知。
+        // 保存留言和图片引用，已通过审核的留言才登记提交后的通知。
         saveMessage(row);
 
         MessageRow created = messageMapper.scoped(row.getMessageId(), actor);
@@ -334,7 +325,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             rootIds.add(resolveRootId(row));
         }
         List<BlogMessage> nodes = messageMapper.treeNodesByRoots(rootIds);
-        Map<Long, BlogMessage> index = DiscussionVisibility.index(nodes);
+        Map<Long, BlogMessage> index = DiscussionUtils.index(nodes);
 
         // 2. 仅对当前页中已通过审核且可见的根留言按索引统计前台页码。
         Map<Long, Integer> rootPages = new HashMap<>();
@@ -342,7 +333,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
             long rootId = resolveRootId(row);
             Integer page = null;
             if (row.getStatus() == StatusConstant.REVIEW_APPROVED
-                    && DiscussionVisibility.visible(row.getMessageId(), index, actor)) {
+                    && DiscussionUtils.visible(row.getMessageId(), index, actor)) {
                 page = rootPages.computeIfAbsent(rootId, id -> {
                     BlogMessage rootNode = index.get(id);
                     if (rootNode == null) {
@@ -358,39 +349,18 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     }
 
     /**
-     * 根据 ID 查询本人留言。
-     *
-     * @param id 留言 ID
-     * @return 本人留言
-     */
-    @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public MessagePrivateVO ownDetail(long id) {
-        long actor = requireMember(null);
-        MessageRow row = required(messageMapper.scoped(id, actor));
-        return privateView(row, actor);
-    }
-
-    /**
      * 根据 ID 删除本人留言及全部子回复。
      *
      * @param id 留言 ID
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = CacheConstant.MESSAGES, allEntries = true)
     public void deleteOwn(long id) {
-        // 1. 锁住本人账号和留言配置，确认目标属于本人。
         long actor = requireMember("deleteOwn");
-        userMapper.lockById(actor);
-        requireMember("deleteOwn");
-        lockConfig();
-        requireMember("deleteOwn");
         required(messageMapper.scoped(id, actor));
 
-        // 2. 锁住上级和待删分支，再复核归属。
-        MessageBatch batch = lockConversations(List.of(id), "deleteOwn", false, true);
-        required(messageMapper.scoped(id, actor));
+        MessageBatch batch = loadConversations(List.of(id), true);
         deleteMessages(batch.targets());
     }
 
@@ -469,7 +439,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     }
 
     /**
-     * 在后台回复留言，锁后核对上级审核状态，回复继承私密限制。
+     * 在后台回复留言，核对上级审核状态，回复继承私密限制。
      *
      * @param id 留言 ID
      * @param request 留言请求参数
@@ -478,17 +448,16 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * @return 已通过审核的后台回复
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.REPLY, target = "blog:message", permission = "blog:message:review", targetIdArgument = 0)
     @RateLimit(value = "message-reply", limit = 10, dimension = RateLimit.Dimension.USER)
     @CacheEvict(cacheNames = CacheConstant.MESSAGES, allEntries = true)
     public MessagePrivateVO replyAdmin(long id, MessageEditDTO request, String ip, String userAgent) {
         // 1. 后台回复也要检查开关和全部上级留言，管理员身份不能放宽私密范围。
-        long actor = lockAdminActor("review");
-        JsonNode policy = policy(lockConfig());
-        requireAdmin("review");
+        long actor = requireAdmin("review");
+        JsonNode policy = policy(loadConfig());
         requireEnabled(policy);
-        List<BlogMessage> path = lockPath(id, "review", true);
+        List<BlogMessage> path = loadPath(id);
         requireReplyable(path, actor, true);
 
         // 2. 作者取实际操作人，保留上级留言的私密限制，后台回复直接设为审核通过并记录根留言 ID。
@@ -516,29 +485,21 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     /** 留言和图片引用一起保存，审核通过后才登记提交后的通知。 */
     private void saveMessage(BlogMessage row) {
         messageMapper.insert(row);
-        fileReferences.images("MESSAGE", row.getMessageId(), row.getContent());
+        fileUrls.images("MESSAGE", row.getMessageId(), row.getContent());
         if (row.getStatus() == StatusConstant.REVIEW_APPROVED) {
-            subscriptionNotifier.afterMessageApproved(row.getMessageId());
+            emailService.afterMessageApproved(row.getMessageId());
         }
     }
 
-    /** 锁前获取实际操作者，等锁后重新检查入口、操作和手机端查询权限。 */
-    private long lockAdminActor(String operation) {
-        long actor = requireAdmin(operation);
-        userMapper.lockById(actor);
-        requireAdmin(operation);
-        return actor;
-    }
-
     /**
-     * 锁住目标留言和全部上级留言，回复关系不可改，按主键升序加锁，遇到循环或缺失记录时拒绝操作。
+     * 查询目标留言和全部上级留言，回复关系不可改，遇到循环或缺失记录时拒绝操作。
      */
-    private List<BlogMessage> lockPath(Long id, String operation, boolean admin) {
+    private List<BlogMessage> loadPath(Long id) {
         if (id == null) {
             return List.of();
         }
 
-        MessageBatch batch = lockConversations(List.of(id), operation, admin, false);
+        MessageBatch batch = loadConversations(List.of(id), false);
         List<BlogMessage> path = new ArrayList<>();
         while (id != null) {
             BlogMessage row = batch.rows().get(id);
@@ -549,7 +510,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     }
 
     /**
-     * 检查留言能否回复，直接复用已锁定的祖先链做可见性校验，不再全表查询；后台也不能回复待审或驳回的目标。
+     * 检查留言能否回复，直接复用祖先链做可见性校验，不再全表查询；后台也不能回复待审或驳回的目标。
      */
     private void requireReplyable(List<BlogMessage> path, long actor, boolean admin) {
         if (CollUtil.isEmpty(path)) {
@@ -566,9 +527,9 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         }
     }
 
-    /** 使用锁内读取的上级和目标留言检查可见性，不再查询其他分支。 */
+    /** 使用已读取的上级和目标留言检查可见性，不再查询其他分支。 */
     private boolean visiblePath(List<BlogMessage> path, long actor) {
-        return DiscussionVisibility.visible(path.getLast().getMessageId(), DiscussionVisibility.index(path), actor);
+        return DiscussionUtils.visible(path.getLast().getMessageId(), DiscussionUtils.index(path), actor);
     }
 
     /**
@@ -581,8 +542,8 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     /**
      * 读取留言配置，与后台维护使用同一条记录，不另加缓存。
      */
-    private BlogSiteConfig lockConfig() {
-        BlogSiteConfig row = siteConfigMapper.lockByKey(SiteConfigConstant.MESSAGE);
+    private BlogSiteConfig loadConfig() {
+        BlogSiteConfig row = siteConfigMapper.selectById(SiteConfigConstant.MESSAGE);
         if (row == null) {
             throw unavailable();
         }
@@ -593,7 +554,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * 解析留言开关和审核设置，配置异常时拒绝新增。
      */
     private JsonNode policy(BlogSiteConfig row) {
-        return DiscussionConfig.parse(row, jsonMapper, MessageConstant.MESSAGE_CONFIG_UNAVAILABLE);
+        return DiscussionUtils.settings(row, jsonMapper, MessageConstant.MESSAGE_CONFIG_UNAVAILABLE);
     }
 
     /**
@@ -611,7 +572,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private long requireMember(String operation) {
         long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        sessionUtils.requireActive(sessionUtils.currentToken(), actor);
         if (operation != null) {
             authorizationProvider.requireScope(actor, "blog:message:" + operation);
         }
@@ -623,8 +584,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      */
     private long requireAdmin(String operation) {
         long actor = adminGuard.requireAll("blog:message:" + operation);
-        // 手机审核和站长回复都要求能查询全部留言，锁后也要复核。
-        if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())
+        if ("review".equals(operation) && SessionUtils.isMobileToken(sessionUtils.currentToken())
                 && !AuthConstant.SCOPE_ALL.equals(authorizationProvider.requireScope(actor, "blog:message:query"))) {
             throw new BusinessException(HttpStatus.FORBIDDEN.value(), ErrorCodeConstant.FORBIDDEN,
                     MessageConstant.VIEW_ALL_MESSAGES_FORBIDDEN);
@@ -635,7 +595,7 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
     /** 同一事务内删除选中分支及其图片引用。 */
     private void deleteMessages(List<Long> ids) {
         messageMapper.deleteByIds(ids);
-        fileReferences.clearBatch("MESSAGE", ids);
+        fileUrls.clearBatch("MESSAGE", ids);
     }
 
     /**
@@ -791,18 +751,18 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * @param status 目标审核状态
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_REVIEW, target = "blog:message", permission = "blog:message:review")
     @CacheEvict(cacheNames = CacheConstant.MESSAGES, allEntries = true)
     public void reviewBatch(List<String> items, int status) {
         List<Long> ids = BatchUtils.ids(items);
-        Map<Long, BlogMessage> locked = lockBatch(ids, "review", false).rows();
+        Map<Long, BlogMessage> records = loadBatch(ids, "review", false).rows();
         Set<Long> selected = new HashSet<>(ids);
         List<Long> changed = new ArrayList<>();
         for (long id : ids) {
-            BlogMessage row = locked.get(id);
+            BlogMessage row = records.get(id);
             if (status == StatusConstant.REVIEW_APPROVED) {
-                checkParents(row, locked, selected);
+                checkParents(row, records, selected);
             }
             if (row.getStatus() != status) {
                 changed.add(id);
@@ -811,15 +771,15 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         if (!changed.isEmpty()) {
             messageMapper.review(changed, status);
             if (status == StatusConstant.REVIEW_APPROVED) {
-                changed.forEach(subscriptionNotifier::afterMessageApproved);
+                changed.forEach(emailService::afterMessageApproved);
             }
         }
     }
 
     /** 未通过的上级须同时通过，私密分支不能放行公开回复。 */
-    private void checkParents(BlogMessage row, Map<Long, BlogMessage> locked, Set<Long> selected) {
+    private void checkParents(BlogMessage row, Map<Long, BlogMessage> records, Set<Long> selected) {
         for (Long id = row.getParentId(); id != null; ) {
-            BlogMessage parent = locked.get(id);
+            BlogMessage parent = records.get(id);
             if (parent.getStatus() != StatusConstant.REVIEW_APPROVED && !selected.contains(id)) {
                 throw conflict();
             }
@@ -837,25 +797,24 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
      * @param ids 留言 ID 列表
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:message", permission = "blog:message:moderate")
     @CacheEvict(cacheNames = CacheConstant.MESSAGES, allEntries = true)
     public void deleteBatch(List<String> ids) {
-        deleteMessages(lockBatch(BatchUtils.ids(ids), "moderate", true).targets());
+        deleteMessages(loadBatch(BatchUtils.ids(ids), "moderate", true).targets());
     }
 
     private record MessageBatch(Map<Long, BlogMessage> rows, List<Long> targets) {
     }
 
-    /** 操作者和配置先于会话加锁。 */
-    private MessageBatch lockBatch(List<Long> ids, String operation, boolean delete) {
-        userMapper.lockById(requireAdmin(operation));
-        lockConfig();
-        return lockConversations(ids, operation, true, delete);
+    /** 先验证管理权限，再读取目标留言。 */
+    private MessageBatch loadBatch(List<Long> ids, String operation, boolean delete) {
+        requireAdmin(operation);
+        return loadConversations(ids, delete);
     }
 
-    /** 配置锁内按会话读取不可变的父子关系，去重后统一加锁。 */
-    private MessageBatch lockConversations(List<Long> ids, String operation, boolean admin, boolean delete) {
+    /** 按会话读取父子关系，去重后批量查询。 */
+    private MessageBatch loadConversations(List<Long> ids, boolean delete) {
         List<Long> roots = messageMapper.roots(ids);
         if (roots.isEmpty()) {
             throw missing();
@@ -884,22 +843,17 @@ public class MessageServiceImpl extends ServiceImpl<MessageMapper, BlogMessage> 
         }
         List<Long> branches = delete ? BatchUtils.branches(ids, children) : ids;
         targets.addAll(branches);
-        List<BlogMessage> rows = messageMapper.lockBatch(List.copyOf(targets));
-        if (admin) {
-            requireAdmin(operation);
-        } else {
-            requireMember(operation);
-        }
+        List<BlogMessage> rows = messageMapper.loadBatch(List.copyOf(targets));
         if (rows.size() != targets.size()) {
             throw missing();
         }
-        Map<Long, BlogMessage> locked = new HashMap<>();
+        Map<Long, BlogMessage> records = new HashMap<>();
         for (BlogMessage row : rows) {
             if (!Objects.equals(row.getParentId(), parents.get(row.getMessageId()))) {
                 throw conflict();
             }
-            locked.put(row.getMessageId(), row);
+            records.put(row.getMessageId(), row);
         }
-        return new MessageBatch(locked, branches);
+        return new MessageBatch(records, branches);
     }
 }

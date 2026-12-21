@@ -1,8 +1,8 @@
 package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xuan.vo.MobilePendingItemVO;
 import com.xuan.vo.MobileReviewItemVO;
-import com.xuan.vo.MobileSummaryVO.PendingItem;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -26,7 +26,7 @@ public interface MobileReviewMapper {
      * @param author 文章作者 ID，为空时不限作者
      * @return 评论总数和窗口内的评论 ID、创建时间
      */
-    IPage<PendingItem> pendingCommentWindow(IPage<PendingItem> page, @Param("author") Long author);
+    IPage<MobilePendingItemVO> pendingCommentWindow(IPage<MobilePendingItemVO> page, @Param("author") Long author);
 
     /**
      * 分页查询待审留言，私密留言隐藏正文预览。
@@ -42,5 +42,5 @@ public interface MobileReviewMapper {
      * @param page 分页参数
      * @return 留言总数和窗口内的留言 ID、创建时间
      */
-    IPage<PendingItem> pendingMessageWindow(IPage<PendingItem> page);
+    IPage<MobilePendingItemVO> pendingMessageWindow(IPage<MobilePendingItemVO> page);
 }

@@ -3,8 +3,6 @@ package com.xuan.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.experimental.SuperBuilder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -18,9 +16,7 @@ import java.util.Set;
  * 批量操作只接收显式选择的 ID。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 public class BatchIdsDTO implements Serializable {
 
     @Serial

@@ -1,15 +1,14 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
+import { nullable, useFormError } from '@/utils/form.js'
 import * as permissionApi from '@/api/permission.js'
 import * as roleApi from '@/api/role.js'
 import * as menuApi from '@/api/menu.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
-import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed } from 'vue'
+import { onMounted, reactive, ref, computed } from 'vue'
 import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
 import { can } from '@/stores/session.js'
 import { flattenMenus } from '@/router/navigation.js'
-import { nullable } from '@/utils/form.js'
-import { useList } from '@/composables/useList.js'
+import { useDialogRequest, useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
@@ -38,33 +37,21 @@ const permissionIds = ref([])
 const menuIds = ref([])
 const form = reactive({ roleCode: '', roleName: '', description: '', dataScope: 'SELF', status: 1 })
 
-let editController
-
-/**
- * 取消未完成的角色详情或授权拉取请求，防止快速切换记录时旧响应覆盖表单。
- * @returns {void}
- */
-function cancelEditLoad() {
-  editController?.abort()
-  editController = undefined
-}
-
-onBeforeUnmount(cancelEditLoad)
-onDeactivated(cancelEditLoad)
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
+function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
   // 1. 取消上次加载，新增时直接初始化表单。
-  cancelEditLoad()
   if (!row) {
+    dialogRequest.cancel()
     id.value = ''
     initialStatus.value = 1
     Object.assign(form, {
@@ -78,30 +65,22 @@ async function edit(row) {
     return
   }
   // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
-  const controller = new AbortController()
-  editController = controller
-  try {
-    const result = await roleApi.getDetail(row.roleId, controller.signal)
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.roleId
-    const data = result.data
-    initialStatus.value = data.status
-    Object.assign(form, {
-      roleCode: data.roleCode,
-      roleName: data.roleName,
-      description: data.description || '',
-      dataScope: data.dataScope,
-      status: data.status,
-    })
-    dialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  return dialogRequest.run(
+    (signal) => roleApi.getDetail(row.roleId, signal),
+    (result) => {
+      id.value = row.roleId
+      const data = result.data
+      initialStatus.value = data.status
+      Object.assign(form, {
+        roleCode: data.roleCode,
+        roleName: data.roleName,
+        description: data.description || '',
+        dataScope: data.dataScope,
+        status: data.status,
+      })
+      dialog.value = true
+    },
+  )
 }
 
 /**
@@ -148,37 +127,28 @@ async function save() {
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function grant(row) {
+function grant(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  cancelEditLoad()
-  const controller = new AbortController()
-  editController = controller
-  try {
-    // 1. 同时读取当前授权和候选项，保留已分配的标识。
-    const [current, dictionary, menuResult] = await Promise.all([
-      roleApi.getDetail(row.roleId, controller.signal),
-      permissionApi.getOptionsList(controller.signal),
-      menuApi.getMenus(controller.signal),
-    ])
-    // 2. 切换记录后丢弃旧请求，防止授权信息串到其他记录。
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.roleId
-    permissions.value = dictionary
-    menus.value = flattenMenus(menuResult.data)
-    permissionIds.value = [...current.data.permissionIds]
-    menuIds.value = [...current.data.menuIds]
-    grantsDialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  // 1. 同时读取当前授权和候选项，与编辑弹窗共用取消通道，防止授权信息串到其他记录。
+  return dialogRequest.run(
+    (signal) =>
+      Promise.all([
+        roleApi.getDetail(row.roleId, signal),
+        permissionApi.getOptionsList(signal),
+        menuApi.getMenus(signal),
+      ]),
+    ([current, dictionary, menuResult]) => {
+      id.value = row.roleId
+      permissions.value = dictionary
+      menus.value = flattenMenus(menuResult.data)
+      permissionIds.value = [...current.data.permissionIds]
+      menuIds.value = [...current.data.menuIds]
+      grantsDialog.value = true
+    },
+  )
 }
 
 /**

@@ -1,5 +1,5 @@
 import { request } from '../utils/request.js'
-import { validateOnlineTicket } from '../utils/online.mjs'
+import { validateOnlineTicket } from '../utils/online.js'
 
 /**
  * 上报页面浏览记录。

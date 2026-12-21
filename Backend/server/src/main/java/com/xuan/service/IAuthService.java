@@ -1,16 +1,16 @@
 package com.xuan.service;
 
-import com.xuan.dto.AdminEmailCodeDTO;
+import com.xuan.context.WebSession;
+import com.xuan.dto.EmailAddressDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
 import com.xuan.dto.LoginDTO;
 import com.xuan.dto.OAuthAuthorizeDTO;
 import com.xuan.dto.OAuthExchangeDTO;
 import com.xuan.dto.RegisterDTO;
-import com.xuan.model.LoginSession;
-import com.xuan.model.OAuthAuthorizeSession;
-import com.xuan.security.WebSession;
+import com.xuan.utils.SessionUtils.LoginSession;
 import com.xuan.vo.MeVO;
+import com.xuan.vo.OAuthAuthorizeVO;
 import com.xuan.vo.ProviderVO;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -56,7 +56,7 @@ public interface IAuthService {
      * @param body 邮箱验证码请求参数
      * @param request 当前 HTTP 请求
      */
-    void sendAdminEmailCode(AdminEmailCodeDTO body, HttpServletRequest request);
+    void sendAdminEmailCode(EmailAddressDTO body, HttpServletRequest request);
 
     /**
      * 发送手机后台登录邮箱验证码。
@@ -64,7 +64,7 @@ public interface IAuthService {
      * @param body 后台登录邮箱
      * @param request 当前 HTTP 请求
      */
-    void sendMobileEmailCode(AdminEmailCodeDTO body, HttpServletRequest request);
+    void sendMobileEmailCode(EmailAddressDTO body, HttpServletRequest request);
 
     /**
      * 验证手机图形验证码和邮箱验证码，成功后签发手机会话。
@@ -142,4 +142,12 @@ public interface IAuthService {
      * @return 登录会话结果或绑定结果
      */
     Object exchange(WebSession side, OAuthExchangeDTO body, HttpServletRequest request, String browser);
+
+    /** 浏览器标识只写入 Cookie。 */
+    record OAuthAuthorizeSession(OAuthAuthorizeVO authorize, String browserId) {
+        @Override
+        public String toString() {
+            return "OAuthAuthorizeSession";
+        }
+    }
 }

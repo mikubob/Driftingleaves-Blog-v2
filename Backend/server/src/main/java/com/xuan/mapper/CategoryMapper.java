@@ -2,7 +2,7 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.CategoryQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.entity.BlogCategory;
 import com.xuan.vo.CategoryPublicDetailVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -41,15 +41,7 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
      * @param query 查询条件
      * @return 分类分页结果
      */
-    IPage<BlogCategory> categoryPage(IPage<BlogCategory> page, @Param("query") CategoryQueryDTO query);
-
-    /**
-     * 加行锁查询分类记录，调用方须处于写事务内。
-     *
-     * @param id 分类 ID
-     * @return 锁定的分类记录，不存在时返回 null
-     */
-    BlogCategory lockById(@Param("id") long id);
+    IPage<BlogCategory> categoryPage(IPage<BlogCategory> page, @Param("query") KeywordStatusQueryDTO query);
 
     /**
      * 更新分类展示状态

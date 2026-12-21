@@ -1,6 +1,5 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -30,16 +29,9 @@ public class ArticleWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 完整替换时，公共字段的校验也要执行。
-     */
-    public interface Replace extends Default {
-
-    }
-
     // 标题
     @NotNull
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String title;
 
     // URL别名
@@ -50,14 +42,14 @@ public class ArticleWriteDTO implements Serializable {
 
     // 摘要
     @NotNull
-    @TextLength(max = 500)
+    @Size(max = 500)
     private String summary = "";
 
     // 分类ID
     private Long categoryId;
 
     // 封面图URL
-    @TextLength(max = 2048)
+    @Size(max = 2048)
     private String coverUrl;
 
     // 文章类型 1-原创 2-转载 3-翻译
@@ -67,7 +59,7 @@ public class ArticleWriteDTO implements Serializable {
     private Integer articleType = 1;
 
     // 原文链接
-    @TextLength(max = 2048)
+    @Size(max = 2048)
     private String originalUrl;
 
     // 可见性 1-公开 2-私密
@@ -201,15 +193,6 @@ public class ArticleWriteDTO implements Serializable {
     }
 
     /**
-     * 设置Markdown 原文，保留原始空白。
-     *
-     * @param value 请求传入的Markdown 原文
-     */
-    public void setMarkdownContent(String value) {
-        markdownContent = value;
-    }
-
-    /**
      * 设置标签 ID 列表，并记录该字段已提交。
      *
      * @param value 请求传入的标签 ID 列表
@@ -224,7 +207,7 @@ public class ArticleWriteDTO implements Serializable {
      *
      * @return 完整替换时必须显式提供的字段是否齐全
      */
-    @AssertTrue(groups = Replace.class, message = "{validation.formReopen}")
+    @AssertTrue(groups = Update.class, message = "{validation.formReopen}")
     public boolean isCompleteReplace() {
         return present.size() == 9;
     }
@@ -244,5 +227,9 @@ public class ArticleWriteDTO implements Serializable {
      */
     private String clean(String value) {
         return value == null || value.strip().isEmpty() ? null : value.strip();
+    }
+
+    /** 全量更新要求显式提交可清空的字段。 */
+    public interface Update extends Default {
     }
 }

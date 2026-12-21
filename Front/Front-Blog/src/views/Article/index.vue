@@ -220,7 +220,6 @@ onUnmounted(() => {
             <div ref="articleContentRef" class="article-content" @click.capture="onAnchorClick">
               <MarkdownPreview
                 :markdown="article.markdownContent"
-                :file-urls="article.fileUrls"
                 class="article-body"
                 @rendered="onContentRendered"
               />

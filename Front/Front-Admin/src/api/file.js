@@ -1,4 +1,5 @@
 import { apiRoot, request } from '../utils/request.js'
+import { deleteResourceBatch, getResourceDetail } from './resource.js'
 
 export const resource = '/admin/files'
 const UPLOAD_TIMEOUT_MS = 600000
@@ -16,23 +17,14 @@ export function reparseAudioMetadata(fileId, signal) {
   })
 }
 
-/**
- * 查询文件详情。
- * @param {string} id 记录ID
- * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<Object>} 响应数据
- */
+/** 查询文件详情。 */
 export function getDetail(id, signal) {
-  return request(`${resource}/${id}`, { signal })
+  return getResourceDetail(resource, id, signal)
 }
 
-/**
- * 批量删除文件。
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 批量删除文件。 */
 export function deleteBatch(body) {
-  return request(`${resource}/batch-delete`, { method: 'POST', body })
+  return deleteResourceBatch(resource, body)
 }
 
 /**

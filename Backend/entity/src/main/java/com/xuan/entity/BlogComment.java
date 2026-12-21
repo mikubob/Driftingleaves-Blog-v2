@@ -4,14 +4,15 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.xuan.entity.base.AuditedEntity;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
 
 /**
  * 评论记录，删除时连同全部子回复一起删除。
@@ -20,8 +21,10 @@ import java.time.LocalDateTime;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
 @TableName("blog_comment")
-public class BlogComment implements Serializable {
+public class BlogComment extends AuditedEntity {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -65,13 +68,4 @@ public class BlogComment implements Serializable {
     // 0待审核 1通过 2驳回
     @TableField("status")
     private Integer status;
-
-    // 创建时间由数据库填写，应用不用赋值
-    @TableField("create_time")
-    private LocalDateTime createTime;
-
-    // 修改记录时数据库自动更新时间，应用不用赋值
-    @TableField("update_time")
-    private LocalDateTime updateTime;
-
 }

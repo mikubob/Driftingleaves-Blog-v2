@@ -15,21 +15,14 @@
         WHERE user_id = #{user}
     </select>
 
-    <!-- 根据用户 ID 加行锁查询订阅记录 -->
-    <select id="lockByUser" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT <include refid="subscriptionColumns"/>
-        FROM blog_rss_subscription
-        WHERE user_id = #{user}
-        FOR UPDATE
-    </select>
-
-    <!-- 根据订阅 ID 加行锁查询订阅记录 -->
-    <select id="lockById" resultType="com.xuan.entity.BlogRssSubscription">
-        SELECT <include refid="subscriptionColumns"/>
-        FROM blog_rss_subscription
-        WHERE subscription_id = #{id}
-        FOR UPDATE
-    </select>
+    <!-- 激活条件和写入在同一条语句中完成，避免旧链接覆盖后续申请。 -->
+    <update id="activate">
+        UPDATE blog_rss_subscription s
+        JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1 AND s.email = LOWER(TRIM(u.email))
+        SET s.status = 1, s.verified_at = #{at}, s.subscribe_time = #{at}, s.unsubscribe_time = NULL
+        WHERE s.subscription_id = #{id} AND s.user_id = #{user} AND s.email = #{email}
+          AND s.status = 0 AND s.update_time = #{requestedAt}
+    </update>
 
     <!-- 完整更新订阅资料，显式写入可空状态时间以支持清空 -->
     <update id="replace">
@@ -38,9 +31,11 @@
             status = #{row.status},
             verified_at = #{row.verifiedAt},
             subscribe_time = #{row.subscribeTime},
-            unsubscribe_time = #{row.unsubscribeTime}
+            unsubscribe_time = #{row.unsubscribeTime},
+            <!-- 即使同一毫秒重发且字段未变，也要让上次确认链接失效。 -->
+            update_time = GREATEST(UTC_TIMESTAMP(3), update_time + INTERVAL 1000 MICROSECOND)
         WHERE subscription_id = #{row.subscriptionId}
-          AND user_id = #{row.userId}
+          AND user_id = #{row.userId} AND update_time = #{row.updateTime}
     </update>
 
     <!-- 邮箱变更后停止投递并清除旧邮箱验证，保留历史退订时间 -->

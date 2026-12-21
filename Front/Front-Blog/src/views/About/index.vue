@@ -1,5 +1,5 @@
 <script setup>
-import { safeLink } from '@/utils/links.mjs'
+import { safeLink } from '@/utils/request.js'
 import { inject, onMounted, computed, reactive } from 'vue'
 import { useBlogStore } from '@/stores'
 import SidebarCard from '@/components/layout/SidebarCard.vue'

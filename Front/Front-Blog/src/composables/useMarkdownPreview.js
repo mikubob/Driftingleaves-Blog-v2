@@ -2,11 +2,9 @@ import { nextTick, ref, watch } from 'vue'
 import { config } from 'md-editor-v3'
 import highlighter from 'highlight.js/lib/common'
 import xss from 'xss'
-import { createPreviewFilter } from '@/utils/previewSanitizer.mjs'
-import { uniqueHeadingId } from '@/utils/markdownAnchors.mjs'
+import { createPreviewFilter, uniqueHeadingId } from '@/utils/markdown.js'
 import 'md-editor-v3/lib/style.css'
-import '@/assets/styles/markdown-preview.scss'
-import '@/assets/styles/markdown-code.scss'
+import '@/assets/styles/markdown.scss'
 
 export const previewThemes = ['default', 'github', 'vuepress', 'mk-cute', 'smart-blue', 'cyanosis']
 const filter = createPreviewFilter(xss)
@@ -52,10 +50,9 @@ export function useMarkdownPreferences() {
 
 /**
  * 过滤公开文章的 Markdown 渲染结果并管理代码交互。
- * @param {Function} mapUrl 用服务端返回的映射替换公开资源地址
  * @returns {object} 渲染器引用和预览回调
  */
-export function useMarkdownRendering(mapUrl) {
+export function useMarkdownRendering() {
   const renderer = ref(null)
   const usedHeadings = new Set()
 
@@ -67,7 +64,7 @@ export function useMarkdownRendering(mapUrl) {
   }
 
   /**
-   * 过滤预览内容，统一标题锚点并转换资源地址。
+   * 过滤预览内容，统一标题锚点并为外链及图片补充防盗链所需的来源策略。
    * @param {string} html 预览生成的HTML
    * @returns {string} 清理后的正文
    */
@@ -79,20 +76,12 @@ export function useMarkdownRendering(mapUrl) {
     for (const heading of document.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
       heading.id = uniqueHeadingId(heading.textContent, used)
     }
-    // 3. 分别处理链接和图片，只展示公开资源。
+    // 3. 统一为链接和图片设置来源策略，支持 CDN Referer 防盗链。
     for (const element of document.querySelectorAll('img[src], a[href]')) {
-      const attribute = element.tagName === 'A' ? 'href' : 'src'
-      const value = mapUrl(element.getAttribute(attribute))
       if (element.tagName === 'A') {
-        const mapped = value !== element.getAttribute(attribute)
-        element.setAttribute('href', value)
-        element.setAttribute('rel', mapped ? 'nofollow noopener' : 'nofollow noopener noreferrer')
-        if (mapped) {
-          element.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
-        }
-        continue
+        element.setAttribute('rel', 'nofollow noopener')
       }
-      element.setAttribute('src', value)
+      element.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
     }
     return document.body.innerHTML
   }

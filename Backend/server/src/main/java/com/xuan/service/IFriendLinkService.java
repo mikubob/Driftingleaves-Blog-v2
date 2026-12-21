@@ -1,29 +1,28 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.LinkApplicationDTO;
 import com.xuan.dto.LinkCreateDTO;
 import com.xuan.dto.LinkQueryDTO;
 import com.xuan.dto.LinkWriteDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogFriendLink;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.vo.AdminLinkVO;
 import com.xuan.vo.LinkPublicVO;
+import com.xuan.vo.ManualOrderVO;
 
 import java.util.List;
 
 /**
  * 友情链接业务接口，管理结果直接用于公开展示，写入和成功日志一起提交。
  */
-public interface IFriendLinkService extends IService<BlogFriendLink> {
+public interface IFriendLinkService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      */
-    List<ManualOrderRow> manualOrder();
+    List<ManualOrderVO> manualOrder();
 
     /**
      * 保存手动排序。
@@ -81,7 +80,7 @@ public interface IFriendLinkService extends IService<BlogFriendLink> {
     BlogFriendLink create(LinkCreateDTO request);
 
     /**
-     * 根据 ID 更新友情链接，锁住操作者和友情链接后，重新检查原身份、权限，再完整替换资料。
+     * 根据 ID 更新友情链接，检查原身份、权限，再完整替换资料。
      *
      * @param id 友链 ID
      * @param request 友链写入参数

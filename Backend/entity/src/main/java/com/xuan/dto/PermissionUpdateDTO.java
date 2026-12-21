@@ -1,9 +1,9 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -25,7 +25,7 @@ public class PermissionUpdateDTO implements Serializable {
 
     // 权限名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String permissionName;
 
     // 所属模块
@@ -34,7 +34,7 @@ public class PermissionUpdateDTO implements Serializable {
     private String module;
 
     // 描述
-    @TextLength(max = 255)
+    @Size(max = 255)
     private String description;
 
     // 是否传入描述

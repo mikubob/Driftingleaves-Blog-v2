@@ -2,7 +2,7 @@ package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
 import com.xuan.constant.RateLimitConstant;
-import com.xuan.dto.EmailChangeCodeDTO;
+import com.xuan.dto.EmailAddressDTO;
 import com.xuan.dto.PasswordClearDTO;
 import com.xuan.dto.PasswordSetDTO;
 import com.xuan.dto.ProfilePatchDTO;
@@ -23,7 +23,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -33,7 +32,6 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping({"/admin/me", "/blog/me"})
 @RequiredArgsConstructor
 public class MeController {
 
@@ -44,7 +42,7 @@ public class MeController {
      *
      * @return 本人资料
      */
-    @GetMapping
+    @GetMapping({"/admin/me", "/blog/me"})
     public Result<MeVO> me() {
         log.info("查询当前用户资料");
         return Result.ok(userService.me());
@@ -56,7 +54,7 @@ public class MeController {
      * @param body 修改的资料字段
      * @return 更新后的本人资料
      */
-    @PatchMapping("/profile")
+    @PatchMapping({"/admin/me/profile", "/blog/me/profile"})
     public Result<MeVO> patch(@Valid @RequestBody ProfilePatchDTO body) {
         log.info("修改当前用户资料");
         return Result.ok(userService.patch(body));
@@ -69,10 +67,10 @@ public class MeController {
      * @param request 当前 HTTP 请求
      * @return 成功结果
      */
-    @PostMapping("/email-change-code")
-    public Result<Void> emailChangeCode(@Valid @RequestBody EmailChangeCodeDTO body, HttpServletRequest request) {
+    @PostMapping({"/admin/me/email-change-code", "/blog/me/email-change-code"})
+    public Result<Void> emailChangeCode(@Valid @RequestBody EmailAddressDTO body, HttpServletRequest request) {
         log.info("向本人的新邮箱发送绑定验证码");
-        userService.sendEmailChangeCode(body.email(), request);
+        userService.sendEmailChangeCode(body.getEmail(), request);
         return Result.ok(null);
     }
 
@@ -82,7 +80,7 @@ public class MeController {
      * @param body 密码设置参数
      * @return 成功结果
      */
-    @PutMapping("/password")
+    @PutMapping({"/admin/me/password", "/blog/me/password"})
     @RateLimit(value = RateLimitConstant.OWN_PASSWORD, limit = RateLimitConstant.OWN_PASSWORD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<Void> password(@Valid @RequestBody PasswordSetDTO body) {
@@ -97,7 +95,7 @@ public class MeController {
      * @param body 清除密码参数
      * @return 成功结果
      */
-    @DeleteMapping("/password")
+    @DeleteMapping({"/admin/me/password", "/blog/me/password"})
     @RateLimit(value = RateLimitConstant.OWN_PASSWORD, limit = RateLimitConstant.OWN_PASSWORD_LIMIT,
             dimension = RateLimit.Dimension.USER)
     public Result<Void> clearPassword(@Valid @RequestBody PasswordClearDTO body) {
@@ -111,11 +109,10 @@ public class MeController {
      *
      * @return 权限能力视图
      */
-    @GetMapping("/capabilities")
+    @GetMapping({"/admin/me/capabilities", "/blog/me/capabilities"})
     public Result<CapabilitiesVO> capabilities() {
         log.info("查询当前用户权限能力");
-        CapabilitiesVO capabilities = userService.currentCapabilities();
-        return Result.ok(capabilities);
+        return Result.ok(userService.currentCapabilities());
     }
 
     /**
@@ -123,11 +120,10 @@ public class MeController {
      *
      * @return 菜单树列表
      */
-    @GetMapping("/menus")
+    @GetMapping("/admin/me/menus")
     public Result<List<MenuNodeVO>> menus() {
         log.info("查询当前用户菜单树");
-        List<MenuNodeVO> menuList = userService.currentMenus();
-        return Result.ok(menuList);
+        return Result.ok(userService.currentMenus());
     }
 
     /**
@@ -135,11 +131,10 @@ public class MeController {
      *
      * @return 第三方绑定列表
      */
-    @GetMapping("/oauth-bindings")
+    @GetMapping({"/admin/me/oauth-bindings", "/blog/me/oauth-bindings"})
     public Result<List<OAuthBindingVO>> bindings() {
         log.info("查询当前用户第三方绑定");
-        List<OAuthBindingVO> bindingList = userService.bindings();
-        return Result.ok(bindingList);
+        return Result.ok(userService.bindings());
     }
 
     /**
@@ -148,7 +143,7 @@ public class MeController {
      * @param source 平台标识
      * @return 成功结果
      */
-    @DeleteMapping("/oauth-bindings/{source}")
+    @DeleteMapping({"/admin/me/oauth-bindings/{source}", "/blog/me/oauth-bindings/{source}"})
     public Result<Void> unbind(@PathVariable String source) {
         log.info("解绑当前用户第三方平台: source={}", source);
         userService.unbind(source);

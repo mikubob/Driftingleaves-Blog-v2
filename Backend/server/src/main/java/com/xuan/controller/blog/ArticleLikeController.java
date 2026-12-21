@@ -41,8 +41,7 @@ public class ArticleLikeController {
     @GetMapping
     public Result<LikeStateVO> state(@PathVariable String articleId) {
         log.info("查询文章点赞状态: articleId={}", articleId);
-        LikeStateVO state = articleLikeService.state(IdUtils.parse(articleId));
-        return Result.ok(state);
+        return Result.ok(articleLikeService.state(IdUtils.parse(articleId)));
     }
 
     /**
@@ -59,8 +58,7 @@ public class ArticleLikeController {
     public Result<LikeStateVO> like(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("文章点赞: articleId={}", articleId);
         rejectBody(body);
-        LikeStateVO state = articleLikeService.like(IdUtils.parse(articleId));
-        return Result.ok(state);
+        return Result.ok(articleLikeService.like(IdUtils.parse(articleId)));
     }
 
     /**
@@ -77,8 +75,7 @@ public class ArticleLikeController {
     public Result<LikeStateVO> unlike(@PathVariable String articleId, @RequestBody(required = false) String body) {
         log.info("取消文章点赞: articleId={}", articleId);
         rejectBody(body);
-        LikeStateVO state = articleLikeService.unlike(IdUtils.parse(articleId));
-        return Result.ok(state);
+        return Result.ok(articleLikeService.unlike(IdUtils.parse(articleId)));
     }
 
     /**

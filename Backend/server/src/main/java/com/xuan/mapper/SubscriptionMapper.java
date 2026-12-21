@@ -7,6 +7,7 @@ import com.xuan.entity.BlogRssSubscription;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -23,21 +24,9 @@ public interface SubscriptionMapper extends BaseMapper<BlogRssSubscription> {
      */
     BlogRssSubscription byUser(@Param("user") long user);
 
-    /**
-     * 根据用户 ID 使用 FOR UPDATE 锁定订阅记录，调用方须先持有用户行锁。
-     *
-     * @param user 用户 ID
-     * @return 锁定的订阅记录，不存在时返回 null
-     */
-    BlogRssSubscription lockByUser(@Param("user") long user);
-
-    /**
-     * 根据订阅 ID 使用 FOR UPDATE 锁定订阅记录，调用方须处于写事务内。
-     *
-     * @param id 订阅 ID
-     * @return 锁定的订阅记录，不存在时返回 null
-     */
-    BlogRssSubscription lockById(@Param("id") long id);
+    /** 仅激活邮箱仍匹配且未被撤销或重发的申请。 */
+    int activate(@Param("user") long user, @Param("id") long id, @Param("email") String email,
+                 @Param("requestedAt") LocalDateTime requestedAt, @Param("at") LocalDateTime at);
 
     /**
      * 完整更新订阅资料，显式写入可空字段以支持清空验证和激活时间。
@@ -48,7 +37,7 @@ public interface SubscriptionMapper extends BaseMapper<BlogRssSubscription> {
     int replace(@Param("row") BlogRssSubscription row);
 
     /**
-     * 停用与当前账号邮箱不一致的订阅，调用方须先锁住用户。
+     * 停用与当前账号邮箱不一致的订阅。
      *
      * @param user 用户 ID
      * @param email 账号当前邮箱，可为空

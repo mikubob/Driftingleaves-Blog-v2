@@ -1,8 +1,6 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.VisitorQueryDTO;
-import com.xuan.entity.BlogVisitor;
 import com.xuan.result.PageResult;
 import com.xuan.vo.VisitorVO;
 
@@ -11,7 +9,7 @@ import java.util.List;
 /**
  * 查询访客统计和管理访客 IP 封禁。
  */
-public interface IVisitorService extends IService<BlogVisitor> {
+public interface IVisitorService {
 
     /**
      * 分页查询访客资料及当前保留的浏览次数，需要 ALL 范围。

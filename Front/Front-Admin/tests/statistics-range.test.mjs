@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { validStatisticsRange } from '../src/utils/statisticsRange.mjs'
+import { validStatisticsRange } from '../src/utils/format.js'
 
 test('报表日期必须真实有效，首尾最多 10 年', () => {
   assert.equal(validStatisticsRange('2024-02-29', '2024-02-29'), true)

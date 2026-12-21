@@ -47,8 +47,7 @@ public class MessageController {
     @SaCheckPermission("blog:message:query")
     public Result<PageResult<MessagePrivateVO>> list(@Valid @ModelAttribute MessageAdminQueryDTO query) {
         log.info("分页查询后台留言列表");
-        PageResult<MessagePrivateVO> pageResult = messageService.adminMessages(query);
-        return Result.ok(pageResult);
+        return Result.ok(messageService.adminMessages(query));
     }
 
     /**
@@ -63,8 +62,7 @@ public class MessageController {
     public Result<DiscussionConversationVO<MessagePrivateVO>> conversation(@PathVariable String id,
             @Valid @ModelAttribute DiscussionConversationQueryDTO query) {
         log.info("查询后台留言对话: id={}", id);
-        DiscussionConversationVO<MessagePrivateVO> conversation = messageService.conversation(IdUtils.parse(id), query);
-        return Result.ok(conversation);
+        return Result.ok(messageService.conversation(IdUtils.parse(id), query));
     }
 
     /**

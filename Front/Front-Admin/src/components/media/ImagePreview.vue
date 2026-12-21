@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onWatcherCleanup, ref, watch } from 'vue'
 import { getImage } from '@/utils/request.js'
-import { imagePreviewSource } from '@/utils/imagePreviewSource.mjs'
+import { imagePreviewSource } from '@/utils/markdown.js'
 import ImageLightbox from '@/components/media/ImageLightbox.vue'
 
 /** 预览外链图片和后台附件，调用方提供的 objectUrl 由调用方释放。 */
@@ -82,7 +82,7 @@ function onImageError() {
       :disabled="!loaded"
       @click="open = true"
     >
-      <img :src="imageUrl" :alt="alt" @load="loaded = true" @error="onImageError" />
+      <img :src="imageUrl" :alt="alt" referrerpolicy="strict-origin-when-cross-origin" @load="loaded = true" @error="onImageError" />
     </button>
     <span v-else-if="source" role="status" :aria-label="error || '图片加载中…'" :title="error || '图片加载中…'">
       {{ compact ? (error ? '!' : '…') : error || '图片加载中…' }}

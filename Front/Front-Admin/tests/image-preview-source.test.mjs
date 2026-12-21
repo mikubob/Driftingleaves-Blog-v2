@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { imagePreviewSource } from '../src/utils/imagePreviewSource.mjs'
+import { imagePreviewSource } from '../src/utils/markdown.js'
 
 test('保留图片外链和站内路径，忽略图标键及不支持的协议', () => {
   assert.equal(imagePreviewSource(' https://example.test/cover.webp '), 'https://example.test/cover.webp')

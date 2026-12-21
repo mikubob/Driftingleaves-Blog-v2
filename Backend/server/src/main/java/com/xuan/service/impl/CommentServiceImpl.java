@@ -3,9 +3,7 @@ package com.xuan.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
-import com.xuan.cache.ArticleCache;
 import com.xuan.constant.AuthConstant;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ContentConstant;
@@ -13,39 +11,37 @@ import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.constant.SiteConfigConstant;
 import com.xuan.constant.StatusConstant;
+import com.xuan.dto.ArticleRow;
 import com.xuan.dto.CommentAdminQueryDTO;
 import com.xuan.dto.CommentCreateDTO;
 import com.xuan.dto.CommentOwnQueryDTO;
-import com.xuan.dto.CommentPublicQueryDTO;
+import com.xuan.dto.CommentRow;
 import com.xuan.dto.DiscussionConversationQueryDTO;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogSiteConfig;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.CaptchaStore;
-import com.xuan.integration.IpLocationResolver;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.ArticleMapper;
-import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
 import com.xuan.mapper.AuthorizationMapper;
+import com.xuan.mapper.AuthorizationMapper.DiscussionBadge;
 import com.xuan.mapper.CommentMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.model.ArticleRow;
-import com.xuan.model.CommentRow;
 import com.xuan.properties.AuthProperties;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.ICaptchaService;
 import com.xuan.service.ICommentService;
 import com.xuan.service.IUserService;
-import com.xuan.support.DiscussionConfig;
-import com.xuan.support.DiscussionVisibility;
-import com.xuan.support.FileReferences;
 import com.xuan.utils.BatchUtils;
-import com.xuan.utils.DiscussionLocationUtils.ConversationPage;
 import com.xuan.utils.DiscussionLocationUtils;
+import com.xuan.utils.DiscussionLocationUtils.ConversationPage;
+import com.xuan.utils.DiscussionUtils;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.utils.IdUtils;
+import com.xuan.utils.IpLocationResolver;
 import com.xuan.utils.IpUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.utils.UserAgentUtils;
 import com.xuan.vo.ArticlePublicVO.Author;
 import com.xuan.vo.CommentAdminVO;
@@ -79,11 +75,11 @@ import java.util.Set;
 
 /**
  * 评论服务实现类，管理文章评论、回复和审核。
- * 发表评论时依次锁操作者、配置、图片、文章和父评论，等锁后复核权限。评论与图片引用一起提交。
+ * 评论与图片引用一起提交。
  */
 @Service
 @RequiredArgsConstructor
-public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> implements ICommentService {
+public class CommentServiceImpl implements ICommentService {
 
     private static final int PUBLIC_ROOT_PAGE_SIZE = 10;
 
@@ -91,16 +87,15 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     private final ObjectProvider<ICommentService> self;
     private final ArticleMapper articleMapper;
     private final AuthorizationMapper authorizationMapper;
-    private final UserMapper userMapper;
     private final IUserService userService;
-    private final SessionManager sessionManager;
+    private final SessionUtils sessionUtils;
     private final AuthorizationProvider authorizationProvider;
     private final AdminGuard adminGuard;
     private final JsonMapper jsonMapper;
     private final IpLocationResolver ipLocationResolver;
-    private final CaptchaStore captchaStore;
+    private final ICaptchaService captchaService;
     private final AuthProperties authProperties;
-    private final FileReferences fileReferences;
+    private final FileUrlUtils fileUrls;
     private final ApplicationEventPublisher events;
 
     /**
@@ -113,11 +108,11 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     @Override
     @Cacheable(cacheNames = CacheConstant.COMMENTS,
             key = "#p0 + ':' + #p1.page + ':' + #p1.pageSize + ':' + (#p1.parentId ?: '')",
-            condition = "@sessionManager.currentToken() == null")
+            condition = "@sessionUtils.currentToken() == null")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<CommentPublicVO> publicComments(long article, CommentPublicQueryDTO query) {
+    public PageResult<CommentPublicVO> publicComments(long article, DiscussionPublicQueryDTO query) {
         requirePublic(article);
-        Long viewer = sessionManager.currentToken() == null ? null : requireMember(null);
+        Long viewer = sessionUtils.currentToken() == null ? null : requireMember(null);
         Long parent = IdUtils.parse(query.getParentId());
         if (parent == null) {
             return readPublicRoots(article, query, viewer);
@@ -128,7 +123,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     /**
      * 分页查询文章下可见顶层根评论，仅按当前页根 ID 批量加载回复树统计可见回复数。
      */
-    private PageResult<CommentPublicVO> readPublicRoots(long article, CommentPublicQueryDTO query, Long viewer) {
+    private PageResult<CommentPublicVO> readPublicRoots(long article, DiscussionPublicQueryDTO query, Long viewer) {
         // 1. 先分页查询根评论
         IPage<BlogComment> rootPage = commentMapper.visibleRootPage(
                 new Page<>(query.getPage(), query.getPageSize()), article, viewer);
@@ -153,7 +148,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     /**
      * 按目标父评论所属的单一会话根加载该树节点，再校验可见性并分页返回回复。
      */
-    private PageResult<CommentPublicVO> readPublicReplies(long article, CommentPublicQueryDTO query, long parent,
+    private PageResult<CommentPublicVO> readPublicReplies(long article, DiscussionPublicQueryDTO query, long parent,
             Long viewer) {
         // 1. 仅加载父评论所在分支，按当前读者身份检查整条上级链。
         long rootId = rootOfParent(article, parent);
@@ -214,8 +209,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     private TreeMetrics analyzeTree(List<BlogComment> nodes, Long viewer) {
         // 1. 确定可见、可回复的节点并建立父子索引
-        Set<Long> visible = DiscussionVisibility.visible(nodes, viewer);
-        Set<Long> replyable = viewer == null ? visible : DiscussionVisibility.visible(nodes);
+        Set<Long> visible = DiscussionUtils.visible(nodes, viewer);
+        Set<Long> replyable = viewer == null ? visible : DiscussionUtils.visible(nodes);
         Map<Long, List<BlogComment>> children = new HashMap<>();
         for (BlogComment node : nodes) {
             if (visible.contains(node.getCommentId())) {
@@ -255,14 +250,14 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     @Override
     public CommentOwnVO createWithCaptcha(long article, CommentCreateDTO request, HttpServletRequest httpRequest) {
-        captchaStore.verifyArithmetic(httpRequest.getHeader("X-Captcha-Id"), httpRequest.getHeader("X-Captcha-Code"));
+        captchaService.verifyArithmetic(httpRequest.getHeader("X-Captcha-Id"), httpRequest.getHeader("X-Captcha-Code"));
         String clientIp = IpUtils.clientIp(httpRequest, authProperties.getTrustedProxies());
         String userAgent = httpRequest.getHeader("User-Agent");
         return self.getObject().create(article, request, clientIp, userAgent);
     }
 
     /**
-     * 发表评论，锁后复核文章可见性、评论开关和父评论状态，评论和图片引用一起保存。
+     * 发表评论，核对文章可见性、评论开关和父评论状态，评论和图片引用一起保存。
      *
      * @param article 文章 ID
      * @param request 评论请求参数
@@ -271,28 +266,15 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * @return 新发表的评论
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.ARTICLES, CacheConstant.SEARCH},
             allEntries = true, condition = "#result.status == T(com.xuan.constant.StatusConstant).REVIEW_APPROVED")
     public CommentOwnVO create(long article, CommentCreateDTO request, String ip, String userAgent) {
-        // 1. 依次锁操作者、评论配置、展示图片和文章，再复核评论权限和文章公开状态。
         long actor = requireMember("blog:comment:create");
-        userMapper.lockById(actor);
-        BlogSiteConfig config = lockConfig();
-        Set<Long> images = fileReferences.lockImages(request.getContent());
-        articleMapper.scoped(article, null, true);
-        requireMember("blog:comment:create");
-        requirePublic(article);
-
-        // 2. 回复评论时先确认父评论归属当前文章再加锁。
+        BlogSiteConfig config = loadConfig();
+        Set<Long> images = fileUrls.loadImages(request.getContent());
         Long parentId = request.getParentId();
-        if (parentId != null) {
-            requireArticleParent(article, parentId);
-            commentMapper.scoped(parentId, null, null, true);
-        }
 
-        // 3. 拿齐全部锁后复核当前身份、评论开关及父评论所属会话树的可见性。
-        requireMember("blog:comment:create");
         ArticleRow current = requirePublic(article);
         JsonNode policy = policy(config);
         if (!policy.get(SiteConfigConstant.ENABLED).asBoolean()
@@ -304,12 +286,12 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             CommentRow parent = requireArticleParent(article, parentId);
             rootId = resolveRootId(parent);
             if (parent.getStatus() != StatusConstant.REVIEW_APPROVED
-                    || !DiscussionVisibility.visible(commentMapper.treeNodes(article, rootId)).contains(parentId)) {
+                    || !DiscussionUtils.visible(commentMapper.treeNodes(article, rootId)).contains(parentId)) {
                 throw conflict(MessageConstant.PARENT_COMMENT_NOT_REPLYABLE);
             }
         }
 
-        // 4. 组装纯文本评论与环境信息，记录所属会话根评论 ID，根据审核策略和角色决定初始状态后保存。
+        // 组装纯文本评论与环境信息，记录所属会话根评论 ID，根据审核策略和角色决定初始状态后保存。
         BlogComment comment = BlogComment.builder()
                 .articleId(article)
                 .userId(actor)
@@ -330,12 +312,12 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         // 回复写入前已校验整条祖先链，待审评论不影响公开总数。
         if (!reviewRequired) {
             articleMapper.updateCommentCount(article, current.getCommentCount() + 1);
-            events.publishEvent(new ArticleCache.Detail(current.getSlug()));
+            events.publishEvent(new ArticleViewService.Detail(current.getSlug()));
         }
 
-        // 5. 登记图片引用，按本人范围回查刚保存的评论。
-        fileReferences.replace("COMMENT", comment.getCommentId(), images);
-        CommentRow created = commentMapper.scoped(comment.getCommentId(), null, actor, false);
+        // 登记图片引用，按本人范围回查刚保存的评论。
+        fileUrls.replace("COMMENT", comment.getCommentId(), images);
+        CommentRow created = commentMapper.scoped(comment.getCommentId(), null, actor);
         return ownView(created, new CommentOwnVO());
     }
 
@@ -382,7 +364,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             for (BlogComment node : nodes) {
                 index.put(node.getCommentId(), node);
             }
-            visible = DiscussionVisibility.visible(nodes, actor);
+            visible = DiscussionUtils.visible(nodes, actor);
         }
         // 3. 复用根评论页码生成定位信息
         Map<Long, Integer> rootPages = new HashMap<>();
@@ -410,32 +392,17 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     }
 
     /**
-     * 根据 ID 查询本人评论，不受文章公开状态影响。
-     *
-     * @param id 评论 ID
-     * @return 本人评论
-     */
-    @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public CommentOwnVO ownDetail(long id) {
-        long actor = requireMember(null);
-        CommentRow row = requireComment(commentMapper.scoped(id, null, actor, false));
-        return ownView(row, new CommentOwnVO());
-    }
-
-    /**
      * 删除本人评论及全部子回复，后台权限不能扩大本人范围。
      *
      * @param id 评论 ID
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.ARTICLES, CacheConstant.SEARCH}, allEntries = true)
     public void deleteOwn(long id) {
-        // 1. 锁定本人评论，等锁后重新核对归属。
-        CommentRow row = lockOwnComment(id);
+        CommentRow row = loadOwnComment(id);
 
-        // 2. 删除该分支中的全部回复和图片引用。
+        // 删除该分支中的全部回复和图片引用。
         deleteOwnTree(row);
         recount(row);
     }
@@ -470,7 +437,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     public DiscussionConversationVO<CommentAdminVO> conversation(long id, DiscussionConversationQueryDTO query) {
         // 1. 在权限范围内定位目标评论，从所属会话树计算回复页。
         Long author = requireAdmin("query");
-        CommentRow target = requireComment(commentMapper.scoped(id, author, null, false));
+        CommentRow target = requireComment(commentMapper.scoped(id, author, null));
         List<BlogComment> nodes = commentMapper.treeNodes(target.getArticleId(), resolveRootId(target));
         ConversationPage page = DiscussionLocationUtils.conversationPage(
                 id, nodes, BlogComment::getCommentId, BlogComment::getParentId,
@@ -481,7 +448,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
 
         // 2. 根评论与本页回复一起查询身份标记，避免逐条查询。
         List<Long> replies = page.replyIds();
-        CommentRow rootRow = requireComment(commentMapper.scoped(page.rootId(), author, null, false));
+        CommentRow rootRow = requireComment(commentMapper.scoped(page.rootId(), author, null));
         List<CommentRow> replyRows = replies.isEmpty() ? List.of()
                 : commentMapper.publicRows(target.getArticleId(), replies, true);
         List<CommentRow> allRows = new ArrayList<>(1 + replyRows.size());
@@ -504,14 +471,14 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CommentAdminVO detail(long id) {
         Long author = requireAdmin("query");
-        CommentRow row = requireComment(commentMapper.scoped(id, author, null, false));
+        CommentRow row = requireComment(commentMapper.scoped(id, author, null));
         applyBadges(List.of(row));
         return adminView(row);
     }
 
-    /** 创建回复时在加锁前后分别核对父评论的文章归属。 */
+    /** 创建回复时核对父评论的文章归属。 */
     private CommentRow requireArticleParent(long article, long parentId) {
-        CommentRow parent = requireComment(commentMapper.scoped(parentId, null, null, false));
+        CommentRow parent = requireComment(commentMapper.scoped(parentId, null, null));
         if (parent.getArticleId() != article) {
             throw missing();
         }
@@ -519,26 +486,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     }
 
     /**
-     * 锁定目标评论，在文章锁和评论锁后分别复核身份和数据范围。
+     * 验证身份后只查询本人的评论。
      */
-    private CommentRow lockOwnComment(long id) {
-        userMapper.lockById(sessionManager.currentUserId());
+    private CommentRow loadOwnComment(long id) {
         long actor = requireMember("blog:comment:deleteOwn");
-        CommentRow located = requireComment(commentMapper.scoped(id, null, actor, false));
-        lockConfig();
-        ArticleRow article = articleMapper.scoped(located.getArticleId(), null, true);
-        commentMapper.scoped(id, null, actor, true);
-        requireMember("blog:comment:deleteOwn");
-        CommentRow current = requireComment(commentMapper.scoped(id, null, actor, false));
-        current.setArticleSlug(article.getSlug());
-        return current;
+        return requireComment(commentMapper.scoped(id, null, actor));
     }
 
     /**
-     * 锁住评论配置，缺少配置时拒绝操作。
+     * 读取评论配置，缺少配置时拒绝操作。
      */
-    private BlogSiteConfig lockConfig() {
-        BlogSiteConfig config = commentMapper.lockConfig();
+    private BlogSiteConfig loadConfig() {
+        BlogSiteConfig config = commentMapper.loadConfig();
         if (config == null) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
                     MessageConstant.COMMENT_CONFIG_UNAVAILABLE);
@@ -550,7 +509,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * 解析评论开关和审核设置，配置异常时拒绝新增。
      */
     private JsonNode policy(BlogSiteConfig config) {
-        return DiscussionConfig.parse(config, jsonMapper, MessageConstant.COMMENT_CONFIG_UNAVAILABLE);
+        return DiscussionUtils.settings(config, jsonMapper, MessageConstant.COMMENT_CONFIG_UNAVAILABLE);
     }
 
     /**
@@ -589,7 +548,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      */
     private long requireMember(String permission) {
         long actor = userService.requireCurrent();
-        sessionManager.requireActive(sessionManager.currentToken(), actor);
+        sessionUtils.requireActive(sessionUtils.currentToken(), actor);
         if (permission != null) {
             authorizationProvider.requireScope(actor, permission);
         }
@@ -606,14 +565,14 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
 
     /** 手机审核同时受查询权限限制，任一权限为 SELF 时只能处理本人文章。 */
     private Long articleAuthor(String scope, String operation) {
-        if ("review".equals(operation) && SessionManager.isMobileToken(sessionManager.currentToken())) {
-            long actor = sessionManager.currentUserId();
+        if ("review".equals(operation) && SessionUtils.isMobileToken(sessionUtils.currentToken())) {
+            long actor = sessionUtils.currentUserId();
             String queryScope = authorizationProvider.requireScope(actor, "blog:comment:query");
             if (AuthConstant.SCOPE_SELF.equals(queryScope)) {
                 return actor;
             }
         }
-        return AuthConstant.SCOPE_ALL.equals(scope) ? null : sessionManager.currentUserId();
+        return AuthConstant.SCOPE_ALL.equals(scope) ? null : sessionUtils.currentUserId();
     }
 
     /**
@@ -637,11 +596,9 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         return row;
     }
 
-    /** 会话锁内复核归属，保留未选中的同级回复。 */
+    /** 仅删除选中分支，保留未选中的同级回复。 */
     private void deleteOwnTree(CommentRow row) {
-        List<BlogComment> nodes = commentMapper.lockTree(row.getArticleId(), resolveRootId(row));
-        long actor = requireMember("blog:comment:deleteOwn");
-        requireComment(commentMapper.scoped(row.getCommentId(), null, actor, false));
+        List<BlogComment> nodes = commentMapper.loadTree(row.getArticleId(), resolveRootId(row));
         Map<Long, List<Long>> children = new HashMap<>();
         for (BlogComment node : nodes) {
             children.computeIfAbsent(node.getParentId(), key -> new ArrayList<>()).add(node.getCommentId());
@@ -650,16 +607,16 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     }
 
     /**
-     * 删除文章的全部评论，调用方须在同一事务内先锁住文章和评论。
+     * 删除文章的全部评论，与文章删除共用事务。
      *
-     * @param lockedComments 同一事务内已锁定的全部评论节点
+     * @param comments 同一事务内全部评论节点
      */
     @Override
-    public void deleteLockedArticleComments(List<BlogComment> lockedComments) {
+    public void deleteArticleComments(List<BlogComment> comments) {
         // 1. 记录每条评论的父节点和直接回复数，找出可以先删的末层评论。
         Map<Long, Long> parentByCommentId = new HashMap<>();
         Map<Long, Integer> remainingReplies = new HashMap<>();
-        for (BlogComment comment : lockedComments) {
+        for (BlogComment comment : comments) {
             Long parentId = comment.getParentId();
             parentByCommentId.put(comment.getCommentId(), parentId);
             if (parentId != null) {
@@ -668,7 +625,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         }
 
         ArrayDeque<Long> commentsWithoutReplies = new ArrayDeque<>();
-        for (BlogComment comment : lockedComments) {
+        for (BlogComment comment : comments) {
             long commentId = comment.getCommentId();
             if (!remainingReplies.containsKey(commentId)) {
                 commentsWithoutReplies.add(commentId);
@@ -687,18 +644,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         }
 
         // 3. 还有评论未处理说明父子关系异常，抛错让本次永久删除回滚。
-        if (deleted != lockedComments.size()) {
+        if (deleted != comments.size()) {
             throw new BusinessException(HttpStatus.CONFLICT.value(), ErrorCodeConstant.STATE_CONFLICT,
                     MessageConstant.COMMENT_RELATIONSHIP_INVALID);
         }
-        deleteComments(lockedComments.stream().map(BlogComment::getCommentId).toList());
+        deleteComments(comments.stream().map(BlogComment::getCommentId).toList());
     }
 
-    /** 删除已锁定的评论及其图片引用。 */
+    /** 删除评论及其图片引用。 */
     private void deleteComments(List<Long> ids) {
         if (!ids.isEmpty()) {
             commentMapper.deleteByIds(ids);
-            fileReferences.clearBatch("COMMENT", ids);
+            fileUrls.clearBatch("COMMENT", ids);
         }
     }
 
@@ -797,18 +754,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
     }
 
     /**
-     * 批量审核评论，锁定并校验全部目标后统一更新，按受影响的文章重算公开评论数。
+     * 批量审核评论，校验全部目标后统一更新，按受影响的文章重算公开评论数。
      *
      * @param items 选中的记录 ID
      * @param status 目标审核状态
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_REVIEW, target = "blog:comment", permission = "blog:comment:review")
     @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.ARTICLES, CacheConstant.SEARCH}, allEntries = true)
     public void reviewBatch(List<String> items, int status) {
         List<Long> ids = BatchUtils.ids(items);
-        List<CommentRow> rows = lockBatch(ids, "review");
+        List<CommentRow> rows = loadBatch(ids, "review");
         Map<Long, CommentRow> changed = new HashMap<>();
         for (CommentRow row : rows) {
             if (row.getStatus() != status) {
@@ -827,11 +784,11 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
      * @param ids 评论 ID 列表
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:comment", permission = "blog:comment:moderate")
     @CacheEvict(cacheNames = {CacheConstant.COMMENTS, CacheConstant.ARTICLES, CacheConstant.SEARCH}, allEntries = true)
     public void moderateBatch(List<String> ids) {
-        List<CommentRow> rows = lockBatch(BatchUtils.ids(ids), "moderate");
+        List<CommentRow> rows = loadBatch(BatchUtils.ids(ids), "moderate");
         List<Long> targets = rows.stream().map(CommentRow::getCommentId).toList();
         deleteComments(targets);
         Map<Long, CommentRow> changed = new HashMap<>();
@@ -839,19 +796,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
         changed.values().forEach(this::recount);
     }
 
-    /** 文章锁内按最终状态重算一次，父评论变化会影响整条分支。 */
+    /** 按最终状态重算一次，父评论变化会影响整条分支。 */
     private void recount(CommentRow row) {
         long article = row.getArticleId();
-        long count = DiscussionVisibility.visible(articleMapper.commentNodes(article)).size();
+        long count = DiscussionUtils.visible(articleMapper.commentNodes(article)).size();
         articleMapper.updateCommentCount(article, count);
-        events.publishEvent(new ArticleCache.Detail(row.getArticleSlug()));
+        events.publishEvent(new ArticleViewService.Detail(row.getArticleSlug()));
     }
 
-    /** 先锁文章再锁评论，拿齐锁后统一复核范围及所属文章。 */
-    private List<CommentRow> lockBatch(List<Long> ids, String operation) {
-        String scope = adminGuard.lockActorAndRequireScope("blog:comment:" + operation);
+    /** 核对评论所属文章和数据范围。 */
+    private List<CommentRow> loadBatch(List<Long> ids, String operation) {
+        String scope = adminGuard.requireScope("blog:comment:" + operation);
         Long author = articleAuthor(scope, operation);
-        lockConfig();
         List<CommentRow> located = commentMapper.locate(ids, author);
         if (located.size() != ids.size()) {
             throw missing();
@@ -862,9 +818,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             roots.computeIfAbsent(row.getArticleId(), key -> new HashSet<>()).add(resolveRootId(row));
             owners.put(row.getCommentId(), row.getArticleId());
         }
-        List<ArticleRow> articles = articleMapper.lockBatch(roots.keySet().stream().sorted().toList());
+        List<ArticleRow> articles = articleMapper.loadBatch(roots.keySet().stream().sorted().toList());
 
-        // 文章锁阻止新增回复，删除时只展开选中的分支。
         Map<Long, List<Long>> children = new HashMap<>();
         if ("moderate".equals(operation)) {
             roots.forEach((article, rootIds) -> {
@@ -875,11 +830,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, BlogComment> 
             });
         }
         List<Long> targets = BatchUtils.branches(ids, children);
-        List<CommentRow> rows = commentMapper.lockBatch(targets);
-        Long current = requireAdmin(operation);
+        List<CommentRow> rows = commentMapper.loadBatch(targets);
         Map<Long, String> slugs = new HashMap<>();
         for (ArticleRow article : articles) {
-            if (current != null && !current.equals(article.getAuthorId())) {
+            if (author != null && !author.equals(article.getAuthorId())) {
                 throw missing();
             }
             slugs.put(article.getArticleId(), article.getSlug());

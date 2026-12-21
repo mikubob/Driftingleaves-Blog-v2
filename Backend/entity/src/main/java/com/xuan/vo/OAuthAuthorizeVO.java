@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -21,6 +22,7 @@ public class OAuthAuthorizeVO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     // 第三方授权跳转地址
+    @ToString.Exclude
     private String authorizationUrl;
 
     // 过期时间（秒）

@@ -56,8 +56,7 @@ public class OperationLogController {
     @SaCheckPermission("sys:log:query")
     public Result<PageResult<OperationLogVO>> list(@Valid @ModelAttribute OperationLogQueryDTO query) {
         log.info("分页查询操作日志列表");
-        PageResult<OperationLogVO> pageResult = operationLogService.listLogs(query);
-        return Result.ok(pageResult);
+        return Result.ok(operationLogService.listLogs(query));
     }
 
     /**
@@ -70,8 +69,7 @@ public class OperationLogController {
     @SaCheckPermission("sys:log:query")
     public Result<OperationLogDetailVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询操作日志详情: id={}", id);
-        OperationLogDetailVO detail = operationLogService.detail(IdUtils.parse(id));
-        return Result.ok(detail);
+        return Result.ok(operationLogService.detail(IdUtils.parse(id)));
     }
 
     /**

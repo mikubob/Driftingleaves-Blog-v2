@@ -1,8 +1,7 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.AdminStatisticsCache.Range;
-import com.xuan.cache.AdminStatisticsCache;
 import com.xuan.mapper.StatisticsMapper;
+import com.xuan.service.impl.StatisticsReportService.Range;
 import com.xuan.vo.ViewTrendVO;
 import com.xuan.vo.VisitorTrendVO;
 import org.junit.jupiter.api.Test;
@@ -21,7 +20,7 @@ import static org.mockito.Mockito.when;
 /** 校验趋势粒度、空周期和大整数累计，不连接数据库。 */
 class StatisticsTrendTest {
     private final StatisticsMapper mapper = mock(StatisticsMapper.class);
-    private final AdminStatisticsCache cache = new AdminStatisticsCache(mapper);
+    private final StatisticsReportService cache = new StatisticsReportService(mapper);
 
     @Test
     void tenYearQueryReturnsAnnualPointsAndKeepsPeriodUv() {

@@ -1,5 +1,5 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
+import { useFormError } from '@/utils/form.js'
 import { computed, ref, watch } from 'vue'
 import { request } from '@/utils/request.js'
 import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'

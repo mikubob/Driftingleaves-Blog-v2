@@ -1,67 +1,74 @@
 package com.xuan.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import com.xuan.config.OAuthConfiguration;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
-import com.xuan.dto.OAuthAuthorizeDTO.Operation;
+import com.xuan.context.WebSession;
+import com.xuan.enumeration.OAuthOperation;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.JustAuthClient;
-import com.xuan.integration.RedisOAuthStore;
-import com.xuan.integration.SessionManager;
-import com.xuan.model.OAuthFlow;
-import com.xuan.model.OAuthTicket;
+import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
-import com.xuan.security.WebSession;
 import com.xuan.service.IOAuthService;
 import com.xuan.service.IUserService;
+import com.xuan.utils.RedisScriptUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.utils.TokenUtils;
 import com.xuan.vo.OAuthAuthorizeVO;
 import com.xuan.vo.OAuthBindResultVO;
 import com.xuan.vo.OAuthBindingVO;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
+import me.zhyd.oauth.cache.AuthStateCache;
+import me.zhyd.oauth.config.AuthConfig;
+import me.zhyd.oauth.config.AuthDefaultSource;
+import me.zhyd.oauth.exception.AuthException;
+import me.zhyd.oauth.model.AuthCallback;
+import me.zhyd.oauth.model.AuthToken;
+import me.zhyd.oauth.model.AuthUser;
+import me.zhyd.oauth.request.AuthGiteeRequest;
+import me.zhyd.oauth.request.AuthGithubRequest;
+import me.zhyd.oauth.request.AuthQqRequest;
+import me.zhyd.oauth.request.AuthRequest;
+import me.zhyd.oauth.utils.AuthChecker;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 
-/**
- * 处理第三方登录和账号绑定，已消费的授权流程和结果票据在失败后也不恢复。
- */
+/** 处理第三方登录和账号绑定，已消费的授权流程和结果票据在失败后也不恢复。 */
 @Service
 @RequiredArgsConstructor
-public class OAuthServiceImpl implements IOAuthService {
+public class OAuthServiceImpl implements IOAuthService, AuthStateCache {
 
     private static final System.Logger LOGGER = System.getLogger(OAuthServiceImpl.class.getName());
 
-    private final JustAuthClient justAuthClient;
-    private final RedisOAuthStore redisOAuthStore;
+    private final OAuthConfiguration oauthConfiguration;
+    private final AuthProperties authProperties;
+    private final StringRedisTemplate stringRedisTemplate;
+    private static final DefaultRedisScript<Long> CONSUME =
+            RedisScriptUtils.load("lua/ticket/compare-delete.lua", Long.class);
     private final IUserService userService;
-    private final SessionManager sessionManager;
+    private final SessionUtils sessionUtils;
     private final PublicSiteProperties publicSiteProperties;
     private final JsonMapper json = JsonMapper.builder().build();
     private final Clock clock;
 
-    /**
-     * 生成第三方授权地址，创建 300 秒有效的一次性流程，记录浏览器、平台和操作。
-     * 绑定时还要保存当前用户、原 Token 摘要和认证时间，不能自行指定目标用户。
-     *
-     * @param side 发起授权的端
-     * @param source 服务端启用的平台标识
-     * @param operation 登录或绑定操作
-     * @param browser HTTP 入口提供的浏览器随机标识，仅用于关联流程
-     * @return 平台授权地址及流程有效秒数
-     */
+    /** 生成第三方授权地址，创建 300 秒有效的一次性流程，记录浏览器、平台和操作。 */
     @Override
-    public OAuthAuthorizeVO authorize(WebSession side, String source, Operation operation, String browser) {
-        // 1. 先确认平台配置齐全，才能发起授权。
-        justAuthClient.requireEnabled(source);
+    public OAuthAuthorizeVO authorize(WebSession side, String source, OAuthOperation operation, String browser) {
+        oauthConfiguration.requireEnabled(source);
         if (!publicSiteProperties.origin(side.site()).startsWith("https://")) {
             throw new BusinessException(HttpStatus.NOT_FOUND.value(),
                     ErrorCodeConstant.NOT_FOUND, MessageConstant.OAUTH_HTTPS_REQUIRED);
@@ -71,71 +78,46 @@ public class OAuthServiceImpl implements IOAuthService {
         String tokenHash = null;
         long authenticatedAt = 0;
 
-        // 2. 绑定记录当前用户、原 Token 摘要和最近认证时间，登录流程不借用本站身份。
-        if (operation == Operation.BIND) {
+        if (operation == OAuthOperation.BIND) {
             userId = userService.requireCurrent();
-            authenticatedAt = sessionManager.requireRecent(sessionManager.currentToken(), userId, false);
-            tokenHash = TokenUtils.digest(sessionManager.currentToken());
+            authenticatedAt = sessionUtils.requireRecent(sessionUtils.currentToken(), userId, false);
+            tokenHash = TokenUtils.digest(sessionUtils.currentToken());
         }
 
-        // 3. 生成不可预测的 state，关联当前浏览器和操作，同一浏览器可以同时有多个流程。
         String state = TokenUtils.random();
-        OAuthFlow flow = OAuthFlow.builder()
-                .site(side.site())
-                .browserHash(TokenUtils.digest(browser))
-                .source(source)
-                .operation(operation)
-                .userId(userId)
-                .tokenHash(tokenHash)
-                .authenticatedAt(authenticatedAt)
-                .createdAt(clock.millis())
-                .build();
+        OAuthFlow flow = new OAuthFlow(side.site(), TokenUtils.digest(browser), source, operation,
+                userId, tokenHash, authenticatedAt, clock.millis());
 
-        // 4. JustAuth 的 state 缓存照常保留，另存 300 秒有效的本站一次性流程。
-        String url = justAuthClient.authorize(source, state);
-        redisOAuthStore.save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
+        String url = request(source).authorize(state);
+        save("state", state, json.writeValueAsString(flow), Duration.ofSeconds(300));
         return OAuthAuthorizeVO.builder()
                 .authorizationUrl(url)
                 .expiresIn(300)
                 .build();
     }
 
-    /**
-     * 处理第三方回调，核对并一次性使用流程后，获取平台身份，查询已有绑定或绑定当前用户。
-     * 仅发起端核对浏览器并消费流程。成功时签发 60 秒票据，平台失败时跳回固定完成页。
-     * 最后清理 JustAuth state，不恢复已使用的流程。
-     *
-     * @param side 接收平台回调的端
-     * @param source 回调路径中的平台标识
-     * @param state 平台返回的流程随机值
-     * @param code 平台授权码，取消或失败时可缺失
-     * @param error 平台取消或失败标记，仅判断是否存在，不透传其内容
-     * @param browser 当前浏览器 Cookie 中的随机标识
-     * @return 跨端时返回发起端回调地址，同端完成后返回带票据或错误码的固定完成页地址
-     */
+    /** 处理第三方回调，核对并一次性使用流程后，获取平台身份，查询已有绑定或绑定当前用户。 */
     @Override
     public String callback(WebSession side, String source, String state, String code, String error, String browser) {
-        // 1. 校验授权平台、发起站点和回调来源。
-        String registeredPath = justAuthClient.callbackPath(source);
-        String raw = redisOAuthStore.read("state", state);
+        String registeredPath = callbackPath(source);
+        String raw = read("state", state);
         OAuthFlow flow = json.readValue(raw, OAuthFlow.class);
-        if (!source.equals(flow.getSource()) || flow.getSite() == null) {
-            throw RedisOAuthStore.invalid();
+        if (!source.equals(flow.source()) || flow.site() == null) {
+            throw invalid();
         }
 
-        String origin = publicSiteProperties.origin(flow.getSite());
+        String origin = publicSiteProperties.origin(flow.site());
         if (!origin.startsWith("https://")) {
-            throw RedisOAuthStore.invalid();
+            throw invalid();
         }
 
-        // 1.1 跨端回调只能从平台登记的端转回发起端。
-        if (!side.site().equals(flow.getSite())) {
+        if (!side.site().equals(flow.site())) {
             if (!registeredPath.startsWith("/api/v1/" + side.site() + "/")) {
-                throw RedisOAuthStore.invalid();
+                throw invalid();
             }
 
             UriComponentsBuilder redirect = UriComponentsBuilder
-                    .fromUriString(origin + "/api/v1/" + flow.getSite()
+                    .fromUriString(origin + "/api/v1/" + flow.site()
                             + "/auth/oauth/" + source + "/callback")
                     .queryParam("state", state);
             if (error != null) {
@@ -150,154 +132,270 @@ public class OAuthServiceImpl implements IOAuthService {
             return redirect.build().toUriString();
         }
 
-        // 1.2 回到发起端后核对浏览器，防止其他浏览器消费流程。
-        requireBrowser(flow.getBrowserHash(), browser);
+        requireBrowser(flow.browserHash(), browser);
         String complete = origin + "/oauth/complete";
 
-        // 2. 绑定按服务端保存的摘要重查原会话，平台回调不用带登录 Cookie。
-        if (flow.getOperation() == Operation.BIND) {
-            sessionManager.originalToken(flow.getUserId(), flow.getTokenHash());
+        if (flow.operation() == OAuthOperation.BIND) {
+            sessionUtils.originalToken(flow.userId(), flow.tokenHash());
         }
 
-        // 3. 换码前先一次性消费本站流程，并发或重放不能再调一次平台。
-        redisOAuthStore.consume("state", state, raw);
+        consume("state", state, raw);
 
         try {
-            // 4. 平台取消也要消耗这次流程，失败后重新发起。
             if (error != null) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(),
                         "OAUTH_DENIED", MessageConstant.OAUTH_CANCELLED);
             }
 
-            // 5. 向平台换取身份，数据访问异常交给外层处理，其他异常统一返回平台错误。
-            JustAuthClient.Identity identity;
-            try {
-                identity = justAuthClient.verify(source, state, code);
-            } catch (DataAccessException exception) {
-                throw exception;
-            } catch (Exception exception) {
-                Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
-                LOGGER.log(System.Logger.Level.WARNING, "第三方授权验证失败，平台={0}，异常类型={1}，原因类型={2}",
-                        source, exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
-                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
-                        "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_FAILED);
-            }
-
-            // 5.1 校验平台用户标识，保留原始大小写和空白。
-            if (identity == null || StrUtil.nullToEmpty(identity.uuid()).isBlank()
-                    || identity.uuid().codePointCount(0, identity.uuid().length()) > 255) {
-                throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
-                        "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_IDENTITY_INVALID);
-            }
-
-            // 6. 取得平台身份时记下认证时间，再执行本站身份识别或绑定事务。
+            String uuid = verifiedUuid(source, state, code);
             long at = clock.millis();
             long userId;
             OAuthBindingVO binding = null;
-            if (flow.getOperation() == Operation.LOGIN) {
-                userId = userService.resolveOAuth(source, identity.uuid());
+            if (flow.operation() == OAuthOperation.LOGIN) {
+                userId = userService.resolveOAuth(source, uuid);
             } else {
-                userId = flow.getUserId();
-                binding = userService.bindOAuth(userId, flow.getTokenHash(), source, identity.uuid());
+                userId = flow.userId();
+                binding = userService.bindOAuth(userId, flow.tokenHash(), source, uuid);
             }
 
-            // 7. 只发 60 秒有效的结果票据，再跳固定完成页，URL 里不能带本站 Token。
             String ticket = TokenUtils.random();
             OAuthTicket result = OAuthTicket.builder()
-                    .site(flow.getSite())
-                    .browserHash(flow.getBrowserHash())
-                    .source(flow.getSource())
-                    .operation(flow.getOperation())
+                    .site(flow.site())
+                    .browserHash(flow.browserHash())
+                    .source(flow.source())
+                    .operation(flow.operation())
                     .userId(userId)
-                    .tokenHash(flow.getTokenHash())
-                    .authenticatedAt(flow.getOperation() == Operation.LOGIN ? at : flow.getAuthenticatedAt())
+                    .tokenHash(flow.tokenHash())
+                    .authenticatedAt(flow.operation() == OAuthOperation.LOGIN ? at : flow.authenticatedAt())
                     .binding(binding)
-                    .uuid(identity.uuid())
+                    .uuid(uuid)
                     .build();
-            redisOAuthStore.save("ticket", ticket, json.writeValueAsString(result), Duration.ofSeconds(60));
-            return complete + "#ticket=" + ticket + "&operation=" + flow.getOperation();
+            save("ticket", ticket, json.writeValueAsString(result), Duration.ofSeconds(60));
+            return complete + "#ticket=" + ticket + "&operation=" + flow.operation();
         } catch (BusinessException exception) {
             LOGGER.log(System.Logger.Level.WARNING, "第三方授权未完成，平台={0}，操作={1}，错误码={2}",
-                    source, flow.getOperation(), exception.getCode());
+                    source, flow.operation(), exception.getCode());
             return complete + "#error=" + exception.getCode();
         } catch (DataAccessException | TransactionException exception) {
             // 可信流程消费后，业务或提交失败都跳固定完成页，不能再发票据。
             LOGGER.log(System.Logger.Level.ERROR, "第三方授权保存失败，平台={0}，操作={1}，异常类型={2}",
-                    source, flow.getOperation(), exception.getClass().getSimpleName());
+                    source, flow.operation(), exception.getClass().getSimpleName());
             return complete + "#error=SERVICE_UNAVAILABLE";
         } finally {
-            // 8. 成功和失败都要清掉 JustAuth 校验值，已消费的本站流程不能恢复。
-            redisOAuthStore.deleteState(state);
+            deleteState(state);
         }
     }
 
-    /**
-     * 兑换第三方授权结果，核对浏览器后一次性使用票据。
-     * 绑定必须携带发起时的同一枚有效 Token；登录时在用户锁内重新检查绑定再创建会话。
-     * 失败或响应丢失时都不恢复票据。
-     *
-     * @param side 发起授权的端，由兑换接口确定
-     * @param ticket 固定完成页交回的一次性结果票据
-     * @param browser 当前浏览器 Cookie 中的随机标识
-     * @param expectedUserId 页面预期账号，仅用于核对 BIND
-     * @return LOGIN 的本站会话结果，或 BIND 的绑定结果
-     */
+    /** 兑换第三方授权结果，核对浏览器后一次性使用票据。 */
     @Override
     public Object exchange(WebSession side, String ticket, String browser, String expectedUserId) {
-        // 1. 先取未过期票据并核对浏览器，不能让其他浏览器消耗结果。
-        String raw = redisOAuthStore.read("ticket", ticket);
+        String raw = read("ticket", ticket);
         OAuthTicket result = json.readValue(raw, OAuthTicket.class);
-        requireBrowser(result.getBrowserHash(), browser);
+        requireBrowser(result.browserHash(), browser);
 
-        if (!side.site().equals(result.getSite())) {
-            throw RedisOAuthStore.invalid();
+        if (!side.site().equals(result.site())) {
+            throw invalid();
         }
 
-        // 2. 绑定必须带发起时同一枚会话的 Cookie，就算是同一用户的另一枚也不行。
-        if (result.getOperation() == Operation.BIND) {
+        if (result.operation() == OAuthOperation.BIND) {
             if (side == WebSession.ADMIN) {
-                sessionManager.requireAdminAuthentication();
+                sessionUtils.requireAdminAuthentication();
             }
-            String token = sessionManager.currentToken();
+            String token = sessionUtils.currentToken();
             if (token == null) {
-                throw RedisOAuthStore.invalid();
+                throw invalid();
             }
-            WebSession.requireExpectedUser(expectedUserId, sessionManager.currentUserId());
-            if (!Objects.equals(result.getTokenHash(), TokenUtils.digest(token))) {
-                throw RedisOAuthStore.invalid();
+            WebSession.requireExpectedUser(expectedUserId, sessionUtils.currentUserId());
+            if (!Objects.equals(result.tokenHash(), TokenUtils.digest(token))) {
+                throw invalid();
             }
-            sessionManager.requireActive(token, result.getUserId());
+            sessionUtils.requireActive(token, result.userId());
         }
 
-        // 3. 一次性消费后才处理兑换，响应丢失也不能重复用票据。
-        redisOAuthStore.consume("ticket", ticket, raw);
+        consume("ticket", ticket, raw);
 
-        // 4. 登录在用户锁内重查绑定并发会话，绑定只核对身份、返回绑定结果。
-        if (result.getOperation() == Operation.LOGIN) {
-            return userService.loginOAuth(result.getUserId(), result.getSource(),
-                    result.getUuid(), result.getAuthenticatedAt(), side.timeoutSeconds());
+        if (result.operation() == OAuthOperation.LOGIN) {
+            return userService.loginOAuth(result.userId(), result.source(),
+                    result.uuid(), result.authenticatedAt(), side.timeoutSeconds());
         }
-        if (userService.requireCurrent() != result.getUserId()) {
-            throw RedisOAuthStore.invalid();
+        if (userService.requireCurrent() != result.userId()) {
+            throw invalid();
         }
 
         return OAuthBindResultVO.builder()
                 .operation("BIND")
-                .binding(result.getBinding())
+                .binding(result.binding())
                 .build();
     }
 
-    /**
-     * 检查浏览器标识格式及是否匹配服务端流程，此时不删除流程。
-     *
-     * @param expected 流程或票据保存的浏览器摘要
-     * @param browser 当前请求的浏览器随机标识
-     * @throws BusinessException 标识缺失、格式不合法或浏览器不匹配
-     */
+    /** 检查浏览器标识格式及是否匹配服务端流程，此时不删除流程。 */
     private void requireBrowser(String expected, String browser) {
         if (browser == null || !browser.matches("[A-Za-z0-9_-]{43}")
                 || !expected.equals(TokenUtils.digest(browser))) {
-            throw RedisOAuthStore.invalid();
+            throw invalid();
         }
     }
+
+    private String callbackPath(String source) {
+        oauthConfiguration.requireEnabled(source);
+        return URI.create(authProperties.getProviders().get(source).getRedirectUri()).getRawPath();
+    }
+
+    /** 第三方异常统一转换成回调错误码，日志不包含授权码或原始响应。 */
+    private String verifiedUuid(String source, String state, String code) {
+        String uuid;
+        try {
+            uuid = verify(source, state, code);
+        } catch (DataAccessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+            LOGGER.log(System.Logger.Level.WARNING, "第三方授权验证失败，平台={0}，异常类型={1}，原因类型={2}",
+                    source, exception.getClass().getSimpleName(), cause.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
+                    "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_FAILED);
+        }
+
+        if (StrUtil.nullToEmpty(uuid).isBlank()
+                || uuid.codePointCount(0, uuid.length()) > 255) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY.value(),
+                    "OAUTH_UPSTREAM_ERROR", MessageConstant.OAUTH_IDENTITY_INVALID);
+        }
+        return uuid;
+    }
+
+    private String verify(String source, String state, String code) {
+        oauthConfiguration.requireEnabled(source);
+        AuthCallback callback = AuthCallback.builder().state(state).code(code).build();
+        AuthRequest request = request(source);
+
+        String stage = "校验回调";
+        try {
+            AuthChecker.checkCode(AuthDefaultSource.valueOf(source), callback);
+            AuthChecker.checkState(state, AuthDefaultSource.valueOf(source), this);
+
+            stage = "兑换授权码";
+            AuthToken token = request.getAccessToken(callback);
+            stage = "读取平台身份";
+            AuthUser user = request.getUserInfo(token);
+            return user.getUuid();
+        } catch (AuthException exception) {
+            String reason = "GITHUB".equals(source) ? githubError(exception.getErrorMsg()) : "UNKNOWN";
+            LOGGER.log(System.Logger.Level.WARNING, "平台授权被拒绝，平台={0}，阶段={1}，SDK错误码={2}，平台错误={3}",
+                    source, stage, Integer.toString(exception.getErrorCode()), reason);
+            throw exception;
+        }
+    }
+
+    /** 识别 GitHub 的固定错误，只记录已知类别，避免把平台响应内容写入日志。 */
+    private static String githubError(String message) {
+        return switch (message) {
+            case "The client_id and/or client_secret passed are incorrect." -> "incorrect_client_credentials";
+            case "The redirect_uri MUST match the registered callback URL for this application." -> "redirect_uri_mismatch";
+            case "The code passed is incorrect or expired." -> "bad_verification_code";
+            case "The user must have a verified primary email." -> "unverified_user_email";
+            case null, default -> "UNKNOWN";
+        };
+    }
+
+    /** 创建指定平台的客户端，只使用服务端名单和配置，保留 state 校验。 */
+    private AuthRequest request(String source) {
+        AuthProperties.Provider provider = authProperties.getProviders().get(source);
+        AuthConfig config = AuthConfig.builder().clientId(provider.getClientId())
+                .clientSecret(provider.getClientSecret()).redirectUri(provider.getRedirectUri())
+                .ignoreCheckState(false).build();
+
+        return switch (source) {
+            case "GITHUB" -> new AuthGithubRequest(config, this);
+            case "GITEE" -> new AuthGiteeRequest(config, this);
+            case "QQ" -> new AuthQqRequest(config, this);
+            default -> throw new IllegalArgumentException("平台不在服务端白名单");
+        };
+    }
+
+    private void save(String kind, String secret, String value, Duration ttl) {
+        stringRedisTemplate.opsForValue().set(key(kind, secret), value, ttl);
+    }
+
+    /** 读取授权流程或票据，格式错误、不存在或已过期时返回流程失效。 */
+    private String read(String kind, String secret) {
+        if (secret == null || !secret.matches("[A-Za-z0-9_-]{43}")) {
+            throw invalid();
+        }
+
+        String value = stringRedisTemplate.opsForValue().get(key(kind, secret));
+        if (value == null) {
+            throw invalid();
+        }
+        return value;
+    }
+
+    /** 一次性使用授权流程，调用方先核对浏览器、操作和原会话，不匹配时不能删除。 */
+    private void consume(String kind, String secret, String expected) {
+        Long consumed = stringRedisTemplate.execute(CONSUME, List.of(key(kind, secret)), expected);
+
+        if (!Long.valueOf(1).equals(consumed)) {
+            throw invalid();
+        }
+    }
+
+    /** 删除 JustAuth state 缓存，流程结束后清理，不恢复已使用的授权流程。 */
+    private void deleteState(String state) {
+        stringRedisTemplate.delete(key("justauth", state));
+    }
+
+    /** 保存 JustAuth state，有效期单位为毫秒，未指定时使用五分钟。 */
+    @Override
+    public void cache(String key, String value) {
+        cache(key, value, 300_000);
+    }
+
+    /** 保存 JustAuth state，有效期单位为毫秒，未指定时使用五分钟。 */
+    @Override
+    public void cache(String key, String value, long timeout) {
+        // JustAuth 的 timeout 单位是毫秒，写 Redis TTL 时别当成秒。
+        save("justauth", key, value, Duration.ofMillis(timeout));
+    }
+
+    /** 读取 JustAuth state，本站授权流程是否已使用另行检查。 */
+    @Override
+    public String get(String key) {
+        return stringRedisTemplate.opsForValue().get(key("justauth", key));
+    }
+
+    /** 检查 JustAuth state 是否存在，不能代替本站授权流程的一次性使用检查。 */
+    @Override
+    public boolean containsKey(String key) {
+        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(key("justauth", key)));
+    }
+
+    /** 生成授权缓存键，按用途区分，只使用随机票据的摘要。 */
+    private String key(String kind, String secret) {
+        return authProperties.getRedisPrefix() + "oauth:" + kind + ":" + TokenUtils.digest(secret);
+    }
+
+    /** 返回授权流程失效错误，不区分格式错误、过期或重复使用。 */
+    private static BusinessException invalid() {
+        return new BusinessException(400, "OAUTH_STATE_INVALID", MessageConstant.OAUTH_FLOW_EXPIRED);
+    }
+
+    /** 仅供 OAuth 回调核验，不记录浏览器标识和凭据。 */
+    private record OAuthFlow(String site, String browserHash, String source, OAuthOperation operation,
+                             Long userId, String tokenHash, long authenticatedAt, long createdAt) {
+        @Override
+        public String toString() {
+            return "OAuthFlow";
+        }
+    }
+
+    /** 换取站内会话或绑定结果的一次性凭据。 */
+    @Builder
+    public record OAuthTicket(String site, String browserHash, String source, OAuthOperation operation,
+                              Long userId, String tokenHash, long authenticatedAt, OAuthBindingVO binding, String uuid) {
+        @Override
+        public String toString() {
+            return "OAuthTicket";
+        }
+    }
+
 }

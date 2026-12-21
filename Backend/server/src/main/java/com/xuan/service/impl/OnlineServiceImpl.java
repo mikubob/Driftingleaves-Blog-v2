@@ -1,21 +1,24 @@
 package com.xuan.service.impl;
 
+import com.xuan.config.RateLimitConfiguration;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
+import com.xuan.constant.StatusConstant;
 import com.xuan.dto.OnlineTicketCreateDTO;
+import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.OnlineTicketStore;
-import com.xuan.integration.RedisRateLimiter;
-import com.xuan.integration.SessionManager;
-import com.xuan.model.OnlineBinding;
+import com.xuan.mapper.UserMapper;
 import com.xuan.properties.AuthProperties;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.service.IOnlineService;
 import com.xuan.service.IUserService;
 import com.xuan.utils.IpUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.utils.SitePathUtils;
 import com.xuan.utils.TokenUtils;
 import com.xuan.vo.OnlineTicketVO;
+import com.xuan.websocket.OnlineBinding;
+import com.xuan.websocket.OnlineTicketStore;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,22 +26,22 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
-import java.util.List;
 
 /**
- * 签发在线统计票据，不写入访客记录、页面访问量或文章阅读量。
+ * 签发和核销在线统计票据，不写入访客记录、页面访问量或文章阅读量。
  */
 @Service
 @RequiredArgsConstructor
 public class OnlineServiceImpl implements IOnlineService {
     private final PublicSiteProperties publicSiteProperties;
     private final AuthProperties authProperties;
-    private final RedisRateLimiter redisRateLimiter;
-    private final SessionManager sessionManager;
+    private final RateLimitConfiguration rateLimits;
+    private final SessionUtils sessionUtils;
     private final IUserService userService;
     private final OnlineTicketStore onlineTicketStore;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final UserMapper userMapper;
 
     /**
      * 校验站点归属并解析客户端 IP，再生成一次性在线统计票据。
@@ -82,14 +85,14 @@ public class OnlineServiceImpl implements IOnlineService {
                 SitePathUtils.path(request.getPagePath()));
 
         // 2. 已登录时校验当前会话并记录 Token 摘要与剩余有效期。
-        String token = sessionManager.currentToken();
+        String token = sessionUtils.currentToken();
         Long userId = null;
         String tokenHash = null;
         long expiresAt = 0;
         if (token != null) {
             userId = userService.requireCurrent();
-            sessionManager.requireActive(token, userId);
-            long remaining = sessionManager.remainingSeconds(token);
+            sessionUtils.requireActive(token, userId);
+            long remaining = sessionUtils.remainingSeconds(token);
             if (remaining <= 0) {
                 throw new BusinessException(HttpStatus.UNAUTHORIZED.value(),
                         ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
@@ -110,11 +113,7 @@ public class OnlineServiceImpl implements IOnlineService {
                 .build();
 
         // 4. 分别限制同一 IP 和同一浏览器的申请次数。
-        String prefix = authProperties.getRedisPrefix() + "rate:online:ticket:";
-        redisRateLimiter.hit(List.of(
-                        prefix + "ip:" + TokenUtils.digest(ip),
-                        prefix + "browser:" + TokenUtils.digest(binding.browserKey())),
-                60, List.of(120, 30));
+        rateLimits.onlineTicket(ip, binding.browserKey());
 
         // 5. 限流通过后签发 30 秒有效的一次性票据。
         return OnlineTicketVO.builder()
@@ -122,5 +121,35 @@ public class OnlineServiceImpl implements IOnlineService {
                         jsonMapper.writeValueAsString(binding)))
                 .expiresIn(30)
                 .build();
+    }
+
+    /** 仅在握手站点、来源和原身份均有效时消费票据。 */
+    @Override
+    public OnlineBinding consume(String ticket, String site, String origin) {
+        String value = onlineTicketStore.read(ticket);
+        OnlineBinding binding = jsonMapper.readValue(value, OnlineBinding.class);
+        if (!binding.getSiteCode().equals(site) || !binding.getOrigin().equals(origin)) {
+            throw OnlineTicketStore.invalid();
+        }
+        requireActive(binding);
+        onlineTicketStore.consume(ticket, value);
+        return binding;
+    }
+
+    /** 账号停用或原会话失效时不得降为访客继续在线。 */
+    @Override
+    public void requireActive(OnlineBinding binding) {
+        Long id = binding.getUserId();
+        if (id == null) {
+            return;
+        }
+        sessionUtils.requireOriginalActive(id, binding.getTokenHash(), binding.getExpiresAt());
+        SysUser user = userMapper.selectById(id);
+        if (user == null) {
+            throw new BusinessException(401, ErrorCodeConstant.UNAUTHENTICATED, MessageConstant.LOGIN_REQUIRED);
+        }
+        if (user.getStatus() != StatusConstant.ENABLED) {
+            throw new BusinessException(403, ErrorCodeConstant.ACCOUNT_DISABLED, MessageConstant.ACCOUNT_DISABLED);
+        }
     }
 }

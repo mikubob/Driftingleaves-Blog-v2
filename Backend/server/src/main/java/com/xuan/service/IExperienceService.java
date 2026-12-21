@@ -1,26 +1,26 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.ExperienceCreateDTO;
+import com.xuan.dto.ExperiencePublicQueryDTO;
 import com.xuan.dto.ExperienceQueryDTO;
 import com.xuan.dto.ExperienceWriteDTO;
 import com.xuan.entity.CvExperience;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.vo.ExperiencePublicVO;
+import com.xuan.vo.ManualOrderVO;
 
 import java.util.List;
 
 /**
  * 经历业务接口，公开展示和后台管理使用同一份资料。
  */
-public interface IExperienceService extends IService<CvExperience> {
+public interface IExperienceService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      */
-    List<ManualOrderRow> manualOrder();
+    List<ManualOrderVO> manualOrder();
 
     /**
      * 保存手动排序。
@@ -34,7 +34,7 @@ public interface IExperienceService extends IService<CvExperience> {
      *
      * @param query 分页及筛选条件
      */
-    PageResult<ExperiencePublicVO> publicItems(ExperienceQueryDTO query);
+    PageResult<ExperiencePublicVO> publicItems(ExperiencePublicQueryDTO query);
 
     /**
      * 分页查询后台经历，查询权限必须有 ALL 范围。
@@ -51,14 +51,14 @@ public interface IExperienceService extends IService<CvExperience> {
     CvExperience detail(long id);
 
     /**
-     * 新增经历，先锁住操作者，资料和成功日志一起提交。
+     * 新增经历，资料和成功日志一起提交。
      *
      * @param request 经历写入参数
      */
     CvExperience create(ExperienceCreateDTO request);
 
     /**
-     * 根据 ID 更新经历，加锁后重新检查原会话、ALL 范围，再完整替换资料。
+     * 根据 ID 更新经历，检查原会话、ALL 范围，再完整替换资料。
      *
      * @param id 经历 ID
      * @param request 经历写入参数

@@ -1,16 +1,15 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -23,7 +22,6 @@ import java.util.Set;
  * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 public class ExperienceWriteDTO implements Serializable {
 
@@ -38,20 +36,20 @@ public class ExperienceWriteDTO implements Serializable {
 
     // 标题
     @NotNull
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String title;
 
     // 副标题
-    @TextLength(min = 1, max = 200)
+    @Size(min = 1, max = 200)
     private String subtitle;
 
     // 网站图标URL
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String logoUrl;
 
     // 内容
     @NotNull
-    @TextLength(min = 1, max = 65535)
+    @Size(min = 1, max = 65535)
     private String content;
 
     // 开始日期

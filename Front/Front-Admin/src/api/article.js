@@ -1,37 +1,21 @@
 import { request } from '../utils/request.js'
+import { getResourceDetail, saveResource, updateResourceStatus } from './resource.js'
 
 export const resource = '/admin/articles'
 
-/**
- * 查询文章详情。
- * @param {string} id 记录ID
- * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<Object>} 响应数据
- */
+/** 查询文章详情。 */
 export function getDetail(id, signal) {
-  return request(`${resource}/${id}`, { signal })
+  return getResourceDetail(resource, id, signal)
 }
 
-/**
- * 新增或更新文章。
- * @param {string} id 记录ID，新增时可省略
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 新增或更新文章。 */
 export function save(id, body) {
-  if (id) {
-    return request(`${resource}/${id}`, { method: 'PUT', body })
-  }
-  return request(resource, { method: 'POST', body })
+  return saveResource(resource, id, body)
 }
 
-/**
- * 批量修改文章状态。
- * @param {Object} body 提交字段
- * @returns {Promise<Object>} 响应数据
- */
+/** 批量修改文章状态。 */
 export function updateStatus(body) {
-  return request(`${resource}/batch-status`, { method: 'PUT', body })
+  return updateResourceStatus(resource, body)
 }
 
 /**

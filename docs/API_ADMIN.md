@@ -49,86 +49,9 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 ## 1.1 认证与第三方授权
 
-<a id="admin-api-1"></a>
-
-### 1.1.1 注册账号
-
-#### 基本信息
-
-> 请求路径：`/api/v1/admin/auth/register`
->
-> 请求方式：`POST`
->
-> 接口描述：注册账号
->
-> 访问权限：公开
->
-> 成功状态：`201 Created`
-
-#### 请求参数
-
-参数格式：`application/json`
-
-参数说明：
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-| --- | --- | --- | --- |
-| `X-Captcha-Id` | string | 是 | [Header] 见[图形验证码](API.md#captcha) |
-| `X-Captcha-Code` | string | 是 | [Header] 6 位数字，保留前导零 |
-| `username` | string | 是 | 3~64 位 ASCII 字母、数字或下划线；全库不区分大小写唯一 |
-| `password` | string | 是 | 8~64 个字符且 UTF-8 ≤72 字节；不去除首尾空白、不截断 |
-| `nickname` | string | 是 | 1~64 字符 |
-| `email` | string | 是 | 合法邮箱，≤254 字符，去首尾空白并转小写；注册后保存为账号邮箱 |
-| `emailCode` | string | 是 | 对应用途邮件中的六位数字；五分钟有效，校验一次即失效 |
-
-请求参数样例：
-
-`X-Captcha-Id: <captchaId>`，`X-Captcha-Code: 012345`
-
-```json
-{"username":"leaf","password":"Example-password-2026","nickname":"落叶","email":"leaf@example.test",
-  "emailCode":"012345"}
-```
-
-#### 响应数据
-
-参数格式：`application/json`
-
-外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段如下。
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-| --- | --- | --- | --- |
-| `userId` | string | 是 | 本站用户 ID |
-| `username` | string | 是 | 登录名 |
-| `nickname` | string | 是 | 展示昵称 |
-| `email` | string | 是 | 账号绑定的邮箱，可为 null |
-| `avatar` | string | 是 | 公开头像 URL，可为 null |
-| `intro` | string | 是 | 个人简介，可为 null |
-| `status` | 整数 | 是 | 0 禁用、1 启用 |
-| `hasPassword` | boolean | 是 | 是否设置有效本站密码，不返回哈希 |
-| `lastLoginTime` | string | 是 | 最近登录 UTC 时间，未登录可为 null |
-| `createTime` | string | 是 | 创建 UTC 时间 |
-| `updateTime` | string | 是 | 修改 UTC 时间 |
-
-响应数据样例：
-
-```json
-{
-  "code": "OK", "msg": "成功",
-  "data": {"userId":"12","username":"leaf","nickname":"落叶","email":"leaf@example.test",
-    "avatar":null,"intro":null,"status":1},
-  "errors": []
-}
-```
-
-#### 补充说明
-
-- 先校验注册限流与图形验证码，再验证 REGISTER 用途的邮箱验证码（图形验证码失败不会消耗邮箱验证码）；新账号自动分配 member 角色；仅返回资料，不自动登录，不接受角色、状态或客户端 userId。
-- 用户名、邮箱或二者重复时，返回 [409/UNIQUE_CONFLICT 及对应字段提示](API.md#user-unique-conflict)。
-
 <a id="admin-api-2"></a>
 
-### 1.1.2 账密登录
+### 1.1.1 账密登录
 
 #### 基本信息
 
@@ -203,7 +126,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 <a id="admin-api-3"></a>
 
-### 1.1.3 退出当前登录
+### 1.1.2 退出当前登录
 
 #### 基本信息
 
@@ -242,7 +165,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 <a id="admin-api-4"></a>
 
-### 1.1.4 查询可用第三方平台
+### 1.1.3 查询可用第三方平台
 
 #### 基本信息
 
@@ -285,7 +208,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 <a id="admin-api-5"></a>
 
-### 1.1.5 发起第三方登录或绑定
+### 1.1.4 发起第三方登录或绑定
 
 #### 基本信息
 
@@ -349,7 +272,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 <a id="admin-api-6"></a>
 
-### 1.1.6 第三方平台授权回调
+### 1.1.5 第三方平台授权回调
 
 #### 基本信息
 
@@ -406,7 +329,7 @@ GET 的 `data[]` 按当前顺序排列。外层 `Result<T>` 见[通用响应与�
 
 <a id="admin-api-7"></a>
 
-### 1.1.7 兑换一次性登录或绑定结果
+### 1.1.6 兑换一次性登录或绑定结果
 
 #### 基本信息
 
@@ -484,7 +407,7 @@ BIND 成功（200，原会话必须有效，不返回新 Session）：
 
 <a id="admin-auth-email-code"></a>
 
-### 1.1.8 发送后台登录邮箱验证码
+### 1.1.7 发送后台登录邮箱验证码
 
 #### 基本信息
 
@@ -549,7 +472,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 <a id="admin-auth-email-login"></a>
 
-### 1.1.9 邮箱验证码登录后台
+### 1.1.8 邮箱验证码登录后台
 
 #### 基本信息
 
@@ -588,7 +511,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 参数格式：`application/json`
 
-外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.1.2 账密登录](#admin-api-2) 的 `data`。登录成功后通过 `Set-Cookie` 下发有效期为 604800 秒（7 天）的登录 Cookie，不返回完整 IP、密码哈希或权限快照。
+外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.1.1 账密登录](#admin-api-2) 的 `data`。登录成功后通过 `Set-Cookie` 下发有效期为 604800 秒（7 天）的登录 Cookie，不返回完整 IP、密码哈希或权限快照。
 
 响应数据样例：
 
@@ -2619,7 +2542,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
 | `summary` | string | 否 | 0~500 字符，默认空串，不可为 null |
 | `categoryId` | string | 否 | 默认 null，非 null 必须存在 |
-| `coverUrl` | string | 否 | URL ≤2048，默认 null；创建阶段正文和封面均不能引用本站文章附件 |
+| `coverUrl` | string | 否 | URL ≤2048，默认 null；可填 CDN 直链，带文章 ID 的附件路径须在编辑时添加 |
 | `articleType` | 整数 | 否 | 1 原创、2 转载、3 翻译，默认 1 |
 | `originalUrl` | string | 否 | URL ≤2048，默认 null；非空时（含原创）须通过 URL 校验，转载/翻译必填 |
 | `visibility` | 整数 | 否 | 1 公开、2 私密，默认 1 |
@@ -2657,7 +2580,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。创建阶段正文和封面均不能引用任何本站文章附件，取得文章 ID 后再通过[编辑文章](#api-43)添加本站附件引用。
+- 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。正文和封面可直接保存[CDN 直链](API_CONTRACT.md#public-cdn)，匹配本站文件时需具备对应范围的 `blog:file:query` 权限。取得文章 ID 后可通过[编辑文章](#api-43)添加带文章 ID 的附件路径。
 - 创建成功返回详情 `Location`。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
 
 <a id="api-43"></a>
@@ -2687,7 +2610,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `slug` | string | 是 | ≤200，ASCII 连字符分词、区分大小写唯一；回收站占用 |
 | `summary` | string | 是 | 0~500 字符，须显式提交，不可为 null |
 | `categoryId` | string | 是，可为 null | 须显式提交，非 null 必须存在 |
-| `coverUrl` | string | 是，可为 null | 须显式提交，URL ≤2048；内部文件只能引用当前文章上下文，等价绝对本站附件 URL 规范化保存为公开相对路径 |
+| `coverUrl` | string | 是，可为 null | 须显式提交，URL ≤2048；CDN 直链原样保存，文章附件路径仅限当前文章，等价绝对本站附件 URL 规范化保存为公开相对路径 |
 | `articleType` | 整数 | 是 | 1 原创、2 转载、3 翻译，须显式提交 |
 | `originalUrl` | string | 是，可为 null | 须显式提交，URL ≤2048；非空时（含原创）须通过 URL 校验，转载/翻译必填 |
 | `visibility` | 整数 | 是 | 1 公开、2 私密，须显式提交 |
@@ -3249,7 +3172,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 仅修改标签名称和别名，保留创建时间及文章关联。内容发生变化时，数据库自动刷新 `updateTime`。
-- 取得标签行锁后复核权限。
 
 <a id="admin-group-9"></a>
 
@@ -3462,7 +3384,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | HTTP / code | 说明 |
 | --- | --- |
-| 400 / VALIDATION_ERROR | 路径ID、页码、页大小不合法，或提交未知/重复/空白查询参数、请求体 |
+| 400 / VALIDATION_ERROR | 路径 ID、页码或页大小不合法 |
 | 401 / UNAUTHENTICATED | 无有效后台会话。仅携带博客会话 Cookie 时也按未登录处理 |
 | 403 / ACCOUNT_DISABLED | 当前账号已禁用 |
 | 403 / FORBIDDEN | 后台认证方式无效，或缺少后台入口权限、本次查询权限 |
@@ -3682,7 +3604,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | HTTP / code | 说明 |
 | --- | --- |
-| 400 / VALIDATION_ERROR | 路径ID、页码、页大小不合法，或提交未知/重复/空白查询参数、请求体 |
+| 400 / VALIDATION_ERROR | 路径 ID、页码或页大小不合法 |
 | 401 / UNAUTHENTICATED | 无有效后台会话。仅携带博客会话 Cookie 时也按未登录处理 |
 | 403 / ACCOUNT_DISABLED | 当前账号已禁用 |
 | 403 / FORBIDDEN | 后台认证方式无效、缺少后台入口或查询权限，或留言查询权限没有 ALL 范围 |
@@ -3748,7 +3670,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 不要求图形验证码，也无需发送 X-Captcha-Id/X-Captcha-Code；仍须后台登录、`blog:message:review` 的 ALL 范围（手机 Bearer 须同时具备 `blog:message:query` 与 `blog:message:review` 的 ALL 范围）及用户/IP 限流。
 - 作者为当前后台用户，回复目标由路径指定，整组留言的私密设置不变，初始 `status=1`。父链记录不存在返回 `404/NOT_FOUND`，目标或其祖先未通过审核返回 `409/STATE_CONFLICT`；`message.enabled=false` 时返回 `409/STATE_CONFLICT`。
-- 不接受isAdminReply标志，展示管理员身份时实时核验有效角色。 创建成功不设置Location，通过响应ID及本人/后台详情入口定位。
+- 不接受 `isAdminReply` 标志，展示管理员身份时实时核验有效角色。创建成功不设置 `Location`，可凭响应 ID 查询后台留言详情。
 
 <a id="admin-group-11"></a>
 
@@ -4218,7 +4140,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 完整替换值；`site={title,description,icp,publicSecurityRecord,startDate}`，`comment`/`message={enabled,reviewRequired}` 且 `isPublic` 必须为 0；未知内外字段、类型或长度/日期非法返回 `400/VALIDATION_ERROR`。
+- 完整替换值；`site={title,description,icp,publicSecurityRecord,startDate}`，`comment`/`message={enabled,reviewRequired}` 且 `isPublic` 必须为 0；字段绑定失败或长度、日期非法返回 `400/VALIDATION_ERROR`。
 
 <a id="admin-group-13"></a>
 
@@ -4270,6 +4192,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `sizeBytes` | string | 是 | 文件实际字节数字符串 |
 | `storageType` | string | 是 | 当前默认 oss，历史 local 按原元数据读取 |
 | `createTime` | string | 是 | 创建 UTC 时间 |
+| `url` | string | 是，可为 null | 当前 Bucket 的固定 HTTPS CDN 直链，本地文件或未配置 CDN 时为 null |
 | `previewUrl` | string | 是 | 需后台会话的后台文件内容路径 |
 | `publicImage` | boolean | 是 | 是否通过公开展示图片入口上传 |
 | `usage` | string | 是 | 上传时保存的用途代码，随列表、详情和普通上传返回 |
@@ -4300,7 +4223,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"fileId":"42",
     "uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"local","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"}]},
+    "url":null,"previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"}]},
   "errors": []
 }
 ```
@@ -4349,7 +4272,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "code": "OK", "msg": "成功",
   "data": {"fileId":"42","uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"local","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"},
+    "url":null,"previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"ARTICLE_COVER"},
   "errors": []
 }
 ```
@@ -4404,7 +4327,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   "code": "OK", "msg": "成功",
   "data": {"fileId":"42","uploaderId":"12","originalName":"leaf.png","storedName":"P7m4fb3Wj3svuNzY.png",
     "mimeType":"image/png","sizeBytes":"2048","storageType":"oss","createTime":"2026-11-14T03:14:00.000Z",
-    "previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"IMAGE"},
+    "url":null,"previewUrl":"/api/v1/admin/files/42/content","publicImage":false,"usage":"IMAGE"},
   "errors": []
 }
 ```
@@ -4421,7 +4344,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
   关闭压缩则保留原字节，sizeBytes、MIME 和响应长度按实际存储内容计算，历史文件不重写。
    存储和失败恢复见[文件开发约定](API_CONTRACT.md#file-consistency)。
   每个请求按用户和可信 IP 共用每 60 秒 10 次窗口，仅计一次；超限 429/RATE_LIMITED 并返回 Retry-After。
-  当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，已有对象按记录中的存储方式读取，响应不返回直链。
+  当前默认启用OSS，新上传为oss；需由环境提供OSS凭据，缺失时启动失败，已有对象按记录中的存储方式读取。配置 CDN 时可直接将 `url` 保存到正文、封面或音乐字段。
 
 <a id="api-83"></a>
 
@@ -4512,7 +4435,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `data` | string | 是 | 公开图片的绝对 HTTP(S) 地址，与响应头 `Location` 一致 |
+| `data` | string | 是 | 优先返回 CDN 直链，否则返回本站展示图片绝对地址，与响应头 `Location` 一致 |
 
 响应数据样例：
 
@@ -4558,8 +4481,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `parsedAt` | string | 解析时间，UTC，精确到毫秒 |
 | `title`、`artist`、`album` | string | 标题、歌手、专辑，去掉首尾空白后为空或超过 200 字的值不采用 |
 | `durationMs`、`durationSeconds` | 整数 | 非负毫秒数和向下取整的秒数，超过 4294967295 秒时两项均为 null |
-| `coverFileId`、`coverUrl` | string | 封面文件 ID 和规范音乐路径，同时有值或同时为 null |
-| `lyricFileId`、`lyricUrl`、`lyricType` | string | 歌词文件 ID、规范音乐路径和格式（lrc/json/txt），三项同时有值或同时为 null |
+| `coverFileId`、`coverUrl` | string | 封面文件 ID 和访问地址，同时有值或同时为 null |
+| `lyricFileId`、`lyricUrl`、`lyricType` | string | 歌词文件 ID、访问地址和格式（lrc/json/txt），三项同时有值或同时为 null |
 
 响应数据样例：
 
@@ -4590,7 +4513,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 封面和歌词归原音频上传者。后台按各自文件 ID [预览原文件](#api-83)，分别检查文件查询范围。响应不含 OSS Key、本地路径或原始异常。
+- 封面和歌词归原音频上传者。后台按各自文件 ID [预览原文件](#api-83)，分别检查文件查询范围。派生文件优先返回 CDN 直链，否则回退到 `/api/v1/blog/music/files/{fileId}/content`。
 
 <a id="audio-metadata-reparse"></a>
 
@@ -4616,8 +4539,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 补充说明
 
-- 封面和歌词分别按 `MUSIC_COVER`、`LYRIC` 校验并保存。锁定原音频和相关文件后复核权限、范围，在同一事务中替换缓存及其 `AUDIO_METADATA` 引用。存储不可用返回 503。存储或事务失败时保留原缓存和引用，清理本次新增对象。
-- 无需音乐修改权限。重新解析不改曲目或公开歌单。要应用新结果，须另行[修改音乐](#api-124)，保存时使用加锁后读到的最新缓存。
+- 封面和歌词分别按 `MUSIC_COVER`、`LYRIC` 校验并保存。核验原音频和相关文件的权限与范围后，在同一事务中替换缓存及其 `AUDIO_METADATA` 引用。存储不可用返回 503。存储或事务失败时保留原缓存和引用，清理本次新增对象。
+- 无需音乐修改权限。重新解析不改曲目或公开歌单。要应用新结果，须另行[修改音乐](#api-124)，保存时使用读取到的最新缓存。
 
 <a id="admin-group-14"></a>
 
@@ -5628,7 +5551,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - `lyricUrl` 与 `lyricType` 同时为空或同时非空；`durationSeconds` 可为 null。使用独立上传服务的外部资源时，运营者自行确保 URL 可公开播放，不接受本站私密附件路径。
-- 引用本站音乐文件（`/api/v1/blog/music/files/{fileId}/content`）时（无论 `status` 为隐藏还是展示），须具备 `blog:file:query` 权限并检查 ALL/SELF 文件范围；封面须为图片、音频须为音频、歌词文件扩展名须与 `lyricType` 一致，同时校验存储对象可用。文件不存在、超出文件范围或类型不匹配返回 `400/VALIDATION_ERROR`，缺少文件查询权限返回 `403/FORBIDDEN`，存储不可用返回 `503/SERVICE_UNAVAILABLE`。
+- 引用本站音乐文件（含命中本站文件的 CDN 直链和 `/api/v1/blog/music/files/{fileId}/content`）时（无论 `status` 为隐藏还是展示），须具备 `blog:file:query` 权限并检查 ALL/SELF 文件范围；封面须为图片、音频须为音频、歌词文件扩展名须与 `lyricType` 一致，同时校验存储对象可用。文件不存在、超出文件范围或类型不匹配返回 `400/VALIDATION_ERROR`，缺少文件查询权限返回 `403/FORBIDDEN`，存储不可用返回 `503/SERVICE_UNAVAILABLE`。
 
 <a id="music-overrides"></a>
 
@@ -5646,7 +5569,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | LYRIC | lyricUrl、lyricType | 同为 null 或同时有值，类型限 lrc、json、txt |
 
 - 创建和修改都必须提交 `overrideFields` 和 `album`，专辑可为 null。数组完整替换覆盖项，不接受 null、重复项、非字符串或表外值。选中项使用提交值，可空项传 null 表示主动清空。歌词地址和格式一起覆盖或清空。
-- 未选中项忽略表单中的展示值，取锁定音频后读取的最新缓存，缺失时为 null。移除某项即可恢复该项默认值，传 `[]` 恢复全部默认值。更换音频按新来源重算。外链或无缓存时没有自动值。自动标题不可用时返回 `400/VALIDATION_ERROR`，须选中 TITLE 并填写标题。
+- 未选中项忽略表单中的展示值，取当前音频的最新缓存，缺失时为 null。移除某项即可恢复该项默认值，传 `[]` 恢复全部默认值。更换音频按新来源重算。外链或无缓存时没有自动值。自动标题不可用时返回 `400/VALIDATION_ERROR`，须选中 TITLE 并填写标题。
 - 示例使用[音频缓存](#audio-metadata)中的默认值，将专辑改为“现场版”，清空封面，歌词仍使用文件 602。曲目和最终生效的 `MUSIC` 引用在同一事务保存，展示图片仍按原规则登记。缓存的 `AUDIO_METADATA` 引用单独维护。
 
 <a id="api-124"></a>
@@ -6626,7 +6549,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids[]`和 `status`（status=1 发布、2 下架）。
 - 响应：`data=null`。
 
-锁定文章时若发现新增的附件或标签未加锁，返回 `409/STATE_CONFLICT`，需重新读取文章。回收站文章不得操作；草稿不能直接下架（返回 `409/STATE_CONFLICT`）。
+回收站文章不得操作；草稿不能直接下架（返回 `409/STATE_CONFLICT`）。
 仅在目标状态为发布（`status=1`）时按[业务规则](API_CONTRACT.md#model-12-4)逐篇检查正文可发布性、来源链接及附件可用性（引用本站附件还需 `blog:file:query` 权限与文件范围）；下架（`status=2`）不执行可发布性与附件检查。
 首次发布各自写服务端发布时间，重发保留原首次时间；仅文章首次发布且当时可见性为公开（`visibility=1`）时在整批提交后触发订阅通知（首次私密发布已写入发布时间，后续再改公开或重发不触发通知）。
 

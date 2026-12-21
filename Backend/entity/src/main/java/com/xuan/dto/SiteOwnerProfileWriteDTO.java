@@ -1,9 +1,9 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -27,37 +27,37 @@ public class SiteOwnerProfileWriteDTO implements Serializable {
 
     // 昵称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String nickname;
 
     // 个人标语
     @NotNull
-    @TextLength(max = 100)
+    @Size(max = 100)
     private String tagline;
 
     // 描述
-    @TextLength(min = 1, max = 500)
+    @Size(min = 1, max = 500)
     private String description;
 
     // 头像URL
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String avatar;
 
     // 个人网站地址
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String website;
 
     // 公开联系邮箱
     @Email
-    @TextLength(min = 1, max = 254)
+    @Size(min = 1, max = 254)
     private String publicEmail;
 
     // GitHub地址
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String githubUrl;
 
     // 属地信息
-    @TextLength(min = 1, max = 100)
+    @Size(min = 1, max = 100)
     private String location;
 
     /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */

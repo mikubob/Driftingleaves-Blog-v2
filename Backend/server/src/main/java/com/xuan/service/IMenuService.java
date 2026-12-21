@@ -1,10 +1,8 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.MenuCreateDTO;
 import com.xuan.dto.MenuUpdateDTO;
-import com.xuan.entity.SysMenu;
-import com.xuan.model.ManualOrderRow;
+import com.xuan.vo.ManualOrderVO;
 import com.xuan.vo.MenuNodeVO;
 import com.xuan.vo.MenuVO;
 
@@ -13,14 +11,14 @@ import java.util.List;
 /**
  * 菜单业务接口，菜单全站共用，检查登录、后台入口和操作权限，菜单授权不能代替接口授权。
  */
-public interface IMenuService extends IService<SysMenu> {
+public interface IMenuService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      * @param parentId 父菜单 ID，为空时表示顶级菜单
      */
-    List<ManualOrderRow> manualOrder(Long parentId);
+    List<ManualOrderVO> manualOrder(Long parentId);
 
     /**
      * 保存手动排序。
@@ -44,14 +42,14 @@ public interface IMenuService extends IService<SysMenu> {
     MenuVO detail(long menuId);
 
     /**
-     * 新增菜单，拿到结构锁后检查字段、上级菜单和访问权限，不自动给角色授权。
+     * 新增菜单，检查字段、上级菜单和访问权限，不自动给角色授权。
      *
      * @param request 已经格式校验和默认值处理的创建字段
      */
     MenuVO create(MenuCreateDTO request);
 
     /**
-     * 根据 ID 更新菜单，拿到结构锁后重新检查身份受影响的菜单，再完整替换资料；不自动补齐角色的上级菜单或权限。
+     * 根据 ID 更新菜单，重新检查身份受影响的菜单，再完整替换资料；不自动补齐角色的上级菜单或权限。
      *
      * @param menuId 目标菜单
      * @param request 全部允许修改的字段，编码和审计字段不可输入

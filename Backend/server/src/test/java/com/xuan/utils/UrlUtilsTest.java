@@ -4,7 +4,6 @@ import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.exception.BusinessException;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
-import com.xuan.support.FileUrlResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -18,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** 验证展示链接和附件链接共用解码规则，各自保留原有的拒绝方式。 */
 class UrlUtilsTest {
 
-    private final FileUrlResolver files = new FileUrlResolver(new FileProperties(), new AliOssProperties());
+    private final FileUrlUtils files = new FileUrlUtils(new FileProperties(), new AliOssProperties(), null);
 
     @Test
     void preservesPlusAndChecksTheOriginalAttachmentPath() {

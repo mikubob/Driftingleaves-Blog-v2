@@ -1,14 +1,13 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { nullable, useFormError } from '@/utils/form.js'
+import { useDialogRequest, useLatestRequest } from '@/composables/useList.js'
 import * as permissionApi from '@/api/permission.js'
 import * as menuApi from '@/api/menu.js'
 import * as authApi from '@/api/auth.js'
-import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
 import { can, session } from '@/stores/session.js'
 import { flattenMenus, pageRegistry } from '@/router/navigation.js'
-import { nullable } from '@/utils/form.js'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
 import ManualOrder from '@/components/table/ManualOrder.vue'
@@ -88,33 +87,21 @@ function load() {
   )
 }
 
-let editController
-
-/**
- * 取消未完成的菜单详情拉取请求，防止快速切换记录时旧响应覆盖表单。
- * @returns {void}
- */
-function cancelEditLoad() {
-  editController?.abort()
-  editController = undefined
-}
-
-onBeforeUnmount(cancelEditLoad)
-onDeactivated(cancelEditLoad)
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
+function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
   // 1. 取消上次加载，新增时直接初始化表单。
-  cancelEditLoad()
   if (!row) {
+    dialogRequest.cancel()
     id.value = ''
     initialStatus.value = 1
     Object.assign(form, {
@@ -136,38 +123,30 @@ async function edit(row) {
     return
   }
   // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
-  const controller = new AbortController()
-  editController = controller
-  try {
-    const result = await menuApi.getDetail(row.menuId, controller.signal)
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.menuId
-    const data = result.data
-    initialStatus.value = data.status
-    Object.assign(form, {
-      parentId: data.parentId,
-      menuCode: data.menuCode,
-      menuName: data.menuName,
-      menuType: data.menuType,
-      routeName: data.routeName || '',
-      path: data.path || '',
-      component: data.component || '',
-      icon: data.icon || '',
-      permissionId: data.permissionId,
-      sortOrder: data.sortOrder,
-      isVisible: data.isVisible,
-      keepAlive: data.keepAlive,
-      status: data.status,
-    })
-    dialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  return dialogRequest.run(
+    (signal) => menuApi.getDetail(row.menuId, signal),
+    (result) => {
+      id.value = row.menuId
+      const data = result.data
+      initialStatus.value = data.status
+      Object.assign(form, {
+        parentId: data.parentId,
+        menuCode: data.menuCode,
+        menuName: data.menuName,
+        menuType: data.menuType,
+        routeName: data.routeName || '',
+        path: data.path || '',
+        component: data.component || '',
+        icon: data.icon || '',
+        permissionId: data.permissionId,
+        sortOrder: data.sortOrder,
+        isVisible: data.isVisible,
+        keepAlive: data.keepAlive,
+        status: data.status,
+      })
+      dialog.value = true
+    },
+  )
 }
 
 /**

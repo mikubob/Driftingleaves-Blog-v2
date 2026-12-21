@@ -3,7 +3,7 @@ package com.xuan.controller.blog;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.CommentCreateDTO;
-import com.xuan.dto.CommentPublicQueryDTO;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICommentService;
@@ -43,10 +43,9 @@ public class CommentController {
      */
     @GetMapping
     public Result<PageResult<CommentPublicVO>> list(@PathVariable String articleId,
-            @Valid @ModelAttribute CommentPublicQueryDTO query) {
+            @Valid @ModelAttribute DiscussionPublicQueryDTO query) {
         log.info("分页查询文章公开评论: articleId={}", articleId);
-        PageResult<CommentPublicVO> pageResult = commentService.publicComments(IdUtils.parse(articleId), query);
-        return Result.ok(pageResult);
+        return Result.ok(commentService.publicComments(IdUtils.parse(articleId), query));
     }
 
     /**

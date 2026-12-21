@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { login, logout, readIdentity, readResource, type Capabilities, type LoginCredentials, type Menu, type User } from '@/api/auth';
 import { failedSummary, readSummary, setReviewReminder, setWidgetNumbers, type SummaryState } from '@/api/summary';
 import type { ReviewQueue } from '@/constants/review-queues';
-import { apiBaseUrl, sessionErrorText } from '@/lib/api-client';
+import { apiBaseUrl, SessionError, sessionErrorText } from '@/lib/api-client';
 import {
   canAccessComponent,
   isComponentVisible,
@@ -49,6 +49,86 @@ export type ReviewReplyDraft = { text: string; previousReplyIds?: ReadonlySet<st
 const emptyReviewChanges = { comments: 0, messages: 0 };
 const Session = createContext<SessionContext | null>(null);
 
+/** 恢复或复核账号，只有最新一次操作可以更新界面。 */
+export async function restoreAccount(
+  operation: { current: number },
+  setState: (state: SessionState) => void,
+  keepReady = false,
+  notice?: string,
+) {
+  const attempt = ++operation.current;
+  if (!keepReady) {
+    setState({ phase: 'loading' });
+  }
+  if (!apiBaseUrl) {
+    setState({ phase: 'retry', message: '尚未配置管理站点' });
+    return;
+  }
+
+  let stage = '读取本机登录状态';
+  let generation: string | undefined;
+  try {
+    const identity = await readIdentity();
+    if (attempt !== operation.current) return;
+    generation = identity.generation;
+    if (!identity.userId) {
+      setState({ phase: 'login', generation, notice });
+      return;
+    }
+
+    if (!keepReady) {
+      setState({ phase: 'loading', generation });
+    }
+    stage = '核对本人资料';
+    const { data: user } = await readResource(generation, 'me');
+    if (attempt !== operation.current) return;
+    if (user.userId !== identity.userId) {
+      throw new SessionError('IDENTITY_MISMATCH');
+    }
+
+    // 另一项请求可能正在清理失效凭据，等两项都结束后再回读本机账号。
+    const [capabilities, menus] = await Promise.allSettled([
+      readResource(generation, 'capabilities'),
+      readResource(generation, 'menus'),
+    ]);
+    if (attempt !== operation.current) return;
+    if (capabilities.status === 'rejected') {
+      stage = '加载权限';
+      throw capabilities.reason;
+    }
+    if (menus.status === 'rejected') {
+      stage = '加载菜单';
+      throw menus.reason;
+    }
+
+    stage = '核对本机登录状态';
+    const current = await readIdentity();
+    if (attempt !== operation.current) return;
+    if (current.generation === generation && current.userId === identity.userId) {
+      setState({
+        phase: 'ready',
+        account: { generation, user, capabilities: capabilities.value.data, menus: menus.value.data },
+      });
+    } else if (!current.userId) {
+      setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
+    } else {
+      setState({ phase: 'retry', message: '登录账号已变化，请重试', generation: current.generation });
+    }
+  } catch (error) {
+    if (attempt !== operation.current) return;
+    const current = await readIdentity().catch(() => null);
+    if (attempt !== operation.current) return;
+    if (current && !current.userId) {
+      setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
+      return;
+    }
+    const message = current && generation && current.generation !== generation
+      ? '登录账号已变化，请重试'
+      : `${stage}失败，${sessionErrorText(error, '请稍后重试')}`;
+    setState({ phase: 'retry', message, generation: current?.generation });
+  }
+}
+
 /** 管理手机端登录会话、权限菜单与摘要轮询状态的根 Provider。 */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ phase: 'loading' });
@@ -68,64 +148,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const verifyAccount = useCallback(async (keepReady: boolean, notice?: string) => {
-    const attempt = ++operation.current;
     if (!keepReady) {
-      setState({ phase: 'loading' });
       setSummary(undefined);
       setReviewChanges(emptyReviewChanges);
     }
-    if (!apiBaseUrl) {
-      setState({ phase: 'retry', message: '尚未配置管理站点' });
-      return;
-    }
-
-    try {
-      // 1. 读取 Android 保存的账号代次。没有凭据时进入登录页。
-      const identity = await readIdentity();
-      if (attempt !== operation.current) return;
-      if (!identity.userId) {
-        setState({ phase: 'login', generation: identity.generation, notice });
-        return;
-      }
-
-      // 2. 向服务端核对本人资料，再并行读取权限和菜单。
-      const { generation, userId } = identity;
-      if (!keepReady) setState({ phase: 'loading', generation });
-      const { data: user } = await readResource(generation, 'me');
-      if (attempt !== operation.current) return;
-      if (user.userId !== userId) {
-        throw new Error('本人资料不完整');
-      }
-
-      const [{ data: capabilities }, { data: menus }] = await Promise.all([
-        readResource(generation, 'capabilities'),
-        readResource(generation, 'menus'),
-      ]);
-      // 3. 回读本机会话，避免把切换账号前取得的权限用于当前账号。
-      const current = await readIdentity();
-      if (attempt !== operation.current) return;
-      if (current.generation === generation && current.userId === userId) {
-        setState({ phase: 'ready', account: { generation, user, capabilities, menus } });
-      } else if (!current.userId) {
-        setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
-      } else {
-        setState({ phase: 'retry', message: '登录账号已变化，请重试', generation: current.generation });
-      }
-    } catch (error) {
-      if (attempt !== operation.current) return;
-      // 两项并行读取中任一项的 401 都可能已清理凭据，重新读取原生状态。
-      const current = await readIdentity().catch(() => null);
-      if (attempt !== operation.current) return;
-      if (current && !current.userId) {
-        setState({ phase: 'login', generation: current.generation, notice: notice ?? '会话已失效，请重新登录' });
-      } else {
-        setState({
-          phase: 'retry',
-          message: sessionErrorText(error, '暂时无法恢复会话，请重试'),
-          generation: current?.generation,
-        });
-      }
-    }
+    await restoreAccount(operation, setState, keepReady, notice);
   }, []);
 
   const restore = useCallback(() => verifyAccount(false), [verifyAccount]);

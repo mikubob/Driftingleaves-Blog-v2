@@ -1,25 +1,23 @@
 package com.xuan.dto;
 
-import com.xuan.validation.Password;
-import com.xuan.validation.TextLength;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.Serial;
-import java.io.Serializable;
-import java.util.Locale;
 
 /**
  * 公开注册只收这些字段，角色和启用状态由服务端决定。
  */
 @Data
 @NoArgsConstructor
-public class RegisterDTO implements Serializable {
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public class RegisterDTO extends EmailAddressDTO {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -31,23 +29,19 @@ public class RegisterDTO implements Serializable {
 
     // 密码
     @NotNull
-    @Password
+    @Size(min = 8, max = 64, message = "{validation.password}")
+    @ToString.Exclude
     private String password;
 
     // 昵称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String nickname;
-
-    // 电子邮箱
-    @NotBlank
-    @Email
-    @Size(max = 254)
-    private String email;
 
     // 邮箱验证码
     @NotNull
     @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
+    @ToString.Exclude
     private String emailCode;
 
     /**
@@ -66,14 +60,5 @@ public class RegisterDTO implements Serializable {
      */
     public void setNickname(String nickname) {
         this.nickname = nickname == null ? null : nickname.strip();
-    }
-
-    /**
-     * 设置邮箱地址，去掉首尾空白并转为小写。
-     *
-     * @param email 请求传入的邮箱地址
-     */
-    public void setEmail(String email) {
-        this.email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }
 }

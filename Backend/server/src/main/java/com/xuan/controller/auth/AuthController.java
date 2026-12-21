@@ -1,20 +1,23 @@
 package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
+import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.HttpConstant;
+import com.xuan.constant.MessageConstant;
 import com.xuan.constant.RateLimitConstant;
-import com.xuan.dto.AdminEmailCodeDTO;
+import com.xuan.context.WebSession;
+import com.xuan.dto.EmailAddressDTO;
 import com.xuan.dto.EmailCodeDTO;
 import com.xuan.dto.EmailLoginDTO;
 import com.xuan.dto.LoginDTO;
 import com.xuan.dto.OAuthAuthorizeDTO;
 import com.xuan.dto.OAuthExchangeDTO;
 import com.xuan.dto.RegisterDTO;
-import com.xuan.model.LoginSession;
-import com.xuan.model.OAuthAuthorizeSession;
+import com.xuan.exception.BusinessException;
 import com.xuan.result.Result;
-import com.xuan.security.WebSession;
 import com.xuan.service.IAuthService;
+import com.xuan.service.IAuthService.OAuthAuthorizeSession;
+import com.xuan.utils.SessionUtils.LoginSession;
 import com.xuan.vo.MeVO;
 import com.xuan.vo.MobileSessionVO;
 import com.xuan.vo.OAuthAuthorizeVO;
@@ -26,10 +29,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -63,7 +68,7 @@ public class AuthController {
      * @param browser OAuth 浏览器标识，可为空
      * @return 201 响应及本人资料
      */
-    @PostMapping({"/admin/auth/register", "/blog/auth/register"})
+    @PostMapping("/blog/auth/register")
     public ResponseEntity<Result<MeVO>> register(@Valid @RequestBody RegisterDTO body,
             HttpServletRequest request,
             @CookieValue(value = BROWSER_COOKIE, required = false) String browser) {
@@ -113,7 +118,7 @@ public class AuthController {
      */
     @PostMapping("/mobile-admin/auth/email-code")
     @RateLimit(value = RateLimitConstant.LOGIN_TOTAL, limit = RateLimitConstant.LOGIN_TOTAL_LIMIT)
-    public Result<Void> mobileEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
+    public Result<Void> mobileEmailCode(@Valid @RequestBody EmailAddressDTO body,
             HttpServletRequest request) {
         log.info("发送手机后台登录邮箱验证码");
         authService.sendMobileEmailCode(body, request);
@@ -142,9 +147,9 @@ public class AuthController {
      * @return 包含手机令牌的响应
      */
     private ResponseEntity<Result<MobileSessionVO>> mobileSession(LoginSession session) {
-        SessionVO response = session.getResponse();
+        SessionVO response = session.response();
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, HttpConstant.CACHE_NO_STORE)
-                .body(Result.ok(new MobileSessionVO(session.getToken(), response.getExpiresIn(), response.getUser())));
+                .body(Result.ok(new MobileSessionVO(session.token(), response.getExpiresIn(), response.getUser())));
     }
 
     /**
@@ -156,7 +161,7 @@ public class AuthController {
      */
     @PostMapping("/admin/auth/email-code")
     @RateLimit(value = RateLimitConstant.LOGIN_TOTAL, limit = RateLimitConstant.LOGIN_TOTAL_LIMIT)
-    public Result<Void> adminEmailCode(@Valid @RequestBody AdminEmailCodeDTO body,
+    public Result<Void> adminEmailCode(@Valid @RequestBody EmailAddressDTO body,
             HttpServletRequest request) {
         log.info("发送后台登录邮箱验证码");
         authService.sendAdminEmailCode(body, request);
@@ -219,8 +224,7 @@ public class AuthController {
     public Result<List<ProviderVO>> providers(HttpServletRequest request) {
         log.info("查询可用的第三方登录平台");
         WebSession side = WebSession.forPath(request.getServletPath());
-        List<ProviderVO> providerList = authService.listProviders(side);
-        return Result.ok(providerList);
+        return Result.ok(authService.listProviders(side));
     }
 
     /**
@@ -240,7 +244,7 @@ public class AuthController {
         log.info("发起第三方授权: source={}, operation={}", source, body.getOperation());
         WebSession side = WebSession.forPath(request.getServletPath());
         OAuthAuthorizeSession authorizeSession = authService.authorize(side, source, body, request, browser);
-        ResponseCookie cookie = ResponseCookie.from(BROWSER_COOKIE, authorizeSession.getBrowserId())
+        ResponseCookie cookie = ResponseCookie.from(BROWSER_COOKIE, authorizeSession.browserId())
                 .secure(true)
                 .httpOnly(true)
                 .sameSite("Lax")
@@ -249,7 +253,19 @@ public class AuthController {
                 .build();
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(Result.ok(authorizeSession.getAuthorize()));
+                .body(Result.ok(authorizeSession.authorize()));
+    }
+
+    /** 仅 GitHub 回调可携带唯一的发行方标识。 */
+    @ModelAttribute
+    void validateIssuer(@PathVariable(required = false) String source, HttpServletRequest request) {
+        String[] issuers = request.getParameterValues("iss");
+        if (issuers != null && (issuers.length != 1 || !"GITHUB".equals(source)
+                || !request.getServletPath().endsWith("/callback")
+                || !"https://github.com/login/oauth".equals(issuers[0]))) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
+                    MessageConstant.OAUTH_ISSUER_MISMATCH);
+        }
     }
 
     /**
@@ -259,6 +275,8 @@ public class AuthController {
      * @param state 授权流程 state
      * @param code 平台授权码
      * @param error 平台失败标记
+     * @param errorDescription 平台错误描述，不向客户端转发
+     * @param issuer 发行方，已在回调绑定前核验
      * @param request 当前 HTTP 请求
      * @param browser 当前浏览器标识
      * @return 303 重定向响应
@@ -269,6 +287,8 @@ public class AuthController {
             @RequestParam(required = false) String state,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String error,
+            @RequestParam(name = "error_description", required = false) String errorDescription,
+            @RequestParam(name = "iss", required = false) String issuer,
             HttpServletRequest request,
             @CookieValue(value = BROWSER_COOKIE, required = false) String browser) {
         log.info("处理第三方授权回调: source={}", source);
@@ -293,7 +313,7 @@ public class AuthController {
         WebSession side = WebSession.forPath(request.getServletPath());
         Object result = authService.exchange(side, body, request, browser);
         if (result instanceof LoginSession login) {
-            OAuthLoginResultVO loginResult = OAuthLoginResultVO.builder().operation("LOGIN").session(login.getResponse()).build();
+            OAuthLoginResultVO loginResult = OAuthLoginResultVO.builder().operation("LOGIN").session(login.response()).build();
             return ResponseEntity.ok()
                     .header(HttpHeaders.SET_COOKIE, side.issue(login))
                     .body(Result.ok(loginResult));

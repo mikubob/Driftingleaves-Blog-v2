@@ -7,6 +7,7 @@ import com.xuan.entity.BlogPageView;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IPageViewService;
+import com.xuan.vo.PageViewVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,10 +37,10 @@ public class PageViewController {
      */
     @GetMapping
     @SaCheckPermission("blog:view:query")
-    public Result<PageResult<BlogPageView>> list(@Valid @ModelAttribute PageViewQueryDTO query) {
+    public Result<PageResult<PageViewVO>> list(@Valid @ModelAttribute PageViewQueryDTO query) {
         log.info("分页查询浏览记录列表");
         PageResult<BlogPageView> pageResult = pageViewService.listViews(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(PageViewVO::from));
     }
 
     /**

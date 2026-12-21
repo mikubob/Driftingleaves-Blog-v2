@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useLatestRequest } from '@/composables/useList.js'
 import { request } from '@/utils/request.js'
 import RequestError from '@/components/common/RequestError.vue'
 

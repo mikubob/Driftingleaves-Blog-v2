@@ -22,7 +22,7 @@
     </sql>
 
     <!-- 读取待审评论的 ID 和创建时间，供手机摘要展示 -->
-    <select id="pendingCommentWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+    <select id="pendingCommentWindow" resultType="com.xuan.vo.MobilePendingItemVO">
         SELECT c.comment_id AS id, c.create_time
         <include refid="pendingCommentRows"/>
     </select>
@@ -35,7 +35,7 @@
     </select>
 
     <!-- 读取待审留言的 ID 和创建时间，供手机摘要展示 -->
-    <select id="pendingMessageWindow" resultType="com.xuan.vo.MobileSummaryVO$PendingItem">
+    <select id="pendingMessageWindow" resultType="com.xuan.vo.MobilePendingItemVO">
         SELECT m.message_id AS id, m.create_time
         <include refid="pendingMessageRows"/>
     </select>

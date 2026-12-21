@@ -1,10 +1,9 @@
 <script setup>
-import { useDialogRequest, useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useDialogRequest, useLatestRequest, useList } from '@/composables/useList.js'
 import * as logApi from '@/api/log.js'
 import { onMounted, ref, computed } from 'vue'
 import { can } from '@/stores/session.js'
 import { formatTime } from '@/utils/format.js'
-import { useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'

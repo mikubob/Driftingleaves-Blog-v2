@@ -3,8 +3,6 @@ package com.xuan.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -17,9 +15,7 @@ import java.util.List;
  * 角色数组表示全部角色，空数组就是清空，不能有重复或空 ID。
  */
 @Data
-@Builder
 @NoArgsConstructor
-@AllArgsConstructor
 public class UserRolesDTO implements Serializable {
 
     @Serial

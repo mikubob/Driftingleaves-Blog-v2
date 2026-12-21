@@ -1,11 +1,9 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.AdminArticleQueryDTO;
 import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.dto.ArticleWriteDTO;
 import com.xuan.dto.PageQueryDTO;
-import com.xuan.entity.BlogArticle;
 import com.xuan.result.PageResult;
 import com.xuan.vo.ArchiveVO;
 import com.xuan.vo.ArticleAdminDetailVO;
@@ -21,7 +19,7 @@ import java.util.List;
 /**
  * 文章业务接口，资料、正文、标签、附件引用在同一事务中处理。
  */
-public interface IArticleService extends IService<BlogArticle> {
+public interface IArticleService {
 
     /**
      * 分页查询公开文章，所有筛选条件都要满足，列表和总数在同一个只读事务中查询。
@@ -88,7 +86,7 @@ public interface IArticleService extends IService<BlogArticle> {
     ArticleAdminDetailVO create(ArticleWriteDTO request);
 
     /**
-     * 根据 ID 更新文章，加锁后完整替换内容；已发布文章还要检查发布权限及范围。
+     * 根据 ID 更新文章，完整替换内容；已发布文章还要检查发布权限及范围。
      *
      * @param id 文章 ID
      * @param request 文章写入参数
@@ -134,7 +132,7 @@ public interface IArticleService extends IService<BlogArticle> {
     void purgeBatch(List<String> items);
 
     /**
-     * 删除分类时清空文章分类，保留文章修改时间。调用方须已锁定目标记录。
+     * 删除分类时清空文章分类，保留文章修改时间。
      *
      * @param categoryId 待删除的分类 ID
      */

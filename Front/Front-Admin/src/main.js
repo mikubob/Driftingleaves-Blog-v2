@@ -1,7 +1,6 @@
 import { createApp } from 'vue'
 import { ElLoading } from 'element-plus'
 import 'element-plus/es/components/loading/style/css'
-import '@/assets/styles/element-focus.scss'
 import App from '@/App.vue'
 import router, { registerMenuRoutes } from '@/router/index.js'
 import { closeSessionChannel, restoreSession, session } from '@/stores/session.js'

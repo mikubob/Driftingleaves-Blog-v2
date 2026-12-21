@@ -103,41 +103,22 @@ public final class MarkdownUtils {
      * 按清理后能看到的正文计算字数，每个汉字算一字，连续英文字母或数字算一个词。
      *
      * @param markdown 原始 Markdown，代码块和链接 URL 目标不计数
-     * @return 正文字数、至少一分钟的阅读时长和站内候选链接
+     * @return 正文字数、至少一分钟的阅读时长
      */
     public static ArticleContent article(String markdown) {
         Document document = Jsoup.parseBodyFragment(toHtml(markdown));
-        Set<String> links = blogLinks(document);
         document.select("pre").remove();
         long count = WORD.matcher(document.body().text()).results().count();
-        return new ArticleContent(count, (int) Math.max(1, (count + 299) / 300), links);
+        return new ArticleContent(count, (int) Math.max(1, (count + 299) / 300));
     }
 
     /**
-     * 只从清理后的图片和链接属性提取候选地址，忽略代码和普通文本。
-     *
-     * @param document 清理后的 HTML 文档
-     * @return 去重后的候选链接
-     */
-    public static Set<String> blogLinks(Document document) {
-        Set<String> links = new HashSet<>();
-        for (Element element : document.select("img[src], a[href]")) {
-            String url = element.attr(element.normalName().equals("a") ? "href" : "src");
-            if (url.contains("/blog/")) {
-                links.add(url);
-            }
-        }
-        return links;
-    }
-
-    /**
-     * 公开文章详情使用的阅读统计和候选链接。
+     * 公开文章详情使用的阅读统计。
      *
      * @param wordCount 正文字数
      * @param readingMinutes 预计阅读分钟数
-     * @param blogLinks 正文中的候选链接
      */
-    public record ArticleContent(long wordCount, int readingMinutes, Set<String> blogLinks) {
+    public record ArticleContent(long wordCount, int readingMinutes) {
 
     }
 }

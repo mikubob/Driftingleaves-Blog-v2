@@ -16,53 +16,8 @@ import java.util.List;
 @Mapper
 public interface FileMapper extends BaseMapper<BlogFile> {
 
-    /**
-     * 按路径中的文章和文件编号匹配同一条引用。
-     *
-     * @param articleId 文章 ID
-     * @param fileId 附件 ID
-     */
-    record ArticleFile(long articleId, long fileId) {
-    }
-
-    /**
-     * 返回当前存储空间的文件，只有文章附件需要携带文章编号。
-     *
-     * @param fileId 文件 ID
-     * @param objectKey 当前存储桶中的对象键
-     * @param articleId 文章 ID，展示图和音乐文件为 null
-     */
-    record PublicFile(long fileId, String objectKey, Long articleId) {
-    }
-
-    /**
-     * 批量读取展示图候选文件，公开目录由调用方检查。
-     *
-     * @param ids 文件 ID 列表
-     * @param bucket 当前 OSS 存储桶
-     * @return 候选展示图的文件标识和对象键
-     */
-    List<PublicFile> displayImages(@Param("ids") List<Long> ids, @Param("bucket") String bucket);
-
-    /**
-     * 批量读取指定公开文章实际引用的附件。
-     *
-     * @param pairs 文章与附件 ID 组合
-     * @param bucket 当前 OSS 存储桶
-     * @param now 当前 UTC 时间
-     * @return 公开文章实际引用的文件及所属文章 ID
-     */
-    List<PublicFile> publicArticleFiles(@Param("pairs") List<ArticleFile> pairs, @Param("bucket") String bucket,
-            @Param("now") LocalDateTime now);
-
-    /**
-     * 批量读取至少有一首启用曲目引用的文件。
-     *
-     * @param ids 文件 ID 列表
-     * @param bucket 当前 OSS 存储桶
-     * @return 启用曲目引用的文件
-     */
-    List<PublicFile> publicMusicFiles(@Param("ids") List<Long> ids, @Param("bucket") String bucket);
+    /** 保存引用时按当前 OSS 存储桶和对象键批量查找文件。 */
+    List<BlogFile> ossFiles(@Param("bucket") String bucket, @Param("keys") List<String> keys);
 
     /**
      * 分页查询文件列表，并在 SQL 中限制上传者权限范围。
@@ -79,21 +34,13 @@ public interface FileMapper extends BaseMapper<BlogFile> {
             @Param("filterUploader") Long filterUploader);
 
     /**
-     * 按上传者权限范围删除文件记录，调用方须已持有文件行锁。
+     * 按上传者权限范围删除文件记录。
      *
      * @param id 文件 ID
      * @param uploader SELF 范围上传者 ID，ALL 范围为 null
      * @return 受影响行数
      */
     int deleteScoped(@Param("id") long id, @Param("uploader") Long uploader);
-
-    /**
-     * 使用 FOR UPDATE 锁定文件记录，调用方按文件 ID 升序锁定且早于文章锁。
-     *
-     * @param id 文件 ID
-     * @return 文件记录，不存在时返回 null
-     */
-    BlogFile lockFile(@Param("id") long id);
 
     /**
      * 按上传者权限范围查询文件记录。
@@ -105,12 +52,12 @@ public interface FileMapper extends BaseMapper<BlogFile> {
     BlogFile scopedFile(@Param("id") long id, @Param("uploader") Long uploader);
 
     /**
-     * 按文件 ID 升序使用 FOR UPDATE 锁定一批文件。
+     * 按文件 ID 升序查询一批文件。
      *
      * @param ids 文件 ID 列表
-     * @return 按 ID 升序锁定的文件记录
+     * @return 按 ID 升序文件记录
      */
-    List<BlogFile> lockFiles(@Param("ids") List<Long> ids);
+    List<BlogFile> loadFiles(@Param("ids") List<Long> ids);
 
     /**
      * 按文件 ID 检查站内引用。
@@ -145,11 +92,11 @@ public interface FileMapper extends BaseMapper<BlogFile> {
     void addPendingDeletion(BlogFile file);
 
     /**
-     * 按文件 ID 和上传者范围使用 FOR UPDATE 锁定待删除的存储对象。
+     * 按文件 ID 和上传者范围查询待删除的存储对象。
      *
      * @param id 原文件 ID
      * @param uploader SELF 范围上传者 ID，ALL 范围为 null
-     * @return 已锁定的待清理记录，不存在或越界时为 null
+     * @return 待清理记录，不存在或越界时为 null
      */
     BlogFile pendingDeletion(@Param("id") long id, @Param("uploader") Long uploader);
 

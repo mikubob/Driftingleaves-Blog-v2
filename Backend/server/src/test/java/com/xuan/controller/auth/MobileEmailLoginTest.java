@@ -1,19 +1,18 @@
 package com.xuan.controller.auth;
 
-import com.xuan.config.WebJsonConfig;
+import com.xuan.config.RateLimitConfiguration;
+import com.xuan.config.WebMvcConfiguration;
 import com.xuan.entity.SysUser;
 import com.xuan.exception.BusinessException;
-import com.xuan.handle.GlobalExceptionHandler;
-import com.xuan.integration.AuthRateLimiter;
-import com.xuan.integration.CaptchaStore;
-import com.xuan.integration.IpLocationResolver;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AuthorizationProvider;
+import com.xuan.handler.GlobalExceptionHandler;
 import com.xuan.mapper.UserMapper;
 import com.xuan.properties.AuthProperties;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.ICaptchaService;
 import com.xuan.service.impl.AuthServiceImpl;
 import com.xuan.service.impl.UserServiceImpl;
-import com.xuan.support.EmailCodeStore;
+import com.xuan.utils.IpLocationResolver;
+import com.xuan.utils.SessionUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -52,10 +51,10 @@ class MobileEmailLoginTest {
 
     private final UserMapper users = mock(UserMapper.class);
     private final AuthorizationProvider authorization = mock(AuthorizationProvider.class);
-    private final SessionManager sessions = mock(SessionManager.class);
-    private final AuthRateLimiter limits = mock(AuthRateLimiter.class);
-    private final EmailCodeStore emailCodes = mock(EmailCodeStore.class);
-    private final CaptchaStore captchas = mock(CaptchaStore.class);
+    private final SessionUtils sessions = mock(SessionUtils.class);
+    private final RateLimitConfiguration limits = mock(RateLimitConfiguration.class);
+    private final ICaptchaService emailCodes = mock(ICaptchaService.class);
+    private final ICaptchaService captchas = mock(ICaptchaService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
     private final JsonMapper mapper = configuredMapper();
     private final MockMvc mvc = mvc();
@@ -63,17 +62,17 @@ class MobileEmailLoginTest {
     @Test
     void sendsAndConsumesAdminEmailCodeWithMobileCaptchas() throws Exception {
         SysUser user = SysUser.builder().userId(7L).username("owner").email(EMAIL).status(1).build();
-        when(users.lockByEmail(EMAIL)).thenReturn(user);
+        when(users.byEmail(EMAIL)).thenReturn(user);
         when(users.selectById(7L)).thenReturn(user);
-        when(sessions.create(7L, clock.millis(), SessionManager.MOBILE_EMAIL,
-                SessionManager.MOBILE_TIMEOUT_SECONDS)).thenReturn("mobile-test-token");
+        when(sessions.create(7L, clock.millis(), SessionUtils.MOBILE_EMAIL,
+                SessionUtils.MOBILE_TIMEOUT_SECONDS)).thenReturn("mobile-test-token");
 
         mvc.perform(request("/mobile-admin/auth/email-code", "send-captcha", """
                         {"email":"OWNER@example.test"}
                         """))
                 .andExpect(status().isOk());
         verify(captchas).verifyMobile("send-captcha", "000001");
-        verify(emailCodes).send(EMAIL, EmailCodeStore.ADMIN_LOGIN);
+        verify(emailCodes).sendEmail(EMAIL, ICaptchaService.ADMIN_LOGIN);
 
         MvcResult signedIn = mvc.perform(request("/mobile-admin/auth/email-login", "login-captcha", EMAIL_LOGIN))
                 .andExpect(status().isOk()).andReturn();
@@ -83,7 +82,7 @@ class MobileEmailLoginTest {
         assertEquals("mobile-test-token", session.path("token").stringValue());
         assertEquals(604800, session.path("expiresIn").asInt());
         verify(captchas).verifyMobile("login-captcha", "000001");
-        verify(emailCodes).verify(EMAIL, EmailCodeStore.ADMIN_LOGIN, "012345");
+        verify(emailCodes).verifyEmail(EMAIL, ICaptchaService.ADMIN_LOGIN, "012345");
         verify(authorization, times(2)).requireScope(7L, "admin:access");
     }
 
@@ -105,10 +104,10 @@ class MobileEmailLoginTest {
 
     @Test
     void recordsInvalidEmailCodeWithoutIssuingSession() throws Exception {
-        when(users.lockByEmail(EMAIL))
+        when(users.byEmail(EMAIL))
                 .thenReturn(SysUser.builder().userId(7L).email(EMAIL).status(1).build());
         doThrow(new BusinessException(400, "EMAIL_CODE_INVALID", "邮箱验证码已失效"))
-                .when(emailCodes).verify(EMAIL, EmailCodeStore.ADMIN_LOGIN, "012345");
+                .when(emailCodes).verifyEmail(EMAIL, ICaptchaService.ADMIN_LOGIN, "012345");
 
         MvcResult rejected = mvc.perform(request("/mobile-admin/auth/email-login", "new-captcha", EMAIL_LOGIN))
                 .andExpect(status().isBadRequest()).andReturn();
@@ -124,14 +123,14 @@ class MobileEmailLoginTest {
                 mock(IpLocationResolver.class), null, null);
         AuthServiceImpl authService = new AuthServiceImpl(userService, null, null, sessions, limits, captchas);
         return MockMvcBuilders.standaloneSetup(new AuthController(authService))
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new GlobalExceptionHandler(mock(RateLimitConfiguration.class)))
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
                 .build();
     }
 
     private static JsonMapper configuredMapper() {
         JsonMapper.Builder builder = JsonMapper.builder();
-        new WebJsonConfig().webJsonCustomizer().customize(builder);
+        new WebMvcConfiguration(null, null).webJsonCustomizer().customize(builder);
         return builder.build();
     }
 

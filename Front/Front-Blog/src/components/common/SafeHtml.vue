@@ -1,6 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { enhanceHtml } from '@/utils/enhanceHtml.mjs'
+import { enhanceHtml } from '@/utils/markdown.js'
 import '@/assets/styles/reading-content.scss'
 
 let highlighterPromise = null

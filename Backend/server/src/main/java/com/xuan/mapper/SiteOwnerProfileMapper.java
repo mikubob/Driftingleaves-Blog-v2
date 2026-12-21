@@ -12,13 +12,6 @@ import org.apache.ibatis.annotations.Param;
 public interface SiteOwnerProfileMapper extends BaseMapper<SiteOwnerProfile> {
 
     /**
-     * 加行锁查询当前站长资料，未初始化时返回 null。
-     *
-     * @return 锁定的站长资料
-     */
-    SiteOwnerProfile lockProfile();
-
-    /**
      * 完整替换站长资料，显式写入可空字段以支持清空。
      *
      * @param row 待更新的站长资料实体

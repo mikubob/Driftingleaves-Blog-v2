@@ -3,11 +3,10 @@ package com.xuan.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
+import lombok.ToString;
 
 import java.io.Serial;
 
@@ -15,10 +14,9 @@ import java.io.Serial;
  * 创建音乐，继承专辑和覆盖项校验，另指定初始状态。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
 public class MusicCreateDTO extends MusicWriteDTO {
 
     @Serial

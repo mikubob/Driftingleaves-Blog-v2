@@ -1,12 +1,9 @@
 <script setup>
-import { createOnlineConnection } from '../../utils/online.mjs'
-import { apiRoot } from '../../utils/request.js'
+import { createOnlineConnection } from '../../utils/online.js'
+import { apiRoot, setRequestFailureHandler } from '../../utils/request.js'
 import { getOnlineTicket, recordPageView } from '../../api/analytics.js'
-import { getProfile } from '../../api/personalInfo.js'
-import { getSocialLinks } from '../../api/socialMedia.js'
-import { getSiteConfig } from '../../api/systemConfig.js'
+import { getProfile, getSiteConfig, getSocialLinks } from '../../api/site.js'
 import RequestFailure from '../../components/RequestFailure.vue'
-import { setRequestFailureHandler } from '../../utils/requestFailure.mjs'
 import {
   computed,
   onBeforeMount,

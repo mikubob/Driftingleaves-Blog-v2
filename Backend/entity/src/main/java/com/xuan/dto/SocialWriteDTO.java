@@ -1,14 +1,13 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -19,7 +18,6 @@ import java.util.Set;
  * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 public class SocialWriteDTO implements Serializable {
 
@@ -28,16 +26,16 @@ public class SocialWriteDTO implements Serializable {
 
     // 名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String name;
 
     // 图标
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String icon;
 
     // 链接地址
     @NotNull
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String url;
 
     // 排序权重

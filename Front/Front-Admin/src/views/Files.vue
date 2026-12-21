@@ -361,6 +361,7 @@ const batchActions = computed(() => {
         <el-descriptions class="file-detail" :column="2" border>
           <el-descriptions-item label="原始文件名" :span="2">{{ detail.originalName }}</el-descriptions-item>
           <el-descriptions-item label="存储文件名" :span="2">{{ detail.storedName }}</el-descriptions-item>
+          <el-descriptions-item v-if="detail.url" label="CDN 地址" :span="2">{{ detail.url }}</el-descriptions-item>
           <el-descriptions-item label="文件 ID">{{ detail.fileId }}</el-descriptions-item>
           <el-descriptions-item label="上传者 ID">{{ detail.uploaderId }}</el-descriptions-item>
           <el-descriptions-item label="类型">{{ detail.mimeType }}</el-descriptions-item>

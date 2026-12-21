@@ -1,6 +1,4 @@
 import axios, { AxiosHeaders } from 'axios'
-import { reportRequestFailure } from './requestFailure.mjs'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha } from './captcha.mjs'
 
 export const apiRoot = '/api/v1'
 export const http = axios.create({
@@ -9,6 +7,99 @@ export const http = axios.create({
   withCredentials: true,
   headers: { Accept: 'application/json' },
 })
+
+let onFailure = null
+let pendingFailure = null
+
+/**
+ * 注册请求错误处理，让应用显示异常页；若挂载前已触发致命错误则立即补发。
+ * @param {Function|null} [handler] 全局异常处理函数
+ * @returns {void}
+ */
+export function setRequestFailureHandler(handler = null) {
+  onFailure = typeof handler === 'function' ? handler : null
+  if (onFailure && pendingFailure) {
+    const error = pendingFailure
+    pendingFailure = null
+    onFailure(error)
+  }
+}
+
+/**
+ * 报告请求错误。
+ * 仅站点封禁（ACCESS_BLOCKED）或初始化会话失败触发全局异常页，
+ * 页内业务请求的 5xx、429 与网络异常交由当前页面局部提示，避免卸载编辑界面丢失内容。
+ * @param {Error} error 请求异常
+ * @param {Object} [options] 是否强制显示异常页
+ * @returns {Error} 原始异常
+ */
+export function reportRequestFailure(error, { fatal = false } = {}) {
+  if (error?.code !== 'ACCESS_BLOCKED' && !fatal) {
+    return error
+  }
+  if (onFailure) {
+    onFailure(error)
+  } else {
+    pendingFailure = error
+  }
+  return error
+}
+
+/**
+ * 校验验证码标识，使用独立于业务 ID 的 43 位 URL 安全字符。
+ * @param {unknown} value 待检查的值
+ * @returns {boolean} 是否为有效验证码标识
+ */
+export const isCaptchaId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
+
+/**
+ * 验证码标识独立于业务 ID；只接受 PNG Data URI，不接收外部图片地址。
+ * @param {unknown} value 待检查的值
+ * @returns {void}
+ */
+export function validateCaptcha(value) {
+  if (!value || !isCaptchaId(value.captchaId) || value.expiresIn !== 120
+    || typeof value.imageBase64 !== 'string'
+    || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.imageBase64)) {
+    throw new Error('验证码响应格式不正确，请重新获取。')
+  }
+}
+
+/**
+ * 发送图形验证码请求头，保留开头的零。
+ * @param {Object} headers 请求头集合
+ * @param {Object} captcha 验证码标识与输入值
+ * @returns {void}
+ */
+export function setCaptchaHeaders(headers, captcha) {
+  if (captcha === undefined) {
+    return
+  }
+  if (!captcha || !isCaptchaId(captcha.captchaId) || typeof captcha.code !== 'string'
+    || !/^[0-9]{6}$/.test(captcha.code)) {
+    throw new Error('请获取验证码并填写图片中的六位数字。')
+  }
+  headers.set('X-Captcha-Id', captcha.captchaId)
+  headers.set('X-Captcha-Code', captcha.code)
+}
+
+/**
+ * 只上报 SPA 未知路由；不用业务请求层，避免上报失败再触发错误页或自动重试。
+ * @param {string} root 接口根路径
+ * @param {string} site 站点标识
+ * @returns {Promise<void>}
+ */
+export async function reportNotFound(root, site) {
+  try {
+    await axios.post(`${root}/${site}/security/not-found`, null, {
+      adapter: 'fetch',
+      withCredentials: false,
+      timeout: 5000,
+    })
+  } catch {
+    // 上报失败不影响当前错误页，也不再发送新请求。
+  }
+}
 
 let sessionVersion = 0
 let sessionUserId = () => null
@@ -67,36 +158,24 @@ export function isId(value) {
 }
 
 /**
- * 检查接口返回的id和计数，避免把 BIGINT 转成浮点数后丢失精度。
+ * 检查接口返回的 ID，避免把 BIGINT 转成浮点数后丢失精度。
  * @param {unknown} value 待检查的值
  * @param {string} [key] 响应字段名
  * @returns {void}
  */
-function validateNumbers(value, key = '') {
-  // 1. 跳过独立格式的验证码标识和可空字段。
-  if (key === 'captchaId' && isCaptchaId(value)) {
+function validateIds(value, key = '') {
+  if (value === null || value === undefined || (key === 'captchaId' && isCaptchaId(value))) {
     return
   }
-  if (value === null) {
-    return
-  }
-  // 2. 逐项校验主键和十进制计数，避免精度丢失。
   if (key === 'id' || /(?:Id|Ids)$/.test(key)) {
     const values = Array.isArray(value) ? value : [value]
     if (!values.every(isId)) {
       throw new Error('服务器返回的记录信息异常，请刷新页面后重试；仍失败时请联系站点管理员。')
     }
   }
-  if (
-    (/(?:Count|Bytes)$/.test(key) || key === 'totalViews') &&
-    (typeof value !== 'string' || !/^\d+$/.test(value))
-  ) {
-    throw new Error('服务器返回的统计数据异常，请刷新页面后重试。')
-  }
-  // 3. 继续检查嵌套对象和数组中的字段。
-  if (value && typeof value === 'object') {
+  if (typeof value === 'object') {
     for (const [field, item] of Object.entries(value)) {
-      validateNumbers(item, field)
+      validateIds(item, field)
     }
   }
 }
@@ -240,7 +319,7 @@ export async function request(path, {
   if (path === '/admin/auth/captcha') {
     validateCaptcha(result.data)
   }
-  validateNumbers(result.data)
+  validateIds(result.data)
   return { data: result.data }
 }
 
@@ -276,14 +355,8 @@ export async function getPage(path, params, signal) {
   if (
     !data ||
     !Array.isArray(data.records) ||
-    !Number.isSafeInteger(data.page) ||
-    data.page < 1 ||
-    data.page > 100000 ||
-    !Number.isSafeInteger(data.pageSize) ||
-    data.pageSize < 1 ||
-    data.pageSize > 100 ||
-    !/^\d+$/.test(data.total) ||
     typeof data.total !== 'string' ||
+    !/^\d+$/.test(data.total) ||
     typeof data.totalPages !== 'string' ||
     !/^\d+$/.test(data.totalPages)
   ) {

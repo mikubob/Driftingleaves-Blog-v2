@@ -1,10 +1,9 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -13,7 +12,6 @@ import java.io.Serializable;
  * 提交友链申请，只接收站点资料。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 public class LinkApplicationDTO implements Serializable {
 
@@ -22,20 +20,20 @@ public class LinkApplicationDTO implements Serializable {
 
     // 友链名称
     @NotNull
-    @TextLength(min = 1, max = 100)
+    @Size(min = 1, max = 100)
     private String linkName;
 
     // 链接地址
     @NotNull
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String url;
 
     // 头像URL
-    @TextLength(max = 2048)
+    @Size(max = 2048)
     private String avatar;
 
     // 描述
-    @TextLength(max = 255)
+    @Size(max = 255)
     private String description;
 
     /**

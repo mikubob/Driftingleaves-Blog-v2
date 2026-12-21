@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.PermissionMapper">
 
-    <!-- 权限分页和写入前锁定记录共用的字段 -->
+    <!-- 权限分页和写入前查询记录共用的字段 -->
     <sql id="permissionColumns">
         permission_id, permission_code, permission_name, module, description, status,
         create_time, update_time
@@ -36,14 +36,6 @@
         JOIN sys_role_permission rp ON rp.role_id = ur.role_id
         WHERE rp.permission_id = #{permissionId}
         ORDER BY ur.user_id
-    </select>
-
-    <!-- 加行锁查询权限记录 -->
-    <select id="lockById" resultType="com.xuan.entity.SysPermission">
-        SELECT <include refid="permissionColumns"/>
-        FROM sys_permission
-        WHERE permission_id = #{permissionId}
-        FOR UPDATE
     </select>
 
     <!-- 完整更新权限资料，显式写入可空说明字段 -->

@@ -1,7 +1,7 @@
 package com.xuan.service;
 
-import com.xuan.dto.OAuthAuthorizeDTO.Operation;
-import com.xuan.security.WebSession;
+import com.xuan.context.WebSession;
+import com.xuan.enumeration.OAuthOperation;
 import com.xuan.vo.OAuthAuthorizeVO;
 
 /**
@@ -18,7 +18,7 @@ public interface IOAuthService {
      * @param browser HTTP 入口提供的浏览器随机标识，仅用于关联流程
      * @return 平台授权地址及流程有效秒数
      */
-    OAuthAuthorizeVO authorize(WebSession side, String source, Operation operation, String browser);
+    OAuthAuthorizeVO authorize(WebSession side, String source, OAuthOperation operation, String browser);
 
     /**
      * 跨端回调先转回发起端。核对浏览器后一次性消费流程，不可信的流程直接报错。

@@ -1,15 +1,15 @@
 package com.xuan.controller.common;
 
-import com.xuan.handle.PublicFileAdvice;
-import com.xuan.properties.AliOssProperties;
-import com.xuan.security.WebSession;
+import com.xuan.context.WebSession;
+import com.xuan.controller.auth.AuthController;
 import com.xuan.service.IAnalyticsService;
+import com.xuan.service.IAuthService;
 import com.xuan.service.IOnlineService;
-import com.xuan.service.IPublicFileService;
 import com.xuan.service.ISiteConfigService;
 import com.xuan.service.ISiteOwnerProfileService;
 import com.xuan.service.ISocialService;
 import com.xuan.vo.SiteOwnerProfilePublicVO;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
@@ -18,21 +18,44 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.util.Map;
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 验证三端公开路由、文件地址转换和统计来源绑定。 */
+/** 验证三端公开路由、保存的文件地址和统计来源绑定。 */
 class PublicControllerTest {
+
+    @Test
+    void registrationIsOnlyAvailableOnBlog() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(mock(IAuthService.class))).build();
+        String body = """
+                {"username":"reader","nickname":"读者","password":"Example123!",
+                 "email":"reader@example.test","emailCode":"012345"}
+                """;
+        mvc.perform(post("/blog/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/admin/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publicConfigsAreOnlyAvailableOnBlogAndHome() throws Exception {
+        ISiteConfigService configs = mock(ISiteConfigService.class);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new PublicSiteController(configs,
+                mock(ISiteOwnerProfileService.class), mock(ISocialService.class))).build();
+
+        mvc.perform(get("/blog/configs")).andExpect(status().isOk());
+        mvc.perform(get("/home/configs")).andExpect(status().isOk());
+        mvc.perform(get("/cv/configs")).andExpect(status().isNotFound());
+        verify(configs, times(2)).publicConfigs();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"blog", "cv", "home"})
@@ -40,25 +63,16 @@ class PublicControllerTest {
         ISiteConfigService configs = mock(ISiteConfigService.class);
         ISiteOwnerProfileService profiles = mock(ISiteOwnerProfileService.class);
         ISocialService social = mock(ISocialService.class);
-        IPublicFileService files = mock(IPublicFileService.class);
-        AliOssProperties oss = new AliOssProperties();
-        oss.setEnabled(true);
-        oss.setCdnDomain("cdn.example.com");
-        String avatar = "/api/v1/blog/display-images/1";
         String cdn = "https://cdn.example.com/avatar.png";
-        when(profiles.publicProfile()).thenReturn(SiteOwnerProfilePublicVO.builder().avatar(avatar).build());
-        when(files.publicUrls(Set.of(avatar))).thenReturn(Map.of(avatar, cdn));
+        when(profiles.publicProfile()).thenReturn(SiteOwnerProfilePublicVO.builder().avatar(cdn).build());
         JsonMapper json = JsonMapper.builder().build();
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new PublicSiteController(configs, profiles, social))
-                .setControllerAdvice(new PublicFileAdvice(oss, json, files))
                 .build();
 
-        mvc.perform(get("/{site}/configs", site)).andExpect(status().isOk());
         byte[] profile = mvc.perform(get("/{site}/profile", site)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
         assertEquals(cdn, json.readTree(profile).path("data").path("avatar").asString());
         mvc.perform(get("/{site}/social-links", site)).andExpect(status().isOk());
-        verify(configs).publicConfigs();
         verify(social).publicItems();
     }
 

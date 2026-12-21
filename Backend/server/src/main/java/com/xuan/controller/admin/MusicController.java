@@ -1,19 +1,19 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.dto.MusicCreateDTO;
 import com.xuan.dto.MusicWriteDTO;
 import com.xuan.entity.BlogMusic;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMusicService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.ManualOrderVO;
+import com.xuan.vo.MusicAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -47,7 +48,7 @@ public class MusicController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:music:update")
-    public Result<List<ManualOrderRow>> manualOrder() {
+    public Result<List<ManualOrderVO>> manualOrder() {
         log.info("查询音乐排序");
         return Result.ok(musicService.manualOrder());
     }
@@ -62,7 +63,7 @@ public class MusicController {
     @SaCheckPermission("blog:music:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存音乐排序");
-        musicService.saveManualOrder(body.ids());
+        musicService.saveManualOrder(body.getIds());
         return Result.ok(null);
     }
 
@@ -74,10 +75,10 @@ public class MusicController {
      */
     @GetMapping
     @SaCheckPermission("blog:music:query")
-    public Result<PageResult<BlogMusic>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
+    public Result<PageResult<MusicAdminVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询音乐列表");
         PageResult<BlogMusic> pageResult = musicService.listItems(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(MusicAdminVO::from));
     }
 
     /**
@@ -88,9 +89,9 @@ public class MusicController {
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:music:query")
-    public Result<BlogMusic> detail(@PathVariable String id) {
+    public Result<MusicAdminVO> detail(@PathVariable String id) {
         log.info("根据 ID 查询音乐详情: id={}", id);
-        return Result.ok(musicService.detail(IdUtils.parse(id)));
+        return Result.ok(MusicAdminVO.from(musicService.detail(IdUtils.parse(id))));
     }
 
     /**
@@ -101,11 +102,11 @@ public class MusicController {
      */
     @PostMapping
     @SaCheckPermission("blog:music:create")
-    public ResponseEntity<Result<BlogMusic>> create(@Valid @RequestBody MusicCreateDTO request) {
+    public ResponseEntity<Result<MusicAdminVO>> create(@Valid @RequestBody MusicCreateDTO request) {
         log.info("新增音乐");
         BlogMusic result = musicService.create(request);
         String location = "/api/v1/admin/music/" + result.getMusicId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(result));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(MusicAdminVO.from(result)));
     }
 
     /**
@@ -117,10 +118,10 @@ public class MusicController {
      */
     @PutMapping("/{id}")
     @SaCheckPermission("blog:music:update")
-    public Result<BlogMusic> update(@PathVariable String id,
+    public Result<MusicAdminVO> update(@PathVariable String id,
             @Valid @RequestBody MusicWriteDTO request) {
         log.info("更新音乐: id={}", id);
-        return Result.ok(musicService.update(IdUtils.parse(id), request));
+        return Result.ok(MusicAdminVO.from(musicService.update(IdUtils.parse(id), request)));
     }
 
     /**

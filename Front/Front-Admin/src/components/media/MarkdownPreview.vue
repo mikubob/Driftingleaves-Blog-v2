@@ -3,7 +3,7 @@ import { isDark } from '@/utils/theme.js'
 import { computed } from 'vue'
 import { MdPreview, MdCatalog } from 'md-editor-v3'
 import { getImage } from '@/utils/request.js'
-import { adminArticleUrl } from '@/utils/editorPreview.mjs'
+import { adminArticleUrl } from '@/utils/markdown.js'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
 /** 接收编辑器中的 Markdown，私密图片通过后台接口读取。 */
 const props = defineProps({ markdown: { type: String, default: '' } })

@@ -1,7 +1,7 @@
 package com.xuan.controller.mobile;
 
 import com.xuan.result.Result;
-import com.xuan.service.IMobileSummaryService;
+import com.xuan.service.IMobileAdminService;
 import com.xuan.vo.MobileSummaryVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MobileSummaryController {
 
-    private final IMobileSummaryService mobileSummaryService;
+    private final IMobileAdminService mobileAdminService;
 
     /**
      * 查询手机后台工作台摘要
@@ -28,6 +28,6 @@ public class MobileSummaryController {
     @GetMapping("/summary")
     public Result<MobileSummaryVO> summary() {
         log.info("查询手机后台工作台摘要");
-        return Result.ok(mobileSummaryService.summary());
+        return Result.ok(mobileAdminService.summary());
     }
 }

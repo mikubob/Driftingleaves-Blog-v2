@@ -2,7 +2,7 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.RoleQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.entity.SysMenu;
 import com.xuan.entity.SysRole;
 import org.apache.ibatis.annotations.Mapper;
@@ -23,7 +23,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * @param query 角色编码或名称的字面关键词及状态
      * @return 角色分页结果
      */
-    IPage<SysRole> rolePage(IPage<SysRole> page, @Param("query") RoleQueryDTO query);
+    IPage<SysRole> rolePage(IPage<SysRole> page, @Param("query") KeywordStatusQueryDTO query);
 
     /**
      * 查询角色关联的全部权限 ID（含禁用权限），按 ID 升序排列。
@@ -50,14 +50,6 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     List<Long> userIds(@Param("roleId") long roleId);
 
     /**
-     * 使用 FOR UPDATE 查询并锁定角色记录，调用方须处于写事务内。
-     *
-     * @param roleId 角色 ID
-     * @return 锁定的角色记录，不存在时返回 null
-     */
-    SysRole lockById(@Param("roleId") long roleId);
-
-    /**
      * 更新角色名称、说明和数据范围，保留角色编码和状态。
      *
      * @param role 待更新的角色实体
@@ -66,12 +58,12 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     int updateRole(@Param("role") SysRole role);
 
     /**
-     * 按 ID 升序使用 FOR UPDATE 锁定启用权限，跳过禁用和缺失项。
+     * 按 ID 升序查询启用权限，跳过禁用和缺失项。
      *
      * @param ids 候选权限 ID 列表
      * @return 启用状态的权限 ID 列表
      */
-    List<Long> lockEnabledPermissions(@Param("ids") List<Long> ids);
+    List<Long> loadEnabledPermissions(@Param("ids") List<Long> ids);
 
     /**
      * 查询全部菜单节点（含禁用项），用于校验菜单树与补齐祖先。

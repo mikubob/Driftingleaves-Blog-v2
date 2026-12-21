@@ -27,20 +27,12 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     int ensure(@Param("fingerprint") String fingerprint, @Param("now") LocalDateTime now);
 
     /**
-     * 按统计标识使用 FOR UPDATE 锁定访客记录。
+     * 按统计标识查询访客记录。
      *
      * @param fingerprint 访客统计标识
-     * @return 锁定的访客记录
+     * @return 访客记录
      */
-    BlogVisitor lockFingerprint(@Param("fingerprint") String fingerprint);
-
-    /**
-     * 按访客 ID 使用 FOR UPDATE 锁定访客记录。
-     *
-     * @param id 访客 ID
-     * @return 锁定的访客记录，不存在时返回 null
-     */
-    BlogVisitor lockById(@Param("id") long id);
+    BlogVisitor loadFingerprint(@Param("fingerprint") String fingerprint);
 
     /**
      * 更新访客最近访问时间、IP、地域与 User-Agent，不修改封禁字段。

@@ -2,15 +2,6 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SiteOwnerProfileMapper">
 
-    <!-- 锁定固定 ID 为 1 的站长资料，首次设置时记录可能不存在 -->
-    <select id="lockProfile" resultType="com.xuan.entity.SiteOwnerProfile">
-        SELECT profile_id, nickname, tagline, description, avatar, website, public_email, github_url, location,
-               create_time, update_time
-        FROM site_owner_profile
-        WHERE profile_id = 1
-        FOR UPDATE
-    </select>
-
     <!-- 完整替换站长资料，显式写入可空字段以支持清空 -->
     <update id="replace">
         UPDATE site_owner_profile

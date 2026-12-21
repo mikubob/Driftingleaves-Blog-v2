@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
+import { bindSessionState, http, invalidateSessionRequests, request, setRequestFailureHandler } from '../src/utils/request.js'
 import { prepareBatch, syncRowStatus } from '../src/utils/batch.js'
-import { publicContentUrl } from '../src/api/file.js'
+import { publicContentUrl, getAudioMetadata, reparseAudioMetadata, uploadFile } from '../src/api/file.js'
 import * as articleApi from '../src/api/article.js'
 import * as authApi from '../src/api/auth.js'
-import { getAudioMetadata, reparseAudioMetadata, uploadFile } from '../src/api/file.js'
-import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
+import { experienceApi, linkApi, skillApi, socialApi } from '../src/api/resource.js'
+import * as userApi from '../src/api/user.js'
 
 const adapter = http.defaults.adapter
 const success = { code: 'OK', data: { id: '9223372036854775807' }, errors: [] }
@@ -269,4 +269,34 @@ test('批量操作同步生成 ID 请求，无需读取详情', () => {
   const rows = [{ id: '2' }, { id: '1' }]
   assert.deepEqual(prepareBatch('id', rows), { ids: ['2', '1'] })
   assert.throws(() => prepareBatch('id', [...rows, rows[0]]))
+})
+
+test('标准资源 API 与用户选项保留各自路径、方法、信号和启用筛选', async () => {
+  const calls = []
+  const controller = new AbortController()
+  http.defaults.adapter = async (config) => {
+    calls.push(config)
+    const data = config.url.includes('page=')
+      ? { records: [{ userId: '1' }], page: 1, pageSize: 100, total: '1', totalPages: '1' }
+      : { id: '1' }
+    return { config, status: 200, data: { ...success, data }, headers: {} }
+  }
+  await experienceApi.getDetail('10', controller.signal)
+  await skillApi.save(null, { name: 'Vue' })
+  await socialApi.save('11', { name: 'GitHub' })
+  await linkApi.deleteBatch({ ids: ['12'] })
+  const users = await userApi.getOptionsList(controller.signal)
+  assert.deepEqual(
+    calls.map(({ method, url }) => [method, url]),
+    [
+      ['get', '/admin/cv/experiences/10'],
+      ['post', '/admin/cv/skills'],
+      ['put', '/admin/home/social-links/11'],
+      ['post', '/admin/links/batch-delete'],
+      ['get', '/admin/users?status=1&page=1&pageSize=100'],
+    ],
+  )
+  assert.equal(calls[0].signal, controller.signal)
+  assert.equal(calls[4].signal, controller.signal)
+  assert.deepEqual(users, [{ userId: '1' }])
 })

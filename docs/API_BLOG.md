@@ -547,7 +547,7 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 | `email` | string | 是 | JSON；非空合法邮箱，最多254字符；服务端去首尾空白并转小写 |
 | `purpose` | string | 是 | JSON；仅 REGISTER 或 LOGIN，不接受后台登录用途 |
 
-仅接收表内 JSON 字段，不接受查询参数、额外或重复字段。图形验证码与邮件验证码不可互换。
+仅提交表内 JSON 字段，每项只传一次。图形验证码与邮件验证码不可互换。
 
 请求参数样例：`X-Captcha-Id: <captchaId>`，`X-Captcha-Code: 012345`
 
@@ -606,7 +606,7 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 | `email` | string | 是 | JSON；非空合法邮箱，最多254字符；服务端去首尾空白并转小写 |
 | `emailCode` | string | 是 | JSON；邮件中的6位纯数字字符串，保留前导零 |
 
-仅接收表内 JSON 字段，不接受查询参数、额外或重复字段。图形验证码与邮件验证码不可互换。
+仅提交表内 JSON 字段，每项只传一次。图形验证码与邮件验证码不可互换。
 
 请求参数样例：`X-Captcha-Id: <captchaId>`，`X-Captcha-Code: 012345`
 
@@ -1049,94 +1049,9 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 
 - 普通 member 也可调用；仅返回当前有效授权，角色/权限字典序，数据范围按每个权限计算。
 
-<a id="api-13"></a>
-
-### 2.2.7 查询本人可访问菜单树
-
-#### 基本信息
-
-> 请求路径：`/api/v1/blog/me/menus`
->
-> 请求方式：`GET`
->
-> 接口描述：查询本人可访问菜单树
->
-> 访问权限：登录本人
-
-#### 请求参数
-
-参数格式：无
-
-参数说明：无
-
-请求参数样例：`/api/v1/blog/me/menus`
-
-#### 响应数据
-
-参数格式：`application/json`
-
-外层结构见 [通用响应与分页](API.md#pagination)。
-
-`data[]` 中每一项的字段如下。
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `menuId` | string | 是 | 菜单 ID，十进制字符串 |
-| `parentId` | string | 是 | 父节点 ID，十进制字符串，根节点为 null |
-| `menuCode` | string | 是 | 稳定菜单编码 |
-| `menuName` | string | 是 | 菜单名 |
-| `menuType` | string | 是 | D 目录、M 页面、B 按钮 |
-| `routeName` | string | 是 | 前端路由名，按钮为 null |
-| `path` | string | 是 | 内部前端路径，非 API 路径，按钮为 null |
-| `component` | string | 是 | 前端组件白名单键，按钮为 null |
-| `icon` | string | 是 | 图标白名单键，可为 null |
-| `permissionId` | string | 是 | 权限 ID；目录节点为 null，十进制字符串 |
-| `sortOrder` | 整数 | 是 | 排序值，越小越靠前 |
-| `isVisible` | 整数 | 是 | 0 隐藏、1 显示；隐藏不撤权 |
-| `keepAlive` | 整数 | 是 | 仅 M 页面可为 1 |
-| `status` | 整数 | 是 | 0 禁用、1 启用 |
-| `createTime` | UTC 时间 | 是 | 创建时间 |
-| `updateTime` | UTC 时间 | 是 | 修改时间 |
-| `permissionCode` | string | 是 | 稳定接口权限码，目录节点为 null |
-| `children` | 数组 | 是 | 子菜单，字段与当前节点相同。没有子菜单时返回 `[]` |
-| \|- `children[].menuId` | string | 是 | 菜单 ID，十进制字符串 |
-| \|- `children[].parentId` | string | 是 | 父节点 ID，十进制字符串，根节点为 null |
-| \|- `children[].menuCode` | string | 是 | 稳定菜单编码 |
-| \|- `children[].menuName` | string | 是 | 菜单名 |
-| \|- `children[].menuType` | string | 是 | D 目录、M 页面、B 按钮 |
-| \|- `children[].routeName` | string | 是 | 前端路由名，按钮为 null |
-| \|- `children[].path` | string | 是 | 内部前端路径，非 API 路径，按钮为 null |
-| \|- `children[].component` | string | 是 | 前端组件白名单键，按钮为 null |
-| \|- `children[].icon` | string | 是 | 图标白名单键，可为 null |
-| \|- `children[].permissionId` | string | 是 | 权限 ID；目录节点为 null，十进制字符串 |
-| \|- `children[].sortOrder` | 整数 | 是 | 排序值，越小越靠前 |
-| \|- `children[].isVisible` | 整数 | 是 | 0 隐藏、1 显示；隐藏不撤权 |
-| \|- `children[].keepAlive` | 整数 | 是 | 仅 M 页面可为 1 |
-| \|- `children[].status` | 整数 | 是 | 0 禁用、1 启用 |
-| \|- `children[].createTime` | UTC 时间 | 是 | 创建时间 |
-| \|- `children[].updateTime` | UTC 时间 | 是 | 修改时间 |
-| \|- `children[].permissionCode` | string | 是 | 稳定接口权限码，目录节点为 null |
-| \|- `children[].children` | 数组 | 是 | 子菜单，字段与当前节点相同。没有子菜单时返回 `[]` |
-
-响应数据样例：
-```json
-{
-  "code": "OK", "msg": "成功",
-  "data": [{
-    "menuId": "100", "parentId": null, "menuCode": "content", "menuName": "内容管理", "menuType": "D",
-    "routeName": "Content", "status": 1
-  }],
-  "errors": []
-}
-```
-
-#### 补充说明
-
-- 无 admin:access 返回 []。菜单授权与权限求交集并检查祖先；返回隐藏但有权的路由和按钮，按钮不能生成前端路由。
-
 <a id="api-14"></a>
 
-### 2.2.8 查询本人第三方绑定
+### 2.2.7 查询本人第三方绑定
 
 #### 基本信息
 
@@ -1183,7 +1098,7 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 
 <a id="api-15"></a>
 
-### 2.2.9 解绑本人第三方账号
+### 2.2.8 解绑本人第三方账号
 
 #### 基本信息
 
@@ -1383,8 +1298,7 @@ BIND 成功分支（仍为 200，原会话必须有效，不返回新 Session）
 | \|- `tags[].tagId` | string | 是 | 标签 ID，十进制字符串 |
 | \|- `tags[].tagName` | string | 是 | 标签名称 |
 | \|- `tags[].slug` | string | 是 | 稳定 URL 标识，区分大小写 |
-| `markdownContent` | string | 是 | 公开文章的 Markdown 原文。网页渲染后须清理 HTML |
-| `fileUrls` | object | 否 | 正文原链接到 HTTPS CDN 直链的映射，仅有可转换资源时提供。清理 HTML 后按 img 的 src 和 a 的 href 精确查表，未命中走原路径 |
+| `markdownContent` | string | 是 | 公开文章的 Markdown 原文。网页渲染后须清理 HTML，图片和链接使用原文地址 |
 | `wordCount` | string | 是 | 正文可见字数，忽略 Markdown 标记、链接目标和代码块 |
 | `readingMinutes` | 整数 | 是 | 预计阅读分钟数，按每分钟 300 字向上取整，最少 1 分钟 |
 | `prevArticle` | 对象 | 是 | 更早的公开文章，可为 null |
@@ -2465,11 +2379,13 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 - 示例为普通用户开启审核时的待审结果。符合[免审规则](#discussion-review)或关闭审核时 `status=1`。
 - 属地、系统和浏览器由服务端从本次请求采集，不接受客户端指定；历史空值显示未知，不公开完整 IP 或原始 User-Agent。
 - 作者取当前用户。客户端不能指定作者、昵称、rootId、status、isAdminReply 或 HTML。
-- 留言开关须开启，父链须可见、可回复。免审也受私密范围限制。成功不设 Location，凭响应 ID 查询本人或后台详情。
+- 留言开关须开启，父链须可见、可回复。免审也受私密范围限制。成功不设置 `Location`，可在[本人留言列表](#api-111)查看已发表的留言。
 
 <a id="blog-group-7"></a>
 
 ## 2.7 本人评论
+
+评论发表后不可修改。本人可分页查询或删除评论，后台可审核和删除。
 
 <a id="api-61"></a>
 
@@ -2547,80 +2463,9 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 - 每页最多 50；createTime DESC,commentId DESC。下架文章的本人记录仍可管理。
 - 记录内的 `page` 按当前登录用户看到的文章评论根列表计算，每页固定 10 条，与本人列表的筛选和分页参数无关。回复使用所属根评论的页码。目标未通过审核、父链不可见或文章不公开时，`page` 为 null。
 
-<a id="本人评论详情"></a>
-
-### 2.7.2 查询本人评论详情
-
-#### 基本信息
-
-> 请求路径：`/api/v1/blog/me/comments/{commentId}`
->
-> 请求方式：`GET`
->
-> 接口描述：读取本人发表的单条评论，文章下架后仍可查看
->
-> 访问权限：登录本人，无额外查询权限要求
-
-#### 请求参数
-
-参数格式：路径参数
-
-参数说明：
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `commentId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
-
-请求参数样例：`/api/v1/blog/me/comments/201`
-
-#### 响应数据
-
-参数格式：`application/json`
-
-外层结构见 [通用响应与分页](API.md#pagination)。
-
-`data` 中的字段如下。
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `commentId` | string | 是 | 评论 ID，十进制字符串 |
-| `articleId` | string | 是 | 文章 ID，十进制字符串 |
-| `userId` | string | 是 | 本站用户 ID；响应为十进制字符串 |
-| `parentId` | string | 是 | 父节点 ID，十进制字符串，根节点为 null |
-| `articleTitle` | string | 是 | 本接口固定为 `null` |
-| `articleSlug` | string | 是 | 本接口固定为 `null` |
-| `rootParentId` | string | 是 | 本接口固定为 `null` |
-| `page` | 整数 | 是 | 本接口固定为 `null` |
-| `content` | string | 是 | 纯文本评论 |
-| `location` | string | 是 | 发布时的省市或国家；回环为本地，未知时可为 null |
-| `userAgentOs` | string | 是 | 从请求 User-Agent 识别的操作系统类型，未知为 null |
-| `userAgentBrowser` | string | 是 | 浏览器类型，未知为 null；不公开原始 User-Agent/IP |
-| `status` | 整数 | 是 | 0 待审核、1 通过、2 驳回 |
-| `createTime` | UTC 时间 | 是 | 创建时间 |
-| `updateTime` | UTC 时间 | 是 | 修改时间 |
-
-响应数据样例：
-```json
-{
-  "code": "OK", "msg": "成功",
-  "data": {
-    "commentId": "201", "articleId": "101", "userId": "12", "parentId": null, "articleTitle": null,
-    "articleSlug": null, "rootParentId": null, "page": null, "content": "感谢分享。", "location": null,
-    "userAgentOs": null, "userAgentBrowser": null, "status": 1,
-    "createTime": "2026-10-29T02:00:00.000Z", "updateTime": "2026-10-29T02:00:00.000Z"
-  },
-  "errors": []
-}
-```
-
-#### 补充说明
-
-- 读取他人的评论返回 404。待审、通过和驳回的评论均不可修改，PUT 返回 405。
-- 本人仍可查询和删除，后台可审核和删除。
-
 <a id="api-62"></a>
 
-### 2.7.3 删除本人评论
+### 2.7.2 删除本人评论
 
 #### 基本信息
 
@@ -2663,7 +2508,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 ## 2.8 本人留言
 
-留言和回复发表后不可修改，包括待审、通过、驳回及悄悄话。详情路径 PUT 返回 405。正文、格式、通知、私密设置和父关系均固定。仍可查询、删除、回复及后台审核。`editedAt` 仅保留历史值，新留言为 `null`。
+留言和回复发表后不可修改，包括待审、通过、驳回及悄悄话。单条路径仅支持 DELETE，GET 和 PUT 返回 405。正文、格式、通知、私密设置和父关系均固定。仍可查询、删除、回复及后台审核。`editedAt` 仅保留历史值，新留言为 `null`。
 
 <a id="api-111"></a>
 
@@ -2751,88 +2596,9 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 - 只返回本人留言，包括待审、驳回和私密记录；createTime DESC,messageId DESC。无额外后台查询权限要求。
 - 记录内的 `page` 按当前登录用户看到的留言板根列表计算，每页固定 10 条，与本人列表的筛选和分页参数无关。回复使用所属根留言的页码。目标未通过审核或父链对当前登录用户不可见时，`page` 为 null。
 
-<a id="api-112"></a>
-
-### 2.8.2 查询本人留言详情
-
-#### 基本信息
-
-> 请求路径：`/api/v1/blog/me/messages/{id}`
->
-> 请求方式：`GET`
->
-> 接口描述：查询本人留言详情
->
-> 访问权限：登录本人
-
-#### 请求参数
-
-参数格式：路径参数
-
-参数说明：
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `id` | string | 是 | [Path] 留言 ID，十进制正整数字符串 |
-
-请求参数样例：`/api/v1/blog/me/messages/301`
-
-#### 响应数据
-
-参数格式：`application/json`
-
-外层结构见 [通用响应与分页](API.md#pagination)。
-
-`data` 中的字段如下。
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `messageId` | string | 是 | 留言ID，十进制字符串 |
-| `parentId` | string | 是 | 直接回复目标；根留言为 null，十进制字符串 |
-| `rootParentId` | string | 是 | 本接口固定为 `null` |
-| `page` | 整数 | 是 | 本接口固定为 `null` |
-| `author` | 对象 | 是 | 留言者的公开资料（始终返回对象，内部属性按实际可空） |
-| \|- `author.userId` | string | 是 | 本站用户ID，十进制字符串 |
-| \|- `author.nickname` | string | 是 | 当前昵称 |
-| \|- `author.avatar` | string | 是 | 当前公开头像，HTTP(S) 链接，可为 null |
-| `content` | string | 是 | 原文 |
-| `location` | string | 是 | 发布时从可信 IP 解析的省市或国家；未知为 null，不公开完整 IP |
-| `userAgentOs` | string | 是 | 发布时识别的操作系统类型；未知为 null |
-| `userAgentBrowser` | string | 是 | 发布时识别的浏览器类型；未知为 null，不公开原始 User-Agent |
-| `htmlContent` | string | 是 | 经过安全处理的 HTML；纯文本转义并保留换行 |
-| `contentFormat` | 整数 | 是 | 0 纯文本、1 Markdown |
-| `isSecret` | 整数 | 是 | 0 公开、1 悄悄话 |
-| `status` | 整数 | 是 | 0 待审核、1 通过、2 驳回 |
-| `editedAt` | UTC 时间 | 是 | 最近作者编辑时间，未编辑时为 null |
-| `isOwn` | 布尔值 | 是 | 是否为本人发表 |
-| `createTime` | UTC 时间 | 是 | 创建时间 |
-| `updateTime` | UTC 时间 | 是 | 最后更新时间 |
-| `notifyReply` | 整数 | 是 | 0 不通知、1 请求回复通知；不是邮箱验证凭据 |
-| `hasChildren` | 布尔值 | 是 | 本接口固定为 `null`，不公开私密回复关系 |
-| `replyTarget` | 对象 | 是 | 本接口固定为 `null` |
-| `siteAuthor` | 布尔值 | 是 | 本接口固定为 `false` |
-| `siteAdmin` | 布尔值 | 是 | 本接口固定为 `false` |
-
-响应数据样例：
-```json
-{
-  "code": "OK", "msg": "成功",
-  "data": {
-    "messageId": "301", "parentId": null, "author": {"userId":"12","nickname":"落叶","avatar":null},
-    "location": "江苏省 南京市", "userAgentOs": "Windows", "userAgentBrowser": "Edge",
-    "content": "你好，欢迎交流。", "htmlContent": "<p>你好，欢迎交流。</p>", "contentFormat": 0, "status": 1
-  },
-  "errors": []
-}
-```
-
-#### 补充说明
-
-- 他人留言一律404；不提供修改接口。
-
 <a id="api-114"></a>
 
-### 2.8.3 删除本人留言
+### 2.8.2 删除本人留言
 
 #### 基本信息
 
@@ -2964,7 +2730,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 补充说明
 
-- userId 只从当前会话取得，拒绝客户端 userId、authorId 等未声明参数，不允许查询他人的点赞记录。按 `likedAt DESC,articleId DESC` 排序，total 与 records 使用相同条件；不受文章置顶影响。
+- userId 只从当前会话取得，忽略客户端 userId、authorId 等未声明参数，不允许查询他人的点赞记录。按 `likedAt DESC,articleId DESC` 排序，total 与 records 使用相同条件；不受文章置顶影响。
 - 文章下架/转私密/回收后不出现在列表，也不返回隐藏占位或标题；若恢复公开且点赞明细仍在，可重新出现。
 - 取消点赞复用 [取消点赞](#api-69)；取消后列表移除，再点赞以新明细时间排序。重复点赞不刷新 likedAt。读取不改变点赞、阅读或浏览采集；未登录/会话失效返回 401，不降级为匿名空页。
 
@@ -3094,31 +2860,32 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 - 订阅邮箱只读，保存和发信使用规范化后的账号邮箱。请求邮箱不符返回 `400/VALIDATION_ERROR`，账号未设邮箱返回 `409/STATE_CONFLICT`。两者均不改订阅、不发信，请先完善个人资料。
 - 账号邮箱更换时，同时停用旧订阅、清除旧邮箱验证并释放订阅邮箱占用。用户须用当前账号邮箱重新申请并收信确认。
 - 首次申请或重新申请后，`status=0`，`verifiedAt`、`subscribeTime`、`unsubscribeTime` 均为 `null`。已激活的同一邮箱不会重复收信。待验证的邮箱再次申请会收到新的确认邮件，超出频率限制返回 429。
-- 确认票据24小时有效，绑定用户、subscriptionId、当前email及本次申请轮次。SMTP/Redis失败503，已提交待验证记录可保留，通过重发恢复；不返回已激活成功。待验证或已订阅记录的邮箱唯一冲突返回409，不挪用其他用户订阅。
+- 确认票据 24 小时有效，绑定用户、subscriptionId、当前 email 及待验证申请状态。SMTP/Redis 失败返回 503，已提交待验证记录可保留，通过重发恢复；不返回已激活成功。待验证或已订阅记录的邮箱唯一冲突返回 409，不挪用其他用户订阅。
+- 确认邮件链接格式为 `{blogBase}/subscription/confirm?ticket={ticket}`，用户在邮箱点击后免登录即可直接确认。
 
 <a id="api-128"></a>
 
-### 2.10.3 确认本人订阅邮箱
+### 2.10.3 通过邮件链接确认订阅（公开）
 
 #### 基本信息
 
-> 请求路径：`/api/v1/blog/me/rss-subscription/confirm`
+> 请求路径：`/api/v1/blog/rss-subscriptions/confirm`
 >
-> 请求方式：`POST`
+> 请求方式：`POST`（JSON 请求体）或 `GET`（查询参数 `ticket`）
 >
-> 接口描述：确认本人订阅邮箱
+> 接口描述：通过邮件确认链接激活订阅，无需登录
 >
-> 访问权限：登录 + `blog:rss:subscribe`；始终限制本人归属
+> 访问权限：公开（按 IP 每分钟 10 次限流）
 
 #### 请求参数
 
-参数格式：`application/json`
+`POST` 参数格式：`application/json`；`GET` 通过查询参数 `?ticket=...` 传递。
 
 参数说明：
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
-| `ticket` | string | 是 | 从确认邮件完成页读取的不透明票据；DTO 长度 1~512 字，实际签发与校验须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 `400/SUBSCRIPTION_TICKET_INVALID`），不得放日志 |
+| `ticket` | string | 是 | 从确认邮件链接读取的一次性随机票据；DTO 长度 1~512 字，实际签发与校验须匹配 `[A-Za-z0-9_-]{43}`（格式不符返回 `400/SUBSCRIPTION_TICKET_INVALID`），不得放日志 |
 
 请求参数样例：
 ```json
@@ -3159,8 +2926,8 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 补充说明
 
-- 允许同一账号跨浏览器确认。订阅须待验证，申请轮次、邮箱及规范化的账号邮箱须匹配。消费票据后写入 verifiedAt、subscribeTime 和 status=1。
-- 票据过期、复用、账号不符、邮箱已变或申请被替换均返回 `400/SUBSCRIPTION_TICKET_INVALID`。数据库失败回滚，票据已消费须重新申请。
+- 无需登录、不要求与申请端同浏览器，也不发会话。订阅须处于待验证状态且账号启用、规范化邮箱与票据匹配。一次性消费票据后写入 `verifiedAt`、`subscribeTime` 和 `status=1`。
+- 票据过期、重放、邮箱已变、账号禁用或申请被替换均返回 `400/SUBSCRIPTION_TICKET_INVALID`。旧登录确认接口 `POST /api/v1/blog/me/rss-subscription/confirm` 已移除。
 
 <a id="api-129"></a>
 
@@ -3702,7 +3469,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 >
 > 请求方式：`GET`
 >
-> 接口描述：读取展示曲目引用的文件，公开音频可跳转至 OSS 或 CDN
+> 接口描述：读取展示曲目引用的文件，配置 CDN 后可跳转至固定直链
 >
 > 访问权限：公开，仅限展示曲目实际引用的规范路径
 >
@@ -3723,9 +3490,9 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 响应数据
 
-公开 OSS 音频默认可返回 `302 Found`，`Location` 指向 HTTPS 签名地址（15 分钟）或已配置的 CDN 地址。响应带 `Cache-Control: no-store` 和 `X-Content-Type-Options: nosniff`。签名地址使用 `Referrer-Policy: no-referrer`，固定 CDN 使用 `strict-origin-when-cross-origin`。请跟随跳转，保留本站路径供重新播放，勿保存或记录签名。目标站处理后续 Range 和错误。
+当前 OSS 存储桶的音乐附件在配置 CDN 后，GET 返回 `302 Found`，`Location` 指向 CDN 直链。响应带 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff` 和 `Referrer-Policy: strict-origin-when-cross-origin`。目标站处理后续 Range 和错误。
 
-歌词、图片、本地文件、关闭跳转及未取得直链时返回以下文件流。未配置 CDN 时内网 OSS 也走中转。
+本地文件、未配置 CDN 的 OSS 文件继续由本站提供以下文件流。
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 |---|---|---|---|
@@ -3795,8 +3562,8 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 #### 补充说明
 
 - 无需登录，不发会话。票据有效 30 天，绑定 subscriptionId、email、verifiedAt 和本轮 subscribeTime，仅可退订，不能用 email 或 userId 代替。
-- 有效票据重复退订返回 200，邮箱或轮次变化返回 `400/SUBSCRIPTION_TICKET_INVALID`。
-- 邮件链接指向固定完成页 `#unsubscribeTicket=...`。清除 fragment 后由用户确认再 POST，扫描器 GET 不改变状态。
+- 有效票据重复退订返回 200，邮箱或订阅变更后旧票据返回 `400/SUBSCRIPTION_TICKET_INVALID`。
+- 邮件链接指向 `{blogBase}/subscription/unsubscribe?ticket={ticket}`，前端完成页读取并清除地址栏参数后自动 `POST` 提交退订。
 
 <a id="blog-group-16"></a>
 
@@ -4102,7 +3869,7 @@ ID 取自 `author.userId` 或[公开作者列表](#api-154)。格式无效返回
 
 #### 补充说明
 
-- 拒绝查询参数、未知或重复字段及类型错误。按[同源来源规则](API.md#common)核对 Origin，缺失时从 Referer 提取来源，再匹配 `app.sites` 的站点与最长路径前缀。
+- 仅提交表内 JSON 字段，参数绑定或校验失败返回 `400`。按[同源来源规则](API.md#common)核对 Origin，缺失时从 Referer 提取来源，再匹配 `app.sites` 的站点与最长路径前缀。
 - 60秒每可信IP120次、每在线浏览器键30次；429带Retry-After。
 - 票据 TTL 为 30 秒，只能 join 一次，签票不增加人数。提供预期账号时，会话无效返回 401，账号禁用返回 `403/ACCOUNT_DISABLED`，账号不符返回 `409/SESSION_ACCOUNT_CHANGED`。
 - siteCode 与端不符返回 `400/VALIDATION_ERROR`，来源或路径不匹配返回 `403/FORBIDDEN`，Redis 或身份查询不可用返回 503。

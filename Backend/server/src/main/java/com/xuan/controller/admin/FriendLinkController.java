@@ -1,6 +1,5 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.LinkBatchStatusDTO;
@@ -9,12 +8,13 @@ import com.xuan.dto.LinkQueryDTO;
 import com.xuan.dto.LinkWriteDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.BlogFriendLink;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.AdminLinkVO;
+import com.xuan.vo.LinkVO;
+import com.xuan.vo.ManualOrderVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -49,7 +50,7 @@ public class FriendLinkController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:link:update")
-    public Result<List<ManualOrderRow>> manualOrder() {
+    public Result<List<ManualOrderVO>> manualOrder() {
         log.info("查询友情链接排序");
         return Result.ok(friendLinkService.manualOrder());
     }
@@ -64,7 +65,7 @@ public class FriendLinkController {
     @SaCheckPermission("blog:link:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存友情链接排序");
-        friendLinkService.saveManualOrder(body.ids());
+        friendLinkService.saveManualOrder(body.getIds());
         return Result.ok(null);
     }
 
@@ -78,8 +79,7 @@ public class FriendLinkController {
     @SaCheckPermission("blog:link:query")
     public Result<PageResult<AdminLinkVO>> list(@Valid @ModelAttribute LinkQueryDTO query) {
         log.info("分页查询友情链接列表");
-        PageResult<AdminLinkVO> pageResult = friendLinkService.listLinks(query);
-        return Result.ok(pageResult);
+        return Result.ok(friendLinkService.listLinks(query));
     }
 
     /**
@@ -103,11 +103,11 @@ public class FriendLinkController {
      */
     @PostMapping
     @SaCheckPermission("blog:link:create")
-    public ResponseEntity<Result<BlogFriendLink>> create(@Valid @RequestBody LinkCreateDTO body) {
+    public ResponseEntity<Result<LinkVO>> create(@Valid @RequestBody LinkCreateDTO body) {
         log.info("创建友情链接");
         BlogFriendLink link = friendLinkService.create(body);
         String location = "/api/v1/admin/links/" + link.getLinkId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(link));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(LinkVO.from(link)));
     }
 
     /**
@@ -119,10 +119,10 @@ public class FriendLinkController {
      */
     @PutMapping("/{linkId}")
     @SaCheckPermission("blog:link:update")
-    public Result<BlogFriendLink> update(@PathVariable String linkId,
-            @Validated(LinkWriteDTO.Replace.class) @RequestBody LinkWriteDTO body) {
+    public Result<LinkVO> update(@PathVariable String linkId,
+            @Validated(LinkWriteDTO.Update.class) @RequestBody LinkWriteDTO body) {
         log.info("更新友情链接: linkId={}", linkId);
-        return Result.ok(friendLinkService.update(IdUtils.parse(linkId), body));
+        return Result.ok(LinkVO.from(friendLinkService.update(IdUtils.parse(linkId), body)));
     }
 
     /**

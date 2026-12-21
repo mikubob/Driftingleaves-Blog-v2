@@ -3,15 +3,19 @@ import * as analyticsApi from '@/api/analytics.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { can, session } from '@/stores/session.js'
 import { allowedPages } from '@/router/navigation.js'
-import { formatCount, ratio } from '@/utils/format.js'
+import { formatCount, formatTrendDate, ratio, validStatisticsRange } from '@/utils/format.js'
 import RequestError from '@/components/common/RequestError.vue'
-import TrendChart from '@/components/chart/TrendChart.vue'
 import ReportChart from '@/components/chart/ReportChart.vue'
-import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption } from '@/utils/chartOptions.js'
+import {
+  combineTrendRows,
+  makeCategoryGrays,
+  makeProvinceOption,
+  makeRankingOption,
+  makeTrendOption,
+} from '@/utils/chartOptions.js'
 import { isDark } from '@/utils/theme.js'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import RollingNumber from '@/components/common/RollingNumber.vue'
-import { validStatisticsRange } from '@/utils/statisticsRange.mjs'
 
 const filters = reactive({ ...recentRange(7), siteCode: '' })
 const overview = ref(null)
@@ -31,6 +35,9 @@ const reviewQueues = [
 let controller
 
 const trend = computed(() => combineTrendRows(views.value, visitors.value))
+const trendPeriodLabel = computed(
+  () => ({ day: '按日', month: '按月', year: '按年' }[trend.value[0]?.granularity] || '按日'),
+)
 const pendingCount = computed(() => {
   if (!overview.value) {
     return undefined
@@ -275,7 +282,35 @@ onBeforeUnmount(() => {
               >{{ tableView.trend ? '返回图表' : '查看数据' }}</button>
             </div>
           </div>
-          <TrendChart :rows="trend" :show-table="tableView.trend" />
+          <template v-if="trend.length">
+            <Transition name="chart-swap" mode="out-in">
+              <ReportChart
+                v-if="!tableView.trend"
+                :option="(palette) => makeTrendOption(trend, palette)"
+                :label="`浏览量与新访客，UTC ${trendPeriodLabel}统计`"
+              />
+              <div v-else class="chart-table-pane">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>日期（UTC）</th>
+                      <th>浏览量</th>
+                      <th>新访客</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in trend" :key="row.date">
+                      <td>{{ formatTrendDate(row) }}</td>
+                      <td>{{ formatCount(row.pageViewCount) }}</td>
+                      <td>{{ formatCount(row.newVisitorCount) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Transition>
+            <p class="chart-summary">UTC {{ trendPeriodLabel }}统计 · 首尾周期仅含所选日期</p>
+          </template>
+          <el-empty v-else description="暂无趋势数据" :image-size="72" />
         </el-card>
         <el-card shadow="never">
           <div class="card-heading">

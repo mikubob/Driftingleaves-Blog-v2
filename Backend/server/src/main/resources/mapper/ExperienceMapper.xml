@@ -30,15 +30,6 @@
         ORDER BY sort_order ASC, start_date DESC, experience_id DESC
     </select>
 
-    <!-- 加行锁查询经历记录 -->
-    <select id="lockById" resultType="com.xuan.entity.CvExperience">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM cv_experience
-        WHERE experience_id = #{id}
-        FOR UPDATE
-    </select>
-
     <!-- 完整更新经历资料，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE cv_experience

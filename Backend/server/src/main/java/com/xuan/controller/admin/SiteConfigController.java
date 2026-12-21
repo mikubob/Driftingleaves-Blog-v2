@@ -37,8 +37,7 @@ public class SiteConfigController {
     @SaCheckPermission("blog:config:query")
     public Result<List<ConfigVO>> list() {
         log.info("查询站点配置列表");
-        List<ConfigVO> configList = siteConfigService.listConfigs();
-        return Result.ok(configList);
+        return Result.ok(siteConfigService.listConfigs());
     }
 
     /**

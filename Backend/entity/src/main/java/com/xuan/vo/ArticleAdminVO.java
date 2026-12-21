@@ -1,9 +1,6 @@
 package com.xuan.vo;
 
-import com.xuan.entity.BlogCategory;
-import com.xuan.entity.BlogTag;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
@@ -33,10 +30,10 @@ public class ArticleAdminVO implements Serializable {
     private Long authorId;
 
     // 作者信息
-    private Author author;
+    private UserSummaryVO author;
 
     // 分类信息
-    private BlogCategory category;
+    private CategoryAdminVO category;
 
     // 文章标题
     private String title;
@@ -90,24 +87,5 @@ public class ArticleAdminVO implements Serializable {
     private LocalDateTime updateTime;
 
     // 标签列表
-    private List<BlogTag> tags;
-
-    /**
-     * 后台作者资料只返回约定字段，不带头像、邮箱和认证信息。
-     */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class Author implements Serializable {
-
-        @Serial
-        private static final long serialVersionUID = 1L;
-
-        // 用户ID
-        private Long userId;
-
-        // 昵称
-        private String nickname;
-    }
+    private List<TagAdminVO> tags;
 }

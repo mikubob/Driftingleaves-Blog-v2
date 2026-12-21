@@ -1,6 +1,5 @@
 package com.xuan.service.impl;
 
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
@@ -9,11 +8,10 @@ import com.xuan.dto.SiteOwnerProfileWriteDTO;
 import com.xuan.entity.SiteOwnerProfile;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.handler.AdminGuard;
 import com.xuan.mapper.SiteOwnerProfileMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.security.AdminGuard;
 import com.xuan.service.ISiteOwnerProfileService;
-import com.xuan.support.FileReferences;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.utils.UrlUtils;
 import com.xuan.vo.SiteOwnerProfilePublicVO;
 import lombok.RequiredArgsConstructor;
@@ -26,16 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 站长资料服务实现类，管理公开资料和头像引用，展示邮箱独立于登录邮箱。
- * 首次保存时通过管理保护行锁避免并发插入。
+ * 站长资料使用固定主键。
  */
 @Service
 @RequiredArgsConstructor
-public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMapper, SiteOwnerProfile> implements ISiteOwnerProfileService {
+public class SiteOwnerProfileServiceImpl implements ISiteOwnerProfileService {
 
     private final SiteOwnerProfileMapper siteOwnerProfileMapper;
-    private final UserMapper userMapper;
     private final AdminGuard adminGuard;
-    private final FileReferences fileReferences;
+    private final FileUrlUtils fileUrls;
 
     /**
      * 查询站长公开资料。
@@ -81,29 +78,20 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
      * @return 保存后的站长资料
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.UPDATE, target = "home:profile", permission = "site:ownerProfile:update")
     @CacheEvict(cacheNames = CacheConstant.HOME, allEntries = true)
     public SiteOwnerProfile replace(SiteOwnerProfileWriteDTO request) {
-        // 1. 校验展示链接，再锁住管理保护行，避免并发创建站长资料。
         if (!UrlUtils.valid(request.getAvatar())
                 || !UrlUtils.valid(request.getWebsite())
                 || !UrlUtils.valid(request.getGithubUrl())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
                     MessageConstant.INVALID_OWNER_DISPLAY_URL);
         }
-        if (userMapper.lockAdminGuard() == null) {
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE.value(), ErrorCodeConstant.SERVICE_UNAVAILABLE,
-                    MessageConstant.PROTECTION_ROLE_NOT_INITIALIZED);
-        }
         adminGuard.requireAll("site:ownerProfile:update");
+        SiteOwnerProfile row = siteOwnerProfileMapper.selectById(1L);
 
-        // 2. 锁定操作者和站长资料，等待锁后复核权限。
-        adminGuard.lockActorAndRequireAll("site:ownerProfile:update");
-        SiteOwnerProfile row = siteOwnerProfileMapper.lockProfile();
-        adminGuard.requireAll("site:ownerProfile:update");
-
-        // 3. 首次保存执行插入，已有记录执行完整替换。
+        // 首次保存执行插入，已有记录执行完整替换。
         boolean create = row == null;
         if (create) {
             row = new SiteOwnerProfile();
@@ -123,8 +111,8 @@ public class SiteOwnerProfileServiceImpl extends ServiceImpl<SiteOwnerProfileMap
             siteOwnerProfileMapper.replace(row);
         }
 
-        // 4. 同步头像引用，回查最新资料。
-        fileReferences.images("OWNER", 1L, row.getAvatar());
+        // 同步头像引用，回查最新资料。
+        fileUrls.images("OWNER", 1L, row.getAvatar());
         return siteOwnerProfileMapper.selectById(1L);
     }
 }

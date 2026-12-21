@@ -1,8 +1,13 @@
 import { defineStore } from 'pinia'
 import { onScopeDispose, reactive, ref } from 'vue'
 import { getDirectoryPage } from '../../api/taxonomy.js'
-import { getMusicPage } from '../../api/music.js'
-import { getSocialLinks, getSiteProfile, getSiteStatistics, getSiteConfigs } from '../../api/site.js'
+import {
+  getMusicPage,
+  getSiteConfigs,
+  getSiteProfile,
+  getSiteStatistics,
+  getSocialLinks,
+} from '../../api/site.js'
 
 /**
  * 管理博客的公开配置和首页数据，供页面共用。

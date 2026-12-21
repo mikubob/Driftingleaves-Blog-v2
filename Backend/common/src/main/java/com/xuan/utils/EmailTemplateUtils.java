@@ -36,7 +36,7 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成订阅确认邮件，链接仍进入需要登录的固定确认页。
+     * 生成订阅确认邮件，点击链接即可确认。
      *
      * @param url 邮件中的跳转地址
      * @return 订阅确认邮件的 HTML 正文
@@ -44,7 +44,7 @@ public final class EmailTemplateUtils {
     public static String subscriptionConfirmation(String url) {
         String content = """
                 <h2 style="margin:0 0 24px;color:#333;font-size:20px;font-weight:500;">您好！</h2>
-                <p style="margin:0 0 26px;">请登录发起申请的本站账号，并点击下方按钮确认邮件订阅：</p>
+                <p style="margin:0 0 26px;">点击下方链接即可直接确认订阅，无需登录。</p>
                 <div style="padding:24px;background:#f9f9f9;border:1px solid #eee;border-radius:8px;">
                     %s
                     <p style="margin:20px 0 0;color:#888;font-size:13px;">链接 24 小时内有效。若未申请订阅，请忽略此邮件。</p>

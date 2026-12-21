@@ -25,7 +25,7 @@ Nginx 处理 HTTPS、HTTP 跳转和四站静态资源。各站从根路径提供
 | [sql/](sql/) | 空库基线、数据库说明和可选演示数据 |
 | [docs/](docs/) | 接口、后端开发及 Android 交互文档 |
 
-后端的 [common](Backend/common/) 提供响应、配置、会话和通用工具，[entity](Backend/entity/) 定义实体、DTO 和 VO，[server](Backend/server/) 负责 HTTP、WebSocket、鉴权和业务持久化。MySQL 8.0.16+ 保存业务数据，Redis 保存会话、缓存、限流记录和短期票据。附件支持阿里云 OSS 或本地存储。邮件通过 SMTP 发送，网页第三方登录通过 JustAuth 接入 GitHub、Gitee 和 QQ，按环境启用。
+后端的 [common](Backend/common/) 提供常量、枚举、异常、配置属性、统一响应和通用工具，[entity](Backend/entity/) 定义实体、DTO 和 VO，[server](Backend/server/) 负责 HTTP、WebSocket、会话鉴权、缓存和业务持久化。MySQL 8.0.16+ 保存业务数据，Redis 保存会话、缓存、限流记录和短期票据。附件支持阿里云 OSS 或本地存储。邮件通过 SMTP 发送，网页第三方登录通过 JustAuth 接入 GitHub、Gitee 和 QQ，按环境启用。
 
 ## 开发入口
 

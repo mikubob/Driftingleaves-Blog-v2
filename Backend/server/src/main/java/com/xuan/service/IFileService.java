@@ -1,10 +1,9 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.entity.BlogAudioMetadata;
 import com.xuan.entity.BlogFile;
-import com.xuan.model.FileContent;
+import com.xuan.handler.FileContent;
 import com.xuan.result.PageResult;
 import com.xuan.vo.AudioMetadataVO;
 import com.xuan.vo.BatchFileResultsVO;
@@ -15,9 +14,9 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * 文件业务接口，检查上传者范围、文章和音乐引用，处理存储失败后的清理，不返回存储直链。
+ * 文件业务接口，检查上传者范围、文章和音乐引用，处理存储失败后的清理，只提供本站路径或 CDN 访问地址。
  */
-public interface IFileService extends IService<BlogFile> {
+public interface IFileService {
 
     /**
      * 分页查询文件，按文件查询权限限定范围，文件资料和总数在同一个只读事务中查询。
@@ -73,7 +72,7 @@ public interface IFileService extends IService<BlogFile> {
     AudioMetadataVO reparse(long id);
 
     /**
-     * 通过事务代理锁定原文件，复核权限后替换缓存和引用。
+     * 在事务中核对原文件和权限后替换缓存和引用。
      *
      * @param id 文件 ID
      * @param metadata 音频解析结果
@@ -126,10 +125,10 @@ public interface IFileService extends IService<BlogFile> {
     FileContent attachment(long articleId, long fileId, boolean admin);
 
     /**
-     * 读取当前展示曲目实际引用的文件，仅 GET 允许音频跳转。
+     * 读取当前展示曲目实际引用的文件，仅 GET 允许跳转至 CDN。
      *
      * @param fileId 文件 ID
-     * @param allowRedirect 是否允许音频重定向
+     * @param allowRedirect 是否允许跳转至 CDN
      * @return 音乐附件的读取信息或跳转地址
      */
     FileContent musicAttachment(long fileId, boolean allowRedirect);

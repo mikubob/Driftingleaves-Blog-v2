@@ -144,7 +144,7 @@
     </sql>
 
     <!-- 根据已筛选可见的留言 ID 列表查询留言详情 -->
-    <select id="visibleRows" resultType="com.xuan.model.MessageRow">
+    <select id="visibleRows" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="replyColumns"/>
         <include refid="adminRows"/>
@@ -157,7 +157,7 @@
     </select>
 
     <!-- 按归属范围查询单条留言 -->
-    <select id="scoped" resultType="com.xuan.model.MessageRow">
+    <select id="scoped" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="columns"/>
         <include refid="adminRows"/>
@@ -168,7 +168,7 @@
     </select>
 
     <!-- 分页查询本人或后台留言列表 -->
-    <select id="messagePage" resultType="com.xuan.model.MessageRow">
+    <select id="messagePage" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="columns"/>
         <include refid="adminRows"/>
@@ -190,7 +190,7 @@
     </sql>
 
     <!-- 分页查询后台留言及直接回复标记 -->
-    <select id="adminPage" resultType="com.xuan.model.MessageRow">
+    <select id="adminPage" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="replyColumns"/>,
             EXISTS (
@@ -218,12 +218,12 @@
           AND status != #{status}
     </update>
 
-    <!-- 按主键顺序锁住目标、上级和待删除的回复。 -->
-    <select id="lockBatch" resultType="com.xuan.entity.BlogMessage">
+    <!-- 按主键顺序查询目标、上级和待删除的回复。 -->
+    <select id="loadBatch" resultType="com.xuan.entity.BlogMessage">
         SELECT message_id, user_id, parent_id, root_id, status, is_secret, create_time
-        FROM blog_message FORCE INDEX (PRIMARY)
+        FROM blog_message
         WHERE message_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY message_id FOR UPDATE
+        ORDER BY message_id
     </select>
 
     <!-- 定位选中留言所属会话。 -->

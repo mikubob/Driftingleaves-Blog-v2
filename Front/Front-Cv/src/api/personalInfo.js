@@ -1,33 +1,4 @@
-import {
-  assertResponse,
-  textField,
-  isEmail,
-  isIcon,
-  isId,
-  isNullableWebUrl,
-  isSocialUrl,
-  matchesFields,
-  request
-} from '../utils/request.js'
-
-const profileFields = {
-  nickname: textField(64),
-  tagline: textField(100, { empty: true }),
-  description: textField(500, { nullable: true }),
-  avatar: isNullableWebUrl,
-  website: isNullableWebUrl,
-  publicEmail: (value) => value === null || isEmail(value),
-  githubUrl: isNullableWebUrl,
-  location: textField(100, { nullable: true })
-}
-
-const socialFields = {
-  socialId: isId,
-  name: textField(64),
-  icon: isIcon,
-  url: isSocialUrl,
-  sortOrder: Number.isInteger
-}
+import { assertResponse, isSafeSocialUrl, isSafeUrl, request } from '../utils/request.js'
 
 /**
  * 获取公开个人资料。
@@ -39,19 +10,43 @@ export async function getProfile(signal) {
   if (data === null) {
     return null
   }
-  assertResponse(matchesFields(data, profileFields))
-  // 保留完整协议校验，只将本页使用的资料放入响应式状态。
-  const { nickname, tagline, avatar, website, publicEmail, githubUrl } = data
+  assertResponse(
+    typeof data === 'object' &&
+      !Array.isArray(data) &&
+      typeof data.nickname === 'string' &&
+      data.nickname.trim().length > 0 &&
+      (data.avatar == null || isSafeUrl(data.avatar)) &&
+      (data.website == null || isSafeUrl(data.website)) &&
+      (data.githubUrl == null || isSafeUrl(data.githubUrl))
+  )
+  const {
+    nickname,
+    tagline = '',
+    avatar = null,
+    website = null,
+    publicEmail = null,
+    githubUrl = null
+  } = data
   return { nickname, tagline, avatar, website, publicEmail, githubUrl }
 }
 
 /**
- * 读取可见社交链接并校验图标和地址。
+ * 读取可见社交链接并校验跳转地址安全性。
  * @param {AbortSignal} [signal] 请求取消信号
  * @returns {Promise<object[]>} 按接口顺序排列的链接
  */
 export async function getSocialLinks(signal) {
   const data = await request('/cv/social-links', signal)
-  assertResponse(Array.isArray(data) && data.every((item) => matchesFields(item, socialFields)))
-  return data.map(({ socialId, name, icon, url }) => ({ socialId, name, icon, url }))
+  assertResponse(
+    Array.isArray(data) &&
+      data.every(
+        (item) =>
+          item &&
+          typeof item.socialId === 'string' &&
+          typeof item.name === 'string' &&
+          item.name.trim().length > 0 &&
+          isSafeSocialUrl(item.url)
+      )
+  )
+  return data.map(({ socialId, name, icon = null, url }) => ({ socialId, name, icon, url }))
 }

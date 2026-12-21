@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ensureHeadingIds } from '@/utils/markdownAnchors.js'
+import { ensureHeadingIds } from '@/utils/markdown.js'
 
 /** 接收文章内容和阅读进度，用于同步当前标题和进度显示。 */
 const props = defineProps({

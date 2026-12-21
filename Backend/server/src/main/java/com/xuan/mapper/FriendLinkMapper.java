@@ -2,9 +2,9 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xuan.dto.LinkApplicationRow;
 import com.xuan.dto.LinkQueryDTO;
 import com.xuan.entity.BlogFriendLink;
-import com.xuan.model.LinkApplicationRow;
 import com.xuan.vo.AdminLinkVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -46,12 +46,12 @@ public interface FriendLinkMapper extends BaseMapper<BlogFriendLink> {
     AdminLinkVO adminLinkDetail(@Param("id") long id);
 
     /**
-     * 加行锁查询友链记录，调用方须处于写事务内。
+     * 查询友链记录，调用方须处于写事务内。
      *
      * @param id 友链 ID
-     * @return 锁定的友链记录，不存在时返回 null
+     * @return 友链记录，不存在时返回 null
      */
-    LinkApplicationRow lockById(@Param("id") long id);
+    LinkApplicationRow applicationById(@Param("id") long id);
 
     /**
      * 查询指定用户当前的友链申请记录（含所有审核状态）

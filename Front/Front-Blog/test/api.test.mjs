@@ -8,10 +8,11 @@ import { getOnlineTicket } from '../src/api/analytics.js'
 import { getArticlePage, setArticleLike } from '../src/api/article.js'
 import { authorizeOAuth, getCaptcha, requestEmailCode } from '../src/api/auth.js'
 import { getLinkApplication } from '../src/api/link.js'
+import { confirmSubscription, getSubscription, subscribe, unsubscribeByTicket } from '../src/api/subscription.js'
 import { bindSessionState, http, invalidateSessionRequests, request } from '../src/utils/request.js'
-import { setRequestFailureHandler } from '../src/utils/requestFailure.mjs'
+import { setRequestFailureHandler } from '../src/utils/request.js'
 import { findLyricText, loadLyrics, lyricsHttp, parseLyrics } from '../src/utils/lyrics.js'
-import { notFoundHttp, reportNotFound } from '../src/utils/notFound.mjs'
+import { notFoundHttp, reportNotFound } from '../src/utils/request.js'
 
 const apiAdapter = http.defaults.adapter
 const lyricsAdapter = lyricsHttp.defaults.adapter
@@ -172,20 +173,22 @@ test('资料邮箱重复时保留业务提示和当前会话', async () => {
   await assert.rejects(updateProfile({ email: 'leaf@example.com' }), /邮箱已存在/)
 })
 
-test('文章分页保留大整数并忽略空关键词，拒绝无效记录及错误的点赞计数', async () => {
+test('文章分页保留大整数并忽略空关键词，拒绝非法分页与危险链接', async () => {
   const id = '9223372036854775807'
   const page = { page: 1, pageSize: 10, total: '0', totalPages: '0', records: [] }
   let sent
   http.defaults.adapter = async (config) => {
     sent = config
-    const data = config.method === 'get' ? page : { liked: false, likeCount: 0 }
+    const data = config.method === 'get' ? page : { liked: false, likeCount: '0' }
     return { status: 200, data: { code: 'OK', data, errors: [] } }
   }
   assert.deepEqual(await getArticlePage({ page: 1, authorId: id, keyword: '' }), page)
   assert.equal(sent.url, `/blog/articles?page=1&authorId=${id}`)
-  page.records.push({ articleId: id })
-  await assert.rejects(getArticlePage(), /数据加载异常/)
-  await assert.rejects(setArticleLike(id, false), /统计数据异常/)
+  page.records = null
+  await assert.rejects(getArticlePage(), /分页数据加载异常/)
+  page.records = [{ articleId: id, coverUrl: 'javascript:alert(1)' }]
+  await assert.rejects(getArticlePage(), /不支持的链接/)
+  assert.deepEqual((await setArticleLike(id, false)).data, { liked: false, likeCount: '0' })
   assert.equal(sent.url, `/blog/articles/${id}/like`)
   assert.equal(sent.method, 'delete')
 })
@@ -358,37 +361,61 @@ test('账号变化后丢弃已完成的旧写请求，不重发，不影响公�
 test('查询允许未订阅，申请和确认不接受空结果，区块失败不会替换整页', async () => {
   const reports = []
   setRequestFailureHandler(error => reports.push(error))
-  const route = '/blog/me/rss-subscription'
   http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data: null, errors: [] } })
-  assert.equal((await request(route)).data, null)
-  await assert.rejects(request(route, { method: 'PUT', body: { email: 'x@example.org' } }), /数据加载异常/)
-  await assert.rejects(request(route + '/confirm', { method: 'POST', body: { ticket: 'ticket' } }), /数据加载异常/)
+  assert.equal((await getSubscription()).data, null)
+  await assert.rejects(subscribe('x@example.org'), /数据加载异常/)
+  await assert.rejects(confirmSubscription('ticket'), /数据加载异常/)
   http.defaults.adapter = async () => ({ status: 503, data: { code: 'SERVICE_UNAVAILABLE' } })
-  await assert.rejects(request(route), { status: 503 })
+  await assert.rejects(getSubscription(), { status: 503 })
   assert.equal(reports.length, 0)
   http.defaults.adapter = async () => ({ status: 403, data: { code: 'ACCESS_BLOCKED' } })
-  await assert.rejects(request(route), { status: 403 })
+  await assert.rejects(getSubscription(), { status: 403 })
   assert.equal(reports.length, 1)
 })
 
-test('读取协议拒绝缺少角色标记的旧留言、非法日期和错误的页码', async () => {
-  const item = {
-    messageId: '1', content: '你好', htmlContent: '你好', contentFormat: 0, status: 1,
-    location: null, userAgentOs: null, userAgentBrowser: null, isSecret: 0, isOwn: false,
-    createTime: '2026-01-02T10:00:00.000Z', author: { userId: '1', nickname: '叶', avatar: null },
-    replyCount: '0', replyable: true, replyTarget: null, siteAuthor: false, siteAdmin: false,
+test('邮件订阅确认和退订均为公开接口，无需登录且不附带账号绑定头', async () => {
+  const calls = []
+  const ticket = 'a'.repeat(43)
+  bindSessionState(() => '17', assert.fail, assert.fail)
+  http.defaults.adapter = async (config) => {
+    calls.push(config)
+    if (config.url === '/blog/rss-subscriptions/confirm' && calls.length === 1) {
+      return {
+        status: 200,
+        data: { code: 'OK', msg: '成功', data: { subscriptionId: '123', email: 'reader@example.com', status: 1 }, errors: [] },
+      }
+    }
+    if (config.url === '/blog/rss-subscriptions/confirm') {
+      return {
+        status: 400,
+        data: { code: 'SUBSCRIPTION_TICKET_INVALID', msg: '订阅链接无效或已过期', data: null, errors: [] },
+      }
+    }
+    return { status: 200, data: { code: 'OK', msg: '成功', data: null, errors: [] } }
   }
-  const data = { page: 1, pageSize: 10, total: '1', totalPages: '1', records: [item] }
-  http.defaults.adapter = async () => ({ status: 200, data: { code: 'OK', data, errors: [] } })
-  assert.deepEqual((await request('/blog/messages')).data, data)
-  delete item.siteAdmin
-  await assert.rejects(request('/blog/messages'), /数据加载异常/)
-  item.siteAdmin = false
-  data.page = 0
-  await assert.rejects(request('/blog/messages'), /数据加载异常/)
-  data.page = 1
-  item.createTime = '2026-02-30T10:00:00.000Z'
-  await assert.rejects(request('/blog/messages'), /数据加载异常/)
+  const confirmed = await confirmSubscription(ticket)
+  assert.equal(confirmed.data.status, 1)
+  await assert.rejects(confirmSubscription(ticket), { code: 'SUBSCRIPTION_TICKET_INVALID', status: 400 })
+  await unsubscribeByTicket(ticket)
+  assert.deepEqual(
+    calls.map(({ method, url, data, headers }) => [method, url, JSON.parse(data), headers.get('X-Expected-User-Id')]),
+    [
+      ['post', '/blog/rss-subscriptions/confirm', { ticket }, undefined],
+      ['post', '/blog/rss-subscriptions/confirm', { ticket }, undefined],
+      ['post', '/blog/rss-subscriptions/unsubscribe', { ticket }, undefined],
+    ],
+  )
+})
+
+test('保留直接 CDN 封面地址并拒绝危险外链协议', async () => {
+  http.defaults.adapter = async () => ({
+    status: 200, data: { code: 'OK', data: { coverUrl: 'https://cdn.example.org/files/image/a.webp' }, errors: [] },
+  })
+  assert.equal((await request('/blog/articles/demo')).data.coverUrl, 'https://cdn.example.org/files/image/a.webp')
+  http.defaults.adapter = async () => ({
+    status: 200, data: { code: 'OK', data: [{ url: 'javascript:alert(1)' }], errors: [] },
+  })
+  await assert.rejects(request('/blog/links'), /不支持的链接/)
 })
 
 test('可选模块失败保留原位错误，再次打开可以重试', async () => {

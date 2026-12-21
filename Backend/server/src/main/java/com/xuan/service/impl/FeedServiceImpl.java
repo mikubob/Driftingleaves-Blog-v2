@@ -8,6 +8,7 @@ import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.constant.SiteConfigConstant;
+import com.xuan.dto.SitemapRow;
 import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.entity.BlogSiteConfig;
@@ -15,10 +16,9 @@ import com.xuan.exception.BusinessException;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.FeedMapper;
 import com.xuan.mapper.SiteConfigMapper;
-import com.xuan.model.SitemapRow;
 import com.xuan.properties.PublicSiteProperties;
 import com.xuan.service.IFeedService;
-import com.xuan.support.ArticleAttachmentResolver;
+import com.xuan.utils.FileUrlUtils;
 import com.xuan.utils.MarkdownUtils;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
@@ -55,7 +55,7 @@ public class FeedServiceImpl implements IFeedService {
 
     private final FeedMapper feedMapper;
     private final ArticleMapper articleMapper;
-    private final ArticleAttachmentResolver articleAttachmentResolver;
+    private final FileUrlUtils fileUrls;
     private final SiteConfigMapper siteConfigMapper;
     private final PublicSiteProperties publicSiteProperties;
     private final JsonMapper jsonMapper;
@@ -212,7 +212,7 @@ public class FeedServiceImpl implements IFeedService {
         // 1. 选择正文来源并解析为文档
         String html = StrUtil.isNotBlank(content.getHtmlContent())
                 ? MarkdownUtils.sanitize(content.getHtmlContent())
-                : articleAttachmentResolver.inspect(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl()).html();
+                : fileUrls.render(row.getArticleId(), content.getMarkdownContent(), row.getCoverUrl());
         Document document = Jsoup.parseBodyFragment(html, link);
         // 2. 处理订阅阅读器中的资源链接
         for (Element element : document.select("a[href], img[src]")) {

@@ -4,7 +4,6 @@ import cn.hutool.core.util.ObjectUtil;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * id校验工具，路径、查询和 JSON 参数都使用正十进制字符串。
@@ -29,10 +28,10 @@ public final class IdUtils {
             try {
                 return Long.valueOf(value);
             } catch (NumberFormatException exception) {
-                throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_OUT_OF_RANGE);
+                throw new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_OUT_OF_RANGE);
             }
         }
         // 2. 格式错误和数值溢出统一报参数错误
-        throw new BusinessException(HttpServletResponse.SC_BAD_REQUEST, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_INVALID);
+        throw new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_INVALID);
     }
 }

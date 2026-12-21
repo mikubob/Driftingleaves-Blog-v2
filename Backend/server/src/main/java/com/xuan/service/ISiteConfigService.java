@@ -1,8 +1,6 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.ConfigWriteDTO;
-import com.xuan.entity.BlogSiteConfig;
 import com.xuan.vo.ConfigVO;
 
 import java.util.List;
@@ -10,7 +8,7 @@ import java.util.List;
 /**
  * 站点配置业务接口，只维护允许的配置，保存后评论直接读取新设置。
  */
-public interface ISiteConfigService extends IService<BlogSiteConfig> {
+public interface ISiteConfigService {
 
     /**
      * 查询公开站点配置，只返回允许公开且 isPublic=1 的 site 配置。
@@ -35,7 +33,7 @@ public interface ISiteConfigService extends IService<BlogSiteConfig> {
     ConfigVO detail(String key);
 
     /**
-     * 根据配置键更新站点配置，先锁住操作者和配置，再重新检查身份、权限；配置值和成功日志一起提交。
+     * 根据配置键更新站点配置，检查身份、权限；配置值和成功日志一起提交。
      *
      * @param key 配置键
      * @param request 站点配置写入参数

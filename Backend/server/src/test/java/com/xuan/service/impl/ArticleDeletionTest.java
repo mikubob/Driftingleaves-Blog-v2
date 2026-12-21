@@ -1,28 +1,24 @@
 package com.xuan.service.impl;
 
-import com.xuan.cache.ArticleCache;
 import com.xuan.constant.ContentConstant;
+import com.xuan.dto.ArticleRow;
 import com.xuan.dto.ArticleWriteDTO;
 import com.xuan.entity.BlogArticleContent;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.SessionManager;
+import com.xuan.handler.AdminGuard;
+import com.xuan.handler.AuthorizationProvider;
 import com.xuan.mapper.ArticleLikeMapper;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.CommentMapper;
 import com.xuan.mapper.PageViewMapper;
-import com.xuan.mapper.TagMapper;
 import com.xuan.mapper.UserMapper;
-import com.xuan.model.ArticleRow;
-import com.xuan.security.AdminGuard;
-import com.xuan.security.AuthorizationProvider;
+import com.xuan.service.EmailService;
 import com.xuan.service.IArticleLikeService;
 import com.xuan.service.ICommentService;
 import com.xuan.service.IPageViewService;
-import com.xuan.service.ITagService;
 import com.xuan.service.IUserService;
-import com.xuan.support.ArticleAttachmentResolver;
-import com.xuan.support.FileReferences;
-import com.xuan.support.SubscriptionNotifier;
+import com.xuan.utils.FileUrlUtils;
+import com.xuan.utils.SessionUtils;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.LocalCacheScope;
@@ -71,19 +67,18 @@ class ArticleDeletionTest {
 
     private final ArticleMapper articleMapper = mock(ArticleMapper.class);
     private final ICommentService commentService = mock(ICommentService.class);
-    private final ITagService tagService = mock(ITagService.class);
     private final UserMapper userMapper = mock(UserMapper.class);
     private final IUserService userService = mock(IUserService.class);
-    private final SessionManager sessionManager = mock(SessionManager.class);
+    private final SessionUtils sessionUtils = mock(SessionUtils.class);
     private final AuthorizationProvider authorizationProvider = mock(AuthorizationProvider.class);
     private final IArticleLikeService likes = mock(IArticleLikeService.class);
     private final IPageViewService views = mock(IPageViewService.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final ArticleAttachmentResolver attachments = mock(ArticleAttachmentResolver.class);
-    private final ArticleServiceImpl service = new ArticleServiceImpl(articleMapper, commentService, tagService,
-            events, mock(SubscriptionNotifier.class), new AdminGuard(userMapper, userService, sessionManager, authorizationProvider),
-            likes, views, userService, sessionManager, authorizationProvider,
-            attachments, null, mock(FileReferences.class));
+    private final FileUrlUtils attachments = mock(FileUrlUtils.class);
+    private final ArticleServiceImpl service = new ArticleServiceImpl(articleMapper, commentService,
+            events, mock(EmailService.class), new AdminGuard(userService, sessionUtils, authorizationProvider),
+            likes, views, userService, sessionUtils, authorizationProvider,
+            null, attachments);
 
     /** 准备有文章删除权限的操作者。 */
     @BeforeEach
@@ -93,7 +88,7 @@ class ArticleDeletionTest {
 
     /** 给测试账号配置文章查询和删除权限。 */
     private void allowActor(long actor) {
-        when(sessionManager.currentUserId()).thenReturn(actor);
+        when(sessionUtils.currentUserId()).thenReturn(actor);
         when(userService.requireCurrent()).thenReturn(actor);
         when(authorizationProvider.requireScope(actor, "admin:access")).thenReturn("ALL");
         when(authorizationProvider.requireScope(actor, "blog:article:query")).thenReturn("ALL");
@@ -110,7 +105,7 @@ class ArticleDeletionTest {
         ArticleWriteDTO request = new ArticleWriteDTO();
         request.setMarkdownContent("新正文");
         when(attachments.inspect(FIRST, "新正文", null))
-                .thenReturn(new ArticleAttachmentResolver.References(null, "<p>新正文</p>", Set.of()));
+                .thenReturn(new FileUrlUtils.References(null, "<p>新正文</p>", Set.of()));
 
         service.update(FIRST, request);
 
@@ -130,7 +125,7 @@ class ArticleDeletionTest {
         service.changeStatusBatch(List.of(item(FIRST)), ContentConstant.ARTICLE_OFFLINE);
 
         if (visibility == ContentConstant.ARTICLE_PUBLIC) {
-            verify(events).publishEvent(new ArticleCache.Publication());
+            verify(events).publishEvent(new ArticleViewService.Publication());
         } else {
             verifyNoInteractions(events);
         }
@@ -166,32 +161,27 @@ class ArticleDeletionTest {
         verify(articleMapper, never()).deleteScoped(List.of(FIRST), null);
     }
 
-    /** 删除和永久删除任一权限仅限本人时，锁定和最终删除都必须限定作者。 */
+    /** 删除和永久删除任一权限仅限本人时，查询和最终删除都必须限定作者。 */
     @ParameterizedTest
     @ValueSource(strings = {"blog:article:delete", "blog:article:purge"})
     void purgeRestrictsAuthorWhenEitherPermissionIsSelf(String permission) {
         ArticleRow row = article(FIRST, RECYCLED_AT);
         when(authorizationProvider.requireScope(ACTOR, permission)).thenReturn("SELF");
-        when(articleMapper.scopedCount(List.of(FIRST), ACTOR)).thenReturn(1);
         when(articleMapper.deleteScoped(List.of(FIRST), ACTOR)).thenReturn(1);
 
         service.purgeBatch(List.of(item(FIRST)));
 
-        verify(articleMapper).scopedCount(List.of(FIRST), ACTOR);
         verify(articleMapper).deleteScoped(List.of(FIRST), ACTOR);
         verify(articleMapper, never()).deleteScoped(List.of(FIRST), null);
     }
 
-    /** 等待文章锁期间权限缩小，锁后必须按新范围重查，不能继续清理其他作者的数据。 */
+    /** 删除权限仅限本人时，不能继续清理其他作者的数据。 */
     @Test
-    void purgeRechecksAuthorAfterWaitingForArticleLock() {
+    void purgeRejectsOtherAuthorsForSelfScope() {
         ArticleRow row = article(FIRST, RECYCLED_AT);
         row.setAuthorId(ACTOR + 1);
         String target = item(FIRST);
-        when(articleMapper.lockBatch(List.of(FIRST))).thenAnswer(invocation -> {
-            when(authorizationProvider.requireScope(ACTOR, "blog:article:delete")).thenReturn("SELF");
-            return List.of(row);
-        });
+        when(authorizationProvider.requireScope(ACTOR, "blog:article:delete")).thenReturn("SELF");
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.purgeBatch(List.of(target)));
 
@@ -205,8 +195,7 @@ class ArticleDeletionTest {
     void purgeRejectsBatchContainingAnArticleOutsideTrash() {
         ArticleRow first = article(FIRST, RECYCLED_AT);
         ArticleRow second = article(SECOND, null);
-        when(articleMapper.scopedCount(List.of(FIRST, SECOND), null)).thenReturn(2);
-        when(articleMapper.lockBatch(List.of(FIRST, SECOND))).thenReturn(List.of(first, second));
+        when(articleMapper.loadBatch(List.of(FIRST, SECOND))).thenReturn(List.of(first, second));
         List<String> items = List.of(item(SECOND), item(FIRST));
 
         BusinessException error = assertThrows(BusinessException.class, () -> service.purgeBatch(items));
@@ -225,8 +214,8 @@ class ArticleDeletionTest {
         service.purgeBatch(List.of(item(FIRST)));
 
         InOrder writes = inOrder(articleMapper, commentService, likes, views);
-        writes.verify(articleMapper).lockComments(List.of(FIRST));
-        writes.verify(commentService).deleteLockedArticleComments(List.of());
+        writes.verify(articleMapper).loadComments(List.of(FIRST));
+        writes.verify(commentService).deleteArticleComments(List.of());
         writes.verify(articleMapper).deleteContent(List.of(FIRST));
         writes.verify(articleMapper).clearTags(List.of(FIRST));
         writes.verify(likes).deleteByArticle(List.of(FIRST));
@@ -241,7 +230,7 @@ class ArticleDeletionTest {
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.ArticleMapper.deleteContent"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.UserMapper.clearAuditUser"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.StatisticsMapper.overview"));
-        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileStatisticsMapper.pageViewCount"));
+        assertNotNull(configuration.getMappedStatement("com.xuan.mapper.StatisticsMapper.pageViewCount"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileReviewMapper.pendingCommentPage"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MobileReviewMapper.pendingMessagePage"));
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.CommentMapper.adminPage"));
@@ -259,17 +248,16 @@ class ArticleDeletionTest {
         UserMapper actualUserMapper = sessions.getMapper(UserMapper.class);
         JsonMapper json = JsonMapper.builder().build();
         allowActor(1L);
-        AdminGuard guard = new AdminGuard(actualUserMapper, userService, sessionManager, authorizationProvider);
-        TagServiceImpl tags = new TagServiceImpl(sessions.getMapper(TagMapper.class), guard);
+        AdminGuard guard = new AdminGuard(userService, sessionUtils, authorizationProvider);
         CommentServiceImpl comments = new CommentServiceImpl(sessions.getMapper(CommentMapper.class),
-                null, actualArticleMapper, null, actualUserMapper, userService, sessionManager,
-                authorizationProvider, guard, json, null, null, null, database.fileReferences(), events);
+                null, actualArticleMapper, null, userService, sessionUtils,
+                authorizationProvider, guard, json, null, null, null, database.fileUrls(), events);
         ArticleLikeServiceImpl articleLikes = new ArticleLikeServiceImpl(sessions.getMapper(ArticleLikeMapper.class),
-                actualArticleMapper, actualUserMapper, userService, sessionManager, authorizationProvider, events);
+                actualArticleMapper, userService, sessionUtils, authorizationProvider, events);
         PageViewServiceImpl pageViews = new PageViewServiceImpl(sessions.getMapper(PageViewMapper.class), guard);
-        ArticleServiceImpl tested = new ArticleServiceImpl(failingArticleMapper, comments, tags,
-                mock(ApplicationEventPublisher.class), null, guard, articleLikes, pageViews, userService, sessionManager, authorizationProvider,
-                mock(ArticleAttachmentResolver.class), null, database.fileReferences());
+        ArticleServiceImpl tested = new ArticleServiceImpl(failingArticleMapper, comments,
+                mock(ApplicationEventPublisher.class), null, guard, articleLikes, pageViews, userService, sessionUtils, authorizationProvider,
+                null, database.fileUrls());
 
         List<Long> articleIds = jdbc.queryForList("""
                 SELECT article_id FROM blog_article
@@ -281,8 +269,7 @@ class ArticleDeletionTest {
         long second = articleIds.getLast();
         TransactionTemplate transaction = database.transaction();
         transaction.executeWithoutResult(status -> {
-            assertEquals(1L, actualUserMapper.lockSharedById(1L));
-            ArticleRow publicArticle = actualArticleMapper.lockPublicArticleForTracking(
+            ArticleRow publicArticle = actualArticleMapper.publicArticleForTracking(
                     "v2-demo-article-01", LocalDateTime.of(2099, 1, 1, 0, 0));
             assertNotNull(publicArticle);
             assertEquals("v2-demo-article-01", publicArticle.getSlug());
@@ -380,10 +367,8 @@ class ArticleDeletionTest {
         row.setAuthorId(ACTOR);
         row.setStatus(0);
         row.setDeletedAt(deletedAt);
-        when(articleMapper.scopedCount(List.of(id), null)).thenReturn(1);
-        when(articleMapper.lockBatch(List.of(id))).thenReturn(List.of(row));
-        when(articleMapper.scoped(id, null, true)).thenReturn(row);
-        when(articleMapper.scoped(id, null, false)).thenReturn(row);
+        when(articleMapper.loadBatch(List.of(id))).thenReturn(List.of(row));
+        when(articleMapper.scoped(id, null)).thenReturn(row);
         when(articleMapper.content(id)).thenReturn(BlogArticleContent.builder().markdownContent("测试正文").build());
         return row;
     }

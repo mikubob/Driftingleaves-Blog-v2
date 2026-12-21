@@ -1,12 +1,9 @@
 package com.xuan.service.impl;
 
 import com.xuan.aspect.ArticleViewAspect;
-import com.xuan.cache.ArticleCache;
 import com.xuan.constant.CacheConstant;
 import com.xuan.dto.ArticleQueryDTO;
-import com.xuan.dto.CommentPublicQueryDTO;
-import com.xuan.dto.MessagePublicQueryDTO;
-import com.xuan.integration.SessionManager;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.CommentMapper;
 import com.xuan.mapper.MessageMapper;
@@ -15,7 +12,8 @@ import com.xuan.result.PageResult;
 import com.xuan.service.IArticleService;
 import com.xuan.service.ICommentService;
 import com.xuan.service.IMessageService;
-import com.xuan.support.DiscussionVisibility;
+import com.xuan.utils.DiscussionUtils;
+import com.xuan.utils.SessionUtils;
 import com.xuan.vo.ArticlePublicDetailVO;
 import com.xuan.vo.ArticlePublicVO;
 import org.junit.jupiter.api.Test;
@@ -57,8 +55,8 @@ class PublicReadTest {
         var articles = mock(ArticleMapper.class);
         var comments = mock(CommentMapper.class);
         var messages = mock(MessageMapper.class);
-        var sessions = mock(SessionManager.class);
-        var views = mock(ArticleCache.class);
+        var sessions = mock(SessionUtils.class);
+        var views = mock(ArticleViewService.class);
         var caches = new ConcurrentMapCacheManager();
         var detail = new ArticlePublicDetailVO();
         detail.setMarkdownContent("完整正文");
@@ -73,25 +71,25 @@ class PublicReadTest {
             context.register(Advice.class);
             context.registerBean(ConcurrentMapCacheManager.class, () -> caches);
             context.registerBean(PlatformTransactionManager.class, () -> transactions);
-            context.registerBean(SessionManager.class, () -> sessions);
+            context.registerBean(SessionUtils.class, () -> sessions);
             context.registerBean(ArticleMapper.class, () -> articles);
             context.registerBean(CommentMapper.class, () -> comments);
             context.registerBean(MessageMapper.class, () -> messages);
             context.registerBean(ArticleViewAspect.class, () -> new ArticleViewAspect(views));
-            context.registerBean(ArticleServiceImpl.class, () -> new ArticleServiceImpl(articles, null, null,
-                    context, null, null, null, null, null, sessions, null, null, null, null));
+            context.registerBean(ArticleServiceImpl.class, () -> new ArticleServiceImpl(articles, null,
+                    context, null, null, null, null, null, sessions, null, null, null));
             context.registerBean(CommentServiceImpl.class, () -> new CommentServiceImpl(comments, null,
-                    articles, null, null, null, sessions, null, null, null, null, null, null, null, context));
+                    articles, null, null, sessions, null, null, null, null, null, null, null, context));
             context.registerBean(MessageServiceImpl.class, () -> new MessageServiceImpl(messages, null,
-                    null, null, null, sessions, null, null, null, null, null, null, null, null, null));
+                    null, null, sessions, null, null, null, null, null, null, null, null, null));
             context.refresh();
 
             IArticleService service = context.getBean(IArticleService.class);
             assertEquals("完整正文", service.publicDetail("post").getMarkdownContent());
             assertEquals(records, service.publicArticles(new ArticleQueryDTO()).records());
-            CommentPublicQueryDTO query = CommentPublicQueryDTO.builder().parentId("8").build();
+            DiscussionPublicQueryDTO query = DiscussionPublicQueryDTO.builder().parentId("8").build();
             assertEquals(empty, context.getBean(ICommentService.class).publicComments(7, query));
-            assertEquals(empty, context.getBean(IMessageService.class).publicMessages(new MessagePublicQueryDTO()));
+            assertEquals(empty, context.getBean(IMessageService.class).publicMessages(new DiscussionPublicQueryDTO()));
             verify(views).record(detail);
             verify(views).merge(records);
             verifyNoInteractions(transactions, articles, comments, messages);
@@ -107,14 +105,14 @@ class PublicReadTest {
         details.put("two", "无关正文");
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(Advice.class);
-            context.registerBean(ArticleCache.class, () -> new ArticleCache(
+            context.registerBean(ArticleViewService.class, () -> new ArticleViewService(
                     mock(StringRedisTemplate.class), mock(ArticleMapper.class), new AuthProperties()));
             context.registerBean(ConcurrentMapCacheManager.class, () -> caches);
             context.refresh();
             TransactionSynchronizationManager.initSynchronization();
             TransactionSynchronizationManager.setActualTransactionActive(true);
             try {
-                context.publishEvent(new ArticleCache.Edited("one"));
+                context.publishEvent(new ArticleViewService.Edited("one"));
                 assertEquals("旧正文", details.get("one", String.class));
                 TransactionSynchronizationUtils.triggerAfterCompletion(TransactionSynchronization.STATUS_COMMITTED);
                 assertNull(details.get("one"));
@@ -139,7 +137,7 @@ class PublicReadTest {
                 var related = mapper.related(referring, LocalDateTime.now());
                 assertTrue(related.stream().anyMatch(item -> item.getArticleId() == id));
             }
-            long count = DiscussionVisibility.visible(mapper.commentNodes(id)).size();
+            long count = DiscussionUtils.visible(mapper.commentNodes(id)).size();
             assertEquals(count, row.getCommentCount());
             BigInteger total = row.getViewCount().add(BigInteger.TWO);
             mapper.syncViews(id, total);

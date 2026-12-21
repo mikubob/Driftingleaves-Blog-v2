@@ -1,11 +1,10 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.CommentAdminQueryDTO;
 import com.xuan.dto.CommentCreateDTO;
 import com.xuan.dto.CommentOwnQueryDTO;
-import com.xuan.dto.CommentPublicQueryDTO;
 import com.xuan.dto.DiscussionConversationQueryDTO;
+import com.xuan.dto.DiscussionPublicQueryDTO;
 import com.xuan.entity.BlogComment;
 import com.xuan.result.PageResult;
 import com.xuan.vo.CommentAdminVO;
@@ -17,9 +16,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 /**
- * 评论业务接口，整组分页查询回复，写入和文章状态变更使用同一把锁，删除时一并删除全部子回复。
+ * 评论业务接口，整组分页查询回复，删除时一并删除全部子回复。
  */
-public interface ICommentService extends IService<BlogComment> {
+public interface ICommentService {
 
     /**
      * 分页查询公开文章的评论，保留本人待审和驳回记录，父评论及全部上级须对当前读者可见。
@@ -27,7 +26,7 @@ public interface ICommentService extends IService<BlogComment> {
      * @param article 文章 ID
      * @param query 分页与筛选条件
      */
-    PageResult<CommentPublicVO> publicComments(long article, CommentPublicQueryDTO query);
+    PageResult<CommentPublicVO> publicComments(long article, DiscussionPublicQueryDTO query);
 
     /**
      * 校验算术验证码并发表评论，验证码在开启数据库事务前完成核验。
@@ -39,7 +38,7 @@ public interface ICommentService extends IService<BlogComment> {
     CommentOwnVO createWithCaptcha(long article, CommentCreateDTO request, HttpServletRequest httpRequest);
 
     /**
-     * 发表评论，作者取当前登录用户，加锁后读取最新开关和审核配置；有效管理员免审，有效作者评论自己的文章免审。
+     * 发表评论，作者取当前登录用户，读取最新开关和审核配置；有效管理员免审，有效作者评论自己的文章免审。
      *
      * @param article 文章 ID
      * @param request 评论请求参数
@@ -56,13 +55,6 @@ public interface ICommentService extends IService<BlogComment> {
     PageResult<CommentOwnVO> ownComments(CommentOwnQueryDTO query);
 
     /**
-     * 根据 ID 查询本人评论，文章下架后仍可查询。
-     *
-     * @param id 评论 ID
-     */
-    CommentOwnVO ownDetail(long id);
-
-    /**
      * 根据 ID 删除本人评论及全部子回复；即使有 ALL 范围，也只能选择自己的评论。
      *
      * @param id 评论 ID
@@ -70,11 +62,11 @@ public interface ICommentService extends IService<BlogComment> {
     void deleteOwn(long id);
 
     /**
-     * 永久删除文章的全部评论。调用方在同一事务中锁住文章和全部评论，并复核永久删除权限。
+     * 永久删除文章的全部评论。调用方须在同一事务中核对永久删除权限。
      *
-     * @param lockedComments 同一事务内已锁定的全部评论节点
+     * @param comments 同一事务内全部评论节点
      */
-    void deleteLockedArticleComments(List<BlogComment> lockedComments);
+    void deleteArticleComments(List<BlogComment> comments);
 
     /**
      * 分页查询后台评论，默认平铺全部层级，传 parentId=0 只查根评论。SELF 只查本人文章。

@@ -4,28 +4,37 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { transformSync } from 'esbuild';
 
-// 仅替换 Expo 桥接，使用真实的响应解析、批量提交和会话逻辑。
+// 仅替换原生桥接，使用真实的响应解析、批量提交和会话逻辑。
 const client = new URL('../lib/api-client.ts', import.meta.url);
 const hooks = registerHooks({
   resolve(name, context, next) {
-    if (name === '@/lib/api-client') {
-      return { url: client.href, shortCircuit: true };
+    if (name.startsWith('@/')) {
+      return { url: new URL('../' + name.slice(2) + '.ts', import.meta.url).href, shortCircuit: true };
     }
-    if (name === 'expo' || name === 'expo-constants') {
-      const source = 'export default {}; export const requireNativeModule = () => globalThis.contractSession';
+    if (['expo', 'expo-constants', 'react-native'].includes(name)) {
+      const source = `
+        export default { expoConfig: { extra: { apiBaseUrl: 'https://admin.example' } } };
+        export const AppState = {};
+        export const requireNativeModule = () => globalThis.contractSession;
+      `;
       return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true };
     }
     return next(name, context);
   },
   load(url, context, next) {
-    if (!url.endsWith('.ts')) {
+    if (!/\.tsx?$/.test(url)) {
       return next(url, context);
     }
-    const { code } = transformSync(readFileSync(new URL(url), 'utf8'), { loader: 'ts', format: 'esm' });
+    const { code } = transformSync(readFileSync(new URL(url), 'utf8'), {
+      loader: url.endsWith('.tsx') ? 'tsx' : 'ts',
+      format: 'esm',
+      define: { __DEV__: 'false' },
+    });
     return { format: 'module', source: code, shortCircuit: true };
   },
 });
 const { hasNextPage, parseReply, isSessionEnded, sessionErrorText } = await import(client.href);
+const { restoreAccount } = await import('../session/session.tsx');
 const { failedSummary } = await import('./summary.ts');
 const { readGrantIds, submitSystemBatch, submitSystemStatus } = await import('./system.ts');
 const { readConfigs, readSiteOwnerProfile } = await import('./config.ts');
@@ -39,6 +48,107 @@ hooks.deregister();
 function ok(data) {
   return JSON.stringify({ status: 200, code: 'OK', data });
 }
+
+function sessionFixture(t) {
+  const operation = { current: 0 };
+  const states = [];
+  const calls = [];
+  const session = {
+    identity: () => ({ generation: 'A', userId: '42' }),
+    resources: {
+      me: () => ok({ userId: '42' }),
+      capabilities: () => ok({ roleCodes: [], permissionCodes: [], dataScopes: {} }),
+      menus: () => ok([]),
+    },
+    read(_base, generation, resource) {
+      calls.push([generation, resource]);
+      return session.resources[resource](generation);
+    },
+  };
+  globalThis.contractSession = session;
+  t.after(() => { delete globalThis.contractSession; });
+  const restore = () => restoreAccount(operation, (state) => states.push(state));
+  return { session, states, calls, restore };
+}
+
+test('/me 无版本响应头时，等权限和菜单全部通过才进入后台', async (t) => {
+  const { session, states, calls, restore } = sessionFixture(t);
+  const menus = Promise.withResolvers();
+  session.resources.menus = () => menus.promise;
+  const pending = restore();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [['A', 'me'], ['A', 'capabilities'], ['A', 'menus']]);
+  assert.ok(states.every((state) => state.phase === 'loading'));
+  menus.resolve(ok([]));
+  await pending;
+  assert.equal(states.at(-1).phase, 'ready');
+  assert.equal(states.at(-1).account.user.userId, '42');
+});
+
+for (const [resource, response, message] of [
+  ['me', { status: 500, code: 'INTERNAL_ERROR' }, '核对本人资料失败，服务器内部出错，请稍后重试'],
+  ['capabilities', { status: 502, code: 'INVALID_RESPONSE' }, '加载权限失败，服务器返回的数据格式不正确，请稍后重试'],
+  ['capabilities', { status: 200, code: 'OK', data: {} }, '加载权限失败，服务器返回的数据格式不正确，请稍后重试'],
+  ['menus', { status: 200, code: 'OK', data: [{ menuType: 'D', children: [null] }] }, '加载菜单失败，服务器返回的数据格式不正确，请稍后重试'],
+  ['me', { status: 200, code: 'OK', data: { userId: '43' } }, '核对本人资料失败，服务器返回的账号与本机登录账号不一致，请切换账号后重新登录'],
+]) {
+  test(`${resource} 返回 ${response.code} 时阻止异常数据进入后台并保留登录凭据`, async (t) => {
+    const { session, states, calls, restore } = sessionFixture(t);
+    session.resources[resource] = () => JSON.stringify(response);
+    const logout = t.mock.fn();
+    session.logout = logout;
+    await restore();
+    assert.equal(logout.mock.callCount(), 0);
+    assert.ok(states.slice(0, -1).every((state) => state.phase === 'loading'));
+    assert.deepEqual(states.at(-1), { phase: 'retry', generation: 'A', message });
+    if (resource === 'me') {
+      assert.deepEqual(calls, [['A', 'me']]);
+    }
+  });
+}
+
+test('权限请求先失败，菜单请求确认会话失效并清理凭据后直接进入登录页', async (t) => {
+  const { session, states, restore } = sessionFixture(t);
+  session.resources.capabilities = () => JSON.stringify({ status: 500, code: 'INTERNAL_ERROR' });
+  session.resources.menus = async () => {
+    await new Promise(setImmediate);
+    session.identity = () => ({ generation: 'B', userId: null });
+    return JSON.stringify({ status: 401, code: 'UNAUTHENTICATED' });
+  };
+  await restore();
+  assert.deepEqual(states.at(-1), { phase: 'login', generation: 'B', notice: '会话已失效，请重新登录' });
+  assert.ok(states.slice(0, -1).every((state) => state.phase === 'loading'));
+});
+
+test('并行读取期间本机换号，旧权限不得用于新账号', async (t) => {
+  const { session, states, restore } = sessionFixture(t);
+  session.resources.menus = () => {
+    session.identity = () => ({ generation: 'B', userId: '43' });
+    return ok([]);
+  };
+  await restore();
+  assert.deepEqual(states.at(-1), { phase: 'retry', generation: 'B', message: '登录账号已变化，请重试' });
+  assert.ok(states.every((state) => state.phase !== 'ready'));
+});
+
+test('新账号已恢复后，旧账号迟到的权限和菜单响应不能再写入状态', async (t) => {
+  const { session, states, restore } = sessionFixture(t);
+  const previous = Promise.withResolvers();
+  const { capabilities, menus } = session.resources;
+  session.resources.capabilities = () => previous.promise.then(capabilities);
+  session.resources.menus = () => previous.promise.then(menus);
+  const pending = restore();
+  await new Promise(setImmediate);
+  session.identity = () => ({ generation: 'B', userId: '43' });
+  session.resources = { me: () => ok({ userId: '43' }), capabilities, menus };
+  await restore();
+  assert.equal(states.at(-1).account.generation, 'B');
+  const count = states.length;
+  previous.resolve();
+  await pending;
+  assert.equal(states.length, count);
+  assert.equal(states.at(-1).account.user.userId, '43');
+});
 
 test('只有状态和错误码同时匹配才触发会话恢复', () => {
   for (const [status, code, ended] of [

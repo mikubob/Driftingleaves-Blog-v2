@@ -1,5 +1,7 @@
 package com.xuan.service;
 
+import com.xuan.dto.RankingQueryDTO;
+import com.xuan.dto.RefererRankingQueryDTO;
 import com.xuan.dto.StatisticsQueryDTO;
 import com.xuan.vo.AdminStatisticsVO;
 import com.xuan.vo.ArticleViewMetricVO;
@@ -61,7 +63,7 @@ public interface IStatisticsService {
      * @param query 统计日期和报表筛选条件
      * @return 博客文章访问排行
      */
-    List<ArticleViewMetricVO> articles(StatisticsQueryDTO query);
+    List<ArticleViewMetricVO> articles(RankingQueryDTO query);
 
     /**
      * 查询指定时间段内的访问来源域名排行。
@@ -69,5 +71,5 @@ public interface IStatisticsService {
      * @param query 统计日期和报表筛选条件
      * @return 访问来源排行
      */
-    List<RefererMetricVO> referers(StatisticsQueryDTO query);
+    List<RefererMetricVO> referers(RefererRankingQueryDTO query);
 }

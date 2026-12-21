@@ -12,27 +12,6 @@
         ORDER BY m.sort_order ASC, m.menu_id ASC
     </select>
 
-    <!-- 查询指定菜单分支关联的全部用户 ID，按用户 ID 升序去重 -->
-    <select id="userIds" resultType="long">
-        SELECT DISTINCT ur.user_id
-        FROM sys_user_role ur
-        JOIN sys_role_menu rm ON rm.role_id = ur.role_id
-        WHERE rm.menu_id IN
-        <foreach collection="menuIds" item="id" open="(" separator=", " close=")">
-            #{id}
-        </foreach>
-        ORDER BY ur.user_id
-    </select>
-
-    <!-- 按菜单 ID 使用 FOR UPDATE 锁定目标，不过滤禁用菜单 -->
-    <select id="lockById" resultType="com.xuan.entity.SysMenu">
-        SELECT menu_id, parent_id, menu_code, menu_name, menu_type, route_name, path, component, icon,
-               permission_id, sort_order, is_visible, keep_alive, status, create_time, update_time
-        FROM sys_menu
-        WHERE menu_id = #{menuId}
-        FOR UPDATE
-    </select>
-
     <!-- 更新菜单结构与展示字段，保留菜单编码和启用状态 -->
     <update id="updateMenu">
         UPDATE sys_menu

@@ -14,8 +14,12 @@ export function getSubscription(signal) {
  * @param {string} email 目标邮箱
  * @returns {Promise<object>} 业务数据
  */
-export function subscribe(email) {
-  return request('/blog/me/rss-subscription', { method: 'PUT', body: { email } })
+export async function subscribe(email) {
+  const result = await request('/blog/me/rss-subscription', { method: 'PUT', body: { email } })
+  if (!result.data || typeof result.data !== 'object') {
+    throw new Error('订阅数据加载异常，请稍后重试。')
+  }
+  return result
 }
 
 /**
@@ -27,12 +31,16 @@ export function cancelSubscription() {
 }
 
 /**
- * 通过邮件确认订阅。
+ * 通过邮件票据公开确认订阅，无需登录。
  * @param {string} ticket 一次性票据
  * @returns {Promise<object>} 业务数据
  */
-export function confirmSubscription(ticket) {
-  return request('/blog/me/rss-subscription/confirm', { method: 'POST', body: { ticket } })
+export async function confirmSubscription(ticket) {
+  const result = await request('/blog/rss-subscriptions/confirm', { method: 'POST', body: { ticket } })
+  if (!result.data || typeof result.data !== 'object') {
+    throw new Error('订阅确认数据加载异常，请稍后重试。')
+  }
+  return result
 }
 
 /**

@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { apiRoot } from '@/utils/request.js'
+import { apiRoot, reportNotFound } from '@/utils/request.js'
 import { ensureSessionRestored } from '@/stores/session.js'
-import { reportNotFound } from '@/utils/notFound.mjs'
 
 /**
  * 注册博客页面和兜底路由，按需加载页面模块。
@@ -54,11 +53,9 @@ export const router = createRouter({
   },
 })
 
-// 1. 仅在依赖登录态的账号/登录/订阅确认页面等待首次会话恢复，公开页直接放行。
+// 1. 仅在依赖登录态的账号/登录页面等待首次会话恢复，公开页和邮件订阅确认/退订页直接放行。
 router.beforeEach(async (to) => {
-  const needsSession =
-    to.matched.some((record) => record.meta.requiresSession) ||
-    to.params.action === 'confirm'
+  const needsSession = to.matched.some((record) => record.meta.requiresSession)
   if (needsSession) {
     await ensureSessionRestored()
   }

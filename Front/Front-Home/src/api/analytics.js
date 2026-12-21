@@ -1,6 +1,6 @@
 import { createPageView, createVisit } from '../utils/tracking.js'
-import { validateOnlineTicket } from '../utils/online.mjs'
-import { assertResponse, matchesFields, request } from '../utils/request.js'
+import { validateOnlineTicket } from '../utils/online.js'
+import { assertResponse, request } from '../utils/request.js'
 
 /**
  * 上报一次主页浏览记录，避免自动重试导致重复计数。
@@ -14,7 +14,7 @@ export async function recordPageView(payload, signal) {
     signal,
     data: createPageView(payload)
   })
-  assertResponse(matchesFields(data, { recorded: (value) => value === true }))
+  assertResponse(data?.recorded === true)
 }
 
 /**

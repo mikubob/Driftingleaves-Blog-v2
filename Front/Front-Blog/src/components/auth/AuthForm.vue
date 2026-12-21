@@ -4,7 +4,7 @@ import {
   authorizeOAuth, getOAuthProviders,
   loginWithEmail, loginWithPassword, registerAccount, requestEmailCode,
 } from '@/api/auth.js'
-import { validatePassword } from '@/utils/form.js'
+import { validatePassword } from '@/utils/format.js'
 import { acceptSession } from '@/stores/session.js'
 import { useOAuthPopup } from '@/composables/useOAuthPopup.js'
 import { useResource } from '@/composables/useResource.js'

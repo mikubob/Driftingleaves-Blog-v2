@@ -49,6 +49,8 @@ class StatisticsMapperMySqlTest {
         LocalDateTime begin = LocalDateTime.of(2024, 1, 10, 0, 0);
         LocalDateTime end = LocalDateTime.of(2024, 3, 1, 0, 0);
 
+        assertEquals("4", mapper.pageViewCount(begin, end, null));
+        assertEquals("0", mapper.pageViewCount(begin, end, "home"));
         List<ViewTrendVO> monthly = mapper.viewTrend(begin, end, "blog", "month");
         assertEquals(2, monthly.size());
         assertEquals("2", monthly.getFirst().getPageViewCount());

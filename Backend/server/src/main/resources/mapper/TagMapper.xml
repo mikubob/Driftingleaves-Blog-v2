@@ -2,17 +2,6 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.TagMapper">
 
-    <!-- 文章保存与标签删除使用相同的锁定顺序 -->
-    <select id="lockIds" resultType="long">
-        SELECT tag_id FROM blog_tag FORCE INDEX (PRIMARY)
-        WHERE tag_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY tag_id
-        <choose>
-            <when test="shared">FOR SHARE</when>
-            <otherwise>FOR UPDATE</otherwise>
-        </choose>
-    </select>
-
     <!-- 公开标签公共列，实时统计关联的公开文章数量 -->
     <sql id="publicColumns">
         t.tag_id,
@@ -61,23 +50,14 @@
         ORDER BY tag_id ASC
     </select>
 
-    <!-- 加行锁查询标签记录 -->
-    <select id="lockById" resultType="com.xuan.entity.BlogTag">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM blog_tag
-        WHERE tag_id = #{id}
-        FOR UPDATE
-    </select>
-
-    <!-- 不回写锁定时读到的时间，内容变化时由数据库刷新修改时间。 -->
+    <!-- 不回写读取时的时间，内容变化时由数据库刷新修改时间。 -->
     <update id="updateTag">
         UPDATE blog_tag
         SET tag_name = #{tagName}, slug = #{slug}
         WHERE tag_id = #{id}
     </update>
 
-    <!-- 删除标签前移除文章使用该标签的关联 -->
+    <!-- 删除标签后在同一事务中清理文章关联 -->
     <delete id="deleteArticleTags">
         DELETE FROM blog_article_tag
         WHERE tag_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>

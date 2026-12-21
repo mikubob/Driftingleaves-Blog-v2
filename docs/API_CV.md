@@ -8,87 +8,13 @@
 
 [本端接口索引](API_INDEX.md#index-cv) · [通用协议](API.md#common) · [错误码](API.md#errors)
 
-<a id="cv-group-1"></a>
-
-## 4.1 站点配置
-
-<a id="cv-api-76"></a>
-
-### 4.1.1 查询公开站点配置
-
-#### 基本信息
-
-> 请求路径：`/api/v1/cv/configs`
->
-> 请求方式：`GET`
->
-> 接口描述：查询公开站点配置
->
-> 访问权限：公开
-
-#### 请求参数
-
-参数格式：无
-
-参数说明：无
-
-#### 响应数据
-
-参数格式：`application/json`
-
-外层结构见 [通用响应与分页](API.md#pagination)。
-
-`data[]` 中每一项的字段如下。
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-|---|---|---|---|
-| `configKey` | string | 是 | 固定为 `site` |
-| `configValue` | 对象 | 是 | 公开站点设置 |
-| \|- `configValue.title` | string | 是 | 站点标题，1~100 字 |
-| \|- `configValue.description` | string | 是 | 站点简介，最多 500 字，可为空串 |
-| \|- `configValue.icp` | string | 是 | ICP备案号，最多 100 字，可为空串 |
-| \|- `configValue.publicSecurityRecord` | string | 是 | 公安备案号，最多 100 字，可为空串 |
-| \|- `configValue.startDate` | 日期 | 是 | 建站日期，格式为 YYYY-MM-DD，可为 null |
-| `description` | string | 是 | 配置说明，可为 null |
-| `isPublic` | 整数 | 是 | 固定为 1，表示公开 |
-| `updateTime` | UTC 时间 | 是 | 修改时间 |
-
-响应数据样例：
-
-```json
-{
-  "code": "OK",
-  "msg": "成功",
-  "data": [
-    {
-      "configKey": "site",
-      "configValue": {
-        "title": "DriftingLeaves",
-        "description": "记录与分享",
-        "icp": "",
-        "publicSecurityRecord": "",
-        "startDate": null
-      },
-      "description": "站点信息",
-      "isPublic": 1,
-      "updateTime": "2026-10-29T02:00:00.000Z"
-    }
-  ],
-  "errors": []
-}
-```
-
-#### 补充说明
-
-- 仅返回 `configKey=site` 且 `isPublic=1` 的配置，按 `configKey ASC` 排序。
-
 <a id="cv-group-2"></a>
 
-## 4.2 站长资料与社交链接
+## 4.1 站长资料与社交链接
 
 <a id="cv-api-88"></a>
 
-### 4.2.1 查询站长公开资料
+### 4.1.1 查询站长公开资料
 
 #### 基本信息
 
@@ -152,7 +78,7 @@
 
 <a id="cv-api-91"></a>
 
-### 4.2.2 查询公开社交链接
+### 4.1.2 查询公开社交链接
 
 #### 基本信息
 
@@ -212,11 +138,11 @@
 
 <a id="cv-group-3"></a>
 
-## 4.3 简历经历与技能
+## 4.2 简历经历与技能
 
 <a id="api-97"></a>
 
-### 4.3.1 查询公开简历经历
+### 4.2.1 查询公开简历经历
 
 #### 基本信息
 
@@ -298,7 +224,7 @@
 
 <a id="api-103"></a>
 
-### 4.3.2 查询公开简历技能
+### 4.2.2 查询公开简历技能
 
 #### 基本信息
 
@@ -371,11 +297,11 @@
 
 <a id="cv-group-4"></a>
 
-## 4.4 浏览统计采集
+## 4.3 浏览统计采集
 
 <a id="cv-api-137"></a>
 
-### 4.4.1 记录站点页面浏览
+### 4.3.1 记录站点页面浏览
 
 #### 基本信息
 
@@ -450,11 +376,11 @@
 
 <a id="cv-group-5"></a>
 
-## 4.5 实时在线人数
+## 4.4 实时在线人数
 
 <a id="cv-api-160"></a>
 
-### 4.5.1 申请一次性在线票据
+### 4.4.1 申请一次性在线票据
 
 #### 基本信息
 
@@ -521,13 +447,13 @@
 #### 补充说明
 
 - `Origin` 须在 `app.sites` 中明确允许，按最长路径前缀匹配站点。`pagePath` 格式非法（含 query 或 fragment）或 `siteCode` 不符返回 `400/VALIDATION_ERROR`；`Origin` 不合法或合法路径与站点归属不符返回 `403/FORBIDDEN`。
-- 拒绝查询参数、未知字段、重复字段及类型错误。
+- 仅提交表内 JSON 字段，参数绑定或校验失败返回 `400`。
 - 每 60 秒每可信 IP 120 次、每在线浏览器键 30 次。429 按 `Retry-After` 等待，Redis 不可用返回 503。
 - 响应为 `Cache-Control: no-store`。申请不增加人数，票据仅限同端、同源的一次 `join`。
 
 <a id="cv-online-websocket"></a>
 
-### 4.5.2 加入原生 WebSocket 并接收快照
+### 4.4.2 加入原生 WebSocket 并接收快照
 
 #### 基本信息
 

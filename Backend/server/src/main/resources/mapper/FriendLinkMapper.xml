@@ -5,7 +5,7 @@
     <!-- 后台友链与申请人结果映射 -->
     <resultMap id="adminLink" type="com.xuan.vo.AdminLinkVO" autoMapping="true">
         <id property="linkId" column="link_id"/>
-        <association property="applicant" javaType="com.xuan.vo.AdminLinkVO$Applicant" notNullColumn="joined_user_id">
+        <association property="applicant" javaType="com.xuan.vo.UserSummaryVO" notNullColumn="joined_user_id">
             <id property="userId" column="joined_user_id"/>
             <result property="nickname" column="joined_nickname"/>
         </association>
@@ -74,13 +74,12 @@
         WHERE f.link_id = #{id}
     </select>
 
-    <!-- 加行锁查询友链记录 -->
-    <select id="lockById" resultType="com.xuan.model.LinkApplicationRow">
+    <!-- 查询友链记录 -->
+    <select id="applicationById" resultType="com.xuan.dto.LinkApplicationRow">
         SELECT
             <include refid="recordColumns"/>
         FROM blog_friend_link
         WHERE link_id = #{id}
-        FOR UPDATE
     </select>
 
     <!-- 查询指定用户当前的友链申请记录 -->

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createOnlineConnection } from '../src/utils/online.mjs'
+import { createOnlineConnection } from '../src/utils/online.js'
 
 /** 只替换浏览器、网络和计时器，实际执行取票、握手和断开逻辑。 */
 function setup(t) {

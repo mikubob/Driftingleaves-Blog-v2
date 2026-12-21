@@ -9,7 +9,7 @@ import { useBlogStore } from '@/stores'
 import { useResource } from '@/composables/useResource.js'
 import SidebarCard from '@/components/layout/SidebarCard.vue'
 import ListPager from '@/components/common/ListPager.vue'
-import { safeLink } from '@/utils/links.mjs'
+import { safeLink } from '@/utils/request.js'
 
 const ATTACHMENT_API_PATH = /^\/api\/v1\/(?:blog|admin)\/(?:articles\/[^/]+\/)?files(?:\/|$)/
 const STATUS_LABELS = ['待审核', '已通过 · 展示中', '未通过 / 已下架']

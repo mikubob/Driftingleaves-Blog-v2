@@ -39,10 +39,6 @@ docker-compose ps
 
 后端应用日志写入 `backend-logs` 卷的 `/app/logs/backend.log`，按天和文件大小归档，保留最近 15 个归档日。容器控制台日志继续使用 Compose 的容量轮转。
 
-### 已有 V2 库升级
-
-从旧版 V2 数据库升级前先做好全库备份，再执行 [upgrade_add_comment_count.sql](../sql/upgrade_add_comment_count.sql) 为 `blog_article` 新增并回填 `comment_count` 字段。
-
 ## 配置可信代理
 
 Nginx 启动后，查询它在同一个 Docker 网络上的地址：

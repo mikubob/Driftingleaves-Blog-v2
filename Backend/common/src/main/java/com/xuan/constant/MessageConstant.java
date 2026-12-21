@@ -7,7 +7,6 @@ public final class MessageConstant {
     }
 
     // 提供角色、权限、菜单和操作日志提示。
-    public static final String ADMIN_ENDPOINT_PERMISSION_UNDECLARED = "当前后台操作无法使用，请联系站点管理员。";
     public static final String ROLE_CODE_CONFLICT = "角色编码已存在，不允许重复，请修改后重试。";
     public static final String PERMISSION_CODE_CONFLICT = "权限编码已存在，不允许重复，请修改后重试。";
     public static final String MENU_CODE_CONFLICT = "菜单编码已存在，不允许重复，请修改后重试。";
@@ -164,6 +163,7 @@ public final class MessageConstant {
     public static final String FILE_SERVICE_UNAVAILABLE = "文件服务暂不可用";
     public static final String FILE_CLEANUP_FAILED = "文件清理失败";
     public static final String MUSIC_TITLE_REQUIRED = "音频没有可用标题，请手动填写并选择覆盖标题。";
+    public static final String MUSIC_FILES_CHANGED = "曲目引用的文件已有变化，请刷新后重试。";
     public static final String MUSIC_FILE_TYPE_MISMATCH = "所选文件与音频或歌词格式不符，请重新选择。";
     public static final String REFERENCED_FILE_STORAGE_UNAVAILABLE = "暂时无法读取所选文件，请稍后重试。";
 
@@ -175,12 +175,8 @@ public final class MessageConstant {
     public static final String INVALID_TIME_RANGE = "开始时间必须早于结束时间，请调整时间范围。";
     public static final String METHOD_NOT_ALLOWED = "当前页面不支持此操作，请刷新后重试。";
     public static final String ORIGIN_NOT_ALLOWED = "请从本站页面发起操作。";
-    public static final String JSON_ID_INVALID = "所选记录的编号无效，请刷新页面后重新选择。";
-    public static final String JSON_ID_OUT_OF_RANGE = "所选记录的编号超出范围，请刷新页面后重新选择。";
     public static final String BODY_NOT_ALLOWED = "当前操作不需要提交内容，请刷新页面后重试。";
     public static final String PROCESSING_FAILED = "请求处理失败";
-    public static final String JSON_TOO_LARGE = "单次提交不能超过 8 MiB，请减少内容后重试。";
-    public static final String UNKNOWN_FIELDS = "提交内容包含当前不支持的项目，请刷新页面后重新填写。";
     public static final String INVALID_BODY = "填写内容的格式有误或缺少必填项，请检查后重新提交；仍失败时请刷新页面重试。";
     public static final String DUPLICATE_RECORD = "该记录已存在，请刷新页面；如需修改，请编辑已有记录。";
     public static final String INVALID_FIELDS = "请检查必填项和填写格式后重新提交。";
@@ -188,8 +184,6 @@ public final class MessageConstant {
     public static final String ENDPOINT_NOT_FOUND = "找不到所请求的页面或内容。";
     public static final String UNSUPPORTED_MEDIA_TYPE = "提交的内容格式不受支持，请刷新页面后重试。";
     public static final String INTERNAL_ERROR = "暂时无法完成操作，请保留当前输入并稍后重试；仍失败时请联系站点管理员。";
-    public static final String INVALID_BATCH_REQUEST = "批量操作信息无效，请刷新列表、重新选择记录后再操作。";
-    public static final String INVALID_QUERY_FILTERS = "筛选条件包含不支持、重复或空白的项目，请清空筛选后重新选择。";
     public static final String INCOMPLETE_ORDER = "请将当前列表中的每条记录都排入顺序，每条只能选择一次。";
     public static final String INVALID_PARAMETER_FORMAT = "%s格式不正确，请按页面要求填写。";
     public static final String REQUIRED_PARAMETER = "请填写%s。";
@@ -378,6 +372,5 @@ public final class MessageConstant {
     public static final String INVALID_BLOCK_END = "封禁结束时间必须晚于现在，请重新选择。";
     public static final String ONLINE_RATE_LIMITED = "消息过于频繁";
     public static final String HEARTBEAT_CLOSE_REASON = "心跳超时";
-    public static final String HEARTBEAT_EXPIRED = "心跳已超时";
     public static final String ONLINE_PROTOCOL_INVALID = "在线连接收到无法识别的消息，请刷新页面后重试。";
 }

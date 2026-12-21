@@ -24,15 +24,6 @@
         ORDER BY config_key ASC
     </select>
 
-    <!-- 根据配置键加行锁查询站点配置 -->
-    <select id="lockByKey" resultType="com.xuan.entity.BlogSiteConfig">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM blog_site_config
-        WHERE config_key = #{key}
-        FOR UPDATE
-    </select>
-
     <!-- 完整更新站点配置值、说明与公开标记 -->
     <update id="updateConfig">
         UPDATE blog_site_config

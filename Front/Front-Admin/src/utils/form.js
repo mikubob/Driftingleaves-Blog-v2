@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 /**
  * 将表单中的空白文本转为空值，其他类型保持原样。
  * @param {unknown} value 待检查的值
@@ -5,6 +7,22 @@
  */
 export function nullable(value) {
   return typeof value === 'string' && !value.trim() ? null : value
+}
+
+/** 字段校验留在当前表单，网络和权限错误交给全局提示。 */
+export function useFormError() {
+  const formError = ref('')
+
+  function reportFormError(failure) {
+    const messages = failure.errors?.map((item) => item.message).filter(Boolean)
+    if (messages?.length) {
+      formError.value = [...new Set(messages)].join(' ')
+      return
+    }
+    ElMessage.error(failure.message)
+  }
+
+  return { formError, reportFormError }
 }
 
 /**

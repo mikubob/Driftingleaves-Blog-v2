@@ -44,7 +44,7 @@
     </sql>
 
     <!-- 分页查询文章列表，列表与总数共用筛选条件，仅关键词搜索时关联正文表 -->
-    <select id="articlePage" resultType="com.xuan.model.ArticleRow">
+    <select id="articlePage" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>
         FROM blog_article a
@@ -153,7 +153,7 @@
     </select>
 
     <!-- 分页查询当前用户点赞的公开文章，按点赞时间倒序排列 -->
-    <select id="likedPage" resultType="com.xuan.model.ArticleRow">
+    <select id="likedPage" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>,
             l.create_time AS liked_at
@@ -165,13 +165,12 @@
         ORDER BY l.create_time DESC, a.article_id DESC
     </select>
 
-    <!-- 加行锁查询文章下的全部评论节点，调用方须先持有文章锁 -->
-    <select id="lockComments" resultType="com.xuan.entity.BlogComment">
+    <!-- 查询文章下的全部评论节点 -->
+    <select id="loadComments" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, parent_id, status
         FROM blog_comment
         WHERE article_id IN <include refid="batchIds"/>
         ORDER BY comment_id
-        FOR UPDATE
     </select>
 
     <!-- 写操作按作者限制 SELF 范围，ALL 不追加条件 -->
@@ -189,37 +188,25 @@
         <include refid="writeAuthorScope"/>
     </delete>
 
-    <!-- 加锁时只查文章主表，读取详情时补充作者与点赞统计 -->
-    <sql id="selectForReadOrLock">
-        <choose>
-            <when test="lock">
-                SELECT
-                    <include refid="articleColumns"/>
-                FROM blog_article a
-            </when>
-            <otherwise>
-                SELECT
-                    <include refid="columns"/>
-                FROM blog_article a
-                JOIN sys_user u ON u.user_id = a.author_id
-            </otherwise>
-        </choose>
+    <!-- 读取详情时补充作者与点赞统计 -->
+    <sql id="articleDetail">
+        SELECT
+            <include refid="columns"/>
+        FROM blog_article a
+        JOIN sys_user u ON u.user_id = a.author_id
     </sql>
 
-    <!-- 按作者权限范围查询文章，lock 为 true 时加行锁 -->
-    <select id="scoped" resultType="com.xuan.model.ArticleRow">
-        <include refid="selectForReadOrLock"/>
+    <!-- 按作者权限范围查询文章 -->
+    <select id="scoped" resultType="com.xuan.dto.ArticleRow">
+        <include refid="articleDetail"/>
         WHERE a.article_id = #{id}
         <if test="author != null">
             AND a.author_id = #{author}
         </if>
-        <if test="lock">
-            FOR UPDATE
-        </if>
     </select>
 
     <!-- 根据区分大小写的 slug 查询公开文章 -->
-    <select id="publicBySlug" resultType="com.xuan.model.ArticleRow">
+    <select id="publicBySlug" resultType="com.xuan.dto.ArticleRow">
         SELECT <include refid="columns"/>
         FROM blog_article a
         JOIN sys_user u ON u.user_id = a.author_id
@@ -227,17 +214,16 @@
           AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 采集只读文章身份，共享锁防止保存明细期间文章被删除 -->
-    <select id="lockPublicArticleForTracking" resultType="com.xuan.model.ArticleRow">
+    <!-- 采集只读文章身份 -->
+    <select id="publicArticleForTracking" resultType="com.xuan.dto.ArticleRow">
         SELECT a.article_id, a.slug
         FROM blog_article a
         WHERE a.slug = #{slug}
           AND <include refid="publicCondition"/>
-        FOR SHARE
     </select>
 
     <!-- 根据文章 ID 查询公开文章 -->
-    <select id="publicById" resultType="com.xuan.model.ArticleRow">
+    <select id="publicById" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="articleColumns"/>,
             <include refid="likeCount"/>
@@ -325,12 +311,11 @@
         </foreach>
     </select>
 
-    <!-- 加共享锁检查分类是否存在，防止保存文章期间分类被删除 -->
-    <select id="lockCategory" resultType="long">
+    <!-- 检查分类是否存在 -->
+    <select id="loadCategory" resultType="long">
         SELECT category_id
         FROM blog_category
         WHERE category_id = #{id}
-        FOR SHARE
     </select>
 
     <!-- 完整更新文章可写字段，显式写入可空字段并限制可操作的作者范围 -->
@@ -397,33 +382,13 @@
         WHERE article_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 批量新增文章与标签的复合主键关联 -->
+    <!-- 只关联仍存在的标签，由调用方核对写入数量，缺失时回滚文章 -->
     <insert id="addTags">
         INSERT INTO blog_article_tag (article_id, tag_id)
-        VALUES
-        <foreach collection="tags" item="tag" separator=", ">
-            (#{id}, #{tag})
-        </foreach>
+        SELECT #{id}, tag_id FROM blog_tag
+        WHERE tag_id IN
+        <foreach collection="tags" item="tag" open="(" separator="," close=")">#{tag}</foreach>
     </insert>
-
-    <!-- 查询文章引用的全部站内文件 ID，按文件 ID 升序排列 -->
-    <select id="fileIds" resultType="long">
-        SELECT file_id
-        FROM blog_file_reference
-        WHERE source_type = 'ARTICLE' AND source_key = CAST(#{id} AS CHAR)
-        ORDER BY file_id
-    </select>
-
-    <!-- 批量查询多篇文章引用的去重站内文件 ID，按文件 ID 升序排列 -->
-    <select id="fileIdsByArticles" resultType="long">
-        SELECT DISTINCT file_id
-        FROM blog_file_reference
-        WHERE source_type = 'ARTICLE' AND source_key IN
-        <foreach collection="ids" item="id" open="(" separator=", " close=")">
-            CAST(#{id} AS CHAR)
-        </foreach>
-        ORDER BY file_id
-    </select>
 
     <!-- 清空文章的全部站内文件引用关联 -->
     <delete id="clearFiles">
@@ -519,7 +484,7 @@
     </select>
 
     <!-- 查询热门公开文章排行，按点赞数或阅读量降序排列 -->
-    <select id="rankings" resultType="com.xuan.model.ArticleRow">
+    <select id="rankings" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>
         FROM blog_article a
@@ -556,28 +521,19 @@
         WHERE category_id = #{id}
     </update>
 
-    <!-- 点赞期间共享锁保护文章，允许其他用户并发点赞。 -->
-    <select id="publicIdentity" resultType="com.xuan.model.ArticleRow">
+    <!-- 点赞前查询公开文章。 -->
+    <select id="publicIdentity" resultType="com.xuan.dto.ArticleRow">
         SELECT a.article_id, a.slug
         FROM blog_article a
         WHERE a.article_id = #{id} AND <include refid="publicCondition"/>
-        <if test="lock">
-            FOR SHARE
-        </if>
     </select>
 
-    <!-- 按主键顺序锁定整批文章，锁后使用返回的作者复核范围。 -->
-    <select id="lockBatch" resultType="com.xuan.model.ArticleRow">
+    <!-- 按主键顺序查询整批文章并核对作者范围。 -->
+    <select id="loadBatch" resultType="com.xuan.dto.ArticleRow">
         SELECT <include refid="articleColumns"/>
-        FROM blog_article a FORCE INDEX (PRIMARY)
+        FROM blog_article a
         WHERE a.article_id IN <include refid="batchIds"/>
-        ORDER BY a.article_id FOR UPDATE
+        ORDER BY a.article_id
     </select>
 
-    <!-- 关联加锁前确认整批文章在授权范围内。 -->
-    <select id="scopedCount" resultType="int">
-        SELECT COUNT(*) FROM blog_article
-        WHERE article_id IN <include refid="batchIds"/>
-        <include refid="writeAuthorScope"/>
-    </select>
 </mapper>

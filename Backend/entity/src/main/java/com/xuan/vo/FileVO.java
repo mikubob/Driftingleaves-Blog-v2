@@ -11,7 +11,7 @@ import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
- * 返回后台文件资料，存储文件名只取文件名，不返回目录或 Bucket。
+ * 返回后台文件资料，存储文件名只取末段，访问地址由 CDN 配置决定。
  */
 @Data
 @Builder
@@ -45,6 +45,9 @@ public class FileVO implements Serializable {
 
     // 创建时间
     private LocalDateTime createTime;
+
+    /** 固定 CDN 地址，本地文件或未配置 CDN 时为空。 */
+    private String url;
 
     // 预览URL
     private String previewUrl;

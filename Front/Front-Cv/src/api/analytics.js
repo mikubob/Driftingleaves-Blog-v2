@@ -1,6 +1,6 @@
 import { createPageView, createVisit } from '../utils/tracking.js'
-import { validateOnlineTicket } from '../utils/online.mjs'
-import { assertResponse, matchesFields, request } from '../utils/request.js'
+import { validateOnlineTicket } from '../utils/online.js'
+import { assertResponse, request } from '../utils/request.js'
 
 /**
  * 上报简历浏览记录并校验记录结果。
@@ -13,7 +13,7 @@ export async function recordPageView(payload, signal) {
     method: 'POST',
     data: createPageView(payload)
   })
-  assertResponse(matchesFields(data, { recorded: (value) => value === true }))
+  assertResponse(data?.recorded === true)
 }
 
 /**

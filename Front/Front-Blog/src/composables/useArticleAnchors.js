@@ -1,6 +1,5 @@
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
-import { findFragmentTarget } from '@/utils/markdownAnchors.mjs'
-import { ensureHeadingIds } from '@/utils/markdownAnchors.js'
+import { ensureHeadingIds, findFragmentTarget } from '@/utils/markdown.js'
 
 /**
  * 文章内容渲染后补齐锚点并恢复 URL 片段；保留原生片段历史和键盘链接行为。

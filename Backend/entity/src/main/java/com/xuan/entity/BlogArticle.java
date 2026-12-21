@@ -4,13 +4,15 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.xuan.entity.base.AuditedEntity;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
-import java.io.Serializable;
 import java.math.BigInteger;
 import java.time.LocalDateTime;
 
@@ -21,8 +23,10 @@ import java.time.LocalDateTime;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
 @TableName("blog_article")
-public class BlogArticle implements Serializable {
+public class BlogArticle extends AuditedEntity {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -94,13 +98,4 @@ public class BlogArticle implements Serializable {
     // NULL正常，非NULL回收站；slug仍保留
     @TableField("deleted_at")
     private LocalDateTime deletedAt;
-
-    // 创建时间由数据库填写，应用不用赋值
-    @TableField("create_time")
-    private LocalDateTime createTime;
-
-    // 修改记录时数据库自动更新时间，应用不用赋值
-    @TableField("update_time")
-    private LocalDateTime updateTime;
-
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { useDialogRequest } from '@/composables/useLatestRequest.js'
+import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as commentApi from '@/api/comment.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import { onMounted, reactive, ref, computed, watch } from 'vue'
@@ -7,7 +7,6 @@ import { useRoute } from 'vue-router'
 import { prepareBatch, batchReview } from '@/utils/batch.js'
 import { can } from '@/stores/session.js'
 import RequestError from '@/components/common/RequestError.vue'
-import { useList } from '@/composables/useList.js'
 import DiscussionTable from '@/components/table/DiscussionTable.vue'
 import DiscussionDetail from '@/components/table/DiscussionDetail.vue'
 

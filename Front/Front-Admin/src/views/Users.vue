@@ -1,18 +1,16 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { nullable, useFormError, validatePassword } from '@/utils/form.js'
+import { useDialogRequest, useLatestRequest, useList } from '@/composables/useList.js'
 import * as userApi from '@/api/user.js'
 import * as roleApi from '@/api/role.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
 import AccountEmailField from '@/components/form/AccountEmailField.vue'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import UserDetail from '@/components/table/UserDetail.vue'
-import { computed, onBeforeUnmount, onDeactivated, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
 import { prepareBatch, syncRowStatus, batchEnable, batchDisable } from '@/utils/batch.js'
 import { formatTime } from '@/utils/format.js'
-import { nullable, validatePassword } from '@/utils/form.js'
-import { useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
 import RowStatusActions from '@/components/table/RowStatusActions.vue'
@@ -73,35 +71,23 @@ const form = reactive({
   status: 1,
 })
 
-let editController
-
-/**
- * 取消未完成的用户详情或角色拉取请求，防止快速切换记录时旧响应覆盖表单。
- * @returns {void}
- */
-function cancelEditLoad() {
-  editController?.abort()
-  editController = undefined
-}
-
-onBeforeUnmount(cancelEditLoad)
-onDeactivated(cancelEditLoad)
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
+function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
   // 1. 取消上次加载，新增时直接初始化表单。
-  cancelEditLoad()
   form.password = ''
   form.emailCode = ''
   if (!row) {
+    dialogRequest.cancel()
     id.value = ''
     initialStatus.value = 1
     initialEmail.value = ''
@@ -118,32 +104,24 @@ async function edit(row) {
     return
   }
   // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
-  const controller = new AbortController()
-  editController = controller
-  try {
-    const result = await userApi.getDetail(row.userId, controller.signal)
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.userId
-    const user = result.data
-    initialStatus.value = user.status
-    initialEmail.value = user.email || ''
-    Object.assign(form, {
-      username: user.username,
-      nickname: user.nickname,
-      email: user.email || '',
-      avatar: user.avatar || '',
-      intro: user.intro || '',
-      status: user.status,
-    })
-    dialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  return dialogRequest.run(
+    (signal) => userApi.getDetail(row.userId, signal),
+    (result) => {
+      id.value = row.userId
+      const user = result.data
+      initialStatus.value = user.status
+      initialEmail.value = user.email || ''
+      Object.assign(form, {
+        username: user.username,
+        nickname: user.nickname,
+        email: user.email || '',
+        avatar: user.avatar || '',
+        intro: user.intro || '',
+        status: user.status,
+      })
+      dialog.value = true
+    },
+  )
 }
 
 /**
@@ -204,36 +182,27 @@ async function save() {
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */
-async function assignRoles(row) {
+function assignRoles(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  cancelEditLoad()
-  const controller = new AbortController()
-  editController = controller
-  try {
-    // 1. 同时读取当前授权和候选项，保留已分配的标识。
-    const [current, options] = await Promise.all([
-      userApi.getDetail(row.userId, controller.signal),
-      roleApi.getOptionsList(controller.signal),
-    ])
-    // 2. 切换记录后丢弃旧请求，防止授权信息串到其他记录。
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.userId
-    cancelRoles()
-    rolesError.value = ''
-    roles.value = options
-    roleIds.value = [...current.data.roleIds]
-    roleDialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  // 1. 同时读取当前授权和候选项，与编辑弹窗共用取消通道，防止授权信息串到其他记录。
+  return dialogRequest.run(
+    (signal) =>
+      Promise.all([
+        userApi.getDetail(row.userId, signal),
+        roleApi.getOptionsList(signal),
+      ]),
+    ([current, options]) => {
+      id.value = row.userId
+      cancelRoles()
+      rolesError.value = ''
+      roles.value = options
+      roleIds.value = [...current.data.roleIds]
+      roleDialog.value = true
+    },
+  )
 }
 
 /**

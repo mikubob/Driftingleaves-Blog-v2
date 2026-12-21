@@ -1,12 +1,13 @@
 package com.xuan.dto;
 
-import com.xuan.validation.Password;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -23,11 +24,13 @@ public class PasswordSetDTO implements Serializable {
 
     // 新密码
     @NotNull
-    @Password
+    @Size(min = 8, max = 64, message = "{validation.password}")
+    @ToString.Exclude
     private String newPassword;
 
     // 当前密码
-    @Password
+    @Size(min = 8, max = 64, message = "{validation.password}")
+    @ToString.Exclude
     private String currentPassword;
 
     // 是否传入当前密码

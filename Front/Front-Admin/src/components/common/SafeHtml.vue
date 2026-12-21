@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { apiRoot, getImage } from '@/utils/request.js'
 import highlighter from 'highlight.js/lib/common'
-import { enhanceHtml } from '@/utils/enhanceHtml.mjs'
+import { enhanceHtml } from '@/utils/markdown.js'
 import '@/assets/styles/reading-content.scss'
 
 /** 接收后端清理过的 HTML，私密正文图片需要通过后台接口读取。 */

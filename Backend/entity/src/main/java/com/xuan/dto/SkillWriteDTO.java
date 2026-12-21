@@ -1,14 +1,13 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -19,7 +18,6 @@ import java.util.Set;
  * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 public class SkillWriteDTO implements Serializable {
 
@@ -28,15 +26,15 @@ public class SkillWriteDTO implements Serializable {
 
     // 名称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String name;
 
     // 描述
-    @TextLength(min = 1, max = 500)
+    @Size(min = 1, max = 500)
     private String description;
 
     // 图标
-    @TextLength(min = 1, max = 2048)
+    @Size(min = 1, max = 2048)
     private String icon;
 
     // 排序权重

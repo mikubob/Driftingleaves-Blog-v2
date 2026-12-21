@@ -1,6 +1,6 @@
 <script setup>
 import RequestFailure from '@/components/common/RequestFailure.vue'
-import { setRequestFailureHandler } from '@/utils/requestFailure.mjs'
+import { setRequestFailureHandler } from '@/utils/request.js'
 import { onBeforeUnmount, ref } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { useThemeStore } from '@/stores/modules/theme.js'

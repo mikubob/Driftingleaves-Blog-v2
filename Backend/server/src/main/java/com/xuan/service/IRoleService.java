@@ -1,11 +1,9 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
-import com.xuan.dto.RoleQueryDTO;
 import com.xuan.dto.RoleUpdateDTO;
-import com.xuan.entity.SysRole;
 import com.xuan.result.PageResult;
 import com.xuan.vo.RoleVO;
 
@@ -14,14 +12,14 @@ import java.util.List;
 /**
  * 角色业务接口，每次操作检查登录、后台入口和角色操作权限。
  */
-public interface IRoleService extends IService<SysRole> {
+public interface IRoleService {
 
     /**
      * 分页查询角色，先检查后台入口和查询权限，再在同一个只读事务中读取，保留关联中的禁用项。
      *
      * @param query 已校验的页码、页大小、字面关键词和状态
      */
-    PageResult<RoleVO> listRoles(RoleQueryDTO query);
+    PageResult<RoleVO> listRoles(KeywordStatusQueryDTO query);
 
     /**
      * 根据 ID 查询角色详情，资料、权限和菜单在同一个只读事务中读取。
@@ -38,7 +36,7 @@ public interface IRoleService extends IService<SysRole> {
     RoleVO create(RoleCreateDTO request);
 
     /**
-     * 根据 ID 更新角色，加锁后复核权限，再替换资料和数据范围，范围变化时撤销关联用户的会话。
+     * 根据 ID 更新角色，加再替换资料和数据范围，范围变化时撤销关联用户的会话。
      *
      * @param roleId 目标角色
      * @param request 完整资料，编码不可修改

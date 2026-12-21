@@ -1,6 +1,6 @@
 # 各端接口索引
 
-[Home、Blog、Cv 公开资源直链及文章 fileUrls](API_CONTRACT.md#public-cdn)
+[CDN 直链、本站路径和文件引用](API_CONTRACT.md#public-cdn)
 
 [接口文档总入口](API.md) · [路径与鉴权](API.md#路径与鉴权) · [错误码](API.md#errors) · [开发约定](API_CONTRACT.md)
 
@@ -47,7 +47,6 @@
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
-| [注册账号](API_ADMIN.md#admin-api-1) | `POST /api/v1/admin/auth/register` |
 | [获取图形验证码](API.md#captcha) | `GET /api/v1/admin/auth/captcha` |
 | [发送后台邮箱验证码](API_ADMIN.md#admin-auth-email-code) | `POST /api/v1/admin/auth/email-code` |
 | [后台邮箱验证码登录](API_ADMIN.md#admin-auth-email-login) | `POST /api/v1/admin/auth/email-login` |
@@ -339,7 +338,6 @@
 | [设置或修改本站密码](API_BLOG.md#api-10) | `PUT /api/v1/blog/me/password` |
 | [清除本站密码](API_BLOG.md#api-11) | `DELETE /api/v1/blog/me/password` |
 | [查询本人有效角色与权限](API_BLOG.md#api-12) | `GET /api/v1/blog/me/capabilities` |
-| [查询本人可访问菜单树](API_BLOG.md#api-13) | `GET /api/v1/blog/me/menus` |
 | [查询本人第三方绑定](API_BLOG.md#api-14) | `GET /api/v1/blog/me/oauth-bindings` |
 | [解绑本人第三方账号](API_BLOG.md#api-15) | `DELETE /api/v1/blog/me/oauth-bindings/{source}` |
 
@@ -389,7 +387,6 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询本人评论](API_BLOG.md#api-61) | `GET /api/v1/blog/me/comments` |
-| [查询本人评论详情](API_BLOG.md#本人评论详情) | `GET /api/v1/blog/me/comments/{commentId}` |
 | [删除本人评论](API_BLOG.md#api-62) | `DELETE /api/v1/blog/me/comments/{commentId}` |
 
 ### 2.8 本人留言
@@ -397,7 +394,6 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询本人留言](API_BLOG.md#api-111) | `GET /api/v1/blog/me/messages` |
-| [查询本人留言详情](API_BLOG.md#api-112) | `GET /api/v1/blog/me/messages/{id}` |
 | [删除本人留言](API_BLOG.md#api-114) | `DELETE /api/v1/blog/me/messages/{id}` |
 
 ### 2.9 本人点赞记录
@@ -522,33 +518,27 @@
 
 ## 4. [Cv 简历端](API_CV.md#client-cv)
 
-### 4.1 站点配置
-
-| 接口 | 方法与完整路径 |
-| --- | --- |
-| [查询公开站点配置](API_CV.md#cv-api-76) | `GET /api/v1/cv/configs` |
-
-### 4.2 站长资料与社交链接
+### 4.1 站长资料与社交链接
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [查询站长公开资料](API_CV.md#cv-api-88) | `GET /api/v1/cv/profile` |
 | [查询公开社交链接](API_CV.md#cv-api-91) | `GET /api/v1/cv/social-links` |
 
-### 4.3 简历经历与技能
+### 4.2 简历经历与技能
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [查询公开简历经历](API_CV.md#api-97) | `GET /api/v1/cv/experiences` |
 | [查询公开简历技能](API_CV.md#api-103) | `GET /api/v1/cv/skills` |
 
-### 4.4 浏览统计采集
+### 4.3 浏览统计采集
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [记录站点页面浏览](API_CV.md#cv-api-137) | `POST /api/v1/cv/analytics/page-views` |
 
-### 4.5 实时在线人数
+### 4.4 实时在线人数
 
 | 接口 | 方法与完整路径 |
 | --- | --- |

@@ -1,11 +1,10 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useFormError, nullable } from '@/utils/form.js'
+import { useLatestRequest } from '@/composables/useList.js'
 import * as profileApi from '@/api/profile.js'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
-import { nullable } from '@/utils/form.js'
 import RequestError from '@/components/common/RequestError.vue'
 
 const { formError, reportFormError } = useFormError()

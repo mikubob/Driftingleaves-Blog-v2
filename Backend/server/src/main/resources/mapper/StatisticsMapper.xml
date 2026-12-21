@@ -193,4 +193,10 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 统计 UTC 时间区间内的浏览量，含起点不含终点，未指定站点时统计全站 -->
+    <select id="pageViewCount" resultType="java.lang.String">
+        SELECT CAST(COUNT(*) AS CHAR)
+        FROM blog_page_view v
+        WHERE <include refid="viewsRange"/>
+    </select>
 </mapper>

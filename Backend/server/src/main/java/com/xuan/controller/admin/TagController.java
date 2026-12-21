@@ -1,15 +1,15 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.TagQueryDTO;
+import com.xuan.dto.KeywordPageQueryDTO;
 import com.xuan.dto.TagWriteDTO;
 import com.xuan.entity.BlogTag;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ITagService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.TagAdminVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
 
 /**
  * 管理端文章标签接口
@@ -42,10 +44,10 @@ public class TagController {
      */
     @GetMapping
     @SaCheckPermission("blog:tag:query")
-    public Result<PageResult<BlogTag>> list(@Valid @ModelAttribute TagQueryDTO query) {
+    public Result<PageResult<TagAdminVO>> list(@Valid @ModelAttribute KeywordPageQueryDTO query) {
         log.info("分页查询标签列表");
         PageResult<BlogTag> pageResult = tagService.listTags(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(TagAdminVO::from));
     }
 
     /**
@@ -56,9 +58,9 @@ public class TagController {
      */
     @GetMapping("/{tagId}")
     @SaCheckPermission("blog:tag:query")
-    public Result<BlogTag> detail(@PathVariable String tagId) {
+    public Result<TagAdminVO> detail(@PathVariable String tagId) {
         log.info("根据 ID 查询标签详情: tagId={}", tagId);
-        return Result.ok(tagService.detail(IdUtils.parse(tagId)));
+        return Result.ok(TagAdminVO.from(tagService.detail(IdUtils.parse(tagId))));
     }
 
     /**
@@ -69,11 +71,11 @@ public class TagController {
      */
     @PostMapping
     @SaCheckPermission("blog:tag:create")
-    public ResponseEntity<Result<BlogTag>> create(@Valid @RequestBody TagWriteDTO body) {
+    public ResponseEntity<Result<TagAdminVO>> create(@Valid @RequestBody TagWriteDTO body) {
         log.info("创建标签");
         BlogTag tag = tagService.create(body);
         String location = "/api/v1/admin/tags/" + tag.getTagId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(tag));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(TagAdminVO.from(tag)));
     }
 
     /**
@@ -85,10 +87,10 @@ public class TagController {
      */
     @PutMapping("/{tagId}")
     @SaCheckPermission("blog:tag:update")
-    public Result<BlogTag> update(@PathVariable String tagId,
+    public Result<TagAdminVO> update(@PathVariable String tagId,
             @Valid @RequestBody TagWriteDTO body) {
         log.info("更新标签: tagId={}", tagId);
-        return Result.ok(tagService.update(IdUtils.parse(tagId), body));
+        return Result.ok(TagAdminVO.from(tagService.update(IdUtils.parse(tagId), body)));
     }
 
     /**

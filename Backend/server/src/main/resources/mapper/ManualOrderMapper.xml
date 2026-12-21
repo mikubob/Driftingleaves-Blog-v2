@@ -2,19 +2,17 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ManualOrderMapper">
 
-    <!-- 按服务端枚举查询排序范围，菜单限同一父级，保存时锁定整个范围 -->
-    <select id="list" resultType="com.xuan.model.ManualOrderRow">
+    <!-- 按服务端枚举查询排序范围，菜单限同一父级 -->
+    <select id="list" resultType="com.xuan.vo.ManualOrderVO">
         SELECT ${scope.idColumn} AS id, ${scope.labelColumn} AS label, sort_order AS sortOrder
         FROM ${scope.table}
-        <if test="lock">FORCE INDEX (PRIMARY)</if>
         <if test="scope.name() == 'MENU'">
             WHERE parent_id &lt;=&gt; #{parentId,jdbcType=BIGINT}
         </if>
         ORDER BY sort_order ASC, ${scope.tieOrder}
-        <if test="lock">FOR UPDATE</if>
     </select>
 
-    <!-- 只更新已加锁且排序值变化的记录 -->
+    <!-- 只更新排序值变化的记录 -->
     <update id="updateOrder">
         UPDATE ${scope.table}
         SET sort_order = CASE ${scope.idColumn}

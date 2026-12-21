@@ -26,15 +26,6 @@
         ORDER BY sort_order ASC, skill_id ASC
     </select>
 
-    <!-- 加行锁查询技能记录 -->
-    <select id="lockById" resultType="com.xuan.entity.CvSkill">
-        SELECT
-            <include refid="recordColumns"/>
-        FROM cv_skill
-        WHERE skill_id = #{id}
-        FOR UPDATE
-    </select>
-
     <!-- 完整更新技能资料，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE cv_skill

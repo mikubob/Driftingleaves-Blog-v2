@@ -1,8 +1,8 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -23,7 +23,7 @@ public class SubscriptionWriteDTO implements Serializable {
     // 电子邮箱
     @NotNull
     @Email
-    @TextLength(min = 1, max = 254)
+    @Size(min = 1, max = 254)
     private String email;
 
     /**

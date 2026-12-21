@@ -1,6 +1,4 @@
 import axios, { AxiosHeaders } from 'axios'
-import { isCaptchaId, setCaptchaHeaders, validateCaptcha, validateArithmeticCaptcha } from './captcha.mjs'
-import { reportRequestFailure } from './requestFailure.mjs'
 
 export const apiRoot = '/api/v1'
 export const http = axios.create({
@@ -11,6 +9,142 @@ export const http = axios.create({
   // 所有 HTTP 状态都交给业务层处理，保留限流提示和会话检查。
   validateStatus: () => true,
 })
+
+const localReads = new Set([
+  '/blog/messages', '/blog/profile', '/blog/statistics', '/blog/configs', '/blog/music',
+  '/blog/categories', '/blog/tags', '/blog/social-links', '/blog/me', '/blog/me/comments',
+  '/blog/me/messages', '/blog/me/liked-articles', '/blog/me/rss-subscription',
+  '/blog/me/oauth-bindings', '/blog/me/capabilities', '/blog/auth/captcha',
+  '/blog/auth/math-captcha', '/blog/auth/oauth/providers',
+])
+
+let onFailure = () => {}
+
+/**
+ * 注册请求错误处理，让各端显示异常页；请求仍返回原错误，供调用方清理和提示。
+ * @param {Function} [handler] 全局错误处理函数
+ * @returns {void}
+ */
+export function setRequestFailureHandler(handler = () => {}) {
+  onFailure = handler
+}
+
+/**
+ * 报告请求错误，认证限流和局部请求失败由当前界面提示。
+ * @param {Error} error 请求异常
+ * @param {string} path 接口路径
+ * @param {string} method 请求方法
+ * @returns {Error} 原始错误
+ */
+export function reportRequestFailure(error, path, method) {
+  const route = path.split('?')[0]
+  if (error.status === 429 && route.startsWith('/blog/auth/')) {
+    return error
+  }
+  // 可独立重试的区块在原位置报错，保留编辑内容和其他已成功加载的区块。
+  const localRead = localReads.has(route) || /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route)
+  if (error.code !== 'ACCESS_BLOCKED' && method === 'GET' && localRead) {
+    return error
+  }
+  // 友链申请的查询、提交和删除在友链页内局部反馈，站点封禁仍显示全局错误页。
+  if (error.code !== 'ACCESS_BLOCKED' && /^\/blog\/me\/link-application(?:\/[1-9]\d*)?$/.test(route)) {
+    return error
+  }
+  if (error.code === 'ACCESS_BLOCKED' || !/^\/blog\/analytics\/(page-views|online\/tickets)$/.test(route)) {
+    onFailure(error)
+  }
+  return error
+}
+
+/**
+ * 校验验证码标识，使用独立于业务 ID 的 43 位 URL 安全字符。
+ * @param {unknown} value 待检查的标识
+ * @returns {boolean} 是否符合验证码标识格式
+ */
+export const isCaptchaId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
+
+/**
+ * 验证码标识独立于业务 ID；只接受 PNG Data URI，不接收外部图片地址。
+ * @param {unknown} value 接口返回的验证码
+ * @returns {object} 图形验证码
+ */
+export function validateCaptcha(value) {
+  if (!value || !isCaptchaId(value.captchaId) || value.expiresIn !== 120
+    || typeof value.imageBase64 !== 'string'
+    || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.imageBase64)) {
+    throw new Error('验证码响应格式不正确，请重新获取。')
+  }
+  return value
+}
+
+/**
+ * 校验算术题响应，只接收一至九的加减乘题，不包含答案。
+ * @param {unknown} value 接口返回的题目
+ * @returns {object} 算术验证码
+ */
+export function validateArithmeticCaptcha(value) {
+  if (!value || !isCaptchaId(value.captchaId) || value.expiresIn !== 120
+    || typeof value.question !== 'string' || !/^[1-9] [+×-] [1-9] = \?$/.test(value.question)) {
+    throw new Error('验证题目响应格式不正确，请重新获取。')
+  }
+  return value
+}
+
+/**
+ * 发送图形或算术验证码请求头，图形验证码保留开头的零。
+ * @param {import('axios').AxiosHeaders} headers 待发送的请求头
+ * @param {object} [captcha] 验证码标识和答案
+ * @returns {void}
+ */
+export function setCaptchaHeaders(headers, captcha) {
+  if (captcha === undefined) {
+    return
+  }
+  if (!captcha || !isCaptchaId(captcha.captchaId) || typeof captcha.code !== 'string'
+    || !/^(?:[0-9]{6}|[0-9]{1,2})$/.test(captcha.code)) {
+    throw new Error('请获取验证码并填写图片中的数字或题目答案。')
+  }
+  headers.set('X-Captcha-Id', captcha.captchaId)
+  headers.set('X-Captcha-Code', captcha.code)
+}
+
+/**
+ * 检查外部链接，只允许 HTTP(S) 和相对路径；非法地址返回 undefined，使链接不可点击。
+ * @param {unknown} value 待检查地址
+ * @returns {string|undefined} 可访问的链接
+ */
+export const safeLink = (value) => {
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined
+  }
+  try {
+    const url = new URL(value, 'https://local.invalid')
+    return ['http:', 'https:'].includes(url.protocol) ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 独立上报实例，使用 fetch 适配器确保同源请求也不携带会话 Cookie。 */
+export const notFoundHttp = axios.create({
+  adapter: 'fetch',
+  withCredentials: false,
+  timeout: 5000,
+})
+
+/**
+ * 只上报 SPA 未知路由；不用业务请求层，避免上报失败再触发错误页或自动重试。
+ * @param {string} root 接口根路径
+ * @param {string} site 站点代号
+ * @returns {Promise<void>}
+ */
+export async function reportNotFound(root, site) {
+  try {
+    await notFoundHttp.post(`${root}/${site}/security/not-found`, null)
+  } catch {
+    // 上报失败不影响当前错误页，也不再发送新请求。
+  }
+}
 
 let sessionVersion = 0
 let sessionUserId = () => null
@@ -68,36 +202,22 @@ export function isWebUrl(value) {
 
 const publicAttachment = /^\/api\/v1\/blog\/articles\/[1-9]\d*\/files\/[1-9]\d*\/content$/
 const musicAttachment = /^\/api\/v1\/blog\/music\/files\/[1-9]\d*\/content$/
+const linkKeys = new Set([
+  'avatar', 'coverUrl', 'audioUrl', 'lyricUrl', 'originalUrl',
+  'website', 'githubUrl', 'authorizationUrl', 'url',
+])
 
 /**
- * 检查接口返回的链接和媒体地址，拒绝脚本协议、带凭据的地址和以 // 开头的地址。
+ * 仅拦截响应中危险协议或非法格式的链接字段，防止 XSS 与凭据注入。
  * @param {unknown} value 当前字段值
  * @param {string} [key] 字段名
  * @returns {void}
  */
-function validateFields(value, key = '') {
-  if (key === 'fileUrls') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)
-      || !Object.values(value).every(url => isWebUrl(url) && url.startsWith('https://'))) {
-      throw new Error('文章附件地址无效。')
-    }
-    // 映射的键是原始链接，不作为模型字段递归检查。
+function validateSafeLinks(value, key = '') {
+  if (value === null || value === undefined) {
     return
   }
-  if (key === 'captchaId' && isCaptchaId(value)) {
-    return
-  }
-  if (value === null) {
-    return
-  }
-  if (/(?:Id)$/.test(key) && !isId(value)) {
-    throw new Error('服务器返回的记录信息异常，请刷新页面后重试；仍失败时请联系站点管理员。')
-  }
-  if (/(?:Count|Bytes|hotValue)$/.test(key)
-    && (typeof value !== 'string' || !/^\d+$/.test(value))) {
-    throw new Error('服务器返回的统计数据异常，请刷新页面后重试。')
-  }
-  if (['avatar', 'coverUrl', 'audioUrl', 'lyricUrl', 'originalUrl', 'website', 'githubUrl', 'authorizationUrl', 'url'].includes(key)
+  if (linkKeys.has(key)
     && !isWebUrl(value)
     && !(key === 'coverUrl' && publicAttachment.test(value))
     && !(['coverUrl', 'audioUrl', 'lyricUrl'].includes(key) && musicAttachment.test(value))
@@ -106,203 +226,8 @@ function validateFields(value, key = '') {
   }
   if (typeof value === 'object') {
     for (const [field, child] of Object.entries(value)) {
-      validateFields(child, field)
+      validateSafeLinks(child, field)
     }
-  }
-}
-
-const text = (value) => typeof value === 'string'
-const nullableText = (value) => value === null || text(value)
-const count = (value) => text(value) && /^\d+$/.test(value)
-const time = (value) => text(value) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-  && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value
-const startDate = (value) => value === null || (text(value) && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
-  && time(value + 'T00:00:00.000Z'))
-const flag = (value) => value === 0 || value === 1
-const slug = (value) => text(value) && /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(value)
-
-/**
- * 逐项检查响应对象中的必需字段。
- * @param {unknown} value 响应对象
- * @param {object} fields 按字段名组织的校验函数
- * @returns {boolean} 字段是否全部通过校验
- */
-function model(value, fields) {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-    && Object.entries(fields).every(([key, check]) => check(value[key]))
-}
-
-const author = (value) => model(value, { userId: isId, nickname: text, avatar: nullableText })
-const category = (value) => model(value, { categoryId: isId, categoryName: text, slug })
-const tag = (value) => model(value, { tagId: isId, tagName: text, slug })
-const authorProfile = (value) => author(value) && count(value.articleCount)
-  && nullableText(value.intro) && time(value.lastPublishTime)
-const categoryWithCount = (value) => category(value) && count(value.articleCount) && nullableText(value.description)
-const tagWithCount = (value) => tag(value) && count(value.articleCount)
-const navigation = (value) => model(value, { articleId: isId, title: text, slug })
-const article = (value) => model(value, {
-  articleId: isId, title: text, slug, summary: text, author,
-  category: (item) => item === null || category(item),
-  tags: (items) => Array.isArray(items) && items.every(tag),
-  coverUrl: nullableText, articleType: (item) => [1, 2, 3].includes(item),
-  isTop: flag, allowComment: flag, viewCount: count, likeCount: count, commentCount: count,
-  publishTime: time, updateTime: time,
-})
-const me = (value) => model(value, {
-  userId: isId, username: text, nickname: text, email: nullableText,
-  avatar: nullableText, intro: nullableText, hasPassword: (item) => typeof item === 'boolean',
-})
-const subscription = (value) => model(value, {
-  subscriptionId: isId, email: text, status: (item) => [0, 1, 2].includes(item),
-})
-const linkApplication = (value) => model(value, {
-  linkId: isId, linkName: text, url: isWebUrl, avatar: nullableText,
-  description: nullableText, sortOrder: Number.isInteger,
-  status: (item) => [0, 1, 2].includes(item),
-  createTime: time, updateTime: time,
-})
-const message = (value) => model(value, {
-  messageId: isId, content: text, htmlContent: text, contentFormat: flag,
-  location: nullableText, userAgentOs: nullableText, userAgentBrowser: nullableText,
-  isSecret: flag, isOwn: (item) => typeof item === 'boolean',
-  status: (item) => [0, 1, 2].includes(item), createTime: time,
-  author: (item) => item === null || author(item),
-})
-const comment = (value) => model(value, {
-  commentId: isId, articleId: isId, content: text, createTime: time,
-  location: nullableText, userAgentOs: nullableText, userAgentBrowser: nullableText,
-  status: (item) => [0, 1, 2].includes(item),
-})
-const activityTarget = (value) => model(value, {
-  parentId: (id) => id === null || isId(id),
-  rootParentId: (id) => id === null || isId(id),
-  page: (page) => page === null || (Number.isInteger(page) && page > 0),
-})
-const discussionDetails = (value) => model(value, {
-  siteAuthor: (item) => typeof item === 'boolean',
-  siteAdmin: (item) => typeof item === 'boolean',
-  replyable: (item) => typeof item === 'boolean',
-  replyTarget: (item) => item === null || model(item, { nickname: nullableText, content: text }),
-})
-const session = (value) => model(value, {
-  expiresIn: (item) => Number.isSafeInteger(item) && item > 0, user: me,
-})
-
-/**
- * 校验博客接口返回的数据，格式不正确时不更新页面。
- * @param {string} path 接口路径
- * @param {unknown} data 业务数据
- * @param {string} method 请求方法
- * @returns {void}
- */
-function validateData(path, data, method) {
-  const route = path.split('?')[0]
-  const read = method === 'GET'
-  let check
-  const pageModels = {
-    '/blog/articles': article,
-    '/blog/categories': categoryWithCount,
-    '/blog/tags': tagWithCount,
-    '/blog/authors': authorProfile,
-    '/blog/archives': (item) => model(item, { month: (month) => /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month), articleCount: count }),
-    '/blog/links': (item) => model(item, { linkId: isId, linkName: text, url: isWebUrl, avatar: nullableText, description: nullableText }),
-    '/blog/music': (item) => model(item, {
-      musicId: isId, title: text, artist: nullableText,
-      album: nullableText, coverUrl: nullableText, audioUrl: text, lyricUrl: nullableText,
-      lyricType: (type) => type === null || ['lrc', 'txt', 'json'].includes(type),
-    }) && (item.lyricUrl === null) === (item.lyricType === null),
-    '/blog/messages': (item) => message(item) && count(item.replyCount) && discussionDetails(item),
-    '/blog/me/messages': (item) => message(item) && activityTarget(item) && flag(item.notifyReply)
-      && (item.editedAt === null || time(item.editedAt)),
-    '/blog/me/comments': (item) => comment(item) && activityTarget(item)
-      && nullableText(item.articleTitle) && (item.articleSlug === null || slug(item.articleSlug)),
-    '/blog/me/liked-articles': (item) => model(item, { article, likedAt: time }),
-  }
-  if (read && (pageModels[route] || /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route))) {
-    const itemCheck = pageModels[route] || ((item) => comment(item)
-      && count(item.replyCount) && (item.author === null || author(item.author)) && discussionDetails(item))
-    check = (value) => model(value, {
-      page: (page) => Number.isInteger(page) && page >= 1 && page <= 100000,
-      pageSize: (size) => Number.isInteger(size) && size >= 1 && size <= 100,
-      total: count, totalPages: count,
-      records: (items) => Array.isArray(items) && items.every(itemCheck),
-    })
-  } else if (read && /^\/blog\/articles\/[^/]+$/.test(route)) {
-    check = (value) => article(value)
-      && model(value, {
-        markdownContent: text, wordCount: count, readingMinutes: (item) => Number.isInteger(item) && item >= 1,
-        prevArticle: (item) => item === null || navigation(item),
-        nextArticle: (item) => item === null || navigation(item),
-        relatedArticles: (items) => Array.isArray(items) && items.every(navigation),
-      })
-  } else if (route.endsWith('/like')) {
-    check = (value) => model(value, { liked: (item) => typeof item === 'boolean', likeCount: count })
-  } else if (read && route.startsWith('/blog/categories/')) {
-    check = categoryWithCount
-  } else if (read && route.startsWith('/blog/tags/')) {
-    check = tagWithCount
-  } else if (read && route.startsWith('/blog/authors/')) {
-    check = authorProfile
-  } else if (route === '/blog/me' || route === '/blog/me/profile' || route === '/blog/auth/register') {
-    check = me
-  } else if (route === '/blog/auth/login' || route === '/blog/auth/email-login') {
-    check = session
-  } else if (read && route === '/blog/auth/oauth/providers') {
-    check = (value) => Array.isArray(value) && value.every((item) => model(item, { source: text, displayName: text }))
-  } else if (read && route === '/blog/me/oauth-bindings') {
-    check = (value) => Array.isArray(value) && value.every((item) => model(item, { source: text, createTime: time }))
-  } else if (route === '/blog/auth/oauth/exchange') {
-    check = (value) => model(value, { operation: (item) => item === 'LOGIN', session })
-      || model(value, { operation: (item) => item === 'BIND', binding: (item) => model(item, { source: text, createTime: time }) })
-  } else if (route.endsWith('/authorize')) {
-    check = (value) => model(value, {
-      authorizationUrl: text, expiresIn: (seconds) => Number.isInteger(seconds) && seconds > 0,
-    })
-  } else if (route === '/blog/me/capabilities') {
-    check = (value) => model(value, { permissionCodes: (items) => Array.isArray(items) && items.every(text) })
-  } else if (route === '/blog/me/rss-subscription' || route === '/blog/me/rss-subscription/confirm') {
-    // 只有查询允许尚无订阅，提交与确认必须拿到实际订阅记录。
-    if (method === 'DELETE') {
-      check = (value) => value === null
-    } else {
-      check = (value) => (read && value === null) || subscription(value)
-    }
-  } else if (route === '/blog/me/link-application' && (read || method === 'POST')) {
-    check = read ? (value) => value === null || linkApplication(value) : linkApplication
-  } else if (method === 'DELETE' && /^\/blog\/me\/link-application\/[1-9]\d*$/.test(route)) {
-    check = (value) => value === null
-  } else if (route === '/blog/messages' && method === 'POST') {
-    check = message
-  } else if (method === 'POST' && /^\/blog\/articles\/[1-9]\d*\/comments$/.test(route)) {
-    check = comment
-  } else if (read && route === '/blog/profile') {
-    check = (value) => value === null || model(value, {
-      nickname: text, tagline: text, description: nullableText, avatar: nullableText,
-      website: nullableText, githubUrl: nullableText, publicEmail: nullableText, location: nullableText,
-    })
-  } else if (read && route === '/blog/statistics') {
-    check = (value) => model(value, {
-      articleCount: count, categoryCount: count, tagCount: count,
-      pageViewCount: count, visitorCount: count, todayPageViewCount: count,
-    })
-  } else if (read && route === '/blog/article-rankings') {
-    check = (items) => Array.isArray(items) && items.every((item) => navigation(item) && model(item, {
-      summary: text, coverUrl: nullableText, viewCount: count, likeCount: count,
-      hotValue: count, publishTime: time,
-    }))
-  } else if (read && route === '/blog/configs') {
-    check = (items) => Array.isArray(items) && items.every((item) => model(item, {
-      configKey: (key) => key === 'site', isPublic: (flag) => flag === 1,
-      configValue: (value) => model(value, { title: text, description: text, icp: text, publicSecurityRecord: text, startDate }),
-    }))
-  } else if (read && route === '/blog/social-links') {
-    check = (items) => Array.isArray(items) && items.every((item) => model(item, {
-      socialId: isId, name: text, url: text,
-      icon: (icon) => icon === null || (text(icon) && (/^[\w-]+$/.test(icon) || isWebUrl(icon))),
-    }))
-  }
-  if (check && !check(data)) {
-    throw new Error('数据加载异常，请重新加载或联系站点管理员。')
   }
 }
 
@@ -385,7 +310,7 @@ export async function request(path, {
     const message = typeof result?.msg === 'string' && result.msg.trim() ? result.msg : `请求失败（HTTP ${response.status}）。`
     const error = new ApiError(message, response.status, result?.code)
     if (Array.isArray(result.errors)) {
-      error.fields = result.errors.filter(item => text(item?.field) && text(item.message))
+      error.fields = result.errors.filter(item => typeof item?.field === 'string' && typeof item.message === 'string')
     }
     throw response.status >= 500 || result?.code === 'ACCESS_BLOCKED' ? reportRequestFailure(error, path, method) : error
   }
@@ -395,18 +320,17 @@ export async function request(path, {
     throw new ApiError('登录账号已变化，请核对当前账号后重新确认。', 409, 'SESSION_ACCOUNT_CHANGED')
   }
 
-  // 4. 校验响应字段和各接口的数据格式。
+  // 4. 校验统一响应封装、验证码和危险外链。
   if (!Object.hasOwn(result, 'data') || !Array.isArray(result.errors)) {
     throw new Error('服务器返回的数据异常，请刷新页面后重试；仍失败时请联系站点管理员。')
   }
-  if (path === '/blog/auth/captcha') {
+  if (route === '/blog/auth/captcha') {
     validateCaptcha(result.data)
   }
-  if (path === '/blog/auth/math-captcha') {
+  if (route === '/blog/auth/math-captcha') {
     validateArithmeticCaptcha(result.data)
   }
-  validateFields(result.data)
-  validateData(path, result.data, method)
+  validateSafeLinks(result.data)
   return { data: result.data }
 }
 
@@ -430,10 +354,13 @@ export function queryString(params = {}) {
  * @param {string} path 列表路径
  * @param {object} [params] 分页和筛选条件
  * @param {AbortSignal} [signal] 请求取消信号
- * @returns {Promise<object>} 校验后的分页数据
+ * @returns {Promise<object>} 分页数据
  */
 export async function getPage(path, params = {}, signal) {
   const { data } = await request(`${path}${queryString(params)}`, { signal })
+  if (!data || !Array.isArray(data.records)) {
+    throw new Error('分页数据加载异常，请重新加载或联系站点管理员。')
+  }
   return data
 }
 

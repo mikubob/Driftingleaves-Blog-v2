@@ -7,6 +7,7 @@ import com.xuan.result.Result;
 import com.xuan.service.IArticleService;
 import com.xuan.service.ICategoryService;
 import com.xuan.vo.ArticleAdminDetailVO;
+import com.xuan.vo.CategoryAdminVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -32,7 +33,7 @@ class ResourceResponseTest {
         var created = controller.create(request);
         assertEquals(HttpStatus.CREATED, created.getStatusCode());
         assertEquals(URI.create("/api/v1/admin/categories/12"), created.getHeaders().getLocation());
-        assertEquals(Result.ok(category), created.getBody());
+        assertEquals(Result.ok(CategoryAdminVO.builder().categoryId(12L).build()), created.getBody());
 
         var order = controller.manualOrder();
         assertEquals(Result.ok(List.of()), order);

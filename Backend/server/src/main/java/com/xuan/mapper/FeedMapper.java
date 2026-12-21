@@ -1,7 +1,7 @@
 package com.xuan.mapper;
 
+import com.xuan.dto.SitemapRow;
 import com.xuan.entity.BlogArticle;
-import com.xuan.model.SitemapRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

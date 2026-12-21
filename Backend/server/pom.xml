@@ -13,6 +13,25 @@
     <artifactId>server</artifactId>
 
     <dependencies>
+        <!-- 为平台客户端提供 Fastjson 1.x 兼容 API，MVC 的 JSON 由 Jackson 处理。 -->
+        <dependency>
+            <groupId>me.zhyd.oauth</groupId>
+            <artifactId>JustAuth</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>fastjson</artifactId>
+        </dependency>
+        <!-- 六位数字圆圈验证码与现有 Hutool 模块保持同版。 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-captcha</artifactId>
+        </dependency>
+        <!-- 这里引入离线 IP 地域查询，加载和关闭查询器交给 server。 -->
+        <dependency>
+            <groupId>org.lionsoul</groupId>
+            <artifactId>ip2region</artifactId>
+        </dependency>
         <!-- 复制公开响应对象并转义 Feed XML，不用于请求字段批量写入。 -->
         <dependency>
             <groupId>cn.hutool</groupId>

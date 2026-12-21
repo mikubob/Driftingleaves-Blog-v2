@@ -12,7 +12,6 @@ public final class HttpConstant {
     public static final String HEADER_REFERRER_POLICY = "Referrer-Policy";
     public static final String HEADER_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     public static final String HEADER_CONTENT_DISPOSITION = "Content-Disposition";
-    public static final String HEADER_TRANSFER_ENCODING = "Transfer-Encoding";
 
     public static final int STATUS_TOO_MANY_REQUESTS = 429;
 
@@ -21,10 +20,6 @@ public final class HttpConstant {
     public static final String NOSNIFF = "nosniff";
     public static final String APPLICATION_JSON_UTF8 = "application/json;charset=UTF-8";
 
-    /**
-     * 单个 JSON 请求体上限（8 MiB）。
-     */
-    public static final int MAX_JSON_BODY_BYTES = 8 * 1024 * 1024;
     /**
      * 单个文件上传请求体上限（129 MiB，音频上限 128 MiB 另留 1 MiB 表单开销）。
      */

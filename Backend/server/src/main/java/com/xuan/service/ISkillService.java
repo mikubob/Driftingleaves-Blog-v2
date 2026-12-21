@@ -1,12 +1,12 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
+import com.xuan.dto.PageQueryDTO;
 import com.xuan.dto.SkillCreateDTO;
 import com.xuan.dto.SkillWriteDTO;
 import com.xuan.entity.CvSkill;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
+import com.xuan.vo.ManualOrderVO;
 import com.xuan.vo.SkillPublicVO;
 
 import java.util.List;
@@ -14,13 +14,13 @@ import java.util.List;
 /**
  * 技能业务接口，公开展示和后台管理使用同一份资料。
  */
-public interface ISkillService extends IService<CvSkill> {
+public interface ISkillService {
 
     /**
      * 查询同一范围内的完整顺序。
      *
      */
-    List<ManualOrderRow> manualOrder();
+    List<ManualOrderVO> manualOrder();
 
     /**
      * 保存手动排序。
@@ -34,14 +34,14 @@ public interface ISkillService extends IService<CvSkill> {
      *
      * @param query 分页及筛选条件
      */
-    PageResult<SkillPublicVO> publicItems(DisplayQueryDTO query);
+    PageResult<SkillPublicVO> publicItems(PageQueryDTO query);
 
     /**
      * 分页查询后台技能，查询权限必须有 ALL 范围。
      *
      * @param query 分页及筛选条件
      */
-    PageResult<CvSkill> listItems(DisplayQueryDTO query);
+    PageResult<CvSkill> listItems(KeywordStatusQueryDTO query);
 
     /**
      * 根据 ID 查询技能详情，资料在同一个只读事务中读取。
@@ -51,14 +51,14 @@ public interface ISkillService extends IService<CvSkill> {
     CvSkill detail(long id);
 
     /**
-     * 新增技能，先锁住操作者，资料和成功日志一起提交。
+     * 新增技能，资料和成功日志一起提交。
      *
      * @param request 技能写入参数
      */
     CvSkill create(SkillCreateDTO request);
 
     /**
-     * 根据 ID 更新技能，加锁后重新检查原会话、ALL 范围，再完整替换资料。
+     * 根据 ID 更新技能，检查原会话、ALL 范围，再完整替换资料。
      *
      * @param id 技能 ID
      * @param request 技能写入参数

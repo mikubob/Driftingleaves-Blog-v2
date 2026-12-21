@@ -57,19 +57,19 @@ public interface UserMapper extends BaseMapper<SysUser> {
     List<UserRoleRow> assignedRolesByUsers(@Param("userIds") Collection<Long> userIds);
 
     /**
-     * 使用 FOR UPDATE 锁定初始化管理员角色行（role_id = 1），用于串行保护最后一个有效管理员。
+     * 锁定初始化管理员角色行（role_id = 1），用于串行保护最后一个有效管理员。
      *
-     * @return 锁定的角色 ID，缺失时返回 null
+     * @return 角色 ID，缺失时返回 null
      */
     Long lockAdminGuard();
 
     /**
-     * 按角色 ID 升序使用 FOR UPDATE 锁定候选角色，包含禁用项。
+     * 按角色 ID 升序查询候选角色，包含禁用项。
      *
      * @param roleIds 角色 ID 列表
      * @return 存在的角色列表
      */
-    List<SysRole> lockRoles(@Param("roleIds") List<Long> roleIds);
+    List<SysRole> loadRoles(@Param("roleIds") List<Long> roleIds);
 
     /**
      * 完整更新后台用户资料，显式写入可空字段以支持清空。
@@ -121,32 +121,16 @@ public interface UserMapper extends BaseMapper<SysUser> {
      */
     long effectiveAdminCount(@Param("permissions") List<String> permissions);
 
-    /** 不加锁读取登录账号及密码哈希，供锁前校验。 */
+    /** 读取登录账号及密码哈希。 */
     SysUser loginCredentials(@Param("username") String username);
 
     /**
-     * 按用户名使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
-     *
-     * @param username 用户名
-     * @return 锁定的用户实体，不存在时返回 null
-     */
-    SysUser lockByUsername(@Param("username") String username);
-
-    /**
-     * 按邮箱使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
+     * 按邮箱查询用户记录，调用方须处于写事务内。
      *
      * @param email 邮箱地址
-     * @return 锁定的用户实体，不存在时返回 null
+     * @return 用户实体，不存在时返回 null
      */
-    SysUser lockByEmail(@Param("email") String email);
-
-    /**
-     * 按用户 ID 使用 FOR UPDATE 查询并锁定用户记录，调用方须处于写事务内。
-     *
-     * @param userId 用户 ID
-     * @return 锁定的用户实体，不存在时返回 null
-     */
-    SysUser lockById(@Param("userId") long userId);
+    SysUser byEmail(@Param("email") String email);
 
     /**
      * 更新本人允许修改的资料字段，显式写入可空字段以支持清空。
@@ -194,14 +178,6 @@ public interface UserMapper extends BaseMapper<SysUser> {
 
         private Long userId;
     }
-
-    /**
-     * 使用 FOR SHARE 锁定存在的用户，防止写入引用期间账号被删除。
-     *
-     * @param id 用户 ID
-     * @return 已锁定的用户 ID，不存在时返回 null
-     */
-    Long lockSharedById(@Param("id") long id);
 
     /**
      * 根据用户 ID 删除第三方账号绑定。
@@ -252,6 +228,4 @@ public interface UserMapper extends BaseMapper<SysUser> {
      */
     void clearAuditUser(@Param("ids") List<Long> ids);
 
-    /** 按主键升序锁住操作者和目标账号。 */
-    List<SysUser> lockUsers(@Param("ids") List<Long> ids);
 }

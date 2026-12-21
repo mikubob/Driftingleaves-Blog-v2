@@ -1,6 +1,6 @@
 package com.xuan.controller.cv;
 
-import com.xuan.dto.ExperienceQueryDTO;
+import com.xuan.dto.ExperiencePublicQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IExperienceService;
@@ -31,9 +31,8 @@ public class ExperienceController {
      * @return 经历分页结果
      */
     @GetMapping
-    public Result<PageResult<ExperiencePublicVO>> list(@Valid @ModelAttribute ExperienceQueryDTO query) {
+    public Result<PageResult<ExperiencePublicVO>> list(@Valid @ModelAttribute ExperiencePublicQueryDTO query) {
         log.info("简历端分页查询公开经历列表");
-        PageResult<ExperiencePublicVO> pageResult = experienceService.publicItems(query);
-        return Result.ok(pageResult);
+        return Result.ok(experienceService.publicItems(query));
     }
 }

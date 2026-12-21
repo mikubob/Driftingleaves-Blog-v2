@@ -1,10 +1,8 @@
 package com.xuan.service;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.PermissionCreateDTO;
 import com.xuan.dto.PermissionQueryDTO;
 import com.xuan.dto.PermissionUpdateDTO;
-import com.xuan.entity.SysPermission;
 import com.xuan.result.PageResult;
 import com.xuan.vo.PermissionVO;
 
@@ -13,7 +11,7 @@ import java.util.List;
 /**
  * 权限业务接口，权限全站共用，每次检查登录、后台入口和本次操作权限。
  */
-public interface IPermissionService extends IService<SysPermission> {
+public interface IPermissionService {
 
     /**
      * 分页查询权限，按编码、名称、模块和状态筛选，在同一个只读事务中按 ID 升序查询。
@@ -37,7 +35,7 @@ public interface IPermissionService extends IService<SysPermission> {
     PermissionVO create(PermissionCreateDTO request);
 
     /**
-     * 根据 ID 更新权限，加锁后替换资料，保留权限码和启用状态。
+     * 根据 ID 更新权限，替换资料，保留权限码和启用状态。
      *
      * @param permissionId 目标权限
      * @param request 全部允许字段，不接受权限码

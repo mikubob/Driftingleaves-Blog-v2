@@ -2,9 +2,9 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xuan.dto.CommentRow;
 import com.xuan.entity.BlogComment;
 import com.xuan.entity.BlogSiteConfig;
-import com.xuan.model.CommentRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -30,11 +30,11 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("parentId") long parentId);
 
     /**
-     * 使用 FOR UPDATE 锁定 comment 站点配置，调用方须处于写事务内。
+     * 查询 comment 站点配置，调用方须处于写事务内。
      *
      * @return 评论配置记录
      */
-    BlogSiteConfig lockConfig();
+    BlogSiteConfig loadConfig();
 
     /**
      * 分页查询文章下对当前读者可见的顶层根评论节点，按创建时间倒序排列。
@@ -79,13 +79,13 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("rootIds") Collection<Long> rootIds);
 
     /**
-     * 使用 FOR UPDATE 锁定单棵评论会话树的全部节点，调用方须先持有文章行锁。
+     * 查询单棵评论会话树的全部节点。
      *
      * @param article 文章 ID
      * @param rootId 会话根评论 ID
-     * @return 锁定的会话树节点列表
+     * @return 会话树节点列表
      */
-    List<BlogComment> lockTree(@Param("article") long article,
+    List<BlogComment> loadTree(@Param("article") long article,
             @Param("rootId") long rootId);
 
     /**
@@ -149,19 +149,16 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("rootOnly") boolean rootOnly);
 
     /**
-     * 按权限范围查询单条评论，lock 为 true 时使用 FOR UPDATE 只锁评论主表行。
+     * 按权限范围查询单条评论。
      *
      * @param id 评论 ID
      * @param author SELF 范围文章作者 ID，ALL 范围为 null
      * @param user 评论作者用户 ID（本人操作时传入）
-     * @param lock 是否使用 FOR UPDATE 锁定评论
      * @return 评论记录，不存在或越界时返回 null
      */
     CommentRow scoped(@Param("id") long id,
             @Param("author") Long author,
-            @Param("user") Long user,
-            @Param("lock") boolean lock);
-
+            @Param("user") Long user);
 
     /** 仅更新状态发生变化的审核目标。 */
     int review(@Param("ids") List<Long> ids, @Param("status") int status);
@@ -169,6 +166,6 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
     /** 按文章作者范围定位评论。 */
     List<CommentRow> locate(@Param("ids") List<Long> ids, @Param("author") Long author);
 
-    /** 按主键顺序锁定评论及待删除的回复。 */
-    List<CommentRow> lockBatch(@Param("ids") List<Long> ids);
+    /** 按主键顺序查询评论及待删除的回复。 */
+    List<CommentRow> loadBatch(@Param("ids") List<Long> ids);
 }

@@ -22,7 +22,7 @@ public interface ArticleLikeMapper {
     LikeStateVO state(@Param("article") long article, @Param("user") long user);
 
     /**
-     * 新增一条文章点赞记录，调用方须已持有文章行锁。
+     * 新增一条文章点赞记录。
      *
      * @param article 文章 ID
      * @param user 用户 ID

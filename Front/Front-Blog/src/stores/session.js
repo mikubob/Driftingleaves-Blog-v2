@@ -2,7 +2,34 @@ import { reactive } from 'vue'
 import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
 import { getCurrentUser, getCapabilities } from '../api/account.js'
 import { logoutAccount } from '../api/auth.js'
-import { reloadSessionPage, syncSession } from '../utils/sessionSync.mjs'
+
+/**
+ * 通知同源标签页重新核验会话，消息只表示会话发生变化。
+ * @param {string} site 站点代号
+ * @param {Function} recheck 收到通知后的核验函数
+ * @returns {object} 变化通知和释放通道的方法
+ */
+function syncSession(site, recheck) {
+  const channel = typeof globalThis.window?.BroadcastChannel === 'function'
+    ? new window.BroadcastChannel('dl-' + site + '-session-changed') : null
+  if (channel) {
+    channel.onmessage = recheck
+  }
+  return {
+    notify: () => channel?.postMessage(null),
+    close: () => channel?.close(),
+  }
+}
+
+/**
+ * 重载页面以丢弃旧账号的界面和待提交内容。
+ * @returns {void}
+ */
+function reloadSessionPage() {
+  if (globalThis.window && window.location.pathname !== '/oauth/complete') {
+    window.location.reload()
+  }
+}
 
 const listeners = new Set()
 
@@ -135,11 +162,17 @@ async function loadSession(loginUserId = null) {
     // 登录时须核对刚签发的账号，普通刷新才允许从 Cookie 识别身份。
     const me = await getCurrentUser({ expectedUserId: loginUserId, signal })
     signal.throwIfAborted()
+    if (!isId(me.data?.userId)) {
+      throw new Error('会话数据加载异常，请刷新页面后重试。')
+    }
     if (loginUserId && me.data.userId !== loginUserId) {
       throw new Error('登录账号已变化，请重新确认。')
     }
     const capabilities = await getCapabilities(me.data.userId, signal)
     signal.throwIfAborted()
+    if (!Array.isArray(capabilities.data?.permissionCodes)) {
+      throw new Error('权限数据加载异常，请刷新页面后重试。')
+    }
     session.user = me.data
     session.permissions = capabilities.data.permissionCodes
     listeners.forEach((listener) => listener())
@@ -166,16 +199,11 @@ export async function logout() {
 }
 
 /**
- * 账号变化后重新核验身份，邮件操作页保留内存中的票据。
+ * 账号变化后重新核验身份。
  * @returns {void}
  */
 function recheckSession() {
   restorePromise = null
   clearSession()
-  // 邮件页已从地址栏清除票据，重新核验身份时保留当前页的票据。
-  if (globalThis.window?.location.pathname.startsWith('/subscription/')) {
-    void restoreSession()
-    return
-  }
   reloadSessionPage()
 }

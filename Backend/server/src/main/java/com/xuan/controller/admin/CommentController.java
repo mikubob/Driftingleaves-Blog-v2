@@ -44,8 +44,7 @@ public class CommentController {
     @SaCheckPermission("blog:comment:query")
     public Result<PageResult<CommentAdminVO>> list(@Valid @ModelAttribute CommentAdminQueryDTO query) {
         log.info("分页查询后台评论列表");
-        PageResult<CommentAdminVO> pageResult = commentService.adminComments(query);
-        return Result.ok(pageResult);
+        return Result.ok(commentService.adminComments(query));
     }
 
     /**
@@ -60,8 +59,7 @@ public class CommentController {
     public Result<DiscussionConversationVO<CommentAdminVO>> conversation(@PathVariable String commentId,
             @Valid @ModelAttribute DiscussionConversationQueryDTO query) {
         log.info("查询后台评论对话: commentId={}", commentId);
-        DiscussionConversationVO<CommentAdminVO> conversation = commentService.conversation(IdUtils.parse(commentId), query);
-        return Result.ok(conversation);
+        return Result.ok(commentService.conversation(IdUtils.parse(commentId), query));
     }
 
     /**

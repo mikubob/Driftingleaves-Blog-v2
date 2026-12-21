@@ -42,12 +42,11 @@
         </if>
     </sql>
 
-    <!-- 加行锁查询 comment 站点配置 -->
-    <select id="lockConfig" resultType="com.xuan.entity.BlogSiteConfig">
+    <!-- 查询 comment 站点配置 -->
+    <select id="loadConfig" resultType="com.xuan.entity.BlogSiteConfig">
         SELECT config_key, config_value, description, is_public, update_time
         FROM blog_site_config
         WHERE config_key = 'comment'
-        FOR UPDATE
     </select>
 
     <!-- 分页查询文章下对当前读者可见的顶层根评论节点，按时间倒序排列 -->
@@ -134,14 +133,13 @@
         ORDER BY create_time, comment_id
     </select>
 
-    <!-- 加行锁查询单棵评论会话树节点，按主键升序加锁，调用方须先持有文章锁 -->
-    <select id="lockTree" resultType="com.xuan.entity.BlogComment">
+    <!-- 查询单棵评论会话树节点 -->
+    <select id="loadTree" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, parent_id, status
         FROM blog_comment
         WHERE article_id = #{article}
           AND (comment_id = #{rootId} OR root_id = #{rootId})
         ORDER BY comment_id
-        FOR UPDATE
     </select>
 
     <!-- 统计排在目标根评论之前的可见根评论数量（前台按时间倒序），用于计算跳转页码 -->
@@ -171,7 +169,7 @@
     </sql>
 
     <!-- 根据已筛选可见的评论 ID 列表查询前台评论详情 -->
-    <select id="publicRows" resultType="com.xuan.model.CommentRow">
+    <select id="publicRows" resultType="com.xuan.dto.CommentRow">
         SELECT
             <include refid="replyColumns"/>
         <include refid="adminRows"/>
@@ -192,7 +190,7 @@
     </select>
 
     <!-- 分页查询本人评论列表，文章公开时返回标题与 slug -->
-    <select id="commentPage" resultType="com.xuan.model.CommentRow">
+    <select id="commentPage" resultType="com.xuan.dto.CommentRow">
         SELECT
             <include refid="commentColumns"/>,
             CASE WHEN <include refid="com.xuan.mapper.ArticleMapper.publicCondition"/> THEN a.title END AS article_title,
@@ -225,7 +223,7 @@
     </sql>
 
     <!-- 分页查询后台评论列表，支持按所属文章作者范围筛选或只查根评论 -->
-    <select id="adminPage" resultType="com.xuan.model.CommentRow">
+    <select id="adminPage" resultType="com.xuan.dto.CommentRow">
         SELECT
             <include refid="replyColumns"/>,
             EXISTS (
@@ -246,23 +244,14 @@
         <include refid="adminOrder"/>
     </select>
 
-    <!-- 按权限范围查询单条评论，lock 为 true 时仅锁评论主表行 -->
-    <select id="scoped" resultType="com.xuan.model.CommentRow">
-        <choose>
-            <when test="lock">
-                SELECT
-                    <include refid="commentColumns"/>
-                FROM blog_comment c
-            </when>
-            <otherwise>
-                SELECT
-                    <include refid="replyColumns"/>
-                FROM blog_comment c
-                JOIN sys_user u ON u.user_id = c.user_id
-                JOIN blog_article a ON a.article_id = c.article_id
-                <include refid="replyJoins"/>
-            </otherwise>
-        </choose>
+    <!-- 按权限范围查询单条评论 -->
+    <select id="scoped" resultType="com.xuan.dto.CommentRow">
+        SELECT a.slug AS article_slug,
+            <include refid="replyColumns"/>
+        FROM blog_comment c
+        JOIN sys_user u ON u.user_id = c.user_id
+        JOIN blog_article a ON a.article_id = c.article_id
+        <include refid="replyJoins"/>
         WHERE c.comment_id = #{id}
         <if test="author != null">
             AND EXISTS (
@@ -274,9 +263,6 @@
         </if>
         <if test="user != null">
             AND c.user_id = #{user}
-        </if>
-        <if test="lock">
-            FOR UPDATE
         </if>
     </select>
 
@@ -290,7 +276,7 @@
     </update>
 
     <!-- 按文章作者范围定位评论。 -->
-    <select id="locate" resultType="com.xuan.model.CommentRow">
+    <select id="locate" resultType="com.xuan.dto.CommentRow">
         SELECT c.comment_id, c.article_id, c.root_id
         FROM blog_comment c JOIN blog_article a ON a.article_id = c.article_id
         WHERE c.comment_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -299,11 +285,11 @@
         </if>
     </select>
 
-    <!-- 按主键顺序锁定评论及待删除的回复。 -->
-    <select id="lockBatch" resultType="com.xuan.model.CommentRow">
+    <!-- 按主键顺序查询评论及待删除的回复。 -->
+    <select id="loadBatch" resultType="com.xuan.dto.CommentRow">
         SELECT comment_id, article_id, parent_id, root_id, status
-        FROM blog_comment FORCE INDEX (PRIMARY)
+        FROM blog_comment
         WHERE comment_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY comment_id FOR UPDATE
+        ORDER BY comment_id
     </select>
 </mapper>

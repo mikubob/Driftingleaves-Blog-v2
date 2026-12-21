@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { pageNumber } from '@/utils/request.js'
 import { getArticlePage } from '@/api/article.js'
-import { articleView } from '@/utils/presentation.js'
+import { articleView } from '@/utils/format.js'
 import { useResource } from '@/composables/useResource.js'
 
 /**

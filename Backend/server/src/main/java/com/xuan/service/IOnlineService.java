@@ -2,6 +2,7 @@ package com.xuan.service;
 
 import com.xuan.dto.OnlineTicketCreateDTO;
 import com.xuan.vo.OnlineTicketVO;
+import com.xuan.websocket.OnlineBinding;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -30,4 +31,10 @@ public interface IOnlineService {
      * @return 一次性在线统计票据
      */
     OnlineTicketVO issue(OnlineTicketCreateDTO request, String origin, String ip);
+
+    /** 校验握手来源、站点和原身份，成功后一次性消费票据。 */
+    OnlineBinding consume(String ticket, String site, String origin);
+
+    /** 复核在线成员的原会话及账号状态，匿名访客无需查询。 */
+    void requireActive(OnlineBinding binding);
 }

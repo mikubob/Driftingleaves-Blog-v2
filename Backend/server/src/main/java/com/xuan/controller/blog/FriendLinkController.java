@@ -1,6 +1,5 @@
 package com.xuan.controller.blog;
 
-import java.net.URI;
 import com.xuan.dto.LinkApplicationDTO;
 import com.xuan.dto.PageQueryDTO;
 import com.xuan.entity.BlogFriendLink;
@@ -9,6 +8,7 @@ import com.xuan.result.Result;
 import com.xuan.service.IFriendLinkService;
 import com.xuan.utils.IdUtils;
 import com.xuan.vo.LinkPublicVO;
+import com.xuan.vo.LinkVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
 
 /**
  * 博客端友情链接与申请接口
@@ -43,8 +45,7 @@ public class FriendLinkController {
     @GetMapping("/links")
     public Result<PageResult<LinkPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
         log.info("分页查询公开友情链接列表");
-        PageResult<LinkPublicVO> pageResult = friendLinkService.publicLinks(query);
-        return Result.ok(pageResult);
+        return Result.ok(friendLinkService.publicLinks(query));
     }
 
     /**
@@ -53,10 +54,10 @@ public class FriendLinkController {
      * @return 友链申请记录，无申请时返回 null
      */
     @GetMapping("/me/link-application")
-    public Result<BlogFriendLink> application() {
+    public Result<LinkVO> application() {
         log.info("查询本人友链申请");
         BlogFriendLink application = friendLinkService.ownApplication();
-        return Result.ok(application);
+        return Result.ok(LinkVO.from(application));
     }
 
     /**
@@ -66,11 +67,11 @@ public class FriendLinkController {
      * @return 201 响应及申请记录
      */
     @PostMapping(path = "/me/link-application", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Result<BlogFriendLink>> apply(@Valid @RequestBody LinkApplicationDTO body) {
+    public ResponseEntity<Result<LinkVO>> apply(@Valid @RequestBody LinkApplicationDTO body) {
         log.info("提交本人友链申请");
         BlogFriendLink application = friendLinkService.submitApplication(body);
         String location = "/api/v1/blog/me/link-application";
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(application));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(LinkVO.from(application)));
     }
 
     /**

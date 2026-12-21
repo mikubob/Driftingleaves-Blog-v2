@@ -1,20 +1,18 @@
 package com.xuan.service.impl;
 
 import com.aliyun.oss.OSS;
-import com.aliyun.oss.model.GeneratePresignedUrlRequest;
 import com.aliyun.oss.model.GetObjectRequest;
 import com.aliyun.oss.model.OSSObject;
-import com.xuan.config.OssConfig;
 import com.xuan.constant.ContentConstant;
 import com.xuan.controller.blog.FileController;
 import com.xuan.entity.BlogFile;
 import com.xuan.exception.BusinessException;
-import com.xuan.integration.AliOssClient;
 import com.xuan.mapper.FileMapper;
 import com.xuan.mapper.MusicMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.FileProperties;
-import com.xuan.support.FileStore;
+import com.xuan.utils.AliOssUtil;
+import com.xuan.utils.FileStorageUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,7 +26,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -36,11 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -53,7 +47,7 @@ class PublicMusicFileTest {
     private final MusicMapper music = mock(MusicMapper.class);
     private final OSS oss = mock(OSS.class);
 
-    /** 准备公开音频和离线签名用的测试配置。 */
+    /** 准备公开音频和私有存储测试配置。 */
     @BeforeEach
     void prepare() {
         properties.setEndpoint("https://oss-cn-hangzhou.aliyuncs.com");
@@ -70,37 +64,27 @@ class PublicMusicFileTest {
         when(music.publicFile(1L)).thenReturn(file);
     }
 
-    /** 使用生产配置的 SDK 离线生成 V4 签名，检查地址和跳转头。 */
-    @Test
-    void signedRedirect() throws IOException {
-        OSS sdk = new OssConfig().oss(properties);
-        try {
-            MockHttpServletResponse response = read(sdk);
-            assertEquals(302, response.getStatus());
-            URI url = URI.create(response.getHeader("Location"));
-            assertEquals("https", url.getScheme());
-            assertEquals("test-bucket.oss-cn-hangzhou.aliyuncs.com", url.getHost());
-            assertEquals("/" + file.getObjectKey(), url.getPath());
-            assertTrue(url.getQuery().contains("x-oss-signature="));
-            assertTrue(!url.getQuery().contains("response-content-type="));
-            assertTrue(!url.getQuery().contains("response-content-disposition="));
-            assertEquals("no-store", response.getHeader("Cache-Control"));
-            assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
-            assertEquals("no-referrer", response.getHeader("Referrer-Policy"));
-        } finally {
-            sdk.shutdown();
-        }
-    }
-
     /** 验证 CDN 使用原对象路径，无需签名或读取 OSS。 */
     @Test
     void cdn() throws IOException {
         properties.setCdnDomain("https://cdn.example.com/");
         properties.validateEnabled();
         MockHttpServletResponse response = read(oss);
+        assertEquals(302, response.getStatus());
+        assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
         assertEquals("https://cdn.example.com/" + file.getObjectKey(), response.getHeader("Location"));
         assertEquals("strict-origin-when-cross-origin", response.getHeader("Referrer-Policy"));
         assertEquals("no-store", response.getHeader("Cache-Control"));
+        verifyNoInteractions(oss);
+    }
+
+    /** 旧歌词链接也使用固定 CDN 地址。 */
+    @Test
+    void redirectsLyric() throws IOException {
+        properties.setCdnDomain("cdn.example.com");
+        file.setObjectKey(properties.getKeyPrefix() + "lyric/test.lrc");
+        file.setMimeType("text/plain");
+        assertEquals("https://cdn.example.com/" + file.getObjectKey(), read(oss).getHeader("Location"));
         verifyNoInteractions(oss);
     }
 
@@ -115,13 +99,14 @@ class PublicMusicFileTest {
 
     /** 拒绝非 HTTPS 协议、路径、端口或空白的 CDN 配置。 */
     @ParameterizedTest
-    @ValueSource(strings = {"https://", "/", "http://cdn.example.com", "cdn.example.com/x", "cdn.example.com:443", " cdn.example.com"})
+    @ValueSource(strings = {"https://", "/", "http://cdn.example.com", "cdn.example.com/x", "cdn.example.com:443",
+            " cdn.example.com", "oss-cn-hangzhou.aliyuncs.com", "test-bucket.oss-cn-hangzhou.aliyuncs.com"})
     void invalidDomain(String domain) {
         properties.setCdnDomain(domain);
         assertThrows(IllegalArgumentException.class, properties::validateEnabled);
     }
 
-    /** 验证无公开引用时直接返回 404，不能签名或打开对象。 */
+    /** 验证无公开引用时直接返回 404，不能跳转或打开对象。 */
     @Test
     void hidden() {
         when(music.publicFile(1L)).thenReturn(null);
@@ -129,37 +114,21 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 验证关闭跳转、非音频、内网地址和签名失败时仍能分段读取。 */
+    /** 未配置 CDN 时公网和内网 OSS 都按指定区间中转。 */
     @ParameterizedTest
-    @ValueSource(strings = {"disabled", "lyrics", "image", "failure", "oss-cn-hangzhou-internal.aliyuncs.com",
-            "localhost", "127.0.0.1", "10.0.0.1", "[::1]"})
-    void streamed(String scenario) throws IOException {
-        switch (scenario) {
-            case "disabled" -> properties.setPublicAudioRedirect(false);
-            case "lyrics" -> {
-                file.setObjectKey(properties.getKeyPrefix() + "lyric/test.lrc");
-                file.setMimeType("text/plain");
-            }
-            case "image" -> {
-                file.setObjectKey(properties.getKeyPrefix() + "image/test.png");
-                file.setMimeType("image/png");
-            }
-            case "failure" -> when(oss.generatePresignedUrl(any(GeneratePresignedUrlRequest.class)))
-                    .thenThrow(new IllegalStateException());
-            default -> properties.setEndpoint("https://" + scenario);
-        }
+    @ValueSource(strings = {"oss-cn-hangzhou.aliyuncs.com", "oss-cn-hangzhou-internal.aliyuncs.com"})
+    void streamed(String endpoint) throws IOException {
+        properties.setEndpoint("https://" + endpoint);
         OSSObject object = new OSSObject();
         object.setObjectContent(new ByteArrayInputStream(new byte[]{2}));
         when(oss.getObject(any(GetObjectRequest.class))).thenReturn(object);
         assertPartial(read(oss));
-        if (!"failure".equals(scenario)) {
-            verify(oss, never()).generatePresignedUrl(any(GeneratePresignedUrlRequest.class));
-        }
     }
 
     /** 验证本地音频始终使用文件流。 */
     @Test
     void localAudio(@TempDir Path directory) throws IOException {
+        properties.setCdnDomain("cdn.example.com");
         local.setLocalRoot(directory);
         file.setStorageType(ContentConstant.STORAGE_LOCAL);
         file.setBucket("");
@@ -180,8 +149,8 @@ class PublicMusicFileTest {
     /** 使用真实服务和存储组件发起单区间请求，隔离数据库。 */
     private MockHttpServletResponse read(OSS sdk) throws IOException {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
-        beans.addBean("oss", new AliOssClient(sdk, properties));
-        FileStore store = new FileStore(local, properties, beans.getBeanProvider(AliOssClient.class));
+        beans.addBean("oss", new AliOssUtil(sdk, properties));
+        FileStorageUtils store = new FileStorageUtils(local, properties, beans.getBeanProvider(AliOssUtil.class));
         FileMapper files = mock(FileMapper.class);
         FileServiceImpl service = new FileServiceImpl(null, files, null, music, null, null,
                 null, store, null, null, mock(PlatformTransactionManager.class), null, null, null);

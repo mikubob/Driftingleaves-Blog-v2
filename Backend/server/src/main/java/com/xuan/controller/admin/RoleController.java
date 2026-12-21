@@ -1,12 +1,11 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.RoleCreateDTO;
 import com.xuan.dto.RoleGrantDTO;
-import com.xuan.dto.RoleQueryDTO;
 import com.xuan.dto.RoleUpdateDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
@@ -25,6 +24,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.net.URI;
 
 /**
  * 管理端角色接口
@@ -45,10 +46,9 @@ public class RoleController {
      */
     @GetMapping
     @SaCheckPermission("sys:role:query")
-    public Result<PageResult<RoleVO>> list(@Valid @ModelAttribute RoleQueryDTO query) {
+    public Result<PageResult<RoleVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询角色列表");
-        PageResult<RoleVO> pageResult = roleService.listRoles(query);
-        return Result.ok(pageResult);
+        return Result.ok(roleService.listRoles(query));
     }
 
     /**

@@ -22,14 +22,6 @@ public interface SiteConfigMapper extends BaseMapper<BlogSiteConfig> {
     List<BlogSiteConfig> configs(@Param("publicOnly") boolean publicOnly);
 
     /**
-     * 根据配置键加行锁查询站点配置，调用方须处于写事务内。
-     *
-     * @param key 配置键
-     * @return 锁定的配置记录，不存在时返回 null
-     */
-    BlogSiteConfig lockByKey(@Param("key") String key);
-
-    /**
      * 完整更新站点配置值、公开标记与说明，显式写入可空字段。
      *
      * @param config 待更新的配置实体

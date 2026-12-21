@@ -42,8 +42,7 @@ public class VisitorController {
     @SaCheckPermission("blog:visitor:query")
     public Result<PageResult<VisitorVO>> list(@Valid @ModelAttribute VisitorQueryDTO query) {
         log.info("分页查询访客列表");
-        PageResult<VisitorVO> pageResult = visitorService.listVisitors(query);
-        return Result.ok(pageResult);
+        return Result.ok(visitorService.listVisitors(query));
     }
 
     /**

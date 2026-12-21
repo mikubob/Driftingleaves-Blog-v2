@@ -41,23 +41,6 @@
         ORDER BY view_time DESC, view_id DESC
     </select>
 
-    <!-- 按主键升序锁定待删除的浏览记录 -->
-    <select id="lockIds" resultType="long">
-        SELECT view_id
-        FROM blog_page_view
-        WHERE view_id IN
-        <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
-        ORDER BY view_id
-        FOR UPDATE
-    </select>
-
-    <!-- 整批校验通过后一次删除 -->
-    <delete id="deleteLocked">
-        DELETE FROM blog_page_view
-        WHERE view_id IN
-        <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
-    </delete>
-
     <!-- 永久删除文章前清空浏览明细中的文章 ID，保留浏览记录 -->
     <update id="clearArticle">
         UPDATE blog_page_view

@@ -1,7 +1,7 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -20,7 +20,7 @@ public class CommentCreateDTO implements Serializable {
 
     // 内容
     @NotBlank
-    @TextLength(min = 1, max = 2000)
+    @Size(min = 1, max = 2000)
     private String content;
 
     // 父级ID

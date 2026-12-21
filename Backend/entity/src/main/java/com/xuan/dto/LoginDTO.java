@@ -1,10 +1,11 @@
 package com.xuan.dto;
 
-import com.xuan.validation.Password;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -26,7 +27,8 @@ public class LoginDTO implements Serializable {
 
     // 密码
     @NotNull
-    @Password
+    @Size(min = 8, max = 64, message = "{validation.password}")
+    @ToString.Exclude
     private String password;
 
     /**

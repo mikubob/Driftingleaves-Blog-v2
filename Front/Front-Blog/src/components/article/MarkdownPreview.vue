@@ -6,7 +6,6 @@ import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/c
 /** 接收文章的 Markdown，并按读者偏好渲染正文。 */
 const props = defineProps({
   markdown: { type: String, required: true },
-  fileUrls: { type: Object, default: () => ({}) },
 })
 /** 正文处理完成后通知文章页恢复链接中的锚点。 */
 const emit = defineEmits(['rendered'])
@@ -24,10 +23,7 @@ const source = computed(() => props.markdown)
 const imageDialog = ref(null)
 const previewImage = ref(null)
 watch(source, () => imageDialog.value?.close())
-const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering(value => {
-  // 仅精确替换服务端提供的资源映射，未命中时保留原始链接及其来源。
-  return Object.hasOwn(props.fileUrls, value) ? props.fileUrls[value] : value
-})
+const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering()
 
 /**
  * 初始化代码块和独立图片交互，再通知文章页。
@@ -92,7 +88,7 @@ async function contentRendered() {
       @close="previewImage = null"
     >
       <button type="button" aria-label="关闭图片预览" autofocus @click="imageDialog.close()">×</button>
-      <img v-if="previewImage" :src="previewImage.src" :alt="previewImage.alt" />
+      <img v-if="previewImage" :src="previewImage.src" :alt="previewImage.alt" referrerpolicy="strict-origin-when-cross-origin" />
     </dialog>
   </div>
 </template>

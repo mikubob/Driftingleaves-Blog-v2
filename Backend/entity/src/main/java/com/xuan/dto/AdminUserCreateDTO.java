@@ -1,14 +1,14 @@
 package com.xuan.dto;
 
-import com.xuan.validation.Password;
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -30,25 +30,26 @@ public class AdminUserCreateDTO implements Serializable {
 
     // 密码
     @NotNull
-    @Password
+    @Size(min = 8, max = 64, message = "{validation.password}")
+    @ToString.Exclude
     private String password;
 
     // 昵称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String nickname;
 
     // 电子邮箱
     @Email
-    @TextLength(max = 254)
+    @Size(max = 254)
     private String email;
 
     // 头像URL
-    @TextLength(max = 2048)
+    @Size(max = 2048)
     private String avatar;
 
     // 个人简介
-    @TextLength(max = 500)
+    @Size(max = 500)
     private String intro;
 
     // 状态
@@ -100,14 +101,5 @@ public class AdminUserCreateDTO implements Serializable {
      */
     public void setIntro(String value) {
         intro = value == null || value.strip().isEmpty() ? null : value.strip();
-    }
-
-    /**
-     * 设置启用状态。
-     *
-     * @param value 请求传入的启用状态
-     */
-    public void setStatus(Integer value) {
-        status = value;
     }
 }

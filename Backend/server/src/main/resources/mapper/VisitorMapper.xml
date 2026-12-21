@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.VisitorMapper">
 
-    <!-- 锁定访客时读取的访问资料和封禁状态 -->
+    <!-- 访客的访问资料和封禁状态 -->
     <sql id="visitorColumns">
         visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
         blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
@@ -16,20 +16,11 @@
             fingerprint = VALUES(fingerprint)
     </insert>
 
-    <!-- 按统计标识加行锁查询访客记录 -->
-    <select id="lockFingerprint" resultType="com.xuan.entity.BlogVisitor">
+    <!-- 按统计标识查询访客记录 -->
+    <select id="loadFingerprint" resultType="com.xuan.entity.BlogVisitor">
         SELECT <include refid="visitorColumns"/>
         FROM blog_visitor
         WHERE fingerprint = #{fingerprint}
-        FOR UPDATE
-    </select>
-
-    <!-- 按访客 ID 加行锁查询访客记录 -->
-    <select id="lockById" resultType="com.xuan.entity.BlogVisitor">
-        SELECT <include refid="visitorColumns"/>
-        FROM blog_visitor
-        WHERE visitor_id = #{id}
-        FOR UPDATE
     </select>
 
     <!-- 更新访客最近访问时间、IP、地域与 User-Agent -->

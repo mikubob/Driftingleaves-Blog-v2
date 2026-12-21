@@ -60,3 +60,49 @@ export function formatDateTime(value) {
   }
   return dateTimeFormatter.format(new Date(value))
 }
+
+/**
+ * 校验密码字符数和 BCrypt 字节限制，不裁剪输入。
+ * @param {string} value 原始密码
+ * @returns {boolean} 是否符合长度要求
+ */
+export function validatePassword(value) {
+  const length = [...value].length
+  return length >= 8 && length <= 64 && new TextEncoder().encode(value).length <= 72
+}
+
+/**
+ * 整理文章和互动组件使用的展示字段，id和计数保持字符串。
+ * @param {object} article 文章记录
+ * @returns {object} 文章展示数据
+ */
+export function articleView(article) {
+  return {
+    slug: article.slug,
+    title: article.title,
+    summary: article.summary,
+    isTop: article.isTop,
+    publishTime: article.publishTime,
+    viewCount: article.viewCount,
+    commentCount: article.commentCount,
+    likeCount: article.likeCount,
+    id: article.articleId,
+    coverImage: article.coverUrl,
+    categoryName: article.category?.categoryName,
+    tagNames: article.tags.map((tag) => tag.tagName),
+  }
+}
+
+/**
+ * 整理评论和留言的展示字段，作者已删除时使用占位昵称。
+ * @param {object} item 评论或留言记录
+ * @returns {object} 互动展示数据
+ */
+export function discussionView(item) {
+  return {
+    ...item,
+    id: item.commentId || item.messageId,
+    nickname: item.author?.nickname || '已删除的用户',
+    avatar: item.author?.avatar,
+  }
+}

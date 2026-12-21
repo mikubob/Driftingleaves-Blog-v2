@@ -36,12 +36,6 @@ public interface PageViewMapper extends BaseMapper<BlogPageView> {
             @Param("begin") LocalDateTime begin,
             @Param("end") LocalDateTime end);
 
-    /** 按 ID 升序锁定已有浏览记录，供删除前核对数量。 */
-    List<Long> lockIds(@Param("ids") List<Long> ids);
-
-    /** 一次删除已锁定并核对过的浏览记录。 */
-    int deleteLocked(@Param("ids") List<Long> ids);
-
     /**
      * 保留浏览明细并清除文章引用。
      *

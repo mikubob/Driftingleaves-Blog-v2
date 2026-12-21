@@ -2,21 +2,20 @@ package com.xuan.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.TagCacheEvict;
 import com.xuan.constant.CacheConstant;
 import com.xuan.constant.ErrorCodeConstant;
 import com.xuan.constant.MessageConstant;
+import com.xuan.dto.KeywordPageQueryDTO;
 import com.xuan.dto.PageQueryDTO;
-import com.xuan.dto.TagQueryDTO;
 import com.xuan.dto.TagWriteDTO;
 import com.xuan.entity.BlogTag;
 import com.xuan.enumeration.OperationLogType;
 import com.xuan.exception.BusinessException;
+import com.xuan.handler.AdminGuard;
 import com.xuan.mapper.TagMapper;
 import com.xuan.result.PageResult;
-import com.xuan.security.AdminGuard;
 import com.xuan.service.ITagService;
 import com.xuan.utils.BatchUtils;
 import com.xuan.vo.TagPublicDetailVO;
@@ -29,35 +28,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
 
 /**
  * 标签服务实现类，管理标签和文章标签关联。
- * 保存文章时按 ID 升序给标签加共享锁。删除标签时先锁操作者再锁标签，在同一事务内清理关联。
+ * 删除标签时在同一事务内清理关联。
  */
 @Service
 @RequiredArgsConstructor
-public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements ITagService {
+public class TagServiceImpl implements ITagService {
 
     private final TagMapper tagMapper;
     private final AdminGuard adminGuard;
-
-    /**
-     * 按 ID 升序给现有标签加共享锁，供文章事务核对新旧引用。
-     *
-     * @param tagIds 文章涉及的标签 ID
-     * @return 实际锁定的标签 ID 集合
-     */
-    @Override
-    public Set<Long> lockExistingTagsForArticle(Collection<Long> tagIds) {
-        if (tagIds.isEmpty()) {
-            return Set.of();
-        }
-        return Set.copyOf(tagMapper.lockIds(List.copyOf(new TreeSet<>(tagIds)), true));
-    }
 
     /**
      * 前台按 ID 升序取标签，不返回创建和修改时间。
@@ -101,7 +83,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public PageResult<BlogTag> listTags(TagQueryDTO query) {
+    public PageResult<BlogTag> listTags(KeywordPageQueryDTO query) {
         adminGuard.requireScope("blog:tag:query");
         Page<BlogTag> pagination = new Page<>(query.getPage(), query.getPageSize());
         IPage<BlogTag> result = tagMapper.tagPage(pagination, query);
@@ -118,25 +100,23 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BlogTag detail(long id) {
         adminGuard.requireScope("blog:tag:query");
-        BlogTag row = requireTag(tagMapper.selectById(id));
-        return row;
+        return requireTag(tagMapper.selectById(id));
     }
 
     /**
-     * 创建标签，锁住操作者后复核权限，保存或写日志失败时一起回滚。
+     * 创建标签，保存或写日志失败时一起回滚。
      *
      * @param request 标签写入参数
      * @return 创建后的标签
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.CREATE, target = "blog:tag", permission = "blog:tag:create")
     @TagCacheEvict
     public BlogTag create(TagWriteDTO request) {
-        // 1. 锁住操作者，复核当前会话和创建权限。
-        adminGuard.lockActorAndRequireScope("blog:tag:create");
+        adminGuard.requireScope("blog:tag:create");
 
-        // 2. 只写入允许创建的标签字段，保存后回查数据库生成的资料。
+        // 只写入允许创建的标签字段，保存后回查数据库生成的资料。
         BlogTag row = BlogTag.builder()
                 .tagName(request.getTagName())
                 .slug(request.getSlug())
@@ -146,38 +126,36 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 更新标签资料，锁后复核权限，保留文章关联。
+     * 更新标签资料，保留文章关联。
      *
      * @param id 标签 ID
      * @param request 标签写入参数
      * @return 更新后的标签
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.UPDATE, target = "blog:tag", permission = "blog:tag:update", targetIdArgument = 0)
     @TagCacheEvict
     public BlogTag update(long id, TagWriteDTO request) {
-        // 1. 先锁操作者再锁标签，等锁后复核权限。
-        BlogTag row = lockTag(id, "update");
+        BlogTag row = loadTag(id, "update");
 
-        // 2. 只更新名称和 slug，保留文章关联。
+        // 只更新名称和 slug，保留文章关联。
         tagMapper.updateTag(id, request.getTagName(), request.getSlug());
 
-        // 3. 回查保存结果。
-        BlogTag updated = tagMapper.selectById(id);
-        return updated;
+        // 回查保存结果。
+        return tagMapper.selectById(id);
     }
 
     /**
-     * 锁住操作者和标签，等待标签锁后重新检查权限。
+     * 检查操作权限并读取标签。
      *
      * @param id 标签 ID
      * @param operation 操作权限后缀
-     * @return 已锁定的标签记录
+     * @return 标签记录
      */
-    private BlogTag lockTag(long id, String operation) {
-        return adminGuard.lockResource("blog:tag:" + operation, false,
-                () -> tagMapper.lockById(id), MessageConstant.TAG_NOT_FOUND);
+    private BlogTag loadTag(long id, String operation) {
+        return adminGuard.requireResource("blog:tag:" + operation, false,
+                () -> tagMapper.selectById(id), MessageConstant.TAG_NOT_FOUND);
     }
 
     /**
@@ -194,26 +172,20 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 批量删除标签，先加锁并检查全部目标，任一失败则整批回滚。
+     * 批量删除标签，先检查全部目标，任一失败则整批回滚。
      *
      * @param items 选中的记录 ID
      */
     @Override
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional
     @OperationLog(type = OperationLogType.BATCH_DELETE, target = "blog:tag", permission = "blog:tag:delete")
     @TagCacheEvict
     public void deleteBatch(List<String> items) {
-        // 1. 按 ID 升序锁住标签，等锁后复核权限。
         List<Long> ids = BatchUtils.ids(items);
-        adminGuard.lockActorAndRequireScope("blog:tag:delete");
-        List<Long> locked = tagMapper.lockIds(ids, false);
         adminGuard.requireScope("blog:tag:delete");
-        if (locked.size() != ids.size()) {
-            throw new BusinessException(HttpStatus.NOT_FOUND.value(), ErrorCodeConstant.NOT_FOUND, MessageConstant.TAG_NOT_FOUND);
-        }
+        BatchUtils.requireCount(ids, tagMapper.deleteByIds(ids), MessageConstant.TAG_NOT_FOUND);
 
-        // 2. 清理标签关联，保留文章和其他标签。
+        // 清理标签关联，保留文章和其他标签。
         tagMapper.deleteArticleTags(ids);
-        tagMapper.deleteByIds(ids);
     }
 }

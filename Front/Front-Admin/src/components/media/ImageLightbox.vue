@@ -90,7 +90,7 @@ async function saveImage() {
     </button>
 
     <div class="image-lightbox-stage" @click.self="emit('close')">
-      <img :src="src" :alt="alt" class="image-lightbox-img" @error="emit('image-error')" />
+      <img :src="src" :alt="alt" class="image-lightbox-img" referrerpolicy="strict-origin-when-cross-origin" @error="emit('image-error')" />
     </div>
 
     <div class="image-lightbox-actions">

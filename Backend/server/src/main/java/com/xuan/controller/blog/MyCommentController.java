@@ -42,20 +42,7 @@ public class MyCommentController {
     @GetMapping
     public Result<PageResult<CommentOwnVO>> list(@Valid @ModelAttribute CommentOwnQueryDTO query) {
         log.info("分页查询本人评论列表");
-        PageResult<CommentOwnVO> pageResult = commentService.ownComments(query);
-        return Result.ok(pageResult);
-    }
-
-    /**
-     * 根据 ID 查询本人评论详情
-     *
-     * @param commentId 评论 ID
-     * @return 本人评论详情
-     */
-    @GetMapping("/{commentId}")
-    public Result<CommentOwnVO> detail(@PathVariable String commentId) {
-        log.info("根据 ID 查询本人评论详情: commentId={}", commentId);
-        return Result.ok(commentService.ownDetail(IdUtils.parse(commentId)));
+        return Result.ok(commentService.ownComments(query));
     }
 
     /**

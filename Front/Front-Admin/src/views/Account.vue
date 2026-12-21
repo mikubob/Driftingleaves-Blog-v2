@@ -1,12 +1,11 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
-import { useLatestRequest } from '@/composables/useLatestRequest.js'
+import { useFormError, profileChanges, validatePassword } from '@/utils/form.js'
+import { useLatestRequest } from '@/composables/useList.js'
 import * as authApi from '@/api/auth.js'
 import AccountEmailField from '@/components/form/AccountEmailField.vue'
 import DisplayImageField from '@/components/form/DisplayImageField.vue'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { session, sessionRevoked } from '@/stores/session.js'
-import { profileChanges, validatePassword } from '@/utils/form.js'
 import { useOAuthBinding } from '@/composables/useOAuthBinding.js'
 import RequestError from '@/components/common/RequestError.vue'
 

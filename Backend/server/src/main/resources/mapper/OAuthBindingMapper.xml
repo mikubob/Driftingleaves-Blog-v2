@@ -8,7 +8,7 @@
     </sql>
 
     <!-- 根据平台标识与平台用户唯一标识查询绑定记录 -->
-    <select id="findIdentity" resultType="com.xuan.entity.SysUserOauth">
+    <select id="findIdentity" resultType="com.xuan.entity.SysUserOAuth">
         SELECT <include refid="bindingColumns"/>
         FROM sys_user_oauth
         WHERE source = #{source}
@@ -16,7 +16,7 @@
     </select>
 
     <!-- 查询指定用户的全部第三方绑定记录，按平台标识升序排列 -->
-    <select id="findByUser" resultType="com.xuan.entity.SysUserOauth">
+    <select id="findByUser" resultType="com.xuan.entity.SysUserOAuth">
         SELECT <include refid="bindingColumns"/>
         FROM sys_user_oauth
         WHERE user_id = #{userId}

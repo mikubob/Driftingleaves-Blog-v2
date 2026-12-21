@@ -2,7 +2,7 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.entity.CvSkill;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -17,21 +17,13 @@ public interface SkillMapper extends BaseMapper<CvSkill> {
      * 分页查询技能列表，公开查询仅返回启用记录。
      *
      * @param page 分页参数
-     * @param query 查询条件
+     * @param query 后台筛选条件，公开查询传 null
      * @param publicOnly 是否仅查公开记录
      * @return 技能分页结果
      */
     IPage<CvSkill> resourcePage(IPage<CvSkill> page,
-            @Param("query") DisplayQueryDTO query,
+            @Param("query") KeywordStatusQueryDTO query,
             @Param("publicOnly") boolean publicOnly);
-
-    /**
-     * 加行锁查询技能记录，调用方须处于写事务内。
-     *
-     * @param id 技能 ID
-     * @return 锁定的技能记录，不存在时返回 null
-     */
-    CvSkill lockById(@Param("id") long id);
 
     /**
      * 完整更新技能资料，显式写入可空字段以支持清空。

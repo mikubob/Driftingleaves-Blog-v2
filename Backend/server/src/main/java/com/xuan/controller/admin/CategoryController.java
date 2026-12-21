@@ -1,19 +1,19 @@
 package com.xuan.controller.admin;
 
-import java.net.URI;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.dto.BatchBinaryStatusDTO;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.CategoryCreateDTO;
-import com.xuan.dto.CategoryQueryDTO;
 import com.xuan.dto.CategoryUpdateDTO;
+import com.xuan.dto.KeywordStatusQueryDTO;
 import com.xuan.dto.ManualOrderDTO;
 import com.xuan.entity.BlogCategory;
-import com.xuan.model.ManualOrderRow;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.ICategoryService;
 import com.xuan.utils.IdUtils;
+import com.xuan.vo.CategoryAdminVO;
+import com.xuan.vo.ManualOrderVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.List;
 
 /**
@@ -47,7 +48,7 @@ public class CategoryController {
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:category:update")
-    public Result<List<ManualOrderRow>> manualOrder() {
+    public Result<List<ManualOrderVO>> manualOrder() {
         log.info("查询分类排序");
         return Result.ok(categoryService.manualOrder());
     }
@@ -62,7 +63,7 @@ public class CategoryController {
     @SaCheckPermission("blog:category:update")
     public Result<Void> saveManualOrder(@Valid @RequestBody ManualOrderDTO body) {
         log.info("保存分类排序");
-        categoryService.saveManualOrder(body.ids());
+        categoryService.saveManualOrder(body.getIds());
         return Result.ok(null);
     }
 
@@ -74,10 +75,10 @@ public class CategoryController {
      */
     @GetMapping
     @SaCheckPermission("blog:category:query")
-    public Result<PageResult<BlogCategory>> list(@Valid @ModelAttribute CategoryQueryDTO query) {
+    public Result<PageResult<CategoryAdminVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询分类列表");
         PageResult<BlogCategory> pageResult = categoryService.listCategories(query);
-        return Result.ok(pageResult);
+        return Result.ok(pageResult.map(CategoryAdminVO::from));
     }
 
     /**
@@ -88,9 +89,9 @@ public class CategoryController {
      */
     @GetMapping("/{categoryId}")
     @SaCheckPermission("blog:category:query")
-    public Result<BlogCategory> detail(@PathVariable String categoryId) {
+    public Result<CategoryAdminVO> detail(@PathVariable String categoryId) {
         log.info("根据 ID 查询分类详情: categoryId={}", categoryId);
-        return Result.ok(categoryService.detail(IdUtils.parse(categoryId)));
+        return Result.ok(CategoryAdminVO.from(categoryService.detail(IdUtils.parse(categoryId))));
     }
 
     /**
@@ -101,11 +102,11 @@ public class CategoryController {
      */
     @PostMapping
     @SaCheckPermission("blog:category:create")
-    public ResponseEntity<Result<BlogCategory>> create(@Valid @RequestBody CategoryCreateDTO body) {
+    public ResponseEntity<Result<CategoryAdminVO>> create(@Valid @RequestBody CategoryCreateDTO body) {
         log.info("创建分类");
         BlogCategory category = categoryService.create(body);
         String location = "/api/v1/admin/categories/" + category.getCategoryId();
-        return ResponseEntity.created(URI.create(location)).body(Result.ok(category));
+        return ResponseEntity.created(URI.create(location)).body(Result.ok(CategoryAdminVO.from(category)));
     }
 
     /**
@@ -117,10 +118,10 @@ public class CategoryController {
      */
     @PutMapping("/{categoryId}")
     @SaCheckPermission("blog:category:update")
-    public Result<BlogCategory> update(@PathVariable String categoryId,
+    public Result<CategoryAdminVO> update(@PathVariable String categoryId,
             @Valid @RequestBody CategoryUpdateDTO body) {
         log.info("更新分类: categoryId={}", categoryId);
-        return Result.ok(categoryService.update(IdUtils.parse(categoryId), body));
+        return Result.ok(CategoryAdminVO.from(categoryService.update(IdUtils.parse(categoryId), body)));
     }
 
     /**

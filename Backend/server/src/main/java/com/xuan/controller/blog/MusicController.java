@@ -1,6 +1,6 @@
 package com.xuan.controller.blog;
 
-import com.xuan.dto.DisplayQueryDTO;
+import com.xuan.dto.PageQueryDTO;
 import com.xuan.result.PageResult;
 import com.xuan.result.Result;
 import com.xuan.service.IMusicService;
@@ -31,7 +31,7 @@ public class MusicController {
      * @return 展示中的曲目分页结果
      */
     @GetMapping
-    public Result<PageResult<MusicPublicVO>> list(@Valid @ModelAttribute DisplayQueryDTO query) {
+    public Result<PageResult<MusicPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
         log.info("分页查询公开音乐列表");
         return Result.ok(musicService.publicItems(query));
     }

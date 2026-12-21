@@ -26,14 +26,6 @@ public interface ExperienceMapper extends BaseMapper<CvExperience> {
             @Param("publicOnly") boolean publicOnly);
 
     /**
-     * 加行锁查询经历记录，调用方须处于写事务内。
-     *
-     * @param id 经历 ID
-     * @return 锁定的经历记录，不存在时返回 null
-     */
-    CvExperience lockById(@Param("id") long id);
-
-    /**
      * 完整更新经历资料，显式写入可空字段以支持清空。
      *
      * @param row 待更新的经历实体

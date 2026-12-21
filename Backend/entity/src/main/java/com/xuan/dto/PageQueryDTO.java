@@ -1,21 +1,21 @@
 package com.xuan.dto;
 
-import cn.hutool.core.util.ObjectUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 公开字典只需要页码和每页条数，不接收后台筛选条件。
+ * 通用分页条件，每页最多 100 条。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 public class PageQueryDTO implements Serializable {
@@ -41,7 +41,7 @@ public class PageQueryDTO implements Serializable {
      * @param page 请求传入的页码
      */
     public void setPage(Integer page) {
-        this.page = ObjectUtil.defaultIfNull(page, 1);
+        this.page = page == null ? 1 : page;
     }
 
     /**
@@ -50,6 +50,6 @@ public class PageQueryDTO implements Serializable {
      * @param pageSize 请求传入的每页条数
      */
     public void setPageSize(Integer pageSize) {
-        this.pageSize = ObjectUtil.defaultIfNull(pageSize, 10);
+        this.pageSize = pageSize == null ? 10 : pageSize;
     }
 }

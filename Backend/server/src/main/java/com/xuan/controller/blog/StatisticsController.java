@@ -28,7 +28,6 @@ public class StatisticsController {
     @GetMapping
     public Result<PublicStatisticsVO> statistics() {
         log.info("博客端查询公开统计数据");
-        PublicStatisticsVO statistics = statisticsService.publicStatistics();
-        return Result.ok(statistics);
+        return Result.ok(statisticsService.publicStatistics());
     }
 }

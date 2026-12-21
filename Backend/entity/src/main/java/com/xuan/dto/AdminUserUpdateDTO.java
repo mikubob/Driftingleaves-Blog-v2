@@ -1,15 +1,16 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.ToString;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -26,24 +27,25 @@ public class AdminUserUpdateDTO implements Serializable {
 
     // 昵称
     @NotNull
-    @TextLength(min = 1, max = 64)
+    @Size(min = 1, max = 64)
     private String nickname;
 
     // 电子邮箱
     @Email
-    @TextLength(max = 254)
+    @Size(max = 254)
     private String email;
 
     // 新邮箱验证码
     @Pattern(regexp = "[0-9]{6}", message = "{validation.newEmailCode}")
+    @ToString.Exclude
     private String emailCode;
 
     // 头像URL
-    @TextLength(max = 2048)
+    @Size(max = 2048)
     private String avatar;
 
     // 个人简介
-    @TextLength(max = 500)
+    @Size(max = 500)
     private String intro;
 
     // 是否传入邮箱

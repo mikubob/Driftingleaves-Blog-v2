@@ -7,7 +7,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import lombok.experimental.SuperBuilder;
+import lombok.ToString;
 
 import java.io.Serial;
 
@@ -15,9 +15,9 @@ import java.io.Serial;
  * 批量封禁请求。截止时间必须显式提交，传入 null 表示永久封禁。
  */
 @Data
-@SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
 public class BatchBlockDTO extends BatchIdsDTO {
 
     @Serial

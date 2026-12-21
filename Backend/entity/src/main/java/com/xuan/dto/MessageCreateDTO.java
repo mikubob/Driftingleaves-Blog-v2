@@ -1,10 +1,10 @@
 package com.xuan.dto;
 
-import com.xuan.validation.TextLength;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
@@ -31,7 +31,7 @@ public class MessageCreateDTO implements Serializable {
 
     // 内容
     @NotNull
-    @TextLength(min = 1, max = 2000)
+    @Size(min = 1, max = 2000)
     private String content;
 
     // 内容格式

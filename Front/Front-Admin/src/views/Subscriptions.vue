@@ -1,11 +1,10 @@
 <script setup>
-import { useDialogRequest } from '@/composables/useLatestRequest.js'
+import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as subscriptionApi from '@/api/subscription.js'
 import { onMounted, ref, computed } from 'vue'
 import { prepareBatch, batchStatus } from '@/utils/batch.js'
 import { can } from '@/stores/session.js'
 import { formatTime } from '@/utils/format.js'
-import { useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'

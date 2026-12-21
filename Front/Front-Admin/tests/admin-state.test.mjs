@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectScope } from 'vue'
-import { useLatestRequest } from '../src/composables/useLatestRequest.js'
-import { useList } from '../src/composables/useList.js'
-import { useFormError } from '../src/composables/useFormError.js'
-import { profileChanges, validatePassword } from '../src/utils/form.js'
+import { useLatestRequest, useList } from '../src/composables/useList.js'
+import { useFormError, profileChanges, validatePassword } from '../src/utils/form.js'
 import { interpolateCount } from '../src/utils/format.js'
 import { allowedPages } from '../src/router/navigation.js'
 import { http } from '../src/utils/request.js'
 import { installAdminMotion } from '../src/utils/motion.js'
-import { syncSession } from '../src/utils/sessionSync.mjs'
+import { syncSession } from '../src/stores/session.js'
 
 test('切换记录后忽略迟到的成功、失败和加载结束，卸载后不再发起请求', async (t) => {
   const scope = effectScope()
@@ -48,6 +46,19 @@ test('切换记录后忽略迟到的成功、失败和加载结束，卸载后�
   await request.run(() => assert.fail('卸载后发起了请求'), apply)
   assert.deepEqual(result, ['新记录'])
   assert.equal(request.error.value, '')
+})
+
+test('上游抛出的 AbortError 不写入错误状态也不触发错误回调', async (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const errors = []
+  const request = scope.run(() => useLatestRequest((failure) => errors.push(failure)))
+  const abortError = new Error('已取消')
+  abortError.name = 'AbortError'
+  await request.run(() => Promise.reject(abortError), () => assert.fail('不应回填'))
+  assert.equal(request.error.value, '')
+  assert.equal(request.loading.value, false)
+  assert.deepEqual(errors, [])
 })
 
 test('列表保留字符串筛选和计数，失败保留错误，空页和非法分页分别处理', async (t) => {

@@ -37,20 +37,7 @@ public class MyMessageController {
     @GetMapping
     public Result<PageResult<MessagePrivateVO>> list(@Valid @ModelAttribute MessageOwnQueryDTO query) {
         log.info("分页查询本人留言列表");
-        PageResult<MessagePrivateVO> pageResult = messageService.ownMessages(query);
-        return Result.ok(pageResult);
-    }
-
-    /**
-     * 根据 ID 查询本人留言详情
-     *
-     * @param id 留言 ID
-     * @return 本人留言详情
-     */
-    @GetMapping("/{id}")
-    public Result<MessagePrivateVO> detail(@PathVariable String id) {
-        log.info("根据 ID 查询本人留言详情: id={}", id);
-        return Result.ok(messageService.ownDetail(IdUtils.parse(id)));
+        return Result.ok(messageService.ownMessages(query));
     }
 
     /**

@@ -1,5 +1,5 @@
 <script setup>
-import { useFormError } from '@/composables/useFormError.js'
+import { nullable, useFormError } from '@/utils/form.js'
 import * as musicApi from '@/api/music.js'
 import * as fileApi from '@/api/file.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -12,8 +12,7 @@ import { onBeforeUnmount, onDeactivated, onMounted, reactive, ref, computed, wat
 import { prepareBatch, syncRowStatus, batchStatus } from '@/utils/batch.js'
 import { can } from '@/stores/session.js'
 import { formatTime } from '@/utils/format.js'
-import { nullable } from '@/utils/form.js'
-import { useList } from '@/composables/useList.js'
+import { useDialogRequest, useList } from '@/composables/useList.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 import BatchActions from '@/components/table/BatchActions.vue'
@@ -96,9 +95,9 @@ function applyDefaults() {
   }
 }
 
-/** 切换音频时清掉上一首的自动值。 */
-function changeAudio(url, title = '') {
-  const fileId = musicFileId(url)
+/** 切换音频时清掉上一首的自动值，支持从 CDN 上传结果显式传入文件 ID。 */
+function changeAudio(url, title = '', explicitFileId = null) {
+  const fileId = explicitFileId ?? musicFileId(url)
   form.audioUrl = url
   if (fileId === audioFileId.value) {
     return
@@ -184,11 +183,11 @@ async function upload(file, kind) {
     const result = await fileApi.uploadFile(file, kind, usage, (percentage) => {
       uploadPercentage.value = percentage
     })
-    // 2. 封面和歌词上传属于人工覆盖，音频上传则切换默认值来源。
-    const url = fileApi.publicContentUrl(result.file.fileId)
+    // 2. 启用 CDN 时优先写入直链，未启用时回退站内路径；音频上传仍保留文件 ID 用于解析内嵌信息。
+    const url = result.file.url || fileApi.publicContentUrl(result.file.fileId)
     if (kind === 'audio') {
       const title = file.name.replace(/\.[^.]+$/, '').trim()
-      changeAudio(url, [...title].slice(0, 200).join(''))
+      changeAudio(url, [...title].slice(0, 200).join(''), result.file.fileId)
     } else if (kind === 'lyric') {
       form.overrideFields.add('LYRIC')
       form.lyricUrl = url
@@ -214,32 +213,23 @@ function changeLyric(url) {
   }
 }
 
-let editController
-
-/**
- * 取消未完成的音乐详情拉取请求，防止快速切换记录时旧响应覆盖表单。
- * @returns {void}
- */
-function cancelEditLoad() {
-  editController?.abort()
-  editController = undefined
-}
+const dialogRequest = useDialogRequest()
 
 /**
  * 打开新增或编辑表单。
  * @param {Object} row 当前记录，新增时省略
  * @returns {Promise<void>}
  */
-async function edit(row) {
+function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
   // 1. 取消上次加载，新增时直接初始化表单。
-  cancelEditLoad()
   filenameTitle.value = ''
   audioFileId.value = null
   if (!row) {
+    dialogRequest.cancel()
     id.value = ''
     initialStatus.value = 1
     Object.assign(form, {
@@ -259,37 +249,29 @@ async function edit(row) {
     return
   }
   // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
-  const controller = new AbortController()
-  editController = controller
-  try {
-    const result = await musicApi.getDetail(row.musicId, controller.signal)
-    if (controller.signal.aborted) {
-      return
-    }
-    id.value = row.musicId
-    const data = result.data
-    audioFileId.value = data.audioFileId
-    initialStatus.value = data.status
-    Object.assign(form, {
-      title: data.title,
-      artist: data.artist || '',
-      album: data.album || '',
-      overrideFields: new Set(data.overrideFields),
-      durationSeconds: data.durationSeconds,
-      coverUrl: data.coverUrl || '',
-      audioUrl: data.audioUrl,
-      lyricUrl: data.lyricUrl || '',
-      lyricType: data.lyricType || '',
-      sortOrder: data.sortOrder,
-      status: data.status
-    })
-    dialog.value = true
-  } catch (failure) {
-    if (failure?.name === 'AbortError' || controller.signal.aborted) {
-      return
-    }
-    ElMessage.error(failure.message)
-  }
+  return dialogRequest.run(
+    (signal) => musicApi.getDetail(row.musicId, signal),
+    (result) => {
+      id.value = row.musicId
+      const data = result.data
+      audioFileId.value = data.audioFileId
+      initialStatus.value = data.status
+      Object.assign(form, {
+        title: data.title,
+        artist: data.artist || '',
+        album: data.album || '',
+        overrideFields: new Set(data.overrideFields),
+        durationSeconds: data.durationSeconds,
+        coverUrl: data.coverUrl || '',
+        audioUrl: data.audioUrl,
+        lyricUrl: data.lyricUrl || '',
+        lyricType: data.lyricType || '',
+        sortOrder: data.sortOrder,
+        status: data.status
+      })
+      dialog.value = true
+    },
+  )
 }
 
 /**
@@ -465,13 +447,9 @@ function formatDuration(seconds) {
 watch(rows, stopAudio)
 onBeforeUnmount(() => {
   metadataController?.abort()
-  cancelEditLoad()
   stopAudio()
 })
-onDeactivated(() => {
-  cancelEditLoad()
-  stopAudio()
-})
+onDeactivated(stopAudio)
 
 /**
  * 切换顶部展示状态分栏并立即查询第一页。

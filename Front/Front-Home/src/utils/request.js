@@ -1,8 +1,35 @@
 import axios from 'axios'
-import { reportRequestFailure } from './requestFailure.mjs'
 
 /** HTTP 请求和在线连接共用同一个接口根路径。 */
 export const apiRoot = `${(import.meta.env?.VITE_API_ORIGIN || '').replace(/\/$/, '')}/api/v1`
+
+let onFailure = () => {}
+
+/**
+ * 注册主页请求失败回调，卸载时不传参数即可解除。
+ * @param {(error: Error) => void} [handler] 页面错误处理函数
+ * @returns {void}
+ */
+export function setRequestFailureHandler(handler = () => {}) {
+  onFailure = handler
+}
+
+/**
+ * 通知主页显示错误页，普通统计错误仅交给调用方处理。
+ * @param {Error & {code?: string}} error 请求错误
+ * @param {string} path 请求路径
+ * @returns {Error} 原始错误
+ */
+export function reportRequestFailure(error, path) {
+  const route = path.split('?')[0]
+  if (
+    error.code === 'ACCESS_BLOCKED' ||
+    !/^\/home\/analytics\/(page-views|online\/tickets)$/.test(route)
+  ) {
+    onFailure(error)
+  }
+  return error
+}
 
 /** 公开请求不携带凭据，使用 fetch 适配器确保同源和跨域均匿名，所有 HTTP 状态交给请求入口统一处理。 */
 export const http = axios.create({
@@ -14,61 +41,17 @@ export const http = axios.create({
   validateStatus: () => true
 })
 
-/**
- * 检查字段是否为字符串。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-const isText = (value) => typeof value === 'string'
-
-/** 昵称、链接名称和错误提示需要可读文本，空白不能作为有效内容。 */
-const hasText = (value) => isText(value) && value.trim().length > 0
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0
 
 /**
- * 按协议的 Unicode 字符上限校验文本，分别处理允许空串和允许 null 的字段。
- * @param {number} max 最大字符数
- * @param {{nullable?: boolean, empty?: boolean}} [options] 允许的空值形式
+ * 检查字段是否为不含用户名和密码的 HTTP(S) 地址。
+ * @param {unknown} value 待校验的地址
+ * @returns {boolean} 是否为安全的网页地址
  */
-export function textField(max, { nullable = false, empty = false } = {}) {
-  return (value) => {
-    if (value === null) {
-      return nullable
-    }
-    return (empty ? isText(value) : hasText(value)) && Array.from(value).length <= max
-  }
-}
-/**
- * 检查字段是否为网页地址或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-export const isNullableWebUrl = (value) => value === null || isWebUrl(value)
-/**
- * 检查字段是否为正整数形式的 64 位有符号 ID 字符串。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-export const isId = (value) =>
-  isText(value) &&
-  /^[1-9]\d{0,18}$/.test(value) &&
-  (value.length < 19 || value <= '9223372036854775807')
-
-/**
- * 检查字段是否为不带用户名和密码的 HTTP(S) 地址。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-function isWebUrl(value) {
-  if (
-    !isText(value) ||
-    Array.from(value).length > 2048 ||
-    /\p{Cc}/u.test(value) ||
-    !/^https?:\/\//i.test(value) ||
-    /[\s\\]/.test(value)
-  ) {
+export function isSafeUrl(value) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value) || /\p{Cc}|[\s\\]/u.test(value)) {
     return false
   }
-
   try {
     const url = new URL(value)
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
@@ -78,76 +61,33 @@ function isWebUrl(value) {
 }
 
 /**
- * 检查字段是否为有效的邮箱格式。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
+ * 检查字段是否为安全的网页地址或无注入参数的 mailto 链接。
+ * @param {unknown} value 待校验的社交链接
+ * @returns {boolean} 是否允许跳转
  */
-export function isEmail(value) {
-  return (
-    isText(value) &&
-    value.length <= 254 &&
-    /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(
-      value
-    )
-  )
-}
-
-/**
- * 检查字段是否为网页地址或不带参数和片段的邮件链接。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-export function isSocialUrl(value) {
-  if (isWebUrl(value)) {
+export function isSafeSocialUrl(value) {
+  if (isSafeUrl(value)) {
     return true
   }
-  if (!isText(value) || !value.startsWith('mailto:') || /[?#]/.test(value)) {
+  if (typeof value !== 'string' || !value.startsWith('mailto:') || /[?#]/.test(value)) {
     return false
   }
-
-  // 邮件客户端会解码地址，编码后的换行、额外收件人和参数也必须拒绝。
   try {
-    const address = value.slice(7)
-    if (!isEmail(address)) {
-      return false
-    }
-    const email = decodeURIComponent(address)
-    return !/[?#]/.test(email) && isEmail(email)
+    const address = decodeURIComponent(value.slice(7))
+    return !/[?#\p{Cc}\s,]/u.test(address) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
   } catch {
     return false
   }
 }
 
 /**
- * 检查字段是否为本地图标键、网页地址或 null。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
+ * 校验服务端毫秒精度的 UTC 时间。
+ * @param {unknown} value 待校验的时间字符串
+ * @returns {boolean} 是否为合法 UTC 时间
  */
-export function isIcon(value) {
-  return (
-    value === null ||
-    (isText(value) && ((value.length <= 2048 && /^[\w-]+$/.test(value)) || isWebUrl(value)))
-  )
-}
-
-/**
- * 检查字段是否为真实存在的 YYYY-MM-DD 日期。
- * @param {unknown} value 待校验的字段值
- * @returns {boolean} 是否通过校验
- */
-export function isDate(value) {
-  if (!isText(value) || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) {
-    return false
-  }
-
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-/** 校验服务端毫秒精度的 UTC 时间，不对审计字段做本地化转换。 */
 export function isUtcTime(value) {
   return (
-    isText(value) &&
+    typeof value === 'string' &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
     !Number.isNaN(Date.parse(value)) &&
     new Date(value).toISOString() === value
@@ -155,23 +95,8 @@ export function isUtcTime(value) {
 }
 
 /**
- * 逐项检查对象的指定字段，允许存在额外字段。
- * @param {unknown} value 待检查的对象
- * @param {Record<string, (value: unknown) => boolean>} fields 按字段名指定的校验函数
- * @returns {boolean} 指定字段是否全部通过校验
- */
-export function matchesFields(value, fields) {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    Object.entries(fields).every(([key, validate]) => validate(value[key]))
-  )
-}
-
-/**
- * 响应不符合预期时抛出统一的格式错误。
- * @param {boolean} valid 响应是否通过校验
+ * 响应不符合基本结构时抛出统一格式错误。
+ * @param {boolean} valid 响应是否有效
  * @returns {void}
  */
 export function assertResponse(valid) {
@@ -232,12 +157,8 @@ export async function request(path, options = {}) {
       ? reportRequestFailure(error, path)
       : error
   }
-  // 4. 允许 data 为 null，但成功响应不能缺少该字段。
-  assertResponse(
-    isText(result.msg) &&
-      Array.isArray(result.errors) &&
-      result.errors.length === 0 &&
-      Object.hasOwn(result, 'data')
-  )
+
+  // 4. 允许 data 为 null，但成功响应不能缺少统一封装字段。
+  assertResponse(Array.isArray(result.errors) && Object.hasOwn(result, 'data'))
   return result.data
 }

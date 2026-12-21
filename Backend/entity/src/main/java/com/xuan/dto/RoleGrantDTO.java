@@ -3,8 +3,6 @@ package com.xuan.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -17,9 +15,7 @@ import java.util.List;
  * 权限和菜单一起完整替换，任意一组不合法就全部拒绝。
  */
 @Data
-@Builder
 @NoArgsConstructor
-@AllArgsConstructor
 public class RoleGrantDTO implements Serializable {
 
     @Serial
