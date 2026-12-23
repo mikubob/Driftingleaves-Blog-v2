@@ -1,3 +1,7 @@
+/**
+ * 站点设置接口
+ * 按配置键读写站点配置，站长资料通过独立接口维护。
+ */
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type ConfigKey = 'site' | 'comment' | 'message';

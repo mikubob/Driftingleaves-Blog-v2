@@ -13,7 +13,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 已有密码时要验证旧密码；原来没密码时不能传这个字段。
+ * 密码设置与修改请求参数对象 - 用于设置初始密码或修改当前登录密码
+ * 包含新密码与可选的当前密码；账号已有密码时必须提供并校验旧密码，原无密码时不得传入当前密码字段
  */
 @Data
 @NoArgsConstructor
@@ -22,18 +23,24 @@ public class PasswordSetDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 新密码
+    /**
+     * 新密码，长度 8-64 个字符
+     */
     @NotNull
     @Size(min = 8, max = 64, message = "{validation.password}")
     @ToString.Exclude
     private String newPassword;
 
-    // 当前密码
+    /**
+     * 当前密码，长度 8-64 个字符，仅在账号已设置密码时传入
+     */
     @Size(min = 8, max = 64, message = "{validation.password}")
     @ToString.Exclude
     private String currentPassword;
 
-    // 是否传入当前密码
+    /**
+     * 标记请求中是否显式传入了当前密码字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean currentPasswordPresent;

@@ -10,7 +10,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 分页查询根评论、根留言或同一讨论的回复。
+ * 公开讨论查询请求参数对象 - 封装前台分页查询根评论、根留言或子回复的筛选参数
+ * 继承讨论分页查询参数，支持传入父级 ID 查询指定主题下的回复列表，适用于公开评论区与留言板分页接口
  */
 @Data
 @SuperBuilder
@@ -23,6 +24,8 @@ public class DiscussionPublicQueryDTO extends DiscussionPageQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 父级ID
+    /**
+     * 父级评论或留言 ID（为空时查询根节点，传值时查询该节点下的回复）
+     */
     private String parentId;
 }

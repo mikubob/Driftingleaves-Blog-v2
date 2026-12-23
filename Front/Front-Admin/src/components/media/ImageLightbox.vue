@@ -1,8 +1,12 @@
 <script setup>
+/**
+ * 图片全屏灯箱组件 - 基于原生 dialog 展示原图并提供本地保存与更换图片入口
+ * 支持直接拉取 Blob 下载并在受跨域等因素限制时降级为新标签打开原图，卸载时自动中止下载并关闭弹窗。
+ */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { downloadImage } from '@/utils/request.js'
 
-/** 查看已加载的原图，下载图片或打开上传入口。 */
+// 组件入参：图片地址、无障碍描述、图片业务名称以及是否允许替换和上传状态
 const props = defineProps({
   src: { type: String, required: true },
   alt: { type: String, required: true },
@@ -11,11 +15,16 @@ const props = defineProps({
   replaceDisabled: Boolean,
   uploading: Boolean,
 })
+
+// 对外事件：close 关闭灯箱，replace 触发父级选图替换，image-error 上报原图加载失败
 const emit = defineEmits(['close', 'replace', 'image-error'])
+
+// 原生模态框引用、下载中状态及下载失败后的“打开原图”降级标记
 const dialog = ref(null)
 const saving = ref(false)
 const openOriginal = ref(false)
 
+// 挂载后以原生顶层模态框打开，卸载时中止未完成下载并关闭模态框
 onMounted(() => dialog.value.showModal())
 const controller = new AbortController()
 onBeforeUnmount(() => {
@@ -24,8 +33,10 @@ onBeforeUnmount(() => {
 })
 
 /**
- * 保存当前预览图片。
- * @returns {Promise<void>}
+ * 下载并保存当前预览的原图文件
+ * 拉取图片二进制数据后依据 MIME 类型推导扩展名并触发浏览器下载；失败时切换为直接打开原图链接。
+ *
+ * @returns {Promise<void>} 下载流程执行结果
  */
 async function saveImage() {
   if (saving.value || props.uploading) {
@@ -33,7 +44,7 @@ async function saveImage() {
   }
   saving.value = true
   try {
-    // 1. 按响应类型推断保存时的扩展名。
+    // 1. 拉取图片二进制内容并按响应 MIME 类型推断下载文件扩展名
     const blob = await downloadImage(props.src, controller.signal)
     if (controller.signal.aborted) {
       return
@@ -43,7 +54,8 @@ async function saveImage() {
       extension = 'jpg'
     }
     const name = props.imageName === '头像' ? 'avatar' : 'image'
-    // 2. 通过临时链接下载，触发后立即释放地址。
+
+    // 2. 创建临时 Object URL 触发浏览器保存，并在触发后立即释放内存
     const objectUrl = URL.createObjectURL(blob)
     try {
       const link = document.createElement('a')
@@ -53,6 +65,8 @@ async function saveImage() {
     } finally {
       URL.revokeObjectURL(objectUrl)
     }
+
+    // 3. 在模态框顶层弹出保存提示，避免被原生 top-layer 遮挡
     if (dialog.value) {
       ElMessage.success({ message: `${props.imageName}已开始保存`, appendTo: dialog.value })
     }

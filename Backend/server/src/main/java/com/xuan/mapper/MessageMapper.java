@@ -12,7 +12,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 留言数据访问接口。
+ * 留言数据访问接口 - 定义留言数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供留言树加载、可见性分页与排序统计、归属范围查询及批量审核删除操作
  */
 @Mapper
 public interface MessageMapper extends BaseMapper<BlogMessage> {
@@ -126,12 +127,28 @@ public interface MessageMapper extends BaseMapper<BlogMessage> {
             @Param("end") LocalDateTime end,
             @Param("rootOnly") boolean rootOnly);
 
-    /** 仅更新状态发生变化的审核目标。 */
+    /**
+     * 批量审核留言，仅更新状态发生变化的审核目标
+     *
+     * @param ids 待审核留言 ID 列表
+     * @param status 目标审核状态
+     * @return 受影响行数
+     */
     int review(@Param("ids") List<Long> ids, @Param("status") int status);
 
-    /** 按主键顺序查询目标、上级和待删除的回复。 */
+    /**
+     * 按主键顺序批量查询目标留言、上级节点及待删除的子回复记录
+     *
+     * @param ids 留言 ID 列表
+     * @return 按主键顺序排列的留言记录列表
+     */
     List<BlogMessage> loadBatch(@Param("ids") List<Long> ids);
 
-    /** 定位选中留言所属会话。 */
+    /**
+     * 查询选中留言各自所属的会话根留言 ID 列表
+     *
+     * @param ids 留言 ID 列表
+     * @return 所属会话的根留言 ID 列表
+     */
     List<Long> roots(@Param("ids") List<Long> ids);
 }

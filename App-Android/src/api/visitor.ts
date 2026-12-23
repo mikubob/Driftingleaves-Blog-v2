@@ -1,3 +1,7 @@
+/**
+ * 访客管理接口
+ * 根据封禁有效期选择操作地址，封禁生效期间沿用原地址。
+ */
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type VisitorItem = {

@@ -1,3 +1,7 @@
+/**
+ * 移动端触觉反馈
+ * 按选择、点按和操作结果区分触感，设备不支持或调用失败时不影响业务操作。
+ */
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 

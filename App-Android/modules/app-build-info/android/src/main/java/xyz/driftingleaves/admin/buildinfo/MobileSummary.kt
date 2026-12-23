@@ -13,7 +13,10 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 
-/** 管理工作台与桌面小组件共享的待审与浏览量摘要缓存及并发刷新。 */
+/**
+ * 工作台与桌面小组件的共享摘要
+ * 合并同一账号的刷新请求，写回时核对账号代次并检查待审提醒。
+ */
 internal object MobileSummary {
   private val counts = listOf("pendingCommentCount", "pendingMessageCount", "pageViewCount")
   private val countPattern = Regex("0|[1-9][0-9]*")

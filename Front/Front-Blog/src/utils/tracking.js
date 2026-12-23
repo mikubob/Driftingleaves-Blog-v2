@@ -1,3 +1,7 @@
+/**
+ * 博客访问统计
+ * 结合访客指纹、来源和文章编号构造浏览记录。
+ */
 import { recordPageView } from '@/api/analytics.js'
 let fingerprint
 let hasTracked = false

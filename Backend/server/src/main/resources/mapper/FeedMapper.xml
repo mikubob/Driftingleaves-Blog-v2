@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.FeedMapper">
 
-    <!-- 查询最近发布的 20 篇公开文章，用于生成 RSS 订阅源 -->
+    <!-- 订阅与站点地图数据访问映射文件 - 负责 RSS 最近公开文章与 Sitemap 增量游标分页查询 -->
+
+    <!-- 查询最近发布的 20 篇公开文章基础信息，按发布时间与文章 ID 倒序排列，用于生成 RSS 订阅源 -->
     <select id="recent" resultType="com.xuan.entity.BlogArticle">
         SELECT a.article_id, a.title, a.slug, a.summary, a.cover_url, a.publish_time
         FROM blog_article a
@@ -11,7 +13,7 @@
         LIMIT 20
     </select>
 
-    <!-- 按类型和主键取下一批地图条目，分类和标签须有关联的公开文章 -->
+    <!-- 按资源类型（1 文章、2 启用且含公开文章的分类、3 关联公开文章的标签）与主键游标分批查询最多 1000 条站点地图条目 -->
     <select id="sitemap" resultType="com.xuan.dto.SitemapRow">
         SELECT kind, resource_id, slug, updated_at
         FROM (

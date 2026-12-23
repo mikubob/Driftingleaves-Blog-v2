@@ -1,9 +1,17 @@
 <script setup>
+/**
+ * 文章列表卡片组件 - 展示单篇公开文章的封面、标题、摘要、标签与互动统计
+ * 支持整卡点击跳转文章详情，并在移动端自动切换为上下排版。
+ */
 import { computed } from 'vue'
 import { articlePath, formatIsoDate } from '@/utils/format.js'
+
+// 组件入参：待展示的文章列表项数据
 const props = defineProps({
   article: { type: Object, required: true }
 })
+
+// 格式化后的 ISO 发布日期字符串，用于卡片顶部展示与 time 标签语义化
 const publishDate = computed(() => formatIsoDate(props.article.publishTime))
 </script>
 

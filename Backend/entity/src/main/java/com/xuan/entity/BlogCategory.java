@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 一篇文章只选一个分类；归档按发布时间查，不另建归档表。
+ * 文章分类实体类 - 表示博客系统中的文章分类信息
+ * 映射 blog_category 表，一篇文章仅关联一个分类，包含分类名称、别名、排序与展示状态；归档按发布时间查询，不另建归档表
  */
 @Data
 @SuperBuilder
@@ -29,27 +30,39 @@ public class BlogCategory extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 分类ID
+    /**
+     * 主键，分类ID
+     */
     @TableId(value = "category_id", type = IdType.AUTO)
     private Long categoryId;
 
-    // 分类名称
+    /**
+     * 分类名称，全局唯一
+     */
     @TableField("category_name")
     private String categoryName;
 
-    // 分类URL别名，唯一且区分大小写
+    /**
+     * 分类URL别名，全局唯一且区分大小写
+     */
     @TableField("slug")
     private String slug;
 
-    // 分类说明
+    /**
+     * 分类说明
+     */
     @TableField("description")
     private String description;
 
-    // 排序值，数值越小越靠前
+    /**
+     * 排序权重，数值越小越靠前
+     */
     @TableField("sort_order")
     private Integer sortOrder;
 
-    // 0隐藏 1展示；不改变文章发布状态
+    /**
+     * 展示状态：0-隐藏，1-展示；隐藏分类不改变所属文章的发布状态
+     */
     @TableField("status")
     private Integer status;
 }

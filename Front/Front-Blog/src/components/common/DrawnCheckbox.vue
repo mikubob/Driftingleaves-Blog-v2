@@ -1,7 +1,10 @@
 <script setup>
 /**
- * 手写勾选复选框：选中时对勾从左下到右上在约 200ms 内一笔画出。
+ * 手写勾选复选框组件 - 提供带描边绘制动画的自定义复选框控件
+ * 选中时对勾沿路径在约 200ms 内完成绘制，支持 v-model 双向绑定与禁用状态。
  */
+
+// 组件入参：绑定勾选值、禁用状态与展示文案
 defineProps({
   modelValue: {
     type: Boolean,
@@ -17,8 +20,15 @@ defineProps({
   }
 })
 
+// 组件事件：勾选状态变化时同步回传 v-model 值
 const emit = defineEmits(['update:modelValue'])
 
+/**
+ * 响应原生复选框变更并向上派发最新勾选值
+ *
+ * @param {Event} event 原生 change 事件对象
+ * @returns {void}
+ */
 function onChange(event) {
   emit('update:modelValue', event.target.checked)
 }

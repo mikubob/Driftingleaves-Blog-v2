@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 访客管理
+ * 查看访问详情，按封禁状态和截止时间判断可执行的操作。
+ */
 import { useFormError } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as visitorApi from '@/api/visitor.js'

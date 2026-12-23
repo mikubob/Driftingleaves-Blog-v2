@@ -15,7 +15,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * setter 记下字段有没有出现，才能分清没传、传 null 和传空串。
+ * 个人资料局部更新请求参数对象 - 用于当前用户按需修改个人资料
+ * 包含昵称、电子邮箱、新邮箱验证码、头像地址和个人简介；通过 setter 记录字段出现状态，以区分未提交、传 null 和传空字符串
  */
 @Data
 @NoArgsConstructor
@@ -24,44 +25,62 @@ public class ProfilePatchDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 昵称
+    /**
+     * 用户昵称，长度 1-64 个字符，显式提交时不可为 null
+     */
     @Size(min = 1, max = 64)
     private String nickname;
 
-    // 电子邮箱
+    /**
+     * 电子邮箱地址，最多 254 个字符，空白内容按清空处理
+     */
     @Email
     @Size(max = 254)
     private String email;
 
-    // 新邮箱验证码
+    /**
+     * 新邮箱 6 位数字验证码，修改或绑定新邮箱时用于校验
+     */
     @Pattern(regexp = "[0-9]{6}", message = "{validation.newEmailCode}")
     @ToString.Exclude
     private String emailCode;
 
-    // 头像URL
+    /**
+     * 头像图片地址，最多 2048 个字符，空白内容按清空处理
+     */
     @Size(max = 2048)
     private String avatar;
 
-    // 个人简介
+    /**
+     * 个人简介，最多 500 个字符，空白内容按清空处理
+     */
     @Size(max = 500)
     private String intro;
 
-    // 是否传入昵称
+    /**
+     * 标记请求中是否显式传入了昵称字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean nicknamePresent;
 
-    // 是否传入邮箱
+    /**
+     * 标记请求中是否显式传入了邮箱字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean emailPresent;
 
-    // 是否传入头像
+    /**
+     * 标记请求中是否显式传入了头像字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean avatarPresent;
 
-    // 是否传入个人简介
+    /**
+     * 标记请求中是否显式传入了个人简介字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean introPresent;
@@ -118,7 +137,10 @@ public class ProfilePatchDTO implements Serializable {
     }
 
     /**
-     * 去掉可空资料的首尾空白，空白内容按清空处理。
+     * 去掉可空资料字段的首尾空白，空白内容按清空处理。
+     *
+     * @param value 原始字段值
+     * @return 清洗后的字符串，若为空白则返回 null
      */
     private String normalize(String value) {
         return value == null || value.strip().isEmpty() ? null : value.strip();

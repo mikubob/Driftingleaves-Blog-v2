@@ -15,7 +15,10 @@ type ToastPillProps = {
   textPrefix?: string;
 };
 
-/** 顶部浮动胶囊轻提示：深浅色均采用低眩光暗墨底配语义圆点，覆盖于内容之上不引起版面跳动。 */
+/**
+ * 浮动提示
+ * 在内容上方显示操作结果，提示出现和消失时保持页面布局不变。
+ */
 export function ToastPill({ message, tone = 'neutral', textPrefix }: ToastPillProps) {
   const colors = useTheme();
   const { top } = useSafeAreaInsets();

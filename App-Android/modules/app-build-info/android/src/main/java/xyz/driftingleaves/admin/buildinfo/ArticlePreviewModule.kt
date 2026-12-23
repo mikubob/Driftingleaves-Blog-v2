@@ -28,7 +28,10 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
 
-/** 暴露文章本地预览视图和输入框选区读取能力。 */
+/**
+ * 文章预览模块
+ * 注册本地预览视图，并向编辑器提供正文、选区和输入法组合状态。
+ */
 class ArticlePreviewModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ArticlePreview")
@@ -59,7 +62,10 @@ private const val darkPreviewUrl = "$previewUrl?dark=1"
 private val previewAssets = mapOf("/index.html" to "text/html", "/preview.js" to "text/javascript", "/preview.css" to "text/css")
 private val imagePath = Regex("/image/([0-9a-f-]{36})/([1-9][0-9]{0,18})")
 
-/** 封装单次文章预览快照，隔离当前版本与本地图片映射。 */
+/**
+ * 文章预览快照
+ * 让正文版本和本机图片映射保持一致，避免混用不同版本的插图。
+ */
 private class PreviewSnapshot(val content: JSONObject) {
   val version: String = UUID.randomUUID().toString()
   val articleId: String = content.optString("articleId")
@@ -68,7 +74,10 @@ private class PreviewSnapshot(val content: JSONObject) {
   val localImages: JSONObject? = content.optJSONObject("localImages")
 }
 
-/** 离线渲染文章 Markdown 预览的原生 WebView 容器，拦截本地资源与图片请求。 */
+/**
+ * 本地文章预览视图
+ * 在 WebView 中加载随包资源，按当前快照处理正文图片请求。
+ */
 internal class ArticlePreviewView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   override val shouldUseAndroidLayout = true
   private val onSessionError by EventDispatcher()
@@ -231,7 +240,10 @@ internal class ArticlePreviewView(context: Context, appContext: AppContext) : Ex
   }
 }
 
-/** 供预览页代码块复制按钮调用的剪贴板桥接对象。 */
+/**
+ * 预览页剪贴板接口
+ * 供代码块的复制按钮将文本写入系统剪贴板。
+ */
 private class ArticleClipboard(private val context: Context) {
   @JavascriptInterface
   fun copy(text: String) {

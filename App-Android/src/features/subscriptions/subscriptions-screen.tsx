@@ -33,7 +33,10 @@ import { canBrowseSubscriptions, hasAllScope, useSession } from '@/session/sessi
 const statusLabels: Record<SubscriptionStatus, string> = { 0: '待验证', 1: '已订阅', 2: '已退订' };
 const statusTones: Record<SubscriptionStatus, BadgeTone> = { 0: 'pending', 1: 'success', 2: 'danger' };
 
-/** 邮件订阅管理页面，支持按邮箱和状态筛选、查看详情以及批量切换订阅状态与删除。 */
+/**
+ * 邮件订阅管理
+ * 按邮箱和状态查询订阅记录，批量切换状态或删除选中记录。
+ */
 export default function SubscriptionsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

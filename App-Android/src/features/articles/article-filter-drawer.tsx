@@ -20,7 +20,10 @@ export const emptyArticleFilters: ArticleFilters = {
 type Option = { label: string; value: string };
 type OptionState = { options?: Option[]; failed?: boolean };
 
-/** 选择文章筛选条件，分类和标签按账号权限加载。 */
+/**
+ * 文章筛选面板
+ * 只有具备对应查询权限时才加载分类和标签选项。
+ */
 export function ArticleFilterDrawer({
   generation, filters, queryCategories, queryTags, restore, close, reset, apply,
 }: {

@@ -10,7 +10,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 作者发现页只返回公开资料和当前公开文章的汇总。
+ * 公开作者视图对象 - 用于封装返回给前端的作者发现页展示数据
+ * 仅返回作者公开资料及当前公开文章的汇总统计，适用于前台作者列表与发现页展示。
  */
 @Data
 @Builder
@@ -21,21 +22,33 @@ public class AuthorPublicVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 用户ID
+    /**
+     * 用户 ID
+     */
     private Long userId;
 
-    // 昵称
+    /**
+     * 作者昵称
+     */
     private String nickname;
 
-    // 头像URL
+    /**
+     * 头像 URL
+     */
     private String avatar;
 
-    // 个人简介
+    /**
+     * 个人简介
+     */
     private String intro;
 
-    // 文章数
+    /**
+     * 公开文章总数（十进制字符串）
+     */
     private String articleCount;
 
-    // 最近发布时间
+    /**
+     * 最近发布时间
+     */
     private LocalDateTime lastPublishTime;
 }

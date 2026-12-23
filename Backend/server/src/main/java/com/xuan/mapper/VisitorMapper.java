@@ -12,7 +12,8 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 访客数据访问接口。
+ * 访客数据访问接口 - 定义匿名访客记录及封禁状态数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供幂等访客登记、访问轨迹与封禁规则更新、IP 封禁状态汇总以及后台分页与详情统计查询操作
  */
 @Mapper
 public interface VisitorMapper extends BaseMapper<BlogVisitor> {

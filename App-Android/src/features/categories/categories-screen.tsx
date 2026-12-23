@@ -90,7 +90,10 @@ function formatUtcTime(raw?: string) {
   return parsed.toLocaleString('zh-CN', { hour12: false });
 }
 
-/** 分类管理外层壳：切换账号或写权限变化时通过 key 重置页面状态并中止旧请求。 */
+/**
+ * 分类管理
+ * 切换账号或变更写权限时重建列表，防止旧请求更新当前页面。
+ */
 export default function CategoriesScreen() {
   const { state } = useSession();
   const account = state.phase === 'ready' && canBrowseCategories(state.account) ? state.account : undefined;

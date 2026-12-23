@@ -1,3 +1,7 @@
+/**
+ * 管理端请求测试
+ * 检查写入身份、验证码、上传进度和文件类型限制。
+ */
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { bindSessionState, http, invalidateSessionRequests, request, setRequestFailureHandler } from '../src/utils/request.js'

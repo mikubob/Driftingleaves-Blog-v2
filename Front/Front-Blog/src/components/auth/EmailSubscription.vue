@@ -1,10 +1,16 @@
 <script setup>
+/**
+ * 账号邮件订阅管理卡片组件 - 展示当前登录用户的邮件订阅状态并支持申请订阅、重发确认信与退订
+ * 同时提供站点 RSS 订阅源直达入口，并在账号或邮箱切换时自动重新拉取订阅记录。
+ */
 import { computed, ref } from 'vue'
 import { getSubscription, subscribe, cancelSubscription } from '@/api/subscription.js'
 import { rssFeedUrl } from '@/api/site.js'
 import { can, session } from '@/stores/session.js'
 import { useResource } from '@/composables/useResource.js'
 import ResourceState from '@/components/common/ResourceState.vue'
+
+// 当前账号规范化邮箱、提交锁与邮件订阅状态资源
 const email = computed(() => session.user?.email?.trim().toLowerCase() || '')
 const busy = ref(false)
 const subscription = useResource([() => session.user?.userId, email], async (signal) => {
@@ -14,6 +20,8 @@ const subscription = useResource([() => session.user?.userId, email], async (sig
   const { data } = await getSubscription(signal)
   return data
 })
+
+// 申请/重发订阅按钮文案
 const submitLabel = computed(() => {
   if (busy.value) {
     return '处理中…'
@@ -22,22 +30,27 @@ const submitLabel = computed(() => {
 })
 
 /**
- * 提交或取消邮件订阅。
- * @param {boolean} [cancel] 是否退订
+ * 提交新的邮件订阅申请或取消当前邮件订阅
+ * 执行前后校验账号与邮箱快照，防止请求返回期间账号切换导致串写状态。
+ *
+ * @param {boolean} [cancel=false] 为 true 时执行退订，否则执行订阅或重发确认邮件
  * @returns {Promise<void>}
  */
 async function update(cancel = false) {
   if (busy.value || !session.user || subscription.loading || subscription.error) {
     return
   }
+  // 1. 记录发起请求时的用户与邮箱快照并加锁
   const userId = session.user.userId
   const requestedEmail = email.value
   busy.value = true
   try {
+    // 2. 调用订阅或退订接口，校验返回时当前登录上下文未发生变化
     const { data } = await (cancel ? cancelSubscription() : subscribe(requestedEmail))
     if (session.user?.userId !== userId || email.value !== requestedEmail) {
       return
     }
+    // 3. 更新本地订阅状态并按最新状态提示用户，退订后再重新核验服务端状态
     subscription.data = data
     if (cancel) {
       ElMessage.success('已取消邮件订阅。')

@@ -1,6 +1,13 @@
 <script setup>
-/** 显示读取失败，文章不可用时提供返回入口。 */
+/**
+ * 内容加载失败卡片组件 - 展示页面级数据读取异常并按场景提供返回列表或重试按钮
+ * 传入 returnTo 时展示返回链接（如文章不存在），否则触发 retry 事件交由父页面重试加载。
+ */
+
+// 组件入参：错误标题、详细描述与可选的返回目标路由对象
 defineProps({ title: String, description: String, returnTo: Object })
+
+// 组件事件：点击重试按钮时通知父组件重新发起请求
 defineEmits(['retry'])
 </script>
 

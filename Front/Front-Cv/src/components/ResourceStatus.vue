@@ -1,5 +1,9 @@
 <script setup>
-/** 在对应区块播报加载进度，失败后只重试当前区块。 */
+/**
+ * 简历区块加载状态
+ * 播报加载进度，失败时提供当前区块的重试入口。
+ */
+
 defineProps({
   label: { type: String, required: true },
   resource: { type: Object, required: true }

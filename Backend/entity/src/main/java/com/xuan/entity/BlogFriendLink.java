@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 友链基本资料。申请人和来源由专用查询读取，写入时由服务端指定。
+ * 友情链接实体类 - 表示博客系统中的友情链接基本资料信息
+ * 映射 blog_friend_link 表，包含友链名称、目标地址、图标简介及审核状态；申请人和来源字段由专用查询读取，写入时由服务端指定
  */
 @Data
 @SuperBuilder
@@ -29,31 +30,45 @@ public class BlogFriendLink extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 友链ID
+    /**
+     * 主键，友链ID
+     */
     @TableId(value = "link_id", type = IdType.AUTO)
     private Long linkId;
 
-    // 友情链接显示名称
+    /**
+     * 友情链接显示名称
+     */
     @TableField("link_name")
     private String linkName;
 
-    // 友情链接目标URL
+    /**
+     * 友情链接目标URL
+     */
     @TableField("url")
     private String url;
 
-    // 友链站点头像或图标URL
+    /**
+     * 友链站点头像或图标URL
+     */
     @TableField("avatar")
     private String avatar;
 
-    // 友链站点简介
+    /**
+     * 友链站点简介
+     */
     @TableField("description")
     private String description;
 
-    // 排序值，数值越小越靠前
+    /**
+     * 排序权重，数值越小越靠前
+     */
     @TableField("sort_order")
     private Integer sortOrder;
 
-    // 0待审核 1展示 2驳回/下架
+    /**
+     * 审核与展示状态：0-待审核，1-展示，2-驳回或下架
+     */
     @TableField("status")
     private Integer status;
 }

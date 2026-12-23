@@ -23,6 +23,7 @@ export type ImagePreviewKind = keyof typeof appearances;
 
 const previewText = '#e5e5e5';
 
+/** 图片加载中或没有可显示的图片时，按预览类型保留占位。 */
 export function ImagePreviewPlaceholder({ kind, size, loading }: {
   kind: ImagePreviewKind;
   size: number;
@@ -57,7 +58,10 @@ type ImagePreviewModalProps = {
   onClose: () => void;
 };
 
-/** 全屏预览图片，支持保存到相册和上传替换。 */
+/**
+ * 全屏图片预览
+ * 根据可用操作提供保存到相册和上传替换入口。
+ */
 export function ImagePreviewModal({
   visible,
   uri,

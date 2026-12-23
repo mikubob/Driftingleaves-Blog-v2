@@ -1,3 +1,7 @@
+/**
+ * 管理端主题测试
+ * 检查首屏与运行时主题一致，手动选择可保存。
+ */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'

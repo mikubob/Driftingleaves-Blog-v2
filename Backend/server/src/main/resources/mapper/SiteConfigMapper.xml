@@ -2,12 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SiteConfigMapper">
 
-    <!-- 站点配置完整记录字段 -->
+    <!-- 站点配置数据访问映射文件 - 负责 blog_site_config 表的白名单配置查询与配置值全量更新 -->
+
+    <!-- 公共 SQL 片段：站点配置表完整字段列表 -->
     <sql id="recordColumns">
         config_key, config_value, description, is_public, update_time
     </sql>
 
-    <!-- 查询白名单站点配置列表，公开查询仅返回公开的 site 配置 -->
+    <!-- 查询白名单站点配置列表：公开模式仅返回公开标记的 site 配置，后台模式返回 site、comment 与 message 配置，按配置键升序排列 -->
     <select id="configs" resultType="com.xuan.entity.BlogSiteConfig">
         SELECT
             <include refid="recordColumns"/>
@@ -24,7 +26,7 @@
         ORDER BY config_key ASC
     </select>
 
-    <!-- 完整更新站点配置值、说明与公开标记 -->
+    <!-- 按配置键完整更新站点配置值、描述说明与是否公开标记 -->
     <update id="updateConfig">
         UPDATE blog_site_config
         SET config_value = #{config.configValue},

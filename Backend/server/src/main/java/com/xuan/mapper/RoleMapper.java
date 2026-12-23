@@ -11,7 +11,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 角色数据访问接口。
+ * 角色数据访问接口 - 定义系统角色及其权限与菜单关联数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供角色分页查询、关联权限/菜单/用户检索、角色资料与状态更新及关联关系维护操作
  */
 @Mapper
 public interface RoleMapper extends BaseMapper<SysRole> {

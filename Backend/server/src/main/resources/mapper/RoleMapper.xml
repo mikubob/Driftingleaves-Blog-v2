@@ -2,12 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.RoleMapper">
 
-    <!-- 角色分页和写入前查询记录共用的字段 -->
+    <!-- 角色数据访问映射文件 - 负责 sys_role 表的角色分页、资料与状态更新，以及角色与权限、菜单、用户的关联维护 -->
+
+    <!-- 公共 SQL 片段：角色表完整基础字段列表 -->
     <sql id="roleColumns">
         role_id, role_code, role_name, description, data_scope, status, create_time, update_time
     </sql>
 
-    <!-- 分页查询角色列表，按角色 ID 升序排列 -->
+    <!-- 分页查询后台角色列表，支持按角色编码/名称关键词与状态筛选，按角色 ID 升序排列 -->
     <select id="rolePage" resultType="com.xuan.entity.SysRole">
         SELECT <include refid="roleColumns"/>
         FROM sys_role
@@ -25,7 +27,7 @@
         ORDER BY role_id ASC
     </select>
 
-    <!-- 查询角色关联的全部权限 ID，按 ID 升序排列 -->
+    <!-- 查询指定角色已分配的全部权限 ID，按权限 ID 升序排列 -->
     <select id="permissionIds" resultType="long">
         SELECT permission_id
         FROM sys_role_permission
@@ -33,7 +35,7 @@
         ORDER BY permission_id
     </select>
 
-    <!-- 查询角色关联的全部菜单 ID，按 ID 升序排列 -->
+    <!-- 查询指定角色已分配的全部菜单 ID，按菜单 ID 升序排列 -->
     <select id="menuIds" resultType="long">
         SELECT menu_id
         FROM sys_role_menu
@@ -41,7 +43,7 @@
         ORDER BY menu_id
     </select>
 
-    <!-- 查询角色关联的全部用户 ID，按 ID 升序排列 -->
+    <!-- 查询已分配指定角色的全部用户 ID，按用户 ID 升序排列 -->
     <select id="userIds" resultType="long">
         SELECT user_id
         FROM sys_user_role
@@ -49,7 +51,7 @@
         ORDER BY user_id
     </select>
 
-    <!-- 完整更新角色资料与数据范围，显式写入可空说明字段 -->
+    <!-- 完整更新角色名称、说明及数据范围（ALL / SELF），description 为 null 时显式置空 -->
     <update id="updateRole">
         UPDATE sys_role
         SET role_name = #{role.roleName},
@@ -58,7 +60,7 @@
         WHERE role_id = #{role.roleId}
     </update>
 
-    <!-- 按 ID 升序查询启用状态的权限 ID -->
+    <!-- 按权限 ID 集合查询当前处于启用状态（status = 1）的权限 ID，按主键升序返回 -->
     <select id="loadEnabledPermissions" resultType="long">
         SELECT permission_id
         FROM sys_permission
@@ -70,7 +72,7 @@
         ORDER BY permission_id
     </select>
 
-    <!-- 查询全部菜单节点（含禁用项） -->
+    <!-- 查询 sys_menu 表全部菜单节点（包含禁用项），按菜单 ID 升序排列，供角色菜单树校验使用 -->
     <select id="allMenus" resultType="com.xuan.entity.SysMenu">
         SELECT menu_id, parent_id, menu_code, menu_name, menu_type, route_name, path, component, icon,
                permission_id, sort_order, is_visible, keep_alive, status, create_time, update_time
@@ -78,19 +80,19 @@
         ORDER BY menu_id
     </select>
 
-    <!-- 清空指定角色的全部权限关联 -->
+    <!-- 清空指定角色在 sys_role_permission 中的全部权限关联 -->
     <delete id="deletePermissions">
         DELETE FROM sys_role_permission
         WHERE role_id = #{roleId}
     </delete>
 
-    <!-- 清空指定角色的全部菜单关联 -->
+    <!-- 清空指定角色在 sys_role_menu 中的全部菜单关联 -->
     <delete id="deleteMenus">
         DELETE FROM sys_role_menu
         WHERE role_id = #{roleId}
     </delete>
 
-    <!-- 批量插入角色与权限的复合主键关联 -->
+    <!-- 为指定角色批量写入角色与权限的复合主键关联记录 -->
     <insert id="insertPermissions">
         INSERT INTO sys_role_permission (role_id, permission_id)
         VALUES
@@ -99,7 +101,7 @@
         </foreach>
     </insert>
 
-    <!-- 批量插入角色与菜单的复合主键关联 -->
+    <!-- 为指定角色批量写入角色与菜单的复合主键关联记录 -->
     <insert id="insertMenus">
         INSERT INTO sys_role_menu (role_id, menu_id)
         VALUES
@@ -108,14 +110,14 @@
         </foreach>
     </insert>
 
-    <!-- 更新角色状态 -->
+    <!-- 更新指定角色的启用/禁用状态 -->
     <update id="updateStatus">
         UPDATE sys_role
         SET status = #{status}
         WHERE role_id = #{id}
     </update>
 
-    <!-- 删除角色前清理用户的角色分配 -->
+    <!-- 删除角色前清理 sys_user_role 表中所有用户的该角色分配记录 -->
     <delete id="deleteUserRoles">
         DELETE FROM sys_user_role
         WHERE role_id = #{id}

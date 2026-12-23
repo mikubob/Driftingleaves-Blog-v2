@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 关于页面
+ * 展示站点资料和社交链接，本地图标只从预设列表中选取。
+ */
 import { safeLink } from '@/utils/request.js'
 import { inject, onMounted, computed, reactive } from 'vue'
 import { useBlogStore } from '@/stores'

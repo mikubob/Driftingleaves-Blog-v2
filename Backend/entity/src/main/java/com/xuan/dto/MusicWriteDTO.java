@@ -22,7 +22,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
+ * 音乐写入请求参数对象 - 用于创建和更新音乐资料的共用请求体
+ * 包含标题、歌手、专辑、时长、封面、音频、歌词、排序权重及元数据覆盖项；可空字段显式传 null 表示清空，状态不随资料修改
  */
 @Data
 @NoArgsConstructor
@@ -31,53 +32,77 @@ public class MusicWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 允许手动覆盖的音频元数据字段。 */
+    /**
+     * 允许手动覆盖的音频元数据字段白名单
+     */
     public static final List<String> FIELDS = List.of("TITLE", "ARTIST", "ALBUM", "DURATION", "COVER", "LYRIC");
 
-    /** 专辑名称。 */
+    /**
+     * 专辑名称，长度 1-200 个字符
+     */
     @Size(min = 1, max = 200)
     private String album;
 
-    /** 手动指定、无需从音频元数据同步的字段。 */
+    /**
+     * 手动指定、无需从音频元数据自动同步的字段名称列表
+     */
     private List<String> overrideFields;
 
-    // 标题
+    /**
+     * 音乐标题，长度 1-200 个字符
+     */
     @NotNull
     @Size(min = 1, max = 200)
     private String title;
 
-    // 歌手
+    /**
+     * 歌手名称，长度 1-200 个字符
+     */
     @Size(min = 1, max = 200)
     private String artist;
 
-    // 时长（秒）
+    /**
+     * 音频时长（秒），须为非负整数秒
+     */
     @DecimalMin("0")
     @DecimalMax("4294967295")
     @Digits(integer = 10, fraction = 0)
     private BigDecimal durationSeconds;
 
-    // 封面图URL
+    /**
+     * 封面图片地址，长度 1-2048 个字符
+     */
     @Size(min = 1, max = 2048)
     private String coverUrl;
 
-    // 音频URL
+    /**
+     * 音频文件地址，长度 1-2048 个字符
+     */
     @NotNull
     @Size(min = 1, max = 2048)
     private String audioUrl;
 
-    // 歌词URL
+    /**
+     * 歌词文件地址，长度 1-2048 个字符，须与歌词类型成对提供
+     */
     @Size(min = 1, max = 2048)
     private String lyricUrl;
 
-    // 歌词类型
+    /**
+     * 歌词格式类型（lrc、json 或 txt），须与歌词地址成对提供
+     */
     @Pattern(regexp = "lrc|json|txt", message = "{validation.lyricFormat}")
     private String lyricType;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     @NotNull
     private Integer sortOrder;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传与主动传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();

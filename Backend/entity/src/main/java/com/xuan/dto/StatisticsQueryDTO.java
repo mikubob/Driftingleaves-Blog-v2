@@ -11,7 +11,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 统计总览和趋势按日期及站点筛选。
+ * 统计报表查询请求参数对象 - 用于统计总览和趋势数据查询
+ * 继承统计日期区间查询条件，并支持按站点编码筛选对应站点的统计指标
  */
 @Data
 @SuperBuilder
@@ -24,7 +25,9 @@ public class StatisticsQueryDTO extends StatisticsRangeQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 站点编码
+    /**
+     * 站点编码（home、blog 或 cv）
+     */
     @Pattern(regexp = "home|blog|cv", message = "{validation.site}")
     private String siteCode;
 }

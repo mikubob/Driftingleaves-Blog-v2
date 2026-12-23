@@ -17,7 +17,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 新建留言或回复时提交的内容、私密标记和父级关系，编辑时不能更改后两项。
+ * 留言创建请求参数对象 - 用于新建留言或发表回复
+ * 包含父级留言 ID、正文内容、内容格式、悄悄话标记和回复通知开关；编辑时不可更改私密标记与父级关系，可空父级 ID 也须显式提交
  */
 @Data
 @NoArgsConstructor
@@ -26,33 +27,45 @@ public class MessageCreateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 父级ID
+    /**
+     * 父级留言 ID，为 null 表示发布顶级留言
+     */
     private Long parentId;
 
-    // 内容
+    /**
+     * 留言正文内容，长度 1-2000 个字符
+     */
     @NotNull
     @Size(min = 1, max = 2000)
     private String content;
 
-    // 内容格式
+    /**
+     * 内容格式（0-纯文本，1-Markdown）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer contentFormat;
 
-    // 是否悄悄话 0-否 1-是
+    /**
+     * 是否悄悄话（0-否，1-是）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isSecret;
 
-    // 是否开启回复通知
+    /**
+     * 是否开启回复通知（0-否，1-是）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer notifyReply;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传与主动传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();

@@ -11,7 +11,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 留言及发布者的公开资料和展示身份，不包含邮箱或 IP。
+ * 留言查询行对象 - 用于承载留言及其作者的公开展示资料与身份标识
+ * 继承留言实体基础字段，扩展作者昵称头像、子回复统计、被回复摘要及站点角色标记，不包含邮箱或 IP 等敏感信息
  */
 @Data
 @SuperBuilder
@@ -24,30 +25,48 @@ public class MessageRow extends BlogMessage {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 留言作者昵称
+    /**
+     * 留言作者昵称
+     */
     private String authorNickname;
 
-    // 留言作者头像
+    /**
+     * 留言作者头像地址
+     */
     private String authorAvatar;
 
-    // 是否有子回复
+    /**
+     * 是否存在子回复
+     */
     private Boolean hasChildren;
 
-    // 回复数量
+    /**
+     * 子回复总数
+     */
     private Long replyCount;
 
-    // 被回复人昵称
+    /**
+     * 被回复人昵称
+     */
     private String replyToNickname;
 
-    // 被回复内容
+    /**
+     * 被回复留言内容摘要
+     */
     private String replyToContent;
 
-    // 当前用户是否可回复
+    /**
+     * 当前用户是否允许对该留言进行回复
+     */
     private Boolean replyable;
 
-    // 是否站点作者
+    /**
+     * 发布者是否为站点作者
+     */
     private boolean siteAuthor;
 
-    // 是否站点管理员
+    /**
+     * 发布者是否为站点管理员
+     */
     private boolean siteAdmin;
 }

@@ -1,3 +1,7 @@
+/**
+ * 歌词加载与解析
+ * 匿名读取歌词文件，按播放时间匹配当前歌词，同一时刻取最后一句。
+ */
 import axios from 'axios'
 
 const MAX_LYRIC_BYTES = 1024 * 1024

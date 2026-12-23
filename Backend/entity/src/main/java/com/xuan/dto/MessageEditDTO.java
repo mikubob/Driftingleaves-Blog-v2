@@ -17,7 +17,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 提交后台留言回复，只接收正文、格式和回复通知设置。
+ * 留言编辑请求参数对象 - 用于修改留言内容或提交后台留言回复
+ * 仅接收正文内容、内容格式和回复通知设置三个字段，所有字段均须显式提交
  */
 @Data
 @NoArgsConstructor
@@ -26,24 +27,32 @@ public class MessageEditDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 内容
+    /**
+     * 留言正文内容，长度 1-2000 个字符
+     */
     @NotNull
     @Size(min = 1, max = 2000)
     private String content;
 
-    // 内容格式
+    /**
+     * 内容格式（0-纯文本，1-Markdown）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer contentFormat;
 
-    // 是否开启回复通知
+    /**
+     * 是否开启回复通知（0-否，1-是）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer notifyReply;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传与主动传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();

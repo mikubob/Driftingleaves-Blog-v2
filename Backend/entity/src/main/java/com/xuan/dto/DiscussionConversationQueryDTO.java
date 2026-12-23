@@ -11,7 +11,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 查询整组对话，未传页码时定位当前记录所在的回复页。
+ * 讨论对话查询请求参数对象 - 封装查询单组评论或留言对话链的分页参数
+ * 包含可选页码与每页条数（默认 20，最大 50），未传页码时由服务端自动定位目标记录所在的回复页，适用于讨论上下文定位查询接口
  */
 @Data
 @Builder
@@ -22,12 +23,16 @@ public class DiscussionConversationQueryDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 页码
+    /**
+     * 页码（可选，范围 1-100000；未传时定位目标记录所在页）
+     */
     @Min(1)
     @Max(100000)
     private Integer page;
 
-    // 每页条数
+    /**
+     * 每页条数（范围 1-50，默认 20）
+     */
     @Builder.Default
     @Min(1)
     @Max(50)

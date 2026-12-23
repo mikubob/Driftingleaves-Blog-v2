@@ -1,3 +1,7 @@
+/**
+ * 交互动效测试
+ * 检查重复安装、松手和卸载后剩余的指针监听。
+ */
 import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
 import { test } from 'node:test'

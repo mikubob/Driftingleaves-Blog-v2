@@ -1,3 +1,7 @@
+/**
+ * 图片预览地址测试
+ * 区分公开图片、需登录的附件和不可预览的图标键。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { imagePreviewSource } from '../src/utils/markdown.js'

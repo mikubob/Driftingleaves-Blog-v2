@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 统一登录注册表单组件 - 支持账号密码登录、邮箱验证码登录、新用户注册及第三方 OAuth 登录
+ * 负责表单模式切换、前端字段校验、图形与邮箱验证码联动、会话写入以及弹窗/整页 OAuth 授权。
+ */
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import {
   authorizeOAuth, getOAuthProviders,
@@ -11,8 +15,11 @@ import { useResource } from '@/composables/useResource.js'
 import ResourceState from '@/components/common/ResourceState.vue'
 import CaptchaField from '@/components/auth/CaptchaField.vue'
 import { useEmailCodeCooldown } from '@/composables/useEmailCodeCooldown.js'
-/** 选择第三方登录方式，弹窗模式保留当前页面。 */
+
+// 组件入参：popup 为 true 时第三方登录采用弹窗模式，保留当前浏览页面
 const props = defineProps({ popup: Boolean })
+
+// 表单模式切换状态（登录/注册、账号密码/邮箱验证码）
 const register = ref(false)
 const emailLogin = ref(false)
 const formMode = computed(() => {
@@ -21,13 +28,20 @@ const formMode = computed(() => {
   }
   return emailLogin.value ? 'login-email' : 'login-password'
 })
+
+// 表单数据、图形验证码引用、提交锁与错误提示状态
 const form = reactive({ username: '', password: '', nickname: '', email: '', emailCode: '' })
 const captcha = ref(null)
 const busy = ref(false)
 const formError = ref('')
 const { secondsLeft, startCooldown } = useEmailCodeCooldown()
 
-/** 切换登录或注册模式。 */
+/**
+ * 切换登录或注册主标签页，并重置敏感输入与错误提示
+ *
+ * @param {boolean} next 是否切换至注册模式
+ * @returns {void}
+ */
 function switchRegister(next) {
   if (busy.value || register.value === next) {
     return
@@ -38,7 +52,12 @@ function switchRegister(next) {
   register.value = next
 }
 
-/** 切换登录方式（账号密码或邮箱验证码）。 */
+/**
+ * 切换账号密码登录或邮箱验证码登录方式，并重置敏感输入
+ *
+ * @param {boolean} next 是否切换至邮箱验证码登录
+ * @returns {void}
+ */
 function switchEmailLogin(next) {
   if (busy.value || emailLogin.value === next) {
     return
@@ -48,12 +67,16 @@ function switchEmailLogin(next) {
   form.emailCode = ''
   emailLogin.value = next
 }
+
+// 主提交按钮文案，根据加载状态和表单模式动态变化
 const submitLabel = computed(() => {
   if (busy.value) {
     return '请稍候…'
   }
   return register.value ? '创建账号 →' : '登录 →'
 })
+
+// 第三方 OAuth 弹窗控制、页面取消信号及已启用平台列表资源
 const popupFlow = useOAuthPopup()
 const page = new AbortController()
 onBeforeUnmount(() => page.abort())
@@ -63,7 +86,9 @@ const providers = useResource(() => true, async (signal) => {
 })
 
 /**
- * 根据当前表单模式注册或登录。
+ * 根据当前表单模式提交注册或登录请求
+ * 提交前仅校验当前模式必需字段，请求结束后无论成败均刷新图形验证码。
+ *
  * @returns {Promise<void>}
  */
 async function submit() {
@@ -71,7 +96,7 @@ async function submit() {
     return
   }
   formError.value = ''
-  // 1. 只校验当前登录或注册方式要求的字段。
+  // 1. 按当前登录或注册模式校验必需字段格式
   if ((!emailLogin.value || register.value)
     && (!/^[A-Za-z0-9_]{3,64}$/.test(form.username.trim()) || !validatePassword(form.password))) {
     formError.value = '账号为 3–64 位字母、数字或下划线；密码为 8–64 个字符且 UTF-8 不超过 72 字节。'
@@ -88,7 +113,7 @@ async function submit() {
   }
   busy.value = true
   try {
-    // 2. 注册成功后切回登录表单，保留原始密码参与请求。
+    // 2. 注册分支：提交注册并在成功后切回密码登录，保留已填账号方便直接登录
     const body = { username: form.username.trim(), password: form.password }
     if (register.value) {
       body.nickname = form.nickname.trim()
@@ -102,7 +127,7 @@ async function submit() {
       ElMessage.success('注册成功，请使用刚才的账号密码登录。')
       return
     }
-    // 3. 按登录方式选择凭据，核验会话后再清空输入。
+    // 3. 登录分支：按登录方式构造凭据，核验会话写入后再清空敏感输入
     const login = emailLogin.value ? loginWithEmail : loginWithPassword
     const credentials = emailLogin.value ? { email: form.email.trim(), emailCode: form.emailCode } : body
     const { data } = await login(credentials, captcha.value.getValue())
@@ -122,7 +147,9 @@ async function submit() {
 }
 
 /**
- * 发送会消费图形验证码；收到邮件后使用新图片提交注册或登录。
+ * 发送注册或登录所需的邮箱验证码
+ * 发送请求会消费当前图形验证码，完成后刷新图形码并启动重发冷却倒计时。
+ *
  * @returns {Promise<void>}
  */
 async function sendEmailCode() {
@@ -130,12 +157,14 @@ async function sendEmailCode() {
     return
   }
   formError.value = ''
+  // 1. 校验收件邮箱格式与长度上限
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) || form.email.trim().length > 254) {
     formError.value = '请输入有效邮箱。'
     return
   }
   busy.value = true
   try {
+    // 2. 携带用途与图形验证码请求发送邮件，成功后启动冷却并提示使用新图形码
     await requestEmailCode({
       email: form.email.trim(), purpose: register.value ? 'REGISTER' : 'LOGIN',
     }, captcha.value.getValue())
@@ -154,8 +183,10 @@ async function sendEmailCode() {
 }
 
 /**
- * 发起第三方登录，授权失败时关闭预先打开的弹窗。
- * @param {object} provider 登录平台
+ * 发起第三方 OAuth 平台登录授权
+ * 弹窗模式下等待子窗口回传会话；整页模式下获取授权地址并直接跳转。
+ *
+ * @param {object} provider 第三方平台配置对象
  * @returns {Promise<void>}
  */
 async function authorize(provider) {
@@ -164,6 +195,7 @@ async function authorize(provider) {
   }
   busy.value = true
   try {
+    // 1. 弹窗模式：在独立授权窗口中完成登录并同步会话
     if (props.popup) {
       const result = await popupFlow.open(provider.source, 'LOGIN')
       if (result) {
@@ -171,6 +203,7 @@ async function authorize(provider) {
       }
       return
     }
+    // 2. 整页模式：请求平台授权链接并重定向
     const { data } = await authorizeOAuth(provider.source, 'LOGIN', page.signal)
     if (!page.signal.aborted) {
       location.assign(data.authorizationUrl)

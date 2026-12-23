@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 站点配置页面 - 提供后台站点基础信息、评论策略与留言策略的展示与维护界面
+ * 支持按配置分组标签页切换（站点信息 / 评论设置 / 留言设置），按权限控制保存按钮并支持公开可见性与审核开关配置。
+ */
 import { useFormError, nullable } from '@/utils/form.js'
 import { useLatestRequest } from '@/composables/useList.js'
 import * as settingApi from '@/api/setting.js'
@@ -6,11 +10,13 @@ import { onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
 import RequestError from '@/components/common/RequestError.vue'
 
+// 表单错误提示、当前配置分组键与请求/保存状态
 const { formError, reportFormError } = useFormError()
-
 const key = ref('site')
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
+
+// 站点配置表单数据模型（兼容站点信息与评论/留言开关两类分组字段）
 const form = reactive({
   title: '',
   description: '',
@@ -24,8 +30,9 @@ const form = reactive({
 })
 
 /**
- * 切换设置分组。
- * @param {string} value 设置分组
+ * 切换顶部配置分组标签页并加载该分组最新配置
+ *
+ * @param {'site'|'comment'|'message'} value 目标配置分组键
  * @returns {void}
  */
 function selectTab(value) {
@@ -34,8 +41,9 @@ function selectTab(value) {
 }
 
 /**
- * 加载当前分组的站点设置。
- * @returns {Promise<void>}
+ * 加载当前选中分组的站点配置项并回填表单
+ *
+ * @returns {Promise<void>} 配置加载请求 Promise
  */
 function load() {
   formError.value = ''
@@ -51,8 +59,10 @@ function load() {
 }
 
 /**
- * 保存当前分组设置。
- * @returns {Promise<void>}
+ * 提交保存当前分组的配置内容
+ * 按当前分组组装对应的 configValue 结构与公开标记，非站点基础信息分组固定不对外公开。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (loading.value || error.value || saving.value) {
@@ -61,6 +71,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
+    // 1. 按当前分组组装配置值对象并提交服务端保存
     const configValue =
       key.value === 'site'
         ? {
@@ -71,13 +82,12 @@ async function save() {
             startDate: form.startDate || null,
           }
         : { enabled: form.enabled, reviewRequired: form.reviewRequired }
-    // 1. 提交编辑字段。
     await settingApi.saveSetting(key.value, {
       configValue,
       description: nullable(form.remark),
       isPublic: key.value === 'site' ? form.isPublic : 0,
     })
-    // 2. 提示保存成功。
+    // 2. 保存成功后给出反馈提示
     ElMessage.success('配置已保存')
   } catch (failure) {
     reportFormError(failure)
@@ -85,6 +95,7 @@ async function save() {
     saving.value = false
   }
 }
+
 onMounted(load)
 </script>
 

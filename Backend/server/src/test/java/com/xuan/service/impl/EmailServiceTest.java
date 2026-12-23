@@ -19,11 +19,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 使用真实 MIME 消息验证双格式正文，替换外部 SMTP 发送。 */
+/**
+ * 邮件通知服务测试类 - 验证邮件服务实现类的核心业务逻辑与边界场景
+ * 覆盖纯文本与 HTML 双格式 MIME 正文构造、SMTP 发送异常脱敏、发送器缺失或禁用拦截，以及订阅回调链接拼接等场景
+ */
 class EmailServiceTest {
 
+    /**
+     * 验证邮件发送能正确组装发件人及双格式正文，并在底层 SMTP 发送失败时隐藏传输细节返回 503
+     */
     @Test
     void sendsBothBodyFormatsAndHidesTransportFailure() throws Exception {
+        // 1. 准备真实 MimeMessage 与邮件发送器替身
         MailProperties properties = new MailProperties();
         JavaMailSender sender = mock(JavaMailSender.class);
         MimeMessage message = new JavaMailSenderImpl().createMimeMessage();
@@ -33,6 +40,7 @@ class EmailServiceTest {
         var client = new EmailServiceImpl(null, null, null, null, null, beans.getBeanProvider(JavaMailSender.class),
                 "sender@example.test", properties, null, null, null, null);
 
+        // 2. 发送正常邮件并校验发件人及纯文本、HTML 两部分正文内容
         client.send("reader@example.test", "通知", "正文", "<p>正文</p>");
         verify(sender).send(message);
         assertEquals("DriftingLeaves <sender@example.test>", message.getFrom()[0].toString());
@@ -43,6 +51,7 @@ class EmailServiceTest {
         assertEquals("正文", parts.getBodyPart(0).getContent());
         assertEquals("<p>正文</p>", parts.getBodyPart(1).getContent());
 
+        // 3. 模拟底层 SMTP 异常，验证对外抛出 503 且不泄露内部错误信息
         doThrow(new MailSendException("SMTP detail")).when(sender).send(message);
         BusinessException failure = assertThrows(BusinessException.class,
                 () -> client.send("reader@example.test", "通知", "正文", "<p>正文</p>"));
@@ -50,6 +59,9 @@ class EmailServiceTest {
         assertFalse(failure.getMessage().contains("SMTP detail"));
     }
 
+    /**
+     * 验证邮件发送器未装配或邮件开关关闭时，仅在实际触发发送时返回 503 业务异常
+     */
     @Test
     void missingOrDisabledSenderFailsOnlyWhenSending() {
         MailProperties properties = new MailProperties();
@@ -64,6 +76,9 @@ class EmailServiceTest {
                 () -> client.send("reader@example.test", "通知", "正文", "<p>正文</p>")).getStatus());
     }
 
+    /**
+     * 验证订阅确认与退订链接默认基于博客站点根路径拼接，传入自定义目标页时保留原查询参数与锚点
+     */
     @Test
     void mailLinksUseBlogBaseAndAllowPageOverrides() {
         var sites = new PublicSiteProperties();

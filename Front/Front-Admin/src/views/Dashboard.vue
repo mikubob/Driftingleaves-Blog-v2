@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 统计仪表盘页面 - 提供后台全站与分站访问数据的可视化概览界面
+ * 支持按站点分栏和 UTC 日期区间筛选，展示核心指标卡片、访问趋势、来源占比、文章排行、访客地区分布、待审快捷入口及图表/数据表切换。
+ */
 import * as analyticsApi from '@/api/analytics.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { can, session } from '@/stores/session.js'
@@ -17,6 +21,7 @@ import { isDark } from '@/utils/theme.js'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import RollingNumber from '@/components/common/RollingNumber.vue'
 
+// 统计筛选条件与各类报表响应数据
 const filters = reactive({ ...recentRange(7), siteCode: '' })
 const overview = ref(null)
 const views = ref([])
@@ -26,24 +31,35 @@ const articles = ref([])
 const referers = ref([])
 const loading = ref(false)
 const error = ref('')
+
+// 各报表卡片的图表/表格视图切换状态与右侧排行维度
 const tableView = reactive({ trend: false, composition: false, articles: false, provinces: false, referers: false })
 const ranking = ref('provinces')
+
+// 待审事项队列配置，用于统计汇总和生成待审跳转路径
 const reviewQueues = [
   { key: 'pendingCommentCount', label: '评论', component: 'content/comment/index', permission: 'blog:comment:review' },
   { key: 'pendingMessageCount', label: '留言', component: 'content/message/index', permission: 'blog:message:review', all: true },
 ]
+
+// 当前进行中统计请求的取消控制器
 let controller
 
+// 合并浏览量与新访客后的趋势序列及粒度标签
 const trend = computed(() => combineTrendRows(views.value, visitors.value))
 const trendPeriodLabel = computed(
   () => ({ day: '按日', month: '按月', year: '按年' }[trend.value[0]?.granularity] || '按日'),
 )
+
+// 使用 BigInt 汇总评论与留言待审总数，避免大数精度丢失
 const pendingCount = computed(() => {
   if (!overview.value) {
     return undefined
   }
   return reviewQueues.reduce((total, queue) => total + BigInt(overview.value[queue.key]), 0n).toString()
 })
+
+// 按当前账号权限和菜单树解析各待审队列的跳转路径
 const reviewPaths = computed(() => {
   const pages = allowedPages(session.menus, session.capabilities)
   return Object.fromEntries(reviewQueues.map((queue) => [
@@ -51,6 +67,8 @@ const reviewPaths = computed(() => {
     can(queue.permission, queue.all) ? pages.find((page) => page.component === queue.component)?.path : undefined,
   ]))
 })
+
+// 计算访问来源占比构成，补充长尾“其他来源”并按主题生成灰度色板
 const sourceComposition = computed(() => {
   const total = overview.value?.pageViewCount || '0'
   const items = referers.value.map((row) => ({ ...row, label: row.source || '直接访问' }))
@@ -59,16 +77,17 @@ const sourceComposition = computed(() => {
   if (items.length && otherCount > 0n) {
     items.push({ source: null, label: '其他来源', pageViewCount: otherCount.toString() })
   }
-  // 取总览和已返回来源中的较大值，避免并行统计期间新增的访问把占比推过 100%。
+  // 取总览和已返回来源中的较大值，避免并行统计期间新增的访问把占比推过 100%
   const denominator = otherCount >= 0n ? total : rankedCount.toString()
   const colors = makeCategoryGrays(items.length, isDark.value)
   return items.map((row, index) => ({ ...row, percent: ratio(row.pageViewCount, denominator), color: colors[index] }))
 })
 
 /**
- * 获取包含今天的 UTC 自然日区间。
- * @param {number} days 最近天数
- * @returns {Object} 起止日期
+ * 计算包含当天在内的最近 N 天 UTC 自然日区间
+ *
+ * @param {number} days 最近天数（含今天）
+ * @returns {{ begin: string, end: string }} YYYY-MM-DD 格式的起止日期对象
  */
 function recentRange(days) {
   const now = Date.now()
@@ -79,8 +98,9 @@ function recentRange(days) {
 }
 
 /**
- * 保留站点筛选并切换到指定的最近天数。
- * @param {number} days 最近天数
+ * 保留当前站点筛选并切换到指定的快捷天数区间
+ *
+ * @param {number} days 快捷区间天数（如 7 或 30）
  * @returns {void}
  */
 function selectRecentRange(days) {
@@ -89,9 +109,10 @@ function selectRecentRange(days) {
 }
 
 /**
- * 判断是否选中了快捷日期范围。
- * @param {number} days 最近天数
- * @returns {boolean} 当前范围是否匹配
+ * 判断当前筛选日期是否与指定快捷天数区间完全一致
+ *
+ * @param {number} days 快捷区间天数
+ * @returns {boolean} 当前区间匹配时返回 true
  */
 function isRecentRange(days) {
   const { begin, end } = recentRange(days)
@@ -99,15 +120,17 @@ function isRecentRange(days) {
 }
 
 /**
- * 按站点和日期加载总览及各项统计。
- * @returns {Promise<void>}
+ * 按当前站点和日期区间并发加载仪表盘总览及各项统计报表
+ * 每次查询前先取消旧请求并校验区间合法性，全部响应校验通过后再整体写入视图。
+ *
+ * @returns {Promise<void>} 统计数据加载完成后的 Promise
  */
 async function load() {
   controller?.abort()
   controller = null
   loading.value = false
   error.value = ''
-  // 1. 先检查统计区间，避免无效查询打断正在加载的报表。
+  // 1. 校验日期区间有效性，避免无效查询打断正在加载的报表
   if (!validStatisticsRange(filters.begin, filters.end)) {
     error.value = '请选择有效的开始和结束日期，单次最多查询 10 年。'
     return
@@ -116,12 +139,12 @@ async function load() {
   controller = current
   loading.value = true
   try {
-    // 2. 并行读取同一组筛选条件下的统计数据，丢弃旧请求结果。
+    // 2. 并行拉取同一组筛选条件下的全部统计接口，并丢弃过期请求结果
     const results = await analyticsApi.getDashboard(filters, current.signal)
     if (controller !== current) {
       return
     }
-    // 3. 全部报表通过检查后再更新页面，避免混合不同查询的数据。
+    // 3. 校验所有报表结构合法后再整体刷新页面，避免混合不同查询的结果
     if (!results[0].data || !results.slice(1).every((result) => Array.isArray(result.data))) {
       throw new Error('统计数据加载异常，请刷新页面后重试。')
     }
@@ -141,8 +164,10 @@ async function load() {
     }
   }
 }
+
 /**
- * 恢复最近七天和全部站点，并重新查询。
+ * 重置筛选条件为最近 7 天和全部站点，并重新加载报表
+ *
  * @returns {void}
  */
 function resetQuery() {
@@ -152,8 +177,9 @@ function resetQuery() {
 }
 
 /**
- * 切换顶部站点分栏并刷新统计报表。
- * @param {string} siteCode 站点编码
+ * 切换顶部站点分栏并重新加载统计报表
+ *
+ * @param {string} siteCode 站点编码，空字符串表示全部站点
  * @returns {void}
  */
 function switchSite(siteCode) {
@@ -162,14 +188,16 @@ function switchSite(siteCode) {
 }
 
 /**
- * 切换指定图表卡片的图表与数据表视图。
- * @param {string} key 报表标识
+ * 切换指定统计卡片的图表视图与数据表格视图
+ *
+ * @param {string} key 报表视图标识
  * @returns {void}
  */
 function toggleTableView(key) {
   tableView[key] = !tableView[key]
 }
 
+// 挂载时加载默认报表，组件卸载时中止未完成请求
 onMounted(load)
 onBeforeUnmount(() => {
   controller?.abort()

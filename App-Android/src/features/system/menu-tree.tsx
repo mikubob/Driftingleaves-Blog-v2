@@ -7,7 +7,10 @@ import type { SystemMenu } from '@/api/system';
 import { PressableScale } from '@/components/pressable-scale';
 import { useTheme } from '@/hooks/use-theme';
 
-/** 展开或折叠菜单分支，叶节点和分支共用一套对齐。 */
+/**
+ * 系统菜单树
+ * 分支节点可展开和收起，同一层级的叶节点与分支对齐。
+ */
 export function MenuTree({
   nodes, renderRow,
 }: {

@@ -1,7 +1,11 @@
 <script setup>
+/**
+ * 徽章标签组件 - 统一展示管理端多色调状态与分类标签
+ * 内置浅色与深色主题对照配色表，支持通过色调名与可选状态圆点渲染语义化徽章。
+ */
 import { computed } from 'vue'
 
-// 配置标签在浅色和深色主题下的文字色、背景色，与安卓端保持一致。
+// 预设色调映射表：依次对应 [浅色文字, 浅色背景, 深色文字, 深色背景]，与安卓端视觉保持一致
 const badgeColors = {
   green: ['#166534', '#e9f8ed', '#a5e8b5', '#173527'],
   blue: ['#1e40af', '#e9f1ff', '#a9c7ff', '#203453'],
@@ -26,11 +30,13 @@ const badgeColors = {
   'strong-lime': ['#ffffff', '#526d14', '#242b12', '#b0cf59'],
 }
 
+// 组件入参：tone 为预设色调键名，dot 控制是否在文字左侧展示状态圆点
 const props = defineProps({
   tone: String,
   dot: Boolean,
 })
 
+// 根据 tone 生成对应的明暗主题 CSS 变量样式，未匹配预设时回退默认样式
 const badgeStyle = computed(() => {
   if (!Object.hasOwn(badgeColors, props.tone)) {
     return undefined

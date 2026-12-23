@@ -7,7 +7,10 @@ export const writingTools = [
 
 type WritingTool = (typeof writingTools)[number][0];
 
-/** 将工具作用到选区或整行，并返回操作后的选区。 */
+/**
+ * 正文快捷编辑
+ * 将 Markdown 标记应用到选区或所在行，并返回更新后的正文和选区。
+ */
 export function applyWritingTool(edit: BodyEdit, tool: WritingTool): BodyEdit {
   const { body, start, end } = edit;
   // 1. 行级前缀工具作用于选区覆盖的全部整行，保留各行原有缩进。

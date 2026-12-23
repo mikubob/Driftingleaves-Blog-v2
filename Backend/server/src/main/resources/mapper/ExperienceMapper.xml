@@ -2,13 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ExperienceMapper">
 
-    <!-- 经历完整记录字段 -->
+    <!-- 简历经历数据访问映射文件 - 负责 cv_experience 表的经历分页查询、全量资料更新与展示状态切换 -->
+
+    <!-- 公共 SQL 片段：简历经历表完整字段列表 -->
     <sql id="recordColumns">
         experience_id, experience_type, title, subtitle, logo_url, content, start_date, end_date,
         sort_order, status, create_time, update_time
     </sql>
 
-    <!-- 分页查询简历经历列表，公开查询仅返回启用记录 -->
+    <!-- 分页查询简历经历列表：公开模式仅查启用记录，后台模式支持按状态、标题关键词及经历类型筛选，按排序号升序、开始日期与 ID 倒序排列 -->
     <select id="resourcePage" resultType="com.xuan.entity.CvExperience">
         SELECT
             <include refid="recordColumns"/>
@@ -30,7 +32,7 @@
         ORDER BY sort_order ASC, start_date DESC, experience_id DESC
     </select>
 
-    <!-- 完整更新经历资料，可空字段显式写入以支持清空 -->
+    <!-- 完整更新指定简历经历的全部可编辑字段，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE cv_experience
         SET experience_type = #{row.experienceType},
@@ -44,7 +46,7 @@
         WHERE experience_id = #{row.experienceId}
     </update>
 
-    <!-- 更新经历展示状态 -->
+    <!-- 更新指定简历经历的展示/隐藏状态 -->
     <update id="updateStatus">
         UPDATE cv_experience
         SET status = #{status}

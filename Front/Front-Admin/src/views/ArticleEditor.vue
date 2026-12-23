@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文章编辑页面 - 提供后台文章的新建、草稿编辑、Markdown 排版预览、附件上传与发布界面
+ * 支持文章标题/别名/摘要/分类/标签/封面及可见性配置、快捷键保存、离页未保存拦截与按权限控制编辑和发布能力。
+ */
 import { useFormError, nullable } from '@/utils/form.js'
 import { useLatestRequest } from '@/composables/useList.js'
 import * as articleApi from '@/api/article.js'
@@ -20,15 +24,17 @@ import EmojiPicker from '@/components/form/EmojiPicker.vue'
 import ImageUploadField from '@/components/form/ImageUploadField.vue'
 import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
 
+// 表单错误提示、异步预览组件及 UTF-8 字节编码器
 const { formError, reportFormError } = useFormError()
-
 const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
 
 /**
- * 生成文章表单字段快照，用于脏检查与提交，避免每次输入都序列化整篇正文。
- * @param {Object} source 文章表单
- * @returns {Object} 可编辑字段副本
+ * 生成文章表单字段快照
+ * 用于脏检查与提交负载构造，避免每次输入都序列化整篇正文。
+ *
+ * @param {Object} source 文章表单对象
+ * @returns {Object} 包含全部可编辑字段的浅拷贝快照
  */
 function createFormSnapshot(source) {
   return {
@@ -48,10 +54,12 @@ function createFormSnapshot(source) {
 }
 
 /**
- * 逐字段比对当前表单与已保存快照是否一致。
- * @param {Object} current 当前表单
- * @param {Object} snapshot 已保存的表单快照
- * @returns {boolean} 内容是否一致
+ * 逐字段比对当前表单与已保存快照是否一致
+ * 用于实时判断当前页面是否存在未保存修改。
+ *
+ * @param {Object} current 当前表单状态
+ * @param {Object} snapshot 最近一次保存的表单快照
+ * @returns {boolean} 所有可编辑字段及标签顺序完全一致时返回 true
  */
 function isSameForm(current, snapshot) {
   return (
@@ -71,6 +79,7 @@ function isSameForm(current, snapshot) {
   )
 }
 
+// 路由参数、文章标识、请求加载、上传进度与弹窗状态
 const route = useRoute()
 const router = useRouter()
 const id = ref(route.params.id || '')
@@ -86,6 +95,7 @@ const tags = ref([])
 const preview = ref('')
 const previewVisible = ref(false)
 
+// 文章表单默认值与响应式表单状态
 const initialForm = {
   title: '',
   slug: '',
@@ -101,6 +111,8 @@ const initialForm = {
   tagIds: [],
 }
 const form = reactive({ ...initialForm, tagIds: [] })
+
+// Markdown 作者预览主题及站内附件图片鉴权渲染配置
 const previewTheme = useMarkdownPreferences('author')
 const { renderer: mdEditor, error: imageError, sanitize, headingId, onRendered } = useMarkdownRendering(
   computed(() => form.markdownContent),
@@ -113,6 +125,8 @@ watch(imageError, (message) => {
     ElMessage.error(message)
   }
 })
+
+// 脏检查快照、正文 UTF-8 字节计数与当前账号编辑权限判定
 const saved = ref(createFormSnapshot(form))
 const dirty = computed(() => !isSameForm(form, saved.value))
 const markdownBytes = computed(() => textEncoder.encode(form.markdownContent).length)
@@ -127,8 +141,9 @@ const editable = computed(() => {
 })
 
 /**
- * 同步文章标识。
- * @param {Object} result 文章接口响应
+ * 同步文章标识、发布状态与已保存预览正文
+ *
+ * @param {Object} result 文章接口响应对象
  * @returns {void}
  */
 function applyArticleState(result) {
@@ -138,8 +153,9 @@ function applyArticleState(result) {
 }
 
 /**
- * 将文章详情写入编辑表单。
- * @param {Object} result 文章接口响应
+ * 将文章详情数据回填至编辑表单并重置脏检查快照
+ *
+ * @param {Object} result 文章详情接口响应对象
  * @returns {void}
  */
 function applyDetail(result) {
@@ -163,18 +179,21 @@ function applyDetail(result) {
 }
 
 /**
- * 加载编辑选项和已有文章详情。
- * @returns {Promise<void>}
+ * 加载分类/标签字典选项以及已有文章详情
+ * 校验路由中的文章 ID 格式，并按权限并发查询分类和标签下拉数据。
+ *
+ * @returns {Promise<void>} 加载请求 Promise
  */
 function load() {
   formError.value = ''
   const articleId = id.value
   return run(
     async (signal) => {
+      // 1. 校验编辑模式下的文章 ID 格式是否合法
       if (articleId && !isId(articleId)) {
         throw new Error('文章 ID 格式不正确，请从文章列表重新进入。')
       }
-      // 按权限查询字典，同一次加载的详情和选项一起生效。
+      // 2. 按权限并发查询文章详情与分类、标签选项，确保同一次加载一起生效
       return Promise.all([
         articleId ? articleApi.getDetail(articleId, signal) : null,
         can('blog:category:query') ? categoryApi.getOptionsList(signal) : [],
@@ -182,6 +201,7 @@ function load() {
       ])
     },
     ([article, categoryOptions, tagOptions]) => {
+      // 3. 回填已有文章详情及下拉选项列表
       if (article) {
         applyDetail(article)
       }
@@ -192,12 +212,16 @@ function load() {
 }
 
 /**
- * 保存文章提交时的内容；发布成功且没有新输入时返回列表，草稿继续使用创建时的id。
- * @param {boolean} [publish] 保存后是否发布
- * @param {Object} [options] 保存后是否跳转
- * @returns {Promise<boolean>} 操作成功且没有未保存输入时为真
+ * 保存文章内容并在需要时执行发布
+ * 提交前校验必填项、URL 标识格式和正文大小；发布成功且无新输入时返回列表，保存草稿时同步路由 ID。
+ *
+ * @param {boolean} [publish=false] 保存后是否立即发布文章
+ * @param {Object} [options] 导航控制选项
+ * @param {boolean} [options.navigate=true] 操作完成后是否自动更新路由或返回列表
+ * @returns {Promise<boolean>} 保存/发布成功且期间未产生新未保存修改时返回 true
  */
 async function save(publish = false, { navigate = true } = {}) {
+  // 1. 校验当前编辑权限、并发互斥状态以及表单业务规则
   if (saving.value || uploading.value || !editable.value) {
     return false
   }
@@ -223,7 +247,7 @@ async function save(publish = false, { navigate = true } = {}) {
     return false
   }
 
-  // 1. 只提交可编辑字段，记下提交时的内容，不覆盖请求期间的新输入。
+  // 2. 生成提交快照并保存正文，避免覆盖请求期间继续输入的新内容
   const snapshot = createFormSnapshot(form)
   const body = {
     ...snapshot,
@@ -237,7 +261,7 @@ async function save(publish = false, { navigate = true } = {}) {
     applyArticleState(result)
     saved.value = snapshot
 
-    // 2. 保存成功后发布，失败保留草稿及 ID，重试不会重复创建。
+    // 3. 如需发布则调用状态更新接口，失败时保留已保存草稿与 ID 防止重复创建
     if (publish) {
       await articleApi.updateStatus({ ids: [id.value], status: 1 })
       status.value = 1
@@ -250,7 +274,7 @@ async function save(publish = false, { navigate = true } = {}) {
     saving.value = false
   }
 
-  // 3. 全部写入结束后再导航，避免路由替换卸载仍在发布的编辑组件。
+  // 4. 全部写入完成后再处理页面跳转或 URL 同步，避免中途卸载编辑器组件
   if (navigate && !dirty.value) {
     if (publish) {
       await returnToArticleList()
@@ -262,7 +286,9 @@ async function save(publish = false, { navigate = true } = {}) {
 }
 
 /**
- * 从列表进入时回退，直接打开编辑页时将当前页替换为列表。
+ * 返回文章列表页
+ * 若上一条历史记录即为文章列表则直接回退，直接打开编辑页时替换为列表路由。
+ *
  * @returns {Promise|void} 替换路由时返回跳转结果，回退时无返回值
  */
 function returnToArticleList() {
@@ -276,13 +302,16 @@ function returnToArticleList() {
 }
 
 /**
- * 附件需先保存文章；正文和封面使用当前后端支持的文章附件路径。
- * @param {File[]} files 所选图片
- * @param {Function} callback 插入图片的编辑器回调
- * @param {boolean} [cover] 是否用作封面
- * @returns {Promise<void>}
+ * 上传文章封面图或正文图片附件
+ * 上传前要求文章已保存草稿以获得文章 ID，并校验图片格式和 10 MiB 大小限制。
+ *
+ * @param {File[]} files 选择上传的图片文件列表
+ * @param {Function} callback Markdown 编辑器用于插入图片链接的回调函数
+ * @param {boolean} [cover=false] 是否作为文章封面上传
+ * @returns {Promise<void>} 上传完成后的 Promise
  */
 async function uploadImages(files, callback, cover = false) {
+  // 1. 校验编辑权限、草稿保存状态以及图片类型与体积
   if (!editable.value || saving.value || uploading.value) {
     return
   }
@@ -298,7 +327,7 @@ async function uploadImages(files, callback, cover = false) {
   }
   uploading.value = cover ? 'cover' : 'body'
   try {
-    // 1. 按选择顺序上传附件并记录返回地址。
+    // 2. 按顺序逐个上传附件并记录返回的直链或站内访问地址
     const urls = []
     for (const [index, file] of files.entries()) {
       uploadLabel.value = files.length > 1 ? `正文图片 ${index + 1}/${files.length}` : '正文图片'
@@ -309,10 +338,10 @@ async function uploadImages(files, callback, cover = false) {
       const { data } = await fileApi.uploadAttachment(body, (percentage) => {
         uploadPercentage.value = percentage
       })
-      // 启用 CDN 时直接使用后端返回的直链，未启用时回退站内附件路径。
+      // 启用 CDN 时直接使用后端返回的直链，未启用时回退站内附件路径
       urls.push(data.url || fileApi.publicContentUrl(data.fileId, id.value))
     }
-    // 2. 封面写回表单，正文图片交给编辑器插入。
+    // 3. 封面图回填至表单字段，正文图片交由编辑器插入光标位置
     if (cover) {
       form.coverUrl = urls[0]
     } else {
@@ -327,7 +356,13 @@ async function uploadImages(files, callback, cover = false) {
   }
 }
 
-/** 切回原创时移除不再提交的原文地址。 */
+/**
+ * 切换文章类型时联动清理原文地址
+ * 切回原创类型（1）时清空不再需要提交的原文链接。
+ *
+ * @param {number} value 选中的文章类型值
+ * @returns {void}
+ */
 function changeArticleType(value) {
   if (value === 1) {
     form.originalUrl = ''
@@ -335,7 +370,9 @@ function changeArticleType(value) {
 }
 
 /**
- * 根据标题生成文章别名。
+ * 标题失焦时自动生成 URL 标识（slug）
+ * 仅在当前未手动填写别名且标题非空时生效，无法提取英文字符时回退时间戳别名。
+ *
  * @returns {void}
  */
 function autoSlug() {
@@ -349,8 +386,9 @@ function autoSlug() {
 }
 
 /**
- * 在光标处插入表情。
- * @param {string} char 表情字符
+ * 在 Markdown 编辑器当前光标处插入表情字符
+ *
+ * @param {string} char 选中的表情字符
  * @returns {void}
  */
 function insertEmoji(char) {
@@ -358,8 +396,10 @@ function insertEmoji(char) {
 }
 
 /**
- * 处理编辑器快捷键。
- * @param {Event} event 触发事件
+ * 处理编辑器全局快捷键
+ * 拦截 Ctrl+S / Cmd+S 并触发草稿保存。
+ *
+ * @param {KeyboardEvent} event 键盘按下事件
  * @returns {void}
  */
 function onKeydown(event) {
@@ -370,8 +410,10 @@ function onKeydown(event) {
 }
 
 /**
- * 离开前确认如何处理未保存的修改。
- * @returns {Promise<boolean>} 是否允许离开编辑器
+ * 离页前确认未保存修改的处理方式
+ * 存在保存/上传中任务时阻止离开；存在未保存内容时询问保存并离开、放弃修改或留在当前页。
+ *
+ * @returns {Promise<boolean>} 允许离开或切换文章时返回 true
  */
 async function discard() {
   if (saving.value || uploading.value) {
@@ -382,13 +424,13 @@ async function discard() {
     return true
   }
   try {
-    // 1. 区分保存后离开、放弃修改和关闭确认框。
+    // 1. 弹出离页确认框，区分保存并离开、放弃修改与关闭弹窗
     await ElMessageBox.confirm('你有未保存的内容，是否保存后离开？', '未保存的修改', {
       confirmButtonText: '保存并离开',
       cancelButtonText: '不保存',
       distinguishCancelAndClose: true,
     })
-    // 2. 由离开守卫决定跳转，保存期间不主动替换路由。
+    // 2. 选择保存时由路由守卫接管后续导航，避免保存函数重复替换路由
     return await save(false, { navigate: false })
   } catch (action) {
     return action === 'cancel'
@@ -396,8 +438,9 @@ async function discard() {
 }
 
 /**
- * 关闭页面前提示未保存的修改。
- * @param {Event} event 触发事件
+ * 浏览器标签页关闭或刷新前提示未保存的修改
+ *
+ * @param {BeforeUnloadEvent} event 浏览器卸载前事件
  * @returns {void}
  */
 function beforeUnload(event) {
@@ -406,8 +449,9 @@ function beforeUnload(event) {
     event.returnValue = ''
   }
 }
+
+// 路由离开与切换文章守卫：创建草稿仅同步 URL，切换至其他文章时先确认未保存修改再重置表单
 onBeforeRouteLeave(discard)
-// 创建草稿后仅同步 URL；切换到另一篇文章时，先处理未保存内容再重置状态。
 onBeforeRouteUpdate(async (to) => {
   const nextId = to.params.id || ''
   if (nextId === id.value) {
@@ -423,6 +467,8 @@ onBeforeRouteUpdate(async (to) => {
   await load()
   return true
 })
+
+// 挂载时加载数据并注册快捷键与离页提示监听，卸载时统一清理
 onMounted(() => {
   load()
   window.addEventListener('beforeunload', beforeUnload)

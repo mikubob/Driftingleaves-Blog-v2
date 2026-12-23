@@ -1,3 +1,7 @@
+/**
+ * 博客异步状态测试
+ * 验证并发恢复、切换账号和重开弹窗时迟到的响应不会覆盖当前状态。
+ */
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { effectScope, nextTick, ref } from 'vue'

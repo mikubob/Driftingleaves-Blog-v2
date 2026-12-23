@@ -6,7 +6,10 @@ import com.xuan.vo.MobileReviewItemVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
-/** 查询手机后台的待审列表和提醒窗口。 */
+/**
+ * 移动端待审内容数据访问接口 - 定义手机后台待审列表与提醒窗口数据的持久化查询方法
+ * 提供按作者权限范围过滤的待审评论分页与窗口汇总，以及隐藏私密正文的待审留言分页与窗口汇总查询
+ */
 @Mapper
 public interface MobileReviewMapper {
 

@@ -43,7 +43,10 @@ function formatLocalTime(iso?: string) {
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
-/** 站点配置管理页面，按配置键维护站点信息、评论设置与留言设置。 */
+/**
+ * 站点配置
+ * 按配置键分别维护站点基本信息、评论规则和留言规则。
+ */
 export default function ConfigsScreen() {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();

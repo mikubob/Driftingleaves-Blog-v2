@@ -141,7 +141,10 @@ export function errorText(error: unknown) {
   return sessionErrorText(error, '操作失败，请重试');
 }
 
-/** 读取当前页或详情，切换筛选及退出页面时丢弃原请求结果。 */
+/**
+ * 系统列表与详情查询
+ * 筛选条件变化或离开页面时忽略上一轮请求的结果。
+ */
 export function useSystemRead<T>(load: () => Promise<T>) {
   const { restore } = useSession();
   const [result, setResult] = useState<{ data?: T; failed?: string }>({});

@@ -39,18 +39,28 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** 验证公开缓存、阅读量切面与事务代理的实际执行顺序。 */
+/**
+ * 公开内容读取与缓存切面测试类 - 验证文章、评论、留言公开查询与阅读量切面的核心业务逻辑与边界场景
+ * 覆盖缓存命中跳过数据库事务、文章编辑事件在事务提交后精准失效缓存，以及阅读量与评论计数 SQL 幂等同步等场景
+ */
 class PublicReadTest {
 
+    /**
+     * 切面与代理顺序测试配置类
+     * 声明缓存优先于事务代理执行，并开启 AspectJ 自动代理
+     */
     @EnableCaching(order = 75)
     @EnableTransactionManagement(order = 100)
     @EnableAspectJAutoProxy
     static class Advice {
     }
 
-    /** 命中时无需开启事务或读取数据库，详情仍执行一次计数。 */
+    /**
+     * 验证公开文章详情、列表、评论与留言命中缓存时跳过事务与数据库查询，且切面仍为文章详情记数并为列表合并最新阅读量
+     */
     @Test
     void hitsSkipTransactions() {
+        // 1. 预填充文章详情、列表、评论与留言缓存并构造事务及 Mapper 替身
         var transactions = mock(PlatformTransactionManager.class);
         var articles = mock(ArticleMapper.class);
         var comments = mock(CommentMapper.class);
@@ -67,6 +77,7 @@ class PublicReadTest {
         caches.getCache(CacheConstant.COMMENTS).put("7:1:10:8", empty);
         caches.getCache(CacheConstant.MESSAGES).put("home", empty);
 
+        // 2. 启动带缓存、事务与阅读量切面的 Spring 容器并调用公开查询接口
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(Advice.class);
             context.registerBean(ConcurrentMapCacheManager.class, () -> caches);
@@ -90,13 +101,17 @@ class PublicReadTest {
             DiscussionPublicQueryDTO query = DiscussionPublicQueryDTO.builder().parentId("8").build();
             assertEquals(empty, context.getBean(ICommentService.class).publicComments(7, query));
             assertEquals(empty, context.getBean(IMessageService.class).publicMessages(new DiscussionPublicQueryDTO()));
+
+            // 3. 验证阅读量切面执行且事务管理器与各 Mapper 均未发生交互
             verify(views).record(detail);
             verify(views).merge(records);
             verifyNoInteractions(transactions, articles, comments, messages);
         }
     }
 
-    /** 编辑提交后清当前详情和列表，保留无关文章。 */
+    /**
+     * 验证文章编辑事件在事务提交前保留旧缓存，提交完成后仅驱逐被编辑文章的详情缓存而不影响其他文章
+     */
     @Test
     void evictEditedSlugAfterCommit() {
         var caches = new ConcurrentMapCacheManager();
@@ -123,13 +138,16 @@ class PublicReadTest {
         }
     }
 
-    /** 实际 SQL 重放旧快照不会重复累加，评论计数与父链可见性一致。 */
+    /**
+     * 验证隔离 MySQL 中阅读量同步重放旧值不回退、相关文章互指一致且更新计数不改动文章的 update_time
+     */
     @Test
     void syncIsIdempotent() throws Exception {
         var database = RelationsMySqlTestDatabase.connect();
         var mapper = database.sessions().getMapper(ArticleMapper.class);
         database.transaction().executeWithoutResult(status -> {
             status.setRollbackOnly();
+            // 1. 查询公开文章并校验关联推荐与可见评论数计算结果一致
             var row = mapper.publicBySlug("v2-demo-article-01", LocalDateTime.now());
             long id = row.getArticleId();
             for (String slug : mapper.referencingSlugs(row, LocalDateTime.now())) {
@@ -139,6 +157,8 @@ class PublicReadTest {
             }
             long count = DiscussionUtils.visible(mapper.commentNodes(id)).size();
             assertEquals(count, row.getCommentCount());
+
+            // 2. 重复同步相同和更小阅读量快照并更新评论数，验证取最大值且不刷新文章更新时间
             BigInteger total = row.getViewCount().add(BigInteger.TWO);
             mapper.syncViews(id, total);
             mapper.syncViews(id, total);

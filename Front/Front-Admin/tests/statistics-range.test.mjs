@@ -1,3 +1,7 @@
+/**
+ * 统计日期范围测试
+ * 覆盖不存在的日期、闰日和十年查询上限。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validStatisticsRange } from '../src/utils/format.js'

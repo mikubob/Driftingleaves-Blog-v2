@@ -15,7 +15,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 用户数据访问接口。
+ * 用户数据访问接口 - 定义系统用户及其角色和业务关联数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供用户分页检索、唯一标识冲突检测、登录凭据与资料更新、管理员保护统计及删除前关联清理操作
  */
 @Mapper
 public interface UserMapper extends BaseMapper<SysUser> {
@@ -121,7 +122,12 @@ public interface UserMapper extends BaseMapper<SysUser> {
      */
     long effectiveAdminCount(@Param("permissions") List<String> permissions);
 
-    /** 读取登录账号及密码哈希。 */
+    /**
+     * 根据用户名读取登录账号基础信息及密码哈希
+     *
+     * @param username 登录用户名
+     * @return 包含密码哈希的用户实体，不存在时返回 null
+     */
     SysUser loginCredentials(@Param("username") String username);
 
     /**
@@ -170,12 +176,15 @@ public interface UserMapper extends BaseMapper<SysUser> {
     int assignMember(@Param("userId") long userId);
 
     /**
-     * 批量查询返回的用户与角色关联记录。
+     * 批量查询返回的用户与角色关联记录
      */
     @Getter
     @Setter
     class UserRoleRow extends UserRoleVO {
 
+        /**
+         * 关联的用户 ID
+         */
         private Long userId;
     }
 

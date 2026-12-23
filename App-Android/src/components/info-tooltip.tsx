@@ -30,7 +30,10 @@ function InfoTrigger({ title, onPress }: { title: string; onPress: () => void })
   );
 }
 
-/** 轻量化行内信息图标按钮：点击后弹出简短帮助说明，视觉不抢占主操作层级。 */
+/**
+ * 行内帮助提示
+ * 点击信息图标后显示字段说明，避免在表单中常驻大段文字。
+ */
 export function InfoTooltip({ title, message }: { title: string; message: string }) {
   const tooltip = useRef<TooltipBoxRef>(null);
   const colors = useTheme();

@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.FriendLinkMapper">
 
-    <!-- 后台友链与申请人结果映射 -->
+    <!-- 友情链接数据访问映射文件 - 负责 blog_friend_link 与 blog_friend_link_quota 表的友链展示、管理查询、申请配额统计及状态更新 -->
+
+    <!-- 后台友链视图结果映射：将友链主表与左关联的申请人概要信息映射到 AdminLinkVO -->
     <resultMap id="adminLink" type="com.xuan.vo.AdminLinkVO" autoMapping="true">
         <id property="linkId" column="link_id"/>
         <association property="applicant" javaType="com.xuan.vo.UserSummaryVO" notNullColumn="joined_user_id">
@@ -11,13 +13,13 @@
         </association>
     </resultMap>
 
-    <!-- 友链完整记录字段 -->
+    <!-- 公共 SQL 片段：友情链接表完整基础字段列表 -->
     <sql id="recordColumns">
         link_id, applicant_id, source, link_name, url, avatar, description, sort_order, status,
         create_time, update_time
     </sql>
 
-    <!-- 分页查询公开展示中的友情链接 -->
+    <!-- 分页查询前台公开展示中（status = 1）的友情链接列表，按排序号与友链 ID 升序排列 -->
     <select id="publicLinkPage" resultType="com.xuan.entity.BlogFriendLink">
         SELECT
             <include refid="recordColumns"/>
@@ -26,7 +28,7 @@
         ORDER BY sort_order ASC, link_id ASC
     </select>
 
-    <!-- 后台友链及申请人查询公共片段 -->
+    <!-- 公共 SQL 片段：后台友链基础查询，左关联 sys_user 补充申请人 ID 与昵称 -->
     <sql id="adminLinks">
         SELECT
             f.link_id,
@@ -45,7 +47,7 @@
         LEFT JOIN sys_user u ON u.user_id = f.applicant_id
     </sql>
 
-    <!-- 分页查询后台友情链接列表 -->
+    <!-- 分页查询后台友情链接列表，支持按状态、来源、申请人 ID 及名称/网址关键词筛选，按排序号与友链 ID 升序排列 -->
     <select id="adminLinkPage" resultMap="adminLink">
         <include refid="adminLinks"/>
         <where>
@@ -68,13 +70,13 @@
         ORDER BY f.sort_order ASC, f.link_id ASC
     </select>
 
-    <!-- 根据友链 ID 查询后台友链详情 -->
+    <!-- 根据友链 ID 查询后台友链详情及关联的申请人概要信息 -->
     <select id="adminLinkDetail" resultMap="adminLink">
         <include refid="adminLinks"/>
         WHERE f.link_id = #{id}
     </select>
 
-    <!-- 查询友链记录 -->
+    <!-- 根据友链 ID 查询单条友链完整申请记录 -->
     <select id="applicationById" resultType="com.xuan.dto.LinkApplicationRow">
         SELECT
             <include refid="recordColumns"/>
@@ -82,7 +84,7 @@
         WHERE link_id = #{id}
     </select>
 
-    <!-- 查询指定用户当前的友链申请记录 -->
+    <!-- 根据申请人用户 ID 查询其当前的友链申请记录 -->
     <select id="findApplication" resultType="com.xuan.entity.BlogFriendLink">
         SELECT
             <include refid="recordColumns"/>
@@ -90,7 +92,7 @@
         WHERE applicant_id = #{userId}
     </select>
 
-    <!-- 新增友情链接并回填自增主键 -->
+    <!-- 新增友情链接或用户友链申请记录，并回填数据库生成的自增主键 link_id -->
     <insert id="insertLink" useGeneratedKeys="true" keyProperty="link.linkId" keyColumn="link_id">
         INSERT INTO blog_friend_link (
             applicant_id,
@@ -114,14 +116,14 @@
         )
     </insert>
 
-    <!-- 按友链 ID 与申请用户 ID 删除本人友链申请 -->
+    <!-- 按友链 ID 与申请人 ID 删除当前用户本人的友链申请记录 -->
     <delete id="deleteApplication">
         DELETE FROM blog_friend_link
         WHERE link_id = #{id}
           AND applicant_id = #{userId}
     </delete>
 
-    <!-- 查询用户在指定自然日的友链申请提交次数 -->
+    <!-- 查询指定用户在指定自然日的友链申请已提交次数，用于防刷配额校验 -->
     <select id="applicationCount" resultType="int">
         SELECT submission_count
         FROM blog_friend_link_quota
@@ -129,7 +131,7 @@
           AND submission_date = #{date}
     </select>
 
-    <!-- 保存或更新用户当日友链申请次数 -->
+    <!-- 新增或更新指定用户在指定自然日的友链申请次数记录 -->
     <insert id="saveApplicationCount">
         INSERT INTO blog_friend_link_quota (user_id, submission_date, submission_count)
         VALUES (#{userId}, #{date}, #{count})
@@ -138,7 +140,7 @@
             submission_count = #{count}
     </insert>
 
-    <!-- 完整更新友情链接资料，显式写入可空字段以支持清空 -->
+    <!-- 完整更新友情链接资料及申请人归属，显式写入可空字段以支持清空 -->
     <update id="updateLink">
         UPDATE blog_friend_link
         SET link_name = #{link.linkName},
@@ -150,7 +152,7 @@
         WHERE link_id = #{link.linkId}
     </update>
 
-    <!-- 更新友情链接状态 -->
+    <!-- 更新指定友情链接的审核或展示状态 -->
     <update id="updateStatus">
         UPDATE blog_friend_link
         SET status = #{status}

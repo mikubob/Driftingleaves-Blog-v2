@@ -1,11 +1,18 @@
 <script setup>
+/**
+ * 全页错误视图组件 - 承接路由异常请求失败与 404 页面不存在兜底展示
+ * 当路由传入错误对象时展示状态码与错误说明，否则按 404 页面渲染并同步更新浏览器标题。
+ */
 import { onMounted } from 'vue'
 
-/** 展示请求错误，路由没有传入错误时展示 404 页面。 */
+// 组件入参：error 为可选的请求异常对象，缺失时按 404 处理
 const props = defineProps({ error: Error })
+
+// 根据是否传入错误对象确定页面主标题
 const title = props.error ? '请求失败' : '页面不存在'
 
 onMounted(() => {
+  // 挂载后同步设置浏览器标签页标题，便于用户识别当前异常状态
   document.title = props.error ? title : `404 - ${title}`
 })
 </script>

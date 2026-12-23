@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 友链管理页面 - 提供后台友情链接的审核、展示与维护界面
+ * 支持按审核状态分栏、关键词、友链来源和申请人 ID 筛选，提供友链详情与申请人账号查看、新建/编辑弹窗、手动排序及批量审核/下架/删除操作。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import { useDialogRequest, useLatestRequest, useList } from '@/composables/useList.js'
 import { linkApi } from '@/api/resource.js'
@@ -21,14 +25,16 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示与友链分页列表状态
 const { formError, reportFormError } = useFormError()
-
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   linkApi.resource,
   { keyword: '', status: '', source: '', applicantId: '' },
 )
+
+// 友链详情/申请人详情、编辑弹窗状态、申请人下拉选项与表单数据
 const detailId = ref('')
 const detailUserId = ref('')
 const dialog = ref(false)
@@ -51,8 +57,10 @@ const form = reactive({
 })
 
 /**
- * 加载用户选项。
- * @returns {Promise<void>}
+ * 加载用于绑定申请人的本站用户下拉选项
+ * 仅在当前账号具备用户查询权限时发起请求；加载失败时表单降级为手动输入用户 ID。
+ *
+ * @returns {Promise<void>|undefined} 有权限时返回查询请求 Promise
  */
 function loadUsers() {
   if (!can('sys:user:query')) {
@@ -64,19 +72,22 @@ function loadUsers() {
   })
 }
 
+// 编辑详情请求控制器，避免快速切换编辑行时旧响应覆盖表单
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑友链弹窗
+ * 新增时重置默认表单并拉取用户列表；编辑时查询友链最新详情回填表单及申请人信息。
+ *
+ * @param {Object} [row] 待编辑的友链行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 取消上次加载，新增时直接初始化表单。
+  // 1. 新建友链：取消残留详情请求、重置表单并异步加载可选申请人
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -95,7 +106,7 @@ function edit(row) {
     loadUsers()
     return
   }
-  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
+  // 2. 编辑友链：拉取最新详情后回填表单、申请人摘要与原始状态
   return dialogRequest.run(
     (signal) => linkApi.getDetail(row.linkId, signal),
     (result) => {
@@ -119,8 +130,10 @@ function edit(row) {
 }
 
 /**
- * 保存友链。
- * @returns {Promise<void>}
+ * 保存友链资料及审核状态
+ * 新建时随资料提交初始状态；编辑时仅在状态发生变化后额外调用状态更新接口。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (saving.value || uploading.value) {
@@ -130,6 +143,7 @@ async function save() {
 
   saving.value = true
   try {
+    // 1. 组装友链基础资料并提交保存（新建时携带初始审核状态）
     const body = {
       linkName: form.linkName,
       url: form.url,
@@ -141,15 +155,15 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料。
     await linkApi.save(id.value, body)
+    // 2. 编辑模式下如审核状态发生变动，单独同步状态字段
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(linkApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
     }
+    // 3. 关闭弹窗、提示成功并刷新友链列表
     dialog.value = false
     ElMessage.success('友链已保存')
     load()
@@ -161,9 +175,10 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条友链记录
+ *
+ * @param {Object} row 当前友链行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -171,7 +186,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹出确认框核对站点名称
     await ElMessageBox.confirm(`确认删除「${row.linkName}」？`, '删除友链', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -181,8 +196,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口清理单条记录并刷新列表
     const payload = prepareBatch('linkId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await linkApi.deleteBatch(payload)
     ElMessage.success('友链已删除')
     load()
@@ -196,8 +211,9 @@ async function remove(row) {
 onMounted(load)
 
 /**
- * 切换顶部状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部审核状态分栏并从第一页重新查询
+ *
+ * @param {number|''} status 审核状态筛选值，空字符串表示全部友链
  * @returns {void}
  */
 function switchStatus(status) {
@@ -205,6 +221,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 友链来源中文名称与徽标色调映射
 const sourceLabels = {
   APPLICATION: '博客申请',
   ADMIN: '后台创建',
@@ -216,14 +233,16 @@ const sourceTones = {
 }
 
 /**
- * 格式化友链来源名称。
- * @param {string} source 第三方平台标识
- * @returns {string} 来源名称
+ * 格式化友链来源的中文展示名称
+ *
+ * @param {string} source 友链来源枚举值
+ * @returns {string} 来源中文名称
  */
 function sourceLabel(source) {
   return sourceLabels[source] || '未知来源'
 }
 
+// 批量操作组件、表格引用及按权限生成的批量操作配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

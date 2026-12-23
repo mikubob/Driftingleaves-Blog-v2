@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SiteOwnerProfileMapper">
 
-    <!-- 完整替换站长资料，显式写入可空字段以支持清空 -->
+    <!-- 站长资料数据访问映射文件 - 负责 site_owner_profile 单例记录（profile_id = 1）的资料更新 -->
+
+    <!-- 完整更新站长资料单例记录（profile_id = 1），显式写入可空字段以支持清空 -->
     <update id="replace">
         UPDATE site_owner_profile
         SET nickname = #{row.nickname},

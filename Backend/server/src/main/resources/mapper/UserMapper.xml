@@ -2,25 +2,27 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.UserMapper">
 
-    <!-- 入口已校验的非空批量目标 -->
+    <!-- 用户数据访问映射文件 - 负责 sys_user 表及角色关联的账号查询、唯一性校验、后台分页、有效管理员保护、资料密码更新与删号关联清理 -->
+
+    <!-- 公共 SQL 片段：展开入口已校验的非空批量用户 ID 集合，供 IN 条件复用 -->
     <sql id="batchIds">
         <foreach collection="ids" item="id" open="(" separator=", " close=")">
             #{id}
         </foreach>
     </sql>
 
-    <!-- 后台展示的角色字段，保留禁用角色 -->
+    <!-- 公共 SQL 片段：用户已分配角色的基础展示字段（保留禁用角色） -->
     <sql id="assignedRoleColumns">
         r.role_id, r.role_code, r.role_name, r.status
     </sql>
 
-    <!-- 登录和账号查询字段 -->
+    <!-- 公共 SQL 片段：登录鉴权与账号查询共用的用户完整字段列表 -->
     <sql id="accountColumns">
         user_id, username, password_hash, nickname, email, avatar, intro, status,
         last_login_time, last_login_ip, last_login_location, create_time, update_time
     </sql>
 
-    <!-- 后台和本人共用的资料写入范围，可空字段允许清空 -->
+    <!-- 公共 SQL 片段：后台管理与用户本人共用的基础资料更新语句，显式写入可空字段以支持清空 -->
     <sql id="updateProfileFields">
         UPDATE sys_user
         SET nickname = #{user.nickname},
@@ -30,7 +32,7 @@
         WHERE user_id = #{user.userId}
     </sql>
 
-    <!-- 查询用户已分配的全部角色（含禁用角色），按角色 ID 升序排列 -->
+    <!-- 查询指定用户已分配的全部角色信息（包含禁用角色），按角色 ID 升序排列 -->
     <select id="assignedRoles" resultType="com.xuan.vo.UserRoleVO">
         SELECT <include refid="assignedRoleColumns"/>
         FROM sys_user_role ur
@@ -39,7 +41,7 @@
         ORDER BY r.role_id
     </select>
 
-    <!-- 批量查询多个用户已分配的全部角色（含禁用角色），按用户 ID 与角色 ID 升序排列 -->
+    <!-- 批量查询多个用户已分配的全部角色明细（包含禁用角色），按用户 ID 与角色 ID 升序排列 -->
     <select id="assignedRolesByUsers" resultType="com.xuan.mapper.UserMapper$UserRoleRow">
         SELECT ur.user_id, <include refid="assignedRoleColumns"/>
         FROM sys_user_role ur
@@ -51,7 +53,7 @@
         ORDER BY ur.user_id, r.role_id
     </select>
 
-    <!-- 检查用户名与邮箱唯一冲突字段，修改时排除当前用户 -->
+    <!-- 检查用户名或邮箱在 sys_user 中的唯一性冲突，更新场景下自动排除当前用户自身 -->
     <select id="findIdentityConflicts" resultType="string">
         SELECT 'username'
         WHERE EXISTS (
@@ -74,7 +76,7 @@
         )
     </select>
 
-    <!-- 按字面关键词、用户状态和角色关联分页，角色停用后仍可筛选 -->
+    <!-- 分页查询后台用户列表，支持按用户名/昵称/邮箱关键词、账号状态及已分配角色 ID 筛选（角色禁用后仍可筛出），按创建时间与 ID 倒序排列 -->
     <select id="adminPage" resultType="com.xuan.entity.SysUser">
         SELECT u.user_id, u.username, u.password_hash, u.nickname, u.email, u.avatar, u.intro, u.status,
                u.last_login_time, u.last_login_ip, u.last_login_location, u.create_time, u.update_time
@@ -102,7 +104,7 @@
         ORDER BY u.create_time DESC, u.user_id DESC
     </select>
 
-    <!-- 锁定初始化管理员角色行（role_id = 1），用于串行保护最后有效管理员 -->
+    <!-- 对系统内置管理员角色（role_id = 1）加悲观行锁（FOR UPDATE），串行保护最后一位有效管理员不被误禁或误删 -->
     <select id="lockAdminGuard" resultType="long">
         SELECT role_id
         FROM sys_role
@@ -110,7 +112,7 @@
         FOR UPDATE
     </select>
 
-    <!-- 按角色 ID 升序查询候选角色列表 -->
+    <!-- 按角色 ID 集合查询候选角色完整记录并按主键升序返回，供分配角色前校验使用 -->
     <select id="loadRoles" resultType="com.xuan.entity.SysRole">
         SELECT role_id, role_code, role_name, description, data_scope, status, create_time, update_time
         FROM sys_role
@@ -121,19 +123,19 @@
         ORDER BY role_id
     </select>
 
-    <!-- 完整更新后台用户资料，显式写入可空字段以支持清空 -->
+    <!-- 后台完整更新指定用户的基础资料（昵称、邮箱、头像与简介），显式写入可空字段以支持清空 -->
     <update id="updateAdmin">
         <include refid="updateProfileFields"/>
     </update>
 
-    <!-- 只更新启用状态，保留后台资料的其他字段 -->
+    <!-- 批量更新用户的启用/禁用状态，保留其余账号资料不变 -->
     <update id="updateStatus">
         UPDATE sys_user
         SET status = #{status}
         WHERE user_id IN <include refid="batchIds"/>
     </update>
 
-    <!-- 检查用户是否被文章、评论、文件或留言引用 -->
+    <!-- 检查指定用户集合是否在文章、评论、上传文件或留言表中存在内容引用，用于删除账号前保护 -->
     <select id="hasContentReferences" resultType="boolean">
         SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id IN <include refid="batchIds"/>)
             OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id IN <include refid="batchIds"/>)
@@ -141,13 +143,13 @@
             OR EXISTS (SELECT 1 FROM blog_message WHERE user_id IN <include refid="batchIds"/>)
     </select>
 
-    <!-- 清空指定用户的全部角色关联 -->
+    <!-- 按用户 ID 集合批量清空 sys_user_role 中的角色分配记录 -->
     <delete id="deleteRoles">
         DELETE FROM sys_user_role
         WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 批量插入用户与角色的复合主键关联 -->
+    <!-- 为指定用户批量写入用户与角色的复合主键关联记录 -->
     <insert id="insertRoles">
         INSERT INTO sys_user_role (user_id, role_id)
         VALUES
@@ -156,7 +158,7 @@
         </foreach>
     </insert>
 
-    <!-- 统计启用且持有固定 admin 角色的用户，角色须启用、范围为 ALL 且具备全部指定的启用权限 -->
+    <!-- 统计当前有效超级管理员人数：账号启用、绑定内置启用 admin 角色（role_id = 1 且数据范围为 ALL）并具备全部必需启用权限 -->
     <select id="effectiveAdminCount" resultType="long">
         <bind name="requiredCount" value="permissions.size()"/>
         SELECT COUNT(*)
@@ -179,33 +181,33 @@
           ) = #{requiredCount}
     </select>
 
-    <!-- 读取登录凭据和账号状态 -->
+    <!-- 根据用户名查询登录鉴权所需的账号密码哈希与状态信息 -->
     <select id="loginCredentials" resultType="com.xuan.entity.SysUser">
         SELECT <include refid="accountColumns"/>
         FROM sys_user
         WHERE username = #{username}
     </select>
 
-    <!-- 按邮箱查询用户记录 -->
+    <!-- 根据邮箱查询用户完整账号记录 -->
     <select id="byEmail" resultType="com.xuan.entity.SysUser">
         SELECT <include refid="accountColumns"/>
         FROM sys_user
         WHERE email = #{email}
     </select>
 
-    <!-- 更新本人允许修改的资料字段，显式写入可空字段以支持清空 -->
+    <!-- 更新当前登录用户本人允许修改的基础资料字段，显式写入可空字段以支持清空 -->
     <update id="updateProfile">
         <include refid="updateProfileFields"/>
     </update>
 
-    <!-- 更新用户密码哈希，传入 null 时清除本站密码 -->
+    <!-- 更新指定用户的密码哈希，传入 null 时清除本站本地密码 -->
     <update id="updatePassword">
         UPDATE sys_user
         SET password_hash = #{hash}
         WHERE user_id = #{userId}
     </update>
 
-    <!-- 更新用户最近登录时间、IP 与归属地 -->
+    <!-- 记录用户最近一次登录的时间（毫秒精度）、IP 地址与归属地 -->
     <update id="updateLastLogin">
         UPDATE sys_user
         SET last_login_time = CURRENT_TIMESTAMP(3),
@@ -214,7 +216,7 @@
         WHERE user_id = #{userId}
     </update>
 
-    <!-- 为新注册用户分配启用状态的 member 角色 -->
+    <!-- 为新注册用户自动分配当前处于启用状态的默认 member 角色 -->
     <insert id="assignMember">
         INSERT INTO sys_user_role (user_id, role_id)
         SELECT #{userId}, role_id
@@ -223,45 +225,45 @@
           AND status = 1
     </insert>
 
-    <!-- 删除账号前解除第三方账号绑定 -->
+    <!-- 删除用户账号前批量清理 sys_user_oauth 中的第三方登录绑定记录 -->
     <delete id="deleteOAuthBindings">
         DELETE FROM sys_user_oauth
         WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 删除账号前清理该用户的文章点赞 -->
+    <!-- 删除用户账号前批量清理 blog_article_like 中的文章点赞记录 -->
     <delete id="deleteArticleLikes">
         DELETE FROM blog_article_like
         WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 删除账号前清理该用户的友链申请额度 -->
+    <!-- 删除用户账号前批量清理 blog_friend_link_quota 中的友链申请额度记录 -->
     <delete id="deleteLinkQuota">
         DELETE FROM blog_friend_link_quota
         WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 删除账号前清理该用户的 RSS 订阅 -->
+    <!-- 删除用户账号前批量清理 blog_rss_subscription 中的 RSS 邮件订阅记录 -->
     <delete id="deleteSubscription">
         DELETE FROM blog_rss_subscription
         WHERE user_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 删除账号前清空友链申请人，保留友链 -->
+    <!-- 删除用户账号前将关联友链的 applicant_id 置空，保留友链记录及原更新时间 -->
     <update id="clearLinkApplicant">
         UPDATE blog_friend_link
         SET applicant_id = NULL, update_time = update_time
         WHERE applicant_id IN <include refid="batchIds"/>
     </update>
 
-    <!-- 删除账号前清空浏览明细中的用户 ID，保留浏览记录 -->
+    <!-- 删除用户账号前将页面浏览明细中的 user_id 置空，保留历史浏览统计 -->
     <update id="clearPageViewUser">
         UPDATE blog_page_view
         SET user_id = NULL
         WHERE user_id IN <include refid="batchIds"/>
     </update>
 
-    <!-- 删除账号前清空操作日志中的用户 ID，保留审计记录 -->
+    <!-- 删除用户账号前将操作审计日志中的 user_id 置空，保留完整审计记录 -->
     <update id="clearAuditUser">
         UPDATE sys_operation_log
         SET user_id = NULL

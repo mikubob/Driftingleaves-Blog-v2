@@ -1,9 +1,15 @@
+/**
+ * 博客路由配置模块 - 注册前台全部公开阅读页、账号中心页与 404 兜底路由
+ * 统一管理页面按需懒加载、滚动位置恢复、受保护路由会话恢复守卫以及未匹配路径安全上报。
+ */
 import { createRouter, createWebHistory } from 'vue-router'
 import { apiRoot, reportNotFound } from '@/utils/request.js'
 import { ensureSessionRestored } from '@/stores/session.js'
 
 /**
- * 注册博客页面和兜底路由，按需加载页面模块。
+ * 博客前台 Vue Router 实例
+ * 所有视图组件均采用动态导入按需加载，减少首屏包体积。
+ *
  * @type {import('vue-router').Router}
  */
 export const router = createRouter({
@@ -36,24 +42,29 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFound/index.vue') },
   ],
   /**
-   * 优先恢复历史位置，同页锚点交给正文处理。
-   * @param {object} to 目标路由
-   * @param {object} from 来源路由
-   * @param {object|null} saved 历史滚动位置
-   * @returns {object|false} 目标位置或跳过滚动
+   * 路由切换时的滚动定位策略
+   * 优先恢复浏览器前进/后退的历史位置；同页面内锚点跳转交由文章正文模块自行平滑滚动。
+   *
+   * @param {object} to 目标路由对象
+   * @param {object} from 来源路由对象
+   * @param {object|null} saved 浏览器保存的历史滚动坐标
+   * @returns {object|false} 目标滚动位置或返回 false 跳过默认滚动
    */
   scrollBehavior(to, from, saved) {
+    // 1. 浏览器前进/后退时优先恢复原有滚动位置
     if (saved) {
       return saved
     }
+    // 2. 同页锚点变更交给文章锚点组合式函数平滑滚动
     if (to.path === from.path && to.hash) {
       return false
     }
+    // 3. 普通页面跳转默认回到顶部
     return { top: 0 }
   },
 })
 
-// 1. 仅在依赖登录态的账号/登录页面等待首次会话恢复，公开页和邮件订阅确认/退订页直接放行。
+// 前置守卫：仅在依赖登录态的页面（如登录页、个人中心）等待首次会话恢复，公开页与订阅确认页直接放行。
 router.beforeEach(async (to) => {
   const needsSession = to.matched.some((record) => record.meta.requiresSession)
   if (needsSession) {
@@ -62,7 +73,7 @@ router.beforeEach(async (to) => {
   return true
 })
 
-// 2. 仅在成功进入未匹配页面后上报，忽略取消的导航。
+// 后置钩子：仅在导航成功落入 404 未匹配页面后上报一次，忽略被中断或取消的导航。
 router.afterEach((to, _from, failure) => {
   if (!failure && to.name === 'not-found') {
     void reportNotFound(apiRoot, 'blog')

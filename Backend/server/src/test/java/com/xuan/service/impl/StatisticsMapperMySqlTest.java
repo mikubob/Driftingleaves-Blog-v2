@@ -19,10 +19,17 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** 在专用命名管道的隔离 MySQL 中验证周期聚合和访客去重。 */
+/**
+ * 统计 Mapper MySQL 测试类 - 验证统计 Mapper 在周期聚合与访客去重查询中的核心业务逻辑与边界场景
+ * 覆盖隔离 MySQL 下按日、月、年粒度的浏览量与去重访客数统计、站点过滤以及半开区间时间边界校验等场景
+ */
 class StatisticsMapperMySqlTest {
+    /**
+     * 验证按日、月、年周期聚合时正确统计各周期去重访客数与新增访客数，并严格遵守左闭右开查询时间边界与站点过滤
+     */
     @Test
     void aggregatesDistinctVisitorsWithinEachPeriodAndKeepsQueryBounds() throws Exception {
+        // 1. 连接统计测试专用命名管道 MySQL 并重建临时统计表与测试样本数据
         String pipe = System.getProperty("statistics.test.mysql.pipe", "");
         assumeTrue(pipe.matches("dl_statistics_[a-z0-9_]+"), "需要统计测试专用 MySQL");
         String options = "?socketFactory=com.mysql.cj.protocol.NamedPipeSocketFactory&path="
@@ -39,6 +46,7 @@ class StatisticsMapperMySqlTest {
         jdbc.execute("INSERT INTO blog_page_view VALUES (1, '2024-01-10', 'blog'), (1, '2024-01-11', 'blog'),"
                 + "(1, '2024-02-10', 'blog'), (2, '2024-02-10', 'blog'), (2, '2024-03-01', 'home')");
 
+        // 2. 加载 StatisticsMapper 并设定左闭右开统计时间窗口
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
@@ -49,6 +57,7 @@ class StatisticsMapperMySqlTest {
         LocalDateTime begin = LocalDateTime.of(2024, 1, 10, 0, 0);
         LocalDateTime end = LocalDateTime.of(2024, 3, 1, 0, 0);
 
+        // 3. 验证总浏览量、站点过滤、按月/按年/按日浏览趋势及年度新增访客统计结果
         assertEquals("4", mapper.pageViewCount(begin, end, null));
         assertEquals("0", mapper.pageViewCount(begin, end, "home"));
         List<ViewTrendVO> monthly = mapper.viewTrend(begin, end, "blog", "month");

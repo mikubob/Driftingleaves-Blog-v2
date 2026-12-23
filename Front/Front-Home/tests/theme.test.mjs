@@ -1,3 +1,7 @@
+/**
+ * 主页主题测试
+ * 检查偏好无效或存储不可用时如何跟随系统主题。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp, nextTick } from 'vue'

@@ -1,3 +1,7 @@
+/**
+ * 简历页面测试
+ * 检查各区块独立展开、全部收起及打印时的完整内容。
+ */
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'

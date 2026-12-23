@@ -63,7 +63,10 @@ const NavThemes = {
   },
 };
 
-/** 应用根布局，装配深浅色导航主题、启动过渡层与会话上下文。 */
+/**
+ * 应用根布局
+ * 为路由栈提供会话和导航主题，启动时显示过渡层。
+ */
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>

@@ -28,7 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 
 /**
- * 管理端角色接口
+ * 角色管理端前端控制器 - 提供后台角色管理相关的 REST API 接口
+ * 包含角色分页查询、详情获取、新增、编辑、批量状态变更、批量删除以及权限与菜单授权等功能
  */
 @Slf4j
 @RestController
@@ -40,9 +41,10 @@ public class RoleController {
 
     /**
      * 分页查询角色列表
+     * 此接口用于后台按关键词和启用状态分页检索系统角色，需具备角色查询权限
      *
-     * @param query 查询参数
-     * @return 角色分页结果
+     * @param query 关键词与状态分页查询参数
+     * @return 封装后的角色分页结果
      */
     @GetMapping
     @SaCheckPermission("sys:role:query")
@@ -53,9 +55,10 @@ public class RoleController {
 
     /**
      * 根据 ID 查询角色详情
+     * 此接口用于后台获取指定角色的基本信息及已绑定的权限和菜单集合，需具备角色查询权限
      *
-     * @param roleId 角色 ID
-     * @return 角色详情
+     * @param roleId 角色主键 ID 字符串
+     * @return 封装后的角色详情对象
      */
     @GetMapping("/{roleId}")
     @SaCheckPermission("sys:role:query")
@@ -65,26 +68,30 @@ public class RoleController {
     }
 
     /**
-     * 新增角色
+     * 新增系统角色
+     * 此接口用于后台创建新的系统角色，成功后返回 201 状态码及新资源 Location 响应头，需具备角色创建权限
      *
-     * @param body 角色创建参数
-     * @return 201 响应及详情 Location
+     * @param body 角色创建参数（包含角色编码、名称、描述等信息）
+     * @return HTTP 201 响应实体，携带 Location 响应头及新建角色详情
      */
     @PostMapping
     @SaCheckPermission("sys:role:create")
     public ResponseEntity<Result<RoleVO>> create(@Valid @RequestBody RoleCreateDTO body) {
         log.info("新增角色: roleCode={}", body.getRoleCode());
+        // 1. 新增系统角色记录
         RoleVO role = roleService.create(body);
+        // 2. 构建新资源 Location 地址并返回 201 响应
         String location = "/api/v1/admin/roles/" + role.getRoleId();
         return ResponseEntity.created(URI.create(location)).body(Result.ok(role));
     }
 
     /**
      * 根据 ID 更新角色
+     * 此接口用于后台修改指定角色的名称、描述等基础属性，需具备角色更新权限
      *
-     * @param roleId 角色 ID
+     * @param roleId 角色主键 ID 字符串
      * @param body 角色更新参数
-     * @return 更新后的角色详情
+     * @return 封装后的更新完成角色详情对象
      */
     @PutMapping("/{roleId}")
     @SaCheckPermission("sys:role:update")
@@ -96,9 +103,10 @@ public class RoleController {
 
     /**
      * 批量修改角色状态
+     * 此接口用于后台批量启用或停用指定系统角色，需具备角色更新权限
      *
-     * @param body 批量状态变更参数
-     * @return 操作结果，数据为空
+     * @param body 批量二值状态变更参数（包含角色 ID 列表与目标状态）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("sys:role:update")
@@ -110,9 +118,10 @@ public class RoleController {
 
     /**
      * 批量删除角色
+     * 此接口用于后台批量移除指定的系统角色记录，需具备角色删除权限
      *
-     * @param body 批量操作参数
-     * @return 成功结果
+     * @param body 批量操作参数（包含待删除的角色 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("sys:role:delete")
@@ -124,10 +133,11 @@ public class RoleController {
 
     /**
      * 根据 ID 更新角色权限与菜单授权
+     * 此接口用于后台全量覆盖配置指定角色的权限点与后台菜单访问授权，需具备角色授权权限
      *
-     * @param roleId 角色 ID
-     * @param body 授权参数
-     * @return 更新后的角色详情
+     * @param roleId 角色主键 ID 字符串
+     * @param body 角色授权参数（包含授予的权限 ID 与菜单 ID 集合）
+     * @return 封装后的授权更新完成角色详情对象
      */
     @PutMapping("/{roleId}/grants")
     @SaCheckPermission("sys:role:grant")

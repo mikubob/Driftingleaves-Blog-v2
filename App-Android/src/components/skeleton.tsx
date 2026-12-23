@@ -18,7 +18,10 @@ type SkeletonBoxProps = {
   radius?: number;
 };
 
-/** 骨架屏占位条：加载期间原地占位并循环柔和呼吸，避免数据到达时版面跳动。 */
+/**
+ * 加载占位条
+ * 使用指定宽高保留内容位置，加载期间循环改变透明度。
+ */
 export function SkeletonBox({ width, height, radius = 8 }: SkeletonBoxProps) {
   const colors = useTheme();
   const opacity = useSharedValue(0.45);

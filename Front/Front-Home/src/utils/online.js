@@ -1,3 +1,7 @@
+/**
+ * 主页在线人数统计
+ * 每次连接前重新取票，核对各站人数与总数后再更新页面。
+ */
 import { isUtcTime } from './request.js'
 import { siteCode } from './tracking.js'
 

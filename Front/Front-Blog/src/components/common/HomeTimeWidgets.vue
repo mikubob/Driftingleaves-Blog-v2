@@ -1,6 +1,11 @@
 <script setup>
+/**
+ * 首页时间与黄历挂件组件 - 展示实时模拟/数字时钟、年/月/日剩余进度环、黄历宜忌与当日沙漏倒计时
+ * 按秒同步本地时间，并在浏览器空闲时按需懒加载 lunar-javascript 补充农历干支与黄历信息。
+ */
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
+// 星期文案、实时时间、懒加载农历构造器与定时器句柄
 const weekdayMap = [
   '星期日',
   '星期一',
@@ -16,6 +21,7 @@ const lunarFailed = ref(false)
 let timer = null
 let lunarLoaderId = null
 
+// 两位补零辅助与农历日期兜底映射表（农历库未就绪时使用 Intl 格式化回退）
 const pad = (value) => String(value).padStart(2, '0')
 const lunarDayMap = {
   1: '初一',
@@ -55,6 +61,7 @@ const lunarFormatter = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
   day: 'numeric'
 })
 
+// 数字时钟、公历日期与星期计算属性
 const digitalTime = computed(() => {
   const time = now.value
   return `${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}`
@@ -67,6 +74,7 @@ const digitalDate = computed(() => {
 
 const weekdayText = computed(() => weekdayMap[now.value.getDay()])
 
+// 当前日期对应的农历对象，依赖懒加载的 Solar 工厂
 const currentLunar = computed(() => {
   if (!solarFactory.value) {
     return null
@@ -78,6 +86,7 @@ const currentLunar = computed(() => {
     .getLunar()
 })
 
+// 农历月日展示文案：优先使用 lunar-javascript，未加载前使用浏览器原生中文历法回退
 const cnDateText = computed(() => {
   if (currentLunar.value) {
     return `${currentLunar.value.getMonthInChinese()}月${currentLunar.value.getDayInChinese()}`
@@ -93,6 +102,7 @@ const cnDateText = computed(() => {
   return `${monthText}${dayText}`
 })
 
+// 卡片背面展示的干支、宜忌、星宿与冲煞黄历信息
 const almanacInfo = computed(() => {
   const lunar = currentLunar.value
 
@@ -120,6 +130,7 @@ const almanacInfo = computed(() => {
   }
 })
 
+// 表盘日期数字、时分秒针旋转角度与 12 小时表盘刻度配置
 const currentDayText = computed(() => pad(now.value.getDate()))
 const secondRotation = computed(() => now.value.getSeconds() * 6)
 const minuteRotation = computed(
@@ -136,11 +147,12 @@ const clockMarkers = Array.from({ length: 12 }, (_, index) => ({
 }))
 
 /**
- * 将周期内剩余时间换算为零到一的比例。
- * @param {number} start 起始毫秒时间戳
- * @param {number} end 结束毫秒时间戳
+ * 计算指定时间区间内的剩余时间占比（钳制在 0 到 1 之间）
+ *
+ * @param {number} start 周期起始毫秒时间戳
+ * @param {number} end 周期结束毫秒时间戳
  * @param {number} current 当前毫秒时间戳
- * @returns {number} 剩余比例
+ * @returns {number} 剩余比例（0~1）
  */
 const getRemainingRatio = (start, end, current) => {
   const total = end - start
@@ -151,6 +163,7 @@ const getRemainingRatio = (start, end, current) => {
   return Math.min(Math.max(remaining / total, 0), 1)
 }
 
+// 今年、本月与今日剩余时间比例计算属性
 const yearRemainingRatio = computed(() => {
   const current = now.value.getTime()
   const start = new Date(now.value.getFullYear(), 0, 1).getTime()
@@ -188,6 +201,7 @@ const dayRemainingRatio = computed(() => {
   return getRemainingRatio(start, end, current)
 })
 
+// 进度环展示数据与 SVG 圆环周长/偏移计算
 const toPercent = (ratio) => `${Math.round(ratio * 100)}%`
 const progressRings = computed(() => [
   {
@@ -215,7 +229,9 @@ const circleCircumference = 2 * Math.PI * circleRadius
 const getRingDashoffset = (ratio) => circleCircumference * (1 - ratio)
 
 /**
- * 按需加载农历，加载失败时保留日期回退显示。
+ * 按需动态导入农历计算库
+ * 加载失败时记录失败标记并保留原生农历回退文案，不影响时钟与进度环主功能。
+ *
  * @returns {Promise<void>}
  */
 const loadLunarModule = async () => {
@@ -231,14 +247,15 @@ const loadLunarModule = async () => {
   }
 }
 
+// 挂载后启动秒级时间轮询，并在空闲时段加载农历模块
 onMounted(() => {
-  // 1. 立即校准本地时间，再按秒更新时间和进度环。
+  // 1. 立即校准本地时间，再按秒刷新指针、数字时钟与进度环
   now.value = new Date()
   timer = window.setInterval(() => {
     now.value = new Date()
   }, 1000)
 
-  // 2. 空闲时加载农历，不支持空闲回调时延迟加载。
+  // 2. 优先在浏览器空闲期懒加载农历库，不支持空闲回调时回退为短延时加载
   if ('requestIdleCallback' in window) {
     lunarLoaderId = window.requestIdleCallback(() => {
       loadLunarModule()
@@ -250,6 +267,7 @@ onMounted(() => {
   }
 })
 
+// 卸载前清理秒级定时器与待执行的农历懒加载任务
 onUnmounted(() => {
   if (timer) {
     clearInterval(timer)

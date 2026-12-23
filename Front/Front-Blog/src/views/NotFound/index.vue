@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 页面未找到
+ * 为无法匹配的地址提供返回首页的入口。
+ */
 import { onMounted } from 'vue'
 
 onMounted(() => {

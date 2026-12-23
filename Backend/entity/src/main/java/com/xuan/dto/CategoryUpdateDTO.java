@@ -14,7 +14,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 修改分类要把资料填全，description 可以清空但不能漏传，展示状态单独批量修改。
+ * 更新分类请求参数对象 - 封装后台全量修改文章分类资料的提交参数
+ * 包含分类名称、URL 别名、描述及排序权重，description 可显式传空清空但不可漏传，展示状态由批量状态接口单独修改，适用于后台更新分类接口
  */
 @Data
 @NoArgsConstructor
@@ -23,26 +24,36 @@ public class CategoryUpdateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 分类名称
+    /**
+     * 分类名称（长度 1-64 位）
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String categoryName;
 
-    // URL别名
+    /**
+     * URL 别名（仅允许字母、数字与单连字符，最长 100 位）
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     @Size(max = 100)
     private String slug;
 
-    // 描述
+    /**
+     * 分类描述（可传空清空，最长 255 位）
+     */
     @Size(max = 255)
     private String description;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     @NotNull
     private Integer sortOrder;
 
-    // 是否传入描述
+    /**
+     * 标记请求中是否显式传入分类描述字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 标签管理
+ * 新建时初始化表单，编辑时先加载标签详情，删除前确认选中的记录。
+ */
 import { useFormError } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as tagApi from '@/api/tag.js'

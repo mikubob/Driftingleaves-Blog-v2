@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客导航栏
+ * 根据可用宽度切换导航布局，管理账号菜单、音乐播放和歌词同步。
+ */
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { logout, session } from '@/stores/session.js'

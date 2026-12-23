@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文章归档
+ * 按年份整理当前页的归档记录，点击月份进入对应的文章列表。
+ */
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { pageNumber } from '@/utils/request.js'

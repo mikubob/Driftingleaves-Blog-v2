@@ -1,3 +1,7 @@
+/**
+ * 移动端请求与响应处理
+ * 通过原生会话发起请求，统一校验响应、分发上传进度并识别登录失效。
+ */
 import { requireNativeModule } from 'expo';
 import Constants from 'expo-constants';
 
@@ -5,6 +9,7 @@ import type { ReviewQueue } from '@/constants/review-queues';
 
 export const apiBaseUrl: string = Constants.expoConfig?.extra?.apiBaseUrl ?? '';
 
+/** 页面仅持有用户编号和会话代次，登录令牌留在原生层。 */
 export type Identity = { generation: string; userId: string | null };
 
 export type SessionResource = 'me' | 'capabilities' | 'menus';
@@ -90,7 +95,10 @@ export async function observeUpload(
   }
 }
 
-/** 表示原生会话模块返回的业务或网络异常。 */
+/**
+ * 移动端请求异常
+ * 保存原生层返回的错误码，供会话判断和页面提示使用。
+ */
 export class SessionError extends Error {
   constructor(public code: string, public retryAfter?: number, public status?: number, public serverMessage?: string) {
     super(code);

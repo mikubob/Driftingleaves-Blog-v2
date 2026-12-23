@@ -10,7 +10,10 @@ type RollingNumberProps = {
   themeColor?: ThemeColor;
 };
 
-/** 减速滚动数字组件：从当前显示值平滑过渡到目标值，无首帧闪跳，使用等宽数字。 */
+/**
+ * 滚动计数
+ * 用大整数保存当前值和目标值，中途更新时从当前显示值继续过渡。
+ */
 export function RollingNumber({ value, style, themeColor }: RollingNumberProps) {
   const plain = value.replace(/,/g, '');
   const hasCommas = value.includes(',');

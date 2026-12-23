@@ -1,4 +1,7 @@
-/** 根据抽屉当前停靠点、拖动距离和速度判断松手后的去向。 */
+/**
+ * 抽屉停靠判断
+ * 综合当前位置、拖动距离和速度，决定松手后展开、收起、关闭或保持原位。
+ */
 export function sheetDestination(compact: boolean, expanded: boolean, dy: number, velocityY: number, height: number) {
   'worklet';
   if (!compact && expanded) {

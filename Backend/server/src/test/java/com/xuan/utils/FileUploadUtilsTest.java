@@ -28,7 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 用 FFmpeg 生成的短静音和带音轨的黑色视频检查上传格式。 */
+/**
+ * 文件上传与音频元数据工具测试类 - 验证 FileUploadUtils 与 AudioMetadataUtils 的格式校验及标签提取行为
+ * 覆盖多格式音频内嵌标签与封面提取、超长字段部分降级、无标签/不支持/损坏文件状态判定，以及扩展名、MIME、大小上限与内容校验等场景
+ */
 class FileUploadUtilsTest {
 
     private static final Path AUDIO = Path.of("src/test/resources/audio");
@@ -38,14 +41,19 @@ class FileUploadUtilsTest {
     @TempDir
     Path directory;
 
-    /** 在真实静音样本中写入标签，再改回上传临时文件后缀。 */
+    /**
+     * 验证主流音频格式在改名为临时后缀后仍可准确提取标题、艺人、专辑、歌词、时长与内嵌封面
+     */
     @Test
     void extractsEmbeddedTags() throws Exception {
+        // 1. 准备关闭压缩的音频元数据提取器与 2x2 PNG 封面图样本
         ImageProperties images = new ImageProperties();
         images.setEnabled(false);
         AudioMetadataUtils extractor = new AudioMetadataUtils(policy, images);
         Path cover = directory.resolve("cover.png");
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", cover.toFile());
+
+        // 2. 向五种静音音频样本写入完整标签并改为 .tmp 后缀，验证提取结果均为 READY 且字段匹配
         for (String extension : List.of("mp3", "flac", "m4a", "ogg", "wav")) {
             Path file = Files.copy(AUDIO.resolve("silent." + extension), directory.resolve("song." + extension));
             AudioFile audio = AudioFileIO.read(file.toFile());
@@ -72,7 +80,9 @@ class FileUploadUtilsTest {
         }
     }
 
-    /** 超长专辑不影响其余标签，保留可用字段并报告部分失败。 */
+    /**
+     * 验证专辑名称超过长度上限时仅丢弃非法专辑字段并标记 PARTIAL，其余合法标签正常保留
+     */
     @Test
     void skipsOversizedAlbum() throws Exception {
         Path path = Files.copy(AUDIO.resolve("silent.flac"), directory.resolve("long.flac"));
@@ -88,9 +98,12 @@ class FileUploadUtilsTest {
         assertNull(result.metadata().getAlbum());
     }
 
-    /** 无标签、不支持和读取失败分别返回状态，不把音频头时长当成标签。 */
+    /**
+     * 验证不支持格式、无内嵌标签与空损坏文件分别返回 UNSUPPORTED、EMPTY 与 FAILED 状态
+     */
     @Test
     void handlesMissingTags() throws IOException {
+        // 1. 验证 AAC/OPUS 及以 OGG 扩展名包装的 Opus 均返回 UNSUPPORTED
         AudioMetadataUtils extractor = new AudioMetadataUtils(policy, new ImageProperties());
         for (String extension : List.of("aac", "opus")) {
             var result = extractor.extract(AUDIO.resolve("silent." + extension), extension);
@@ -98,6 +111,8 @@ class FileUploadUtilsTest {
             assertEquals("UNSUPPORTED_FORMAT", result.metadata().getErrorCode());
         }
         assertEquals("UNSUPPORTED", extractor.extract(AUDIO.resolve("silent.opus"), "ogg").metadata().getParseStatus());
+
+        // 2. 验证无标签音频返回 EMPTY 且不误填时长，空坏文件返回 FAILED
         var empty = extractor.extract(AUDIO.resolve("silent.flac"), "flac");
         assertEquals("EMPTY", empty.metadata().getParseStatus());
         assertNull(empty.metadata().getDurationMs());
@@ -106,8 +121,9 @@ class FileUploadUtilsTest {
         assertEquals("PARSE_FAILED", failed.metadata().getErrorCode());
     }
 
-    /** 验证各格式的真实样本，OGG 允许两种编码，OPUS 只允许 Opus。 */
-
+    /**
+     * 验证上传策略按扩展名、MIME 类型与用途（公开展示图/通用资源）放行合法组合并拒绝伪装类型
+     */
     @Test
     void checksExtensionMimeAndUsage() {
         for (String ext : List.of("mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "lrc", "json", "txt")) {
@@ -123,6 +139,9 @@ class FileUploadUtilsTest {
         }
     }
 
+    /**
+     * 验证超过单文件大小上限返回 413，并拒绝损坏图片字节及非法 JSON/LRC 歌词内容
+     */
     @Test
     void rejectsOversizeAndInvalidContent() {
         MultipartFile file = mock(MultipartFile.class);

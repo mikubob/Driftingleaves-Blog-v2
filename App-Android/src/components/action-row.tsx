@@ -3,7 +3,10 @@ import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle }
 
 import { actionRows } from '@/lib/action-layout';
 
-/** 等宽排布操作按钮，大字体时逐行展示，避免截断操作名称。 */
+/**
+ * 操作按钮行
+ * 按可用宽度和字号分行，同一行的按钮均分宽度。
+ */
 export function ActionRow({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { width, fontScale } = useWindowDimensions();
   const rows = actionRows(Children.toArray(children), width, fontScale);

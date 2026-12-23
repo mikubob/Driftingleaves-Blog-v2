@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 表情选择器
+ * 选中后把表情交给输入框，点击面板外部时收起列表。
+ */
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import emojiList from '@/assets/emoji/emoji.json'
 

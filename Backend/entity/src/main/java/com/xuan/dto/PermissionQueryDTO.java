@@ -11,7 +11,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 按编码或名称里的文字查权限，模块和状态要精确匹配。
+ * 权限查询请求参数对象 - 用于后台分页检索系统权限列表
+ * 继承关键词与状态查询条件，支持按权限编码或名称模糊匹配，所属模块与启用状态按精确条件筛选
  */
 @Data
 @SuperBuilder
@@ -24,7 +25,9 @@ public class PermissionQueryDTO extends KeywordStatusQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 所属模块
+    /**
+     * 所属业务模块编码，小写字母开头，最多 32 位小写字母、数字或下划线
+     */
     @Pattern(regexp = "[a-z][a-z0-9_]{0,31}", message = "{validation.lowercaseCode32}")
     private String module;
 

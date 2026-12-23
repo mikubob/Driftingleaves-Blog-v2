@@ -30,7 +30,10 @@ function resolvePreviewUrl(url: string) {
   return '';
 }
 
-/** 站长公开资料页面，支持头像上传、基础信息编辑。 */
+/**
+ * 站长公开资料
+ * 编辑对外展示的信息，支持预览和更换头像。
+ */
 export default function OwnerProfileScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

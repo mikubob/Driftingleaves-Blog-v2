@@ -9,7 +9,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 简历页展示的技能名称、图标、说明和排序信息。
+ * 公开简历技能视图对象 - 用于封装返回给前端的简历页技能展示数据
+ * 包含技能名称、图标、说明及排序权重，适用于前台个人简历页技能栈展示场景
  */
 @Data
 @Builder
@@ -20,18 +21,28 @@ public class SkillPublicVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 技能ID
+    /**
+     * 技能ID
+     */
     private Long skillId;
 
-    // 名称
+    /**
+     * 技能名称
+     */
     private String name;
 
-    // 描述
+    /**
+     * 技能说明描述
+     */
     private String description;
 
-    // 图标
+    /**
+     * 技能图标标识或地址
+     */
     private String icon;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     private Integer sortOrder;
 }

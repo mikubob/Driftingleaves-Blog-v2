@@ -17,11 +17,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 校验趋势粒度、空周期和大整数累计，不连接数据库。 */
+/**
+ * 统计趋势聚合服务测试类 - 验证统计报表服务实现类在趋势粒度切换、空周期补零与大整数累计中的核心业务逻辑与边界场景
+ * 覆盖十年按年聚合、两年按月补零与高精度累计、最大日期按日查询以及满三年自动切换年度粒度等场景
+ */
 class StatisticsTrendTest {
     private final StatisticsMapper mapper = mock(StatisticsMapper.class);
     private final StatisticsReportService cache = new StatisticsReportService(mapper);
 
+    /**
+     * 验证十年跨度查询按年粒度返回完整年份序列，缺失年份自动补零并保留超大整数浏览量与周期访客数
+     */
     @Test
     void tenYearQueryReturnsAnnualPointsAndKeepsPeriodUv() {
         LocalDate begin = LocalDate.of(2016, 12, 9);
@@ -39,6 +45,9 @@ class StatisticsTrendTest {
         assertEquals("1", rows.get(8).getVisitorCount());
     }
 
+    /**
+     * 验证按月查询新增访客趋势时补齐空白月份，且累计新增访客采用大整数运算不丢失精度
+     */
     @Test
     void monthlyQueryFillsGapsAndAccumulatesWithoutLosingPrecision() {
         LocalDate begin = LocalDate.of(2024, 1, 15);
@@ -53,6 +62,9 @@ class StatisticsTrendTest {
         assertEquals("9007199254740995", rows.getLast().getCumulativeNewVisitorCount());
     }
 
+    /**
+     * 验证短区间查询保持按日粒度输出，且截至 9999-12-31 时不溢出上界而传入 null 上限
+     */
     @Test
     void shortQueriesKeepDailyDataIncludingLastDatabaseDate() {
         LocalDate begin = LocalDate.of(9999, 12, 30);
@@ -65,6 +77,9 @@ class StatisticsTrendTest {
         assertEquals(end, rows.getLast().getDate());
     }
 
+    /**
+     * 验证时间跨度达到满三年阈值时自动切换为按年粒度，少于三年一日时仍采用按月粒度
+     */
     @Test
     void fullThreeYearsSwitchToAnnualPoints() {
         LocalDate begin = LocalDate.of(2020, 1, 1);

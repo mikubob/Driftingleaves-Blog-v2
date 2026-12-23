@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 留言管理页面 - 提供后台访客留言的筛选查询、审核流转、官方回复与清理界面
+ * 支持按审核状态分栏、作者 ID、公开/悄悄话属性及时间范围筛选，提供留言详情弹窗、带格式和邮件通知开关的回复弹窗以及批量审核与级联删除。
+ */
 import { useFormError } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as messageApi from '@/api/message.js'
@@ -11,8 +15,8 @@ import RequestError from '@/components/common/RequestError.vue'
 import DiscussionTable from '@/components/table/DiscussionTable.vue'
 import DiscussionDetail from '@/components/table/DiscussionDetail.vue'
 
+// 表单错误提示、路由信息、留言分页列表与本地筛选条件
 const { formError, reportFormError } = useFormError()
-
 const route = useRoute()
 const listRoute = route.name
 const initialFilters = { status: '', userId: '', isSecret: '', begin: '', end: '' }
@@ -22,8 +26,9 @@ const filters = reactive({ ...initialFilters })
 const table = ref(null)
 
 /**
- * 应用筛选条件并从第一页查询。
- * @returns {Promise<void>}
+ * 同步筛选条件并从第一页查询留言列表
+ *
+ * @returns {Promise<void>} 列表查询请求 Promise
  */
 function search() {
   Object.assign(list.filters, filters)
@@ -31,8 +36,9 @@ function search() {
 }
 
 /**
- * 恢复初始筛选并查询。
- * @returns {Promise<void>}
+ * 重置筛选表单与查询条件并重新加载默认列表
+ *
+ * @returns {Promise<void>} 列表重置查询请求 Promise
  */
 function reset() {
   Object.assign(filters, initialFilters)
@@ -40,9 +46,10 @@ function reset() {
 }
 
 /**
- * 切换顶部审核状态分栏并同步筛选条件后查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
- * @returns {Promise<void>}
+ * 切换顶部审核状态分栏并同步筛选条件后查询第一页
+ *
+ * @param {number|''} status 审核状态值，空字符串表示全部留言
+ * @returns {Promise<void>} 列表查询请求 Promise
  */
 function switchStatus(status) {
   filters.status = status
@@ -50,19 +57,20 @@ function switchStatus(status) {
   return load(true)
 }
 
+// 详情弹窗、回复弹窗、行操作锁与回复表单数据
 const detail = ref(null)
 const detailVisible = ref(false)
 const replyVisible = ref(false)
 const busy = ref(false)
 const reply = reactive({ content: '', contentFormat: 0, notifyReply: 0 })
-
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开记录详情。
- * @param {Object} row 当前记录
- * @param {boolean} [replying] 是否进入回复模式
- * @returns {Promise<void>}
+ * 查询留言完整详情并打开详情或回复弹窗
+ *
+ * @param {Object} row 当前留言行记录
+ * @param {boolean} [replying=false] 为 true 时打开回复弹窗，否则打开只读详情弹窗
+ * @returns {Promise<void>} 详情查询请求 Promise
  */
 function view(row, replying = false) {
   formError.value = ''
@@ -81,10 +89,11 @@ function view(row, replying = false) {
 }
 
 /**
- * 提交审核状态。
- * @param {Object} row 当前记录
- * @param {number} status 目标状态
- * @returns {Promise<void>}
+ * 提交单条留言的审核状态（通过或驳回）
+ *
+ * @param {Object} row 当前留言行记录
+ * @param {1|2} status 目标审核状态，1 为通过，2 为驳回
+ * @returns {Promise<void>} 审核提交完成后的 Promise
  */
 async function review(row, status) {
   if (busy.value) {
@@ -92,8 +101,10 @@ async function review(row, status) {
   }
   busy.value = true
   try {
+    // 1. 构造单条批量负载提交审核结果
     const payload = prepareBatch('messageId', [row])
     await messageApi.review({ ...payload, status })
+    // 2. 提示成功并刷新列表
     ElMessage.success('审核状态已更新')
     await load()
   } catch (failure) {
@@ -104,8 +115,10 @@ async function review(row, status) {
 }
 
 /**
- * 提交留言回复。
- * @returns {Promise<void>}
+ * 提交对当前留言的后台官方回复
+ * 支持纯文本或 Markdown 格式，并可选择是否触发邮件通知。
+ *
+ * @returns {Promise<void>} 回复提交完成后的 Promise
  */
 async function sendReply() {
   if (busy.value) {
@@ -114,11 +127,13 @@ async function sendReply() {
   formError.value = ''
   busy.value = true
   try {
+    // 1. 提交回复正文、内容格式与邮件通知开关
     await messageApi.reply(detail.value.messageId, {
       content: reply.content,
       contentFormat: reply.contentFormat,
       notifyReply: reply.notifyReply,
     })
+    // 2. 关闭回复弹窗、提示成功并刷新留言列表
     replyVisible.value = false
     ElMessage.success('回复已提交')
     await load()
@@ -130,9 +145,10 @@ async function sendReply() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条留言及其全部层级子回复
+ *
+ * @param {Object} row 当前留言行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (busy.value) {
@@ -140,7 +156,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前提示将连带删除所有子回复并等待确认
     await ElMessageBox.confirm('删除这条留言及其全部子回复？删除后无法恢复。', '删除留言', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -150,7 +166,7 @@ async function remove(row) {
     return
   }
   try {
-    // 2. 确认后通过批量接口提交当前记录。
+    // 2. 确认后通过批量删除接口清理记录并刷新列表
     await messageApi.deleteBatch({ ids: [row.messageId] })
     ElMessage.success('留言已删除')
     await load()
@@ -160,6 +176,8 @@ async function remove(row) {
     busy.value = false
   }
 }
+
+// 挂载时支持从仪表盘待审链接自动切到“待审核”分栏
 onMounted(() => {
   if (route.query.status === '0') {
     switchStatus(0)
@@ -168,13 +186,14 @@ onMounted(() => {
   load()
 })
 
-// 从仪表盘进入已缓存的列表时，也应用待审筛选。
+// 从仪表盘跳入已缓存页面时，同样响应待审核筛选参数
 watch(() => [route.name, route.query.status], ([name, status]) => {
   if (name === listRoute && status === '0') {
     switchStatus(0)
   }
 })
 
+// 按留言审核与管理权限动态生成的批量操作配置
 const batchActions = computed(() => {
   const actions = []
   if (can('blog:message:review', true)) {

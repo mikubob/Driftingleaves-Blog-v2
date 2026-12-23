@@ -62,7 +62,10 @@ function MenuPermissionField({
   );
 }
 
-/** 系统资源详情面板，按当前权限切换资料编辑、角色分配、授权配置和手机会话子视图。 */
+/**
+ * 系统资源详情
+ * 根据当前权限开放资料编辑、角色分配、授权和设备会话管理。
+ */
 export function SystemDetail({
   account, resource, id, onSaved, onToast, menuTree, operationTypes,
 }: EditorProps & { id: string; operationTypes?: readonly OperationLogType[] }) {

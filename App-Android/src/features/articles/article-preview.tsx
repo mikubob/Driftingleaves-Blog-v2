@@ -33,7 +33,10 @@ export function readBodySelection(tag: number) {
   }>('ArticlePreview').bodySelection(tag);
 }
 
-/** 展示 APK 内的预览视图，图片凭据和本机 URI 只由原生视图读取。 */
+/**
+ * 文章离线预览
+ * 将正文交给安装包内的预览视图，由原生层读取本机图片和受保护的附件。
+ */
 export function ArticlePreview({ style, onSessionError, ...article }: Props) {
   return (
     <PreviewView

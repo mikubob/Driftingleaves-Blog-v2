@@ -1,3 +1,7 @@
+/**
+ * 主页接口测试
+ * 校验匿名请求头、取票和浏览上报字段，以及取消请求后的处理。
+ */
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { apiRoot, http, setRequestFailureHandler } from '../src/utils/request.js'

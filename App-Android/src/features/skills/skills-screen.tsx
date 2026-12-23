@@ -51,7 +51,10 @@ function parseSortOrder(raw: string): number | null {
   return num;
 }
 
-/** 简历技能管理页面，支持状态筛选、关键词搜索、新建编辑、批量变更状态、删除及手动排序。 */
+/**
+ * 简历技能管理
+ * 按关键词和状态查找技能，编辑资料并调整展示顺序。
+ */
 export default function SkillsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

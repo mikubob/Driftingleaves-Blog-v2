@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 后台登录页面 - 提供管理控制台的身份认证入口界面
+ * 支持账号密码登录、绑定邮箱验证码登录、图形验证码校验以及第三方 OAuth 授权登录，认证成功后初始化会话与动态菜单路由。
+ */
 import { useFormError, validatePassword } from '@/utils/form.js'
 import { useLatestRequest } from '@/composables/useList.js'
 import * as authApi from '@/api/auth.js'
@@ -10,8 +14,8 @@ import { acceptSession } from '@/stores/session.js'
 import { firstPage, registerMenuRoutes } from '@/router/index.js'
 import { User, Lock, ArrowRight } from '@element-plus/icons-vue'
 
+// 表单错误提示、路由实例与登录交互状态
 const { formError, reportFormError } = useFormError()
-
 const router = useRouter()
 const form = reactive({ username: '', password: '', email: '', emailCode: '' })
 const emailLogin = ref(false)
@@ -20,9 +24,15 @@ const busy = ref(false)
 const providers = ref([])
 const { secondsLeft, startCooldown } = useEmailCodeCooldown()
 
+// 第三方登录平台列表请求状态
 const { run, loading: providersLoading, error: providersError } = useLatestRequest()
 
-/** 第三方平台加载失败时可单独重试，保留账号和邮箱登录入口。 */
+/**
+ * 加载可用的第三方 OAuth 登录平台列表
+ * 加载失败时不影响常规账号密码与邮箱验证码登录，并允许用户单独点击重试。
+ *
+ * @returns {Promise<void>} 平台列表查询 Promise
+ */
 function loadProviders() {
   return run(
     (signal) => authApi.getProviders({ signal }),
@@ -35,9 +45,11 @@ function loadProviders() {
 onMounted(loadProviders)
 
 /**
- * 发起第三方登录并跳转到平台授权页。
- * @param {Object} provider 授权平台
- * @returns {Promise<void>}
+ * 发起第三方 OAuth 登录并跳转至外部授权页面
+ * 仅允许跳转 HTTPS 协议的授权地址以防止不安全重定向。
+ *
+ * @param {Object} provider 第三方登录平台配置项
+ * @returns {Promise<void>} 授权地址获取与跳转流程 Promise
  */
 async function loginWithProvider(provider) {
   if (busy.value) {
@@ -45,11 +57,13 @@ async function loginWithProvider(provider) {
   }
   busy.value = true
   try {
+    // 1. 向服务端申请本次 OAuth 登录授权地址并校验 HTTPS 协议
     const { data } = await authApi.authorize(provider.source, 'LOGIN')
     const url = new URL(data.authorizationUrl)
     if (url.protocol !== 'https:') {
       throw new Error('授权地址无效。')
     }
+    // 2. 跳转至第三方平台授权页
     location.assign(url.href)
   } catch (failure) {
     ElMessage.error(failure.message)
@@ -59,15 +73,17 @@ async function loginWithProvider(provider) {
 }
 
 /**
- * 提交登录信息并加载账号菜单。
- * @returns {Promise<void>}
+ * 提交登录凭据并初始化后台会话与动态菜单
+ * 根据当前选中的登录方式分别校验输入并提交图形验证码，登录成功后注册菜单路由并进入默认首页。
+ *
+ * @returns {Promise<void>} 登录流程完成后的 Promise
  */
 async function login() {
   if (busy.value || !captcha.value?.ready) {
     return
   }
   formError.value = ''
-  // 1. 按登录方式检查凭据，保留原始密码。
+  // 1. 按当前登录方式校验用户名/密码或邮箱/六位验证码，保留原始密码字符不做裁剪
   if (!emailLogin.value
     && (!/^[A-Za-z0-9_]{3,64}$/.test(form.username.trim()) || !validatePassword(form.password))) {
     formError.value = '用户名须为 3–64 位字母、数字或下划线；密码为 8–64 个字符且 UTF-8 不超过 72 字节。'
@@ -81,14 +97,14 @@ async function login() {
   }
   busy.value = true
   try {
-    // 2. 仅提交当前方式需要的字段及图形验证码。
+    // 2. 组装对应登录方式凭据及图形验证码提交认证，成功后立即清空敏感输入
     const credentials = emailLogin.value
       ? { email: form.email.trim(), emailCode: form.emailCode }
       : { username: form.username.trim(), password: form.password }
     const { data } = await authApi.login(emailLogin.value, credentials, captcha.value.getValue())
     form.password = ''
     form.emailCode = ''
-    // 3. 重新核验会话并注册菜单，再进入首页。
+    // 3. 写入并核验全局会话、注册动态菜单路由后跳转首个有权限页面
     await acceptSession(data)
     registerMenuRoutes()
     await router.replace(firstPage())
@@ -101,8 +117,10 @@ async function login() {
 }
 
 /**
- * 发送邮箱登录验证码，发送成功后仍需填写新图形验证码完成登录。
- * @returns {Promise<void>}
+ * 发送邮箱登录验证码
+ * 发送时会消耗当前图形验证码，完成后刷新图形验证码并启动冷却倒计时；遇 429 限流时同步服务端剩余冷却秒数。
+ *
+ * @returns {Promise<void>} 发送流程完成后的 Promise
  */
 async function sendEmailCode() {
   if (busy.value || secondsLeft.value || !captcha.value?.ready) {
@@ -115,13 +133,13 @@ async function sendEmailCode() {
   }
   busy.value = true
   try {
-    // 1. 使用本次图形验证码发送邮件。
+    // 1. 携带当前图形验证码请求发送邮件验证码并启动重发冷却
     await authApi.sendEmailCode(form.email.trim(), captcha.value.getValue())
     startCooldown()
     form.emailCode = ''
     ElMessage.success('验证码已发送，五分钟内有效。请填写邮件验证码和新图片中的数字；再次发送需等待一分钟。')
   } catch (failure) {
-    // 2. 限流时按服务端给出的等待时间恢复倒计时。
+    // 2. 触发限流（429）时按服务端返回的等待时长同步倒计时
     if (failure.status === 429) {
       startCooldown(failure.retryAfter)
     }

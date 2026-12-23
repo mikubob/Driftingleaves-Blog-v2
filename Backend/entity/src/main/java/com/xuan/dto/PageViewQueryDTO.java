@@ -12,7 +12,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 明细筛选时间为[begin,end)，路径不接受查询参数与fragment。
+ * 页面浏览明细查询请求参数对象 - 用于后台分页筛选访问明细记录
+ * 继承通用分页查询条件，支持按访客、用户、文章、站点、页面路径、来源页及左闭右开时间区间 [begin, end) 筛选，页面路径不接受查询参数与 fragment
  */
 @Data
 @SuperBuilder
@@ -25,30 +26,46 @@ public class PageViewQueryDTO extends PageQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 访客ID
+    /**
+     * 访客 ID
+     */
     private String visitorId;
 
-    // 用户ID
+    /**
+     * 访问用户 ID
+     */
     private String userId;
 
-    // 文章ID
+    /**
+     * 关联文章 ID
+     */
     private String articleId;
 
-    // 站点编码
+    /**
+     * 站点编码（home、blog 或 cv）
+     */
     @Pattern(regexp = "home|blog|cv", message = "{validation.site}")
     private String siteCode;
 
-    // 页面路径
+    /**
+     * 页面路径，长度 1-2048 个字符，不含查询参数与 fragment
+     */
     @Size(min = 1, max = 2048)
     private String pagePath;
 
-    // 来源页
+    /**
+     * 来源页面地址，长度 1-2048 个字符
+     */
     @Size(min = 1, max = 2048)
     private String referer;
 
-    // 开始时间
+    /**
+     * 查询开始时间（含）
+     */
     private String begin;
 
-    // 结束时间
+    /**
+     * 查询结束时间（不含）
+     */
     private String end;
 }

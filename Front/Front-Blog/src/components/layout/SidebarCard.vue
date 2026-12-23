@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客侧栏
+ * 展示站点统计与在线人数，提供分类、标签和邮件订阅入口。
+ */
 import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBlogStore } from '@/stores'

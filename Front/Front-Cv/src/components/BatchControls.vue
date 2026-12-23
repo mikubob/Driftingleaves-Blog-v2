@@ -1,8 +1,11 @@
 <script setup>
+/**
+ * 列表展开与收起
+ * 分批增加可见条数，收起时恢复初始数量。
+ */
 import { nextTick, ref } from 'vue'
 import CvIcon from './CvIcon.vue'
 
-/** 分批展示列表，收起时恢复默认条数。 */
 const props = defineProps({
   listId: { type: String, required: true },
   title: { type: String, required: true },

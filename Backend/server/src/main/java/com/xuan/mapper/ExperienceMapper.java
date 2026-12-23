@@ -8,7 +8,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 简历经历数据访问接口。
+ * 简历经历数据访问接口 - 定义简历经历数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开与后台经历分页检索、全量资料替换及展示状态更新操作
  */
 @Mapper
 public interface ExperienceMapper extends BaseMapper<CvExperience> {

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 评论管理页面 - 提供后台文章评论的筛选查询、审核流转与批量清理界面
+ * 支持按审核状态分栏、文章 ID 与评论者 ID 筛选，支持评论详情查看、单条与批量通过/驳回及级联删除子回复。
+ */
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as commentApi from '@/api/comment.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -10,6 +14,7 @@ import RequestError from '@/components/common/RequestError.vue'
 import DiscussionTable from '@/components/table/DiscussionTable.vue'
 import DiscussionDetail from '@/components/table/DiscussionDetail.vue'
 
+// 路由信息、评论列表分页状态与本地筛选表单
 const route = useRoute()
 const listRoute = route.name
 const initialFilters = { articleId: '', userId: '', status: '' }
@@ -19,8 +24,9 @@ const filters = reactive({ ...initialFilters })
 const table = ref(null)
 
 /**
- * 应用筛选条件并从第一页查询。
- * @returns {Promise<void>}
+ * 同步筛选表单条件并从第一页重新查询评论列表
+ *
+ * @returns {Promise<void>} 列表查询请求 Promise
  */
 function search() {
   Object.assign(list.filters, filters)
@@ -28,8 +34,9 @@ function search() {
 }
 
 /**
- * 恢复初始筛选并查询。
- * @returns {Promise<void>}
+ * 重置筛选表单与查询参数并重新加载默认列表
+ *
+ * @returns {Promise<void>} 列表重置查询请求 Promise
  */
 function reset() {
   Object.assign(filters, initialFilters)
@@ -37,9 +44,10 @@ function reset() {
 }
 
 /**
- * 切换顶部审核状态分栏并同步筛选条件后查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
- * @returns {Promise<void>}
+ * 切换顶部审核状态分栏并同步筛选条件后查询第一页
+ *
+ * @param {number|''} status 审核状态值，空字符串表示全部评论
+ * @returns {Promise<void>} 列表查询请求 Promise
  */
 function switchStatus(status) {
   filters.status = status
@@ -47,16 +55,17 @@ function switchStatus(status) {
   return load(true)
 }
 
+// 评论详情弹窗状态与行操作互斥锁
 const detail = ref(null)
 const detailVisible = ref(false)
 const busy = ref(false)
-
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开记录详情。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 查询并打开单条评论的完整详情弹窗
+ *
+ * @param {Object} row 当前评论行记录
+ * @returns {Promise<void>} 详情查询请求 Promise
  */
 function view(row) {
   return dialogRequest.run(
@@ -69,10 +78,11 @@ function view(row) {
 }
 
 /**
- * 提交审核状态。
- * @param {Object} row 当前记录
- * @param {number} status 目标状态
- * @returns {Promise<void>}
+ * 提交单条评论的审核状态（通过或驳回）
+ *
+ * @param {Object} row 当前评论行记录
+ * @param {1|2} status 目标审核状态，1 为通过，2 为驳回
+ * @returns {Promise<void>} 审核提交完成后的 Promise
  */
 async function review(row, status) {
   if (busy.value) {
@@ -80,8 +90,10 @@ async function review(row, status) {
   }
   busy.value = true
   try {
+    // 1. 构造单条批量负载提交审核结果
     const payload = prepareBatch('commentId', [row])
     await commentApi.review({ ...payload, status })
+    // 2. 提示审核结果并刷新当前列表
     ElMessage.success(status === 1 ? '评论已通过' : '评论已驳回')
     await load()
   } catch (failure) {
@@ -92,9 +104,10 @@ async function review(row, status) {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条评论及其全部层级子回复
+ *
+ * @param {Object} row 当前评论行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (busy.value) {
@@ -102,7 +115,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前明确告知会连带清理全部子回复并等待确认
     await ElMessageBox.confirm('删除这条评论及其全部子回复？删除后无法恢复。', '删除评论', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -112,7 +125,7 @@ async function remove(row) {
     return
   }
   try {
-    // 2. 确认后通过批量接口提交当前记录。
+    // 2. 确认后调用批量删除接口清理记录并刷新列表
     await commentApi.deleteBatch({ ids: [row.commentId] })
     ElMessage.success('评论已删除')
     await load()
@@ -122,6 +135,8 @@ async function remove(row) {
     busy.value = false
   }
 }
+
+// 挂载时支持从仪表盘携带待审核查询参数直接定位分栏
 onMounted(() => {
   if (route.query.status === '0') {
     switchStatus(0)
@@ -130,13 +145,14 @@ onMounted(() => {
   load()
 })
 
-// 从仪表盘进入已缓存的列表时，也应用待审筛选。
+// 从仪表盘跳入已被 KeepAlive 缓存的评论页时，同样响应待审筛选参数
 watch(() => [route.name, route.query.status], ([name, status]) => {
   if (name === listRoute && status === '0') {
     switchStatus(0)
   }
 })
 
+// 按评论审核与管理权限动态生成的批量操作配置
 const batchActions = computed(() => {
   const actions = []
   if (can('blog:comment:review')) {

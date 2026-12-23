@@ -7,7 +7,10 @@ import { join } from 'node:path';
 
 import appJson from './app.json';
 
-/** 按开发、内部或正式版本生成 Expo Android 配置和测试证书注入规则。 */
+/**
+ * 移动端构建配置
+ * 区分开发、内部与正式包，按构建环境设置接口地址和测试证书规则。
+ */
 export default function configureApp({ config }: ConfigContext) {
   // 1. 解析构建变体与站点地址，内部包和正式包强制使用 HTTPS。
   const variant = process.env.DL_ANDROID_VARIANT?.trim() || 'development';

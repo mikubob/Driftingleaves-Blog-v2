@@ -79,7 +79,10 @@ export function SelectionCheckbox({ selected, disabled = false }: { selected: bo
   );
 }
 
-/** 显示已选数量、选择范围和批量操作。 */
+/**
+ * 批量操作栏
+ * 显示已选条数和选择范围，提供适用于当前选区的操作。
+ */
 export function SelectionBar({
   selectedCount,
   allVisibleSelected,

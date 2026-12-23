@@ -6,7 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 站长资料数据访问接口。
+ * 站长资料数据访问接口 - 定义站长个人资料数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供站长基础档案的查询与全量字段替换更新操作
  */
 @Mapper
 public interface SiteOwnerProfileMapper extends BaseMapper<SiteOwnerProfile> {

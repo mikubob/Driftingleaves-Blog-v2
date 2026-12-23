@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 评论与留言列表
+ * 按讨论类型和父级编号加载会话，定位链接指向的回复并通知父组件更新。
+ */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getCommentPage, getMessagePage, deleteDiscussion } from '@/api/discussion.js'

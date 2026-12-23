@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.MenuMapper">
 
-    <!-- 查询全部状态的菜单及关联权限编码，按排序值与菜单 ID 升序排列 -->
+    <!-- 菜单数据访问映射文件 - 负责 sys_menu 表的全量菜单查询、结构与状态更新及删除前角色菜单关联清理 -->
+
+    <!-- 查询全部状态（含禁用与隐藏）的菜单记录，左关联权限表补充权限编码，按排序号与菜单 ID 升序排列 -->
     <select id="allMenus" resultType="com.xuan.mapper.AuthorizationMapper$MenuGrant">
         SELECT m.menu_id, m.parent_id, m.menu_code, m.menu_name, m.menu_type, m.route_name, m.path, m.component,
                m.icon, m.permission_id, m.sort_order, m.is_visible, m.keep_alive, m.status, m.create_time,
@@ -12,7 +14,7 @@
         ORDER BY m.sort_order ASC, m.menu_id ASC
     </select>
 
-    <!-- 更新菜单结构与展示字段，保留菜单编码和启用状态 -->
+    <!-- 完整更新菜单的父级、名称、类型、路由、图标、关联权限与显示属性，保留菜单编码和启用状态 -->
     <update id="updateMenu">
         UPDATE sys_menu
         SET parent_id = #{menu.parentId},
@@ -29,14 +31,14 @@
         WHERE menu_id = #{menu.menuId}
     </update>
 
-    <!-- 更新菜单状态 -->
+    <!-- 更新指定菜单的启用/禁用状态 -->
     <update id="updateStatus">
         UPDATE sys_menu
         SET status = #{status}
         WHERE menu_id = #{id}
     </update>
 
-    <!-- 删除菜单前清理角色对该菜单的授权 -->
+    <!-- 删除菜单前清理 sys_role_menu 表中所有角色对该菜单的授权关联 -->
     <delete id="deleteRoleMenus">
         DELETE FROM sys_role_menu
         WHERE menu_id = #{id}

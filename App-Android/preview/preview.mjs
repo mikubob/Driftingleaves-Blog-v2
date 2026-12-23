@@ -1,3 +1,7 @@
+/**
+ * 离线文章预览
+ * 将编辑器快照渲染为正文，处理代码复制、主题切换和文章插图。
+ */
 import MarkdownIt from 'markdown-it'
 import imageFigures from 'markdown-it-image-figures'
 import highlighter from 'highlight.js/lib/common'

@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 简历端公开经历接口
+ * 简历经历前端控制器 - 提供简历端公开经历查询相关的 REST API 接口
+ * 面向简历页公开访问，提供教育背景、工作经历与项目经验等公开经历的分页展示功能
  */
 @Slf4j
 @RestController("cvExperienceController")
@@ -26,9 +27,10 @@ public class ExperienceController {
 
     /**
      * 分页查询公开经历列表
+     * 此接口用于简历页按条件分页获取已公开展示的个人经历记录
      *
-     * @param query 查询参数
-     * @return 经历分页结果
+     * @param query 经历查询参数对象，包含分页信息及可选的经历类型等筛选条件
+     * @return 统一响应结果，包含公开经历分页数据 {@link PageResult}（元素为 {@link ExperiencePublicVO}）
      */
     @GetMapping
     public Result<PageResult<ExperiencePublicVO>> list(@Valid @ModelAttribute ExperiencePublicQueryDTO query) {

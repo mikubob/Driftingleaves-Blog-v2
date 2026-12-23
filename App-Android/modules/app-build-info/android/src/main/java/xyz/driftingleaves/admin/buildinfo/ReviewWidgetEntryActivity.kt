@@ -7,6 +7,10 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 
+/**
+ * 桌面小组件跳转入口
+ * 开发包冷启动时先加载 Metro，保留本次点击目标供会话恢复后读取。
+ */
 class ReviewWidgetEntryActivity : Activity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -39,6 +43,7 @@ class ReviewWidgetEntryActivity : Activity() {
     @Volatile
     private var coldTarget: Uri? = null
 
+    /** 取出并清空上次冷启动的点击目标，避免重复跳转。 */
     internal fun takeColdTarget(): Map<String, String>? {
       val uri = coldTarget ?: return null
       coldTarget = null
@@ -48,6 +53,7 @@ class ReviewWidgetEntryActivity : Activity() {
       )
     }
 
+    /** 开发包经启动页转发，其他构建直接在应用内打开目标地址。 */
     internal fun activityIntent(context: Context, uri: Uri): Intent {
       return if (debuggable(context)) {
         Intent(context, ReviewWidgetEntryActivity::class.java).setData(uri)

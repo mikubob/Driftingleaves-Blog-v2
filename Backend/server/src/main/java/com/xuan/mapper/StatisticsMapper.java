@@ -14,7 +14,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 统计报表数据访问接口。
+ * 统计报表数据访问接口 - 定义站点访问与内容统计数据的持久化查询方法
+ * 提供前台公开统计汇总、管理端统计总览、多粒度浏览与访客趋势、地域分布、文章及来源排行和区间浏览量统计操作
  */
 @Mapper
 public interface StatisticsMapper {

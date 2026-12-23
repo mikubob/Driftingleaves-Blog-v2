@@ -1,3 +1,7 @@
+/**
+ * 移动端主题
+ * 定义明暗模式下的语义颜色和通用组件的尺寸。
+ */
 import { Platform, type ViewStyle } from 'react-native';
 
 /** 浅色与深色主题色板，与 Web 管理端及移动端规范保持一致。 */

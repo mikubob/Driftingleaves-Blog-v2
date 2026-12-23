@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 第三方登录回调
+ * 弹窗把票据交给同源的原页面，独立页面自行兑换登录会话。
+ */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { exchangeOAuthTicket } from '@/api/auth.js'

@@ -27,7 +27,8 @@ type ManualOrderSheetProps = {
 };
 
 /**
- * 手动排序抽屉加载完整列表，保存时提交调整后的 ID 顺序。
+ * 手动排序抽屉
+ * 加载完整列表，保存时按调整后的顺序提交记录编号。
  */
 export function ManualOrderSheet({
   title = '调整排序',

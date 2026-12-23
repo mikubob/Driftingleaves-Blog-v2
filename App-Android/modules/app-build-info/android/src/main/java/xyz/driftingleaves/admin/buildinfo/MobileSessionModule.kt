@@ -35,7 +35,10 @@ import java.net.URL
 import java.util.Locale
 import java.util.UUID
 
-/** 向 JS 层提供手机端会话管理、后台接口代理、文件上传下载、音频试听与小组件控制能力。 */
+/**
+ * 移动端会话模块
+ * 在原生层管理令牌，向页面提供受限的业务请求、文件传输、音频试听与摘要操作。
+ */
 class MobileSessionModule : Module() {
   private lateinit var articleImagePicker: AppContextActivityResultLauncher<String, Uri?>
   private lateinit var adminFilePicker: AppContextActivityResultLauncher<Array<String>, Uri?>
@@ -252,6 +255,7 @@ class MobileSessionModule : Module() {
     AsyncFunction("uploadAdminFile") Coroutine {
       baseUrl: String, generation: String, source: String, endpoint: String, usage: String?, uploadId: String ->
       withContext(Dispatchers.IO) {
+        // 1. 只允许约定的上传入口，再核对当前站点和账号代次。
         val targetPath = when (endpoint) {
           "file" -> "/files"
           "display-image" -> "/files/display-images"
@@ -284,6 +288,7 @@ class MobileSessionModule : Module() {
         val resolved = resolveUploadDescriptor(displayName, rawMime, endpoint == "display-image")
           ?: return@withContext ApiReply(400, "VALIDATION_ERROR").publicResult()
 
+        // 2. 文件大小可能未知，流式上传时按文件类型限制实际发送量。
         val uploaded = streamUpload(
           origin = origin,
           path = targetPath,
@@ -304,6 +309,7 @@ class MobileSessionModule : Module() {
             }
           }
         )
+        // 3. 验证上传结果后再核对账号，旧请求不能清除新账号的凭据。
         val reply = uploaded.verifyAuthentication(session)
         if (MobileCredentials.load(context).generation != generation) {
           return@withContext ApiReply(409, "SESSION_ACCOUNT_CHANGED").publicResult()
@@ -461,7 +467,6 @@ class MobileSessionModule : Module() {
     "X-Captcha-Code" to code
   )
 
-  /** 停止并释放当前音频播放器实例。 */
   /** 在主线程按调用顺序替换试听，网络缓冲交给播放器异步处理。 */
   private fun playPreview(
     generation: String, requestId: String, promise: Promise,
@@ -586,7 +591,10 @@ class MobileSessionModule : Module() {
   }
 }
 
-/** 封装待上传文件的规范名称、MIME 类型和大小上限。 */
+/**
+ * 上传文件信息
+ * 根据文件名和媒体类型确定上传名称、内容类型与字节上限。
+ */
 private data class UploadDescriptor(val fileName: String, val mimeType: String, val maxBytes: Long)
 
 /** 根据文件名与 MIME 类型推断受支持的上传文件描述，不合法时返回 null。 */
@@ -650,7 +658,7 @@ internal fun authenticatedRequest(
     return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
   }
 
-  // 2. 请求结束后再核对代次，丢弃换号期间返回的结果。
+  // 2. 后台请求被拒绝时用本人接口核验会话，避免重复执行原写操作。
   val response = request(origin, namespace, path, method, body, session, headers, multipart, image, onUploadProgress)
   val reply = if (namespace == ApiNamespace.ADMIN && path != "/me") {
     response.verifyAuthentication(session)
@@ -660,7 +668,7 @@ internal fun authenticatedRequest(
   if (MobileCredentials.load(context).generation != generation) {
     return ApiReply(409, "SESSION_ACCOUNT_CHANGED")
   }
-  // 本人密码或绑定变更会撤销全部会话，不等下次联网再清理本机。
+  // 3. 仅对同一代次清理失效凭据，密码或绑定变更成功后立即退出本机。
   val revoked = reply.status == 200 && reply.code == "OK" &&
     ((path == "/me/password" && method in listOf("PUT", "DELETE")) ||
       (path.startsWith("/me/oauth-bindings/") && method == "DELETE"))
@@ -776,7 +784,6 @@ private fun isAllowedAdminRequest(method: String, path: String): Boolean {
   }
 }
 
-/** 下载公开图片并写入系统相册（Pictures/DriftingLeaves），供头像大图预览保存。 */
 /** 保存公开图片、已选图片或当前会话下载的封面。 */
 private fun saveImageToSystemGallery(
   context: Context,

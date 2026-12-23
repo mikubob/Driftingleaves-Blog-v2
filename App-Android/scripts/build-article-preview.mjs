@@ -1,4 +1,7 @@
-/** 打包文章离线预览页面所需的脚本、样式与 HTML 到指定 Android assets 目录。 */
+/**
+ * 构建文章离线预览资源
+ * 将脚本和样式打包到 Gradle 指定的目录，再复制预览页入口。
+ */
 import { build } from 'esbuild'
 import { copyFile, mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'

@@ -23,7 +23,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 文章数据访问接口。
+ * 文章数据访问接口 - 定义文章数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供文章分页检索、权限范围过滤、正文与标签/文件关联维护、归档排行及计数同步操作
  */
 @Mapper
 public interface ArticleMapper extends BaseMapper<BlogArticle> {
@@ -192,14 +193,36 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     int updateArticle(@Param("article") BlogArticle article, @Param("author") Long author);
 
-    /** 批量发布或下架，保留首次发布时间。 */
+    /**
+     * 批量更新文章发布或下架状态，保留首次发布时间
+     *
+     * @param ids 文章 ID 列表
+     * @param author SELF 范围作者 ID，ALL 范围为 null
+     * @param status 目标文章状态
+     * @param published 首次发布时间（未发布过时写入）
+     * @return 受影响行数
+     */
     int updateStatus(@Param("ids") List<Long> ids, @Param("author") Long author,
             @Param("status") int status, @Param("published") LocalDateTime published);
 
-    /** 批量移入回收站。 */
+    /**
+     * 批量将文章移入回收站
+     *
+     * @param ids 文章 ID 列表
+     * @param author SELF 范围作者 ID，ALL 范围为 null
+     * @param at 移入回收站的 UTC 时间
+     * @return 受影响行数
+     */
     int recycle(@Param("ids") List<Long> ids, @Param("author") Long author, @Param("at") LocalDateTime at);
 
-    /** 批量恢复为下架状态。 */
+    /**
+     * 批量将回收站文章恢复为指定下架状态
+     *
+     * @param ids 文章 ID 列表
+     * @param author SELF 范围作者 ID，ALL 范围为 null
+     * @param status 恢复后的目标状态
+     * @return 受影响行数
+     */
     int restore(@Param("ids") List<Long> ids, @Param("author") Long author, @Param("status") int status);
 
     /**
@@ -237,6 +260,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      *
      * @param id 文章 ID
      * @param tags 标签 ID 集合
+     * @return 受影响行数
      */
     int addTags(@Param("id") long id, @Param("tags") Collection<Long> tags);
 
@@ -255,10 +279,21 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     void addFiles(@Param("id") long id, @Param("files") Collection<Long> files);
 
-    /** 按累计阅读量更新，重试同一批次不会重复计数。 */
+    /**
+     * 按累计阅读量同步文章阅读总数，重试同一批次不会重复计数
+     *
+     * @param id 文章 ID
+     * @param total 累计阅读总数
+     * @return 受影响行数
+     */
     int syncViews(@Param("id") long id, @Param("total") BigInteger total);
 
-    /** 保存全部祖先可见的评论数。 */
+    /**
+     * 更新文章下全部祖先节点均可见的评论总数
+     *
+     * @param id 文章 ID
+     * @param count 可见评论总数
+     */
     void updateCommentCount(@Param("id") long id, @Param("count") long count);
 
     /**
@@ -290,7 +325,13 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      */
     List<Navigation> related(@Param("article") BlogArticle article, @Param("now") LocalDateTime now);
 
-    /** 查询同分类中会推荐当前文章的公开详情。 */
+    /**
+     * 查询同分类下会推荐当前文章的公开文章 slug 列表，用于相关推荐缓存失效
+     *
+     * @param article 当前文章实体
+     * @param now 当前 UTC 时间
+     * @return 引用当前文章的相关推荐文章 slug 列表
+     */
     List<String> referencingSlugs(@Param("article") BlogArticle article, @Param("now") LocalDateTime now);
 
     /**
@@ -315,19 +356,33 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
     List<BlogComment> commentNodes(@Param("id") long id);
 
     /**
-     * 批量查询返回的文章与标签关联记录。
+     * 批量查询返回的文章与标签关联记录
      */
     @Getter
     @Setter
     class ArticleTagRow extends BlogTag {
 
+        /**
+         * 关联的文章 ID
+         */
         private Long articleId;
     }
 
-    /** 点赞前查询公开文章。 */
+    /**
+     * 点赞前查询公开文章的基础身份信息
+     *
+     * @param id 文章 ID
+     * @param now 当前 UTC 时间
+     * @return 公开文章记录，非公开或不存在时返回 null
+     */
     ArticleRow publicIdentity(@Param("id") long id, @Param("now") LocalDateTime now);
 
-    /** 按主键顺序查询整批文章并核对作者范围。 */
+    /**
+     * 按主键顺序批量查询文章记录，用于核对作者范围与批量操作前加载
+     *
+     * @param ids 文章 ID 列表
+     * @return 按主键顺序排列的文章记录列表
+     */
     List<ArticleRow> loadBatch(@Param("ids") List<Long> ids);
 
 }

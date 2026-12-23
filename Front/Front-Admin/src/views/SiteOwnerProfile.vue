@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 站长资料页面 - 提供后台公开站长名片信息的展示与维护界面
+ * 维护首页、博客侧栏与简历页展示的公开昵称、一句话介绍、简介、头像、个人网站、GitHub、联系邮箱及所在地，并按权限控制编辑与上传。
+ */
 import { useFormError, nullable } from '@/utils/form.js'
 import { useLatestRequest } from '@/composables/useList.js'
 import * as profileApi from '@/api/profile.js'
@@ -7,8 +11,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { can } from '@/stores/session.js'
 import RequestError from '@/components/common/RequestError.vue'
 
+// 表单错误提示与站长资料表单数据
 const { formError, reportFormError } = useFormError()
-
 const form = reactive({
   nickname: '',
   tagline: '',
@@ -19,18 +23,22 @@ const form = reactive({
   githubUrl: '',
   location: '',
 })
+
+// 页面加载、提交保存及头像上传状态
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
 
 /**
- * 加载站长资料。
- * @returns {Promise<void>}
+ * 加载站长公开资料并回填表单
+ * 首次未配置时后端允许返回 null，表单保持初始空值等待填写。
+ *
+ * @returns {Promise<void>} 加载请求 Promise
  */
 function load() {
   formError.value = ''
   return run(profileApi.getProfile, (result) => {
-    // 未配置时接口返回 null。
+    // 尚未配置站长资料时接口返回 null，跳过回填
     if (result.data) {
       const data = result.data
       Object.assign(form, {
@@ -48,8 +56,10 @@ function load() {
 }
 
 /**
- * 保存站长资料。
- * @returns {Promise<void>}
+ * 提交保存站长公开资料
+ * 可选空白字段转换为 null 后提交，保存期间阻止重复提交与图片上传并发冲突。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (loading.value || error.value || saving.value || uploading.value) {
@@ -58,7 +68,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
-    // 1. 提交编辑字段。
+    // 1. 组装站长资料字段并提交保存
     await profileApi.saveProfile({
       nickname: form.nickname,
       tagline: form.tagline,
@@ -69,7 +79,7 @@ async function save() {
       githubUrl: nullable(form.githubUrl),
       location: nullable(form.location),
     })
-    // 2. 提示保存成功。
+    // 2. 提示保存成功
     ElMessage.success('站长资料已保存')
   } catch (failure) {
     reportFormError(failure)
@@ -77,6 +87,7 @@ async function save() {
     saving.value = false
   }
 }
+
 onMounted(load)
 </script>
 

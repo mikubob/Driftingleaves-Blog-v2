@@ -12,7 +12,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 本人查询不能传 userId，下架文章的评论也保留。
+ * 个人评论查询请求参数对象 - 封装当前登录用户查询本人历史评论的筛选条件
+ * 继承讨论分页查询参数，支持按文章 ID 与审核状态筛选，不接收 userId 参数，已下架文章下的本人评论仍保留展示，适用于个人评论列表查询接口
  */
 @Data
 @SuperBuilder
@@ -25,10 +26,14 @@ public class CommentOwnQueryDTO extends DiscussionPageQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 文章ID
+    /**
+     * 所属文章 ID
+     */
     private String articleId;
 
-    // 状态
+    /**
+     * 评论审核状态（取值范围 0-2）
+     */
     @Min(0)
     @Max(2)
     private Integer status;

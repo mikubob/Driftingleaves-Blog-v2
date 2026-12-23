@@ -1,3 +1,7 @@
+/**
+ * 系统管理表单定义
+ * 按资源和菜单类型生成可编辑字段，分别构造新增与更新请求。
+ */
 
 import type { OperationLogType, SystemRecord, SystemResource } from '@/api/system';
 import type { BadgeColor } from '@/constants/badge-colors';

@@ -12,7 +12,8 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDate;
 
 /**
- * 友情链接数据访问接口。
+ * 友情链接数据访问接口 - 定义友情链接及友链申请数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开与后台分页检索、友链申请与每日额度管理以及资料和状态更新操作
  */
 @Mapper
 public interface FriendLinkMapper extends BaseMapper<BlogFriendLink> {

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 用户详情弹窗组件 - 展示指定后台用户的基本资料、账号状态、角色分配及最近登录记录
+ * 基于通用 ResourceDetail 组件异步拉取用户详情，并将密码设置情况、角色启停标签与头像预览结构化呈现。
+ */
 import * as userApi from '@/api/user.js'
 import { formatTime } from '@/utils/format.js'
 import ImagePreview from '@/components/media/ImagePreview.vue'
@@ -6,8 +10,10 @@ import ResourceDetail from '@/components/common/ResourceDetail.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
-/** 展示指定用户的资料和角色。 */
+// 组件入参：userId 为待查询的用户主键 ID
 defineProps({ userId: { type: String, required: true } })
+
+// 对外事件：close 在用户关闭详情弹窗时通知父列表清理激活态
 defineEmits(['close'])
 </script>
 

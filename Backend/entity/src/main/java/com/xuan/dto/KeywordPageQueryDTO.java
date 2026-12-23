@@ -11,7 +11,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 按关键词分页查询，去掉首尾空白后最多 100 个字符。
+ * 关键词分页查询请求参数对象 - 封装按关键词检索的通用分页查询条件
+ * 继承通用分页查询参数，包含自动去除首尾空白且最长 100 字符的搜索关键词字段，作为各类关键词分页查询参数的基类
  */
 @Data
 @SuperBuilder
@@ -24,7 +25,9 @@ public class KeywordPageQueryDTO extends PageQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 搜索关键词
+    /**
+     * 搜索关键词（去首尾空白后长度 1-100 位）
+     */
     @Size(min = 1, max = 100)
     private String keyword;
 

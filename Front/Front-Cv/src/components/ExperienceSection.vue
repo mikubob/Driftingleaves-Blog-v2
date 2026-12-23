@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 经历时间线
+ * 教育、工作和项目经历共用同一布局，正文使用服务端清理后的内容。
+ */
 import { reactive } from 'vue'
 import BatchControls from './BatchControls.vue'
 import CvIcon from './CvIcon.vue'

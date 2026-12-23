@@ -29,9 +29,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 验证三端公开路由、保存的文件地址和统计来源绑定。 */
+/**
+ * 公共站点控制器测试类 - 验证多端公开路由隔离、站点资料响应与访问统计来源传递行为
+ * 覆盖仅博客端开放注册、仅博客与主页开放公开配置、三端个人资料与社交链接读取，以及三端统计与在线票据来源选择等场景
+ */
 class PublicControllerTest {
 
+    /**
+     * 验证注册接口仅在博客端开放并返回 201，管理端对应路径返回 404
+     */
     @Test
     void registrationIsOnlyAvailableOnBlog() throws Exception {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(mock(IAuthService.class))).build();
@@ -45,6 +51,9 @@ class PublicControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    /**
+     * 验证公开站点配置仅在博客端与主页端开放，简历端不暴露该路由
+     */
     @Test
     void publicConfigsAreOnlyAvailableOnBlogAndHome() throws Exception {
         ISiteConfigService configs = mock(ISiteConfigService.class);
@@ -57,9 +66,15 @@ class PublicControllerTest {
         verify(configs, times(2)).publicConfigs();
     }
 
+    /**
+     * 验证博客、简历与主页三端均可读取站长资料与社交链接，并原样返回保存的头像地址
+     *
+     * @param site 站点路由前缀
+     */
     @ParameterizedTest
     @ValueSource(strings = {"blog", "cv", "home"})
     void publicSite(String site) throws Exception {
+        // 1. 配置站长资料替身与公共站点控制器 MockMvc
         ISiteConfigService configs = mock(ISiteConfigService.class);
         ISiteOwnerProfileService profiles = mock(ISiteOwnerProfileService.class);
         ISocialService social = mock(ISocialService.class);
@@ -69,6 +84,7 @@ class PublicControllerTest {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new PublicSiteController(configs, profiles, social))
                 .build();
 
+        // 2. 验证三端资料与社交链接接口正常响应且头像字段保持原始 CDN 地址
         byte[] profile = mvc.perform(get("/{site}/profile", site)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsByteArray();
         assertEquals(cdn, json.readTree(profile).path("data").path("avatar").asString());
@@ -76,9 +92,15 @@ class PublicControllerTest {
         verify(social).publicItems();
     }
 
+    /**
+     * 验证三端访问统计与在线票据接口的响应状态码，以及博客端优先采用已验证来源、其余站点采用 Origin 头的规则
+     *
+     * @param site 站点编码与路由前缀
+     */
     @ParameterizedTest
     @ValueSource(strings = {"blog", "cv", "home"})
     void analyticsOriginAndTicketStatus(String site) throws Exception {
+        // 1. 构造分析与在线服务替身，以及携带 Origin 头与已验证来源属性的请求体
         IAnalyticsService analytics = mock(IAnalyticsService.class);
         IOnlineService online = mock(IOnlineService.class);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new PublicAnalyticsController(analytics, online)).build();
@@ -93,6 +115,7 @@ class PublicControllerTest {
                 {"fingerprint":"0123456789abcdef","siteCode":"%s","pagePath":"/"}
                 """.formatted(site);
 
+        // 2. 分别调用页面访问上报（200）与在线票据签发（201），核对传递的来源参数
         mvc.perform(post("/{site}/analytics/page-views", site)
                         .header(HttpHeaders.ORIGIN, header).requestAttr(WebSession.VERIFIED_ORIGIN, verified)
                         .contentType(MediaType.APPLICATION_JSON).content(view))

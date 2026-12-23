@@ -18,7 +18,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 修改菜单要填全，可空字段也不能漏；menuCode 不能在这里改。
+ * 菜单更新请求参数对象 - 用于后台全量更新菜单信息
+ * 包含父级菜单、名称、类型、路由、组件、图标、权限、排序、可见性与缓存配置；修改菜单时需显式提交全部可空字段，menuCode 不支持在此修改
  */
 @Data
 @NoArgsConstructor
@@ -27,55 +28,79 @@ public class MenuUpdateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 父级ID
+    /**
+     * 父级菜单 ID，为空表示顶级菜单
+     */
     private Long parentId;
 
-    // 菜单名称
+    /**
+     * 菜单名称，长度 1-64 个字符
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String menuName;
 
-    // 菜单类型
+    /**
+     * 菜单类型（D-目录，M-菜单，B-按钮）
+     */
     @NotNull
     @Pattern(regexp = "D|M|B", message = "{validation.menuType}")
     private String menuType;
 
-    // 路由名称
+    /**
+     * 前端路由名称，以字母开头，最多 64 位字母、数字或下划线
+     */
     @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "{validation.letterCode64}")
     private String routeName;
 
-    // 路由路径
+    /**
+     * 前端路由路径，最多 255 个字符
+     */
     @Size(max = 255)
     private String path;
 
-    // 前端组件路径
+    /**
+     * 前端组件路径，最多 255 个字符
+     */
     @Size(max = 255)
     private String component;
 
-    // 图标
+    /**
+     * 菜单图标标识，最多 64 个字符
+     */
     @Size(max = 64)
     private String icon;
 
-    // 权限ID
+    /**
+     * 关联的权限 ID
+     */
     private Long permissionId;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     @NotNull
     private Integer sortOrder;
 
-    // 是否显示 0-隐藏 1-显示
+    /**
+     * 是否显示（0-隐藏，1-显示）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isVisible;
 
-    // 是否缓存页面 0-否 1-是
+    /**
+     * 是否缓存页面（0-否，1-是）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer keepAlive;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的可空字段名集合，用于区分漏传与主动传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
@@ -170,6 +195,9 @@ public class MenuUpdateDTO implements Serializable {
 
     /**
      * 去掉路由、组件和图标字段的首尾空白，空白内容按清空处理。
+     *
+     * @param value 原始字段值
+     * @return 清洗后的字符串，若为空白则返回 null
      */
     private String clean(String value) {
         return value == null || value.strip().isEmpty() ? null : value.strip();

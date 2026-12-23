@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 管理端站长资料接口
+ * 站长资料管理端前端控制器 - 提供后台站长资料管理相关的 REST API 接口
+ * 包含站长个人档案详情获取及整体覆盖更新等功能
  */
 @Slf4j
 @RestController("adminSiteOwnerProfileController")
@@ -26,9 +27,10 @@ public class SiteOwnerProfileController {
     private final ISiteOwnerProfileService siteOwnerProfileService;
 
     /**
-     * 查询站长资料
+     * 查询站长资料详情
+     * 此接口用于后台首页档案编辑页加载当前站长的公开资料、头像与简介信息，需具备站长资料查询权限
      *
-     * @return 主人资料
+     * @return 封装后的后台站长资料详情对象
      */
     @GetMapping
     @SaCheckPermission("site:ownerProfile:query")
@@ -39,9 +41,10 @@ public class SiteOwnerProfileController {
 
     /**
      * 设置或更新站长资料
+     * 此接口用于后台保存并整体替换站长个人资料配置，需具备站长资料更新权限
      *
-     * @param request 主人资料写入参数
-     * @return 更新后的主人资料
+     * @param request 站长资料写入参数
+     * @return 封装后的更新完成站长资料详情对象
      */
     @PutMapping
     @SaCheckPermission("site:ownerProfile:update")

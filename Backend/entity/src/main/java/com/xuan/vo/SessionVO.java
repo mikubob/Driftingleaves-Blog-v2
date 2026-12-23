@@ -9,7 +9,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 登录成功后返回有效秒数与本人资料。
+ * Web 登录会话视图对象 - 用于封装返回给前端的登录会话数据
+ * 包含登录态剩余有效秒数与当前用户本人资料，适用于 Web 端登录成功与会话刷新响应场景
  */
 @Data
 @Builder
@@ -20,9 +21,13 @@ public class SessionVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 过期时间（秒）
+    /**
+     * 会话过期时间（秒）
+     */
     private int expiresIn;
 
-    // 用户信息
+    /**
+     * 当前登录用户本人资料
+     */
     private MeVO user;
 }

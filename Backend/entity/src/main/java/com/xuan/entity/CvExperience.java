@@ -16,7 +16,8 @@ import java.io.Serial;
 import java.time.LocalDate;
 
 /**
- * 简历经历的类型、起止日期、正文和展示顺序，时间戳由数据库维护。
+ * 简历经历实体类 - 表示个人简历中的教育、工作与项目经历信息
+ * 映射 cv_experience 表，包含经历类型、起止日期、Markdown 正文、展示顺序与状态，审计时间戳由数据库维护
  */
 @Data
 @SuperBuilder
@@ -30,43 +31,63 @@ public class CvExperience extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 经历ID
+    /**
+     * 主键，经历ID
+     */
     @TableId(value = "experience_id", type = IdType.AUTO)
     private Long experienceId;
 
-    // 经历类型 0-工作 1-项目 2-教育
+    /**
+     * 经历类型：0-教育经历，1-工作或实习经历，2-项目经历
+     */
     @TableField("experience_type")
     private Integer experienceType;
 
-    // 标题
+    /**
+     * 经历标题，如学校、公司或项目名称
+     */
     @TableField("title")
     private String title;
 
-    // 副标题
+    /**
+     * 经历副标题，如专业、职位或项目角色
+     */
     @TableField("subtitle")
     private String subtitle;
 
-    // 网站图标URL
+    /**
+     * 校徽、公司或项目图标URL
+     */
     @TableField("logo_url")
     private String logoUrl;
 
-    // 内容
+    /**
+     * 经历详情内容，支持 Markdown 格式，渲染输出前由应用过滤不安全内容
+     */
     @TableField("content")
     private String content;
 
-    // 开始日期
+    /**
+     * 经历开始日期
+     */
     @TableField("start_date")
     private LocalDate startDate;
 
-    // 结束日期
+    /**
+     * 经历结束日期，为 NULL 表示至今
+     */
     @TableField("end_date")
     private LocalDate endDate;
 
-    // 排序权重
+    /**
+     * 排序权重，数值越小越靠前
+     */
     @TableField("sort_order")
     private Integer sortOrder;
 
-    // 状态
+    /**
+     * 展示状态：0-隐藏，1-展示
+     */
     @TableField("status")
     private Integer status;
 }

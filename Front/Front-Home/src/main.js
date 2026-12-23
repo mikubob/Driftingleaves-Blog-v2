@@ -1,3 +1,7 @@
+/**
+ * 主页初始化
+ * 注册状态持久化插件和交互动效，应用卸载时移除动效监听。
+ */
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { createApp } from 'vue'

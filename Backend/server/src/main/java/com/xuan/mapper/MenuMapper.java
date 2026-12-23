@@ -9,7 +9,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 菜单数据访问接口。
+ * 菜单数据访问接口 - 定义系统菜单数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供全量菜单与关联权限检索、菜单资料全量更新、状态切换及角色菜单关联清理操作
  */
 @Mapper
 public interface MenuMapper extends BaseMapper<SysMenu> {

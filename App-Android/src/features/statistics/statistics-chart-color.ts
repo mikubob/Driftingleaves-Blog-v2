@@ -1,4 +1,7 @@
-/** 按图表项顺序均匀分配灰度，并与亮暗主题下的轨道保持对比。 */
+/**
+ * 统计图灰度分配
+ * 根据项目顺序和当前主题确定色阶，使图形与背景轨道保持对比。
+ */
 export function statisticsChartColor(index: number, count: number, isDark: boolean) {
   const start = isDark ? 235 : 38;
   const end = isDark ? 125 : 137;

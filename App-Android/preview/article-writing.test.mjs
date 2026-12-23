@@ -1,3 +1,7 @@
+/**
+ * 写作工具测试
+ * 检查中文选区、行首缩进和插入标记后的光标位置。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

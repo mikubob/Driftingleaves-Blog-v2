@@ -16,7 +16,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 友链创建可用默认值，PUT 要完整填写；URL 的公开资源规则由入口业务统一检查。
+ * 友链写入请求参数对象 - 封装后台创建与全量编辑友链共用的提交参数
+ * 继承友链申请资料参数，补充排序权重与申请人绑定字段；创建时可使用默认值，全量更新须显式提交全部字段，URL 的公开资源规则由入口业务统一检查，适用于后台友链新增基类与编辑接口
  */
 @Data
 @NoArgsConstructor
@@ -27,19 +28,27 @@ public class LinkWriteDTO extends LinkApplicationDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 排序权重
+    /**
+     * 排序权重（默认 0）
+     */
     @NotNull
     private Integer sortOrder = 0;
 
-    // 申请人用户ID
+    /**
+     * 申请人用户 ID（可选，传 null 可显式解除绑定）
+     */
     private Long applicantId;
 
-    // 是否传入申请人ID
+    /**
+     * 标记请求中是否显式传入申请人 ID 字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean applicantIdPresent;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传和传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
@@ -105,7 +114,9 @@ public class LinkWriteDTO extends LinkApplicationDTO {
         return present.size() == 3;
     }
 
-    /** 全量更新要求显式提交可清空的字段。 */
+    /**
+     * 全量更新校验分组 - 要求显式提交所有可清空或带默认值的字段
+     */
     public interface Update extends Default {
     }
 }

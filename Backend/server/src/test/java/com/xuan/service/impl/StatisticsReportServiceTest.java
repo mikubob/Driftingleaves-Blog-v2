@@ -26,17 +26,27 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 使用 Spring 代理验证统计报表的缓存键、命中和空结果处理。 */
+/**
+ * 统计报表缓存服务测试类 - 验证统计报表服务实现类的缓存代理核心业务逻辑与边界场景
+ * 覆盖趋势报表按区间与站点分键缓存、概览/地域/文章/来源多维度缓存键规范、同缓存域指标隔离以及空结果不缓存等场景
+ */
 class StatisticsReportServiceTest {
     private final StatisticsMapper mapper = mock(StatisticsMapper.class);
     private final ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager();
     private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
     private final StatisticsReportService cache;
 
+    /**
+     * 缓存测试配置类
+     * 启用 Spring 缓存注解代理以验证报表缓存行为
+     */
     @EnableCaching
     static class CachingConfig {
     }
 
+    /**
+     * 初始化带本地内存缓存代理的统计报表测试上下文
+     */
     StatisticsReportServiceTest() {
         context.register(CachingConfig.class, StatisticsReportService.class);
         context.registerBean(StatisticsMapper.class, () -> mapper);
@@ -45,13 +55,20 @@ class StatisticsReportServiceTest {
         cache = context.getBean(StatisticsReportService.class);
     }
 
+    /**
+     * 每个测试用例结束后关闭 Spring 容器，释放测试资源
+     */
     @AfterEach
     void close() {
         context.close();
     }
 
+    /**
+     * 验证浏览趋势按起止日期与站点组合生成缓存键，重复查询命中缓存且不同站点或区间分别独立缓存
+     */
     @Test
     void cachesTrendsByRangeAndSite() {
+        // 1. 准备跨日查询区间与首日浏览趋势替身数据
         LocalDate begin = LocalDate.of(2026, 1, 1);
         LocalDate end = LocalDate.of(2026, 1, 2);
         Range range = new Range(begin, end);
@@ -60,6 +77,7 @@ class StatisticsReportServiceTest {
         when(mapper.viewTrend(lower, upper, null, "day")).thenReturn(List.of(
                 ViewTrendVO.builder().date(begin).pageViewCount("12").visitorCount("5").build()));
 
+        // 2. 连续两次查询同一条件，验证补齐空日期后结果一致且仅回源数据库一次
         List<ViewTrendVO> first = cache.viewTrend(range, null);
         List<ViewTrendVO> second = cache.viewTrend(range, null);
 
@@ -70,14 +88,19 @@ class StatisticsReportServiceTest {
         var reports = cacheManager.getCache(CacheConstant.ADMIN_STATS);
         assertNotNull(reports.get("viewTrend:2026-01-01:2026-01-02:"));
 
+        // 3. 切换站点与区间后再次查询，验证各自生成独立缓存键
         cache.viewTrend(range, "blog");
         cache.viewTrend(new Range(begin, begin), null);
         assertNotNull(reports.get("viewTrend:2026-01-01:2026-01-02:blog"));
         assertNotNull(reports.get("viewTrend:2026-01-01:2026-01-01:"));
     }
 
+    /**
+     * 验证概览、省份分布、热门文章与访问来源四类报表按预期格式生成缓存键并复用命中结果
+     */
     @Test
     void cachesOverviewProvincesArticlesAndReferersWithExpectedKeys() {
+        // 1. 配置四类统计报表的 Mapper 返回替身
         LocalDate begin = LocalDate.of(2026, 3, 1);
         LocalDate end = LocalDate.of(2026, 3, 31);
         Range range = new Range(begin, end);
@@ -94,6 +117,7 @@ class StatisticsReportServiceTest {
         when(mapper.referers(lower, upper, "blog", 5))
                 .thenReturn(List.of(RefererMetricVO.builder().source("example.com").pageViewCount("9").build()));
 
+        // 2. 对每类报表各发起两次查询，验证返回数据准确且均命中缓存
         assertEquals("3", cache.overview(range, "blog", now).getArticleCount());
         assertEquals("3", cache.overview(range, "blog", now.plusSeconds(1)).getArticleCount());
         assertEquals("北京", cache.provinces(range, null).getFirst().getProvince());
@@ -103,6 +127,7 @@ class StatisticsReportServiceTest {
         assertEquals("example.com", cache.referers(range, "blog", 5).getFirst().getSource());
         assertEquals("example.com", cache.referers(range, "blog", 5).getFirst().getSource());
 
+        // 3. 验证底层 Mapper 各仅调用一次，且缓存键命名符合约定
         verify(mapper, times(1)).overview(lower, upper, "blog", now);
         verify(mapper, times(1)).provinces(lower, upper, null);
         verify(mapper, times(1)).articles(lower, upper, 10);
@@ -114,6 +139,9 @@ class StatisticsReportServiceTest {
         assertNotNull(cacheManager.getCache(CacheConstant.ADMIN_STATS).get("referers:2026-03-01:2026-03-31:blog:5"));
     }
 
+    /**
+     * 验证同一统计缓存域内，不同指标类型、不同站点编码及不同条数上限彼此隔离不串用缓存
+     */
     @Test
     void separatesMetricsSitesAndLimitsWithinOneDomain() {
         LocalDate day = LocalDate.of(2026, 4, 1);
@@ -133,6 +161,9 @@ class StatisticsReportServiceTest {
         verify(mapper).articles(lower, upper, 10);
     }
 
+    /**
+     * 验证概览查询返回 null 时不写入缓存，后续相同查询仍会继续回源数据库
+     */
     @Test
     void doesNotCacheNullResult() {
         LocalDate day = LocalDate.of(2026, 4, 1);

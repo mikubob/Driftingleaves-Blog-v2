@@ -1,3 +1,7 @@
+/**
+ * 简历接口测试
+ * 验证空资料、技能分页、访客上报与取消请求时的处理。
+ */
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { apiRoot, http } from '../src/utils/request.js'

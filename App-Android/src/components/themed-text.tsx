@@ -8,7 +8,10 @@ export type ThemedTextProps = TextProps & {
   themeColor?: ThemeColor;
 };
 
-/** 主题感知文本组件，统一字号阶梯与语义前景色。 */
+/**
+ * 主题文本
+ * 根据文本用途选择字号和前景色，随页面主题切换。
+ */
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 

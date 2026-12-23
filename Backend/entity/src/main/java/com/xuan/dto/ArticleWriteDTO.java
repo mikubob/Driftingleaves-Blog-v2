@@ -20,7 +20,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 创建文章可以用默认值，完整修改时所有字段都要填；Markdown 原文不去空白。
+ * 文章写入请求参数对象 - 封装文章创建与全量编辑的提交参数
+ * 包含标题、URL 别名、摘要、分类、封面、文章类型、原文链接、可见性、置顶、评论开关、Markdown 正文及标签列表；创建时允许使用默认值，全量更新时须显式提交全部字段，Markdown 原文保留原始空白，适用于文章新增与编辑接口
  */
 @Data
 @NoArgsConstructor
@@ -29,67 +30,93 @@ public class ArticleWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 标题
+    /**
+     * 文章标题（长度 1-200 位）
+     */
     @NotNull
     @Size(min = 1, max = 200)
     private String title;
 
-    // URL别名
+    /**
+     * URL 别名（仅允许字母、数字与单连字符，最长 200 位）
+     */
     @NotNull
     @Size(max = 200)
     @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     private String slug;
 
-    // 摘要
+    /**
+     * 文章摘要（默认空串，最长 500 位）
+     */
     @NotNull
     @Size(max = 500)
     private String summary = "";
 
-    // 分类ID
+    /**
+     * 分类 ID（可选）
+     */
     private Long categoryId;
 
-    // 封面图URL
+    /**
+     * 封面图 URL（可选，最长 2048 位）
+     */
     @Size(max = 2048)
     private String coverUrl;
 
-    // 文章类型 1-原创 2-转载 3-翻译
+    /**
+     * 文章类型（1-原创 2-转载 3-翻译，默认 1）
+     */
     @NotNull
     @Min(1)
     @Max(3)
     private Integer articleType = 1;
 
-    // 原文链接
+    /**
+     * 原文链接（可选，最长 2048 位）
+     */
     @Size(max = 2048)
     private String originalUrl;
 
-    // 可见性 1-公开 2-私密
+    /**
+     * 可见性（1-公开 2-私密，默认 1）
+     */
     @NotNull
     @Min(1)
     @Max(2)
     private Integer visibility = 1;
 
-    // 是否置顶 0-否 1-是
+    /**
+     * 是否置顶（0-否 1-是，默认 0）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isTop = 0;
 
-    // 是否允许评论 0-否 1-是
+    /**
+     * 是否允许评论（0-否 1-是，默认 1）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer allowComment = 1;
 
-    // Markdown正文内容
+    /**
+     * Markdown 正文内容（保留原始空白）
+     */
     @NotNull
     private String markdownContent;
 
-    // 标签ID列表
+    /**
+     * 标签 ID 列表（最多 20 个，不可重复，默认空列表）
+     */
     @NotNull
     @Size(max = 20)
     private List<@NotNull Long> tagIds = List.of();
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传和传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();
@@ -224,12 +251,17 @@ public class ArticleWriteDTO implements Serializable {
 
     /**
      * 去掉可空文本的首尾空白，空白内容按清空处理。
+     *
+     * @param value 待清理的文本
+     * @return 清理后的文本，空串或 null 返回 null
      */
     private String clean(String value) {
         return value == null || value.strip().isEmpty() ? null : value.strip();
     }
 
-    /** 全量更新要求显式提交可清空的字段。 */
+    /**
+     * 全量更新校验分组 - 要求显式提交所有带默认值或可清空的字段
+     */
     public interface Update extends Default {
     }
 }

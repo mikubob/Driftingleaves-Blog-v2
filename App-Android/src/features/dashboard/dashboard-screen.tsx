@@ -55,7 +55,10 @@ const shortcutPriority = [
 
 const shortcutLimit = 6;
 
-/** 工作台首页：承接 Web 看板问候与语义色，聚焦待审入口、写作快捷与今日访问。 */
+/**
+ * 工作台首页
+ * 展示今日访问数据，提供待审队列和文章写作入口。
+ */
 export default function DashboardScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

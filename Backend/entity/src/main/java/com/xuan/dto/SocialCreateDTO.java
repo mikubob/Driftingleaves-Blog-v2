@@ -11,7 +11,8 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 创建社交链接，在资料字段之外指定初始状态。
+ * 社交链接创建请求参数对象 - 用于后台新增社交平台链接
+ * 继承社交链接资料写入字段，额外指定条目的初始启用状态
  */
 @Data
 @NoArgsConstructor
@@ -22,7 +23,9 @@ public class SocialCreateDTO extends SocialWriteDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 状态
+    /**
+     * 初始状态（0-停用，1-启用）
+     */
     @NotNull
     @Min(0)
     @Max(1)

@@ -10,7 +10,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 本人只拿自己的评论资料，不顺带返回文章正文或其他用户资料。
+ * 本人评论视图对象 - 用于封装返回给前端的当前用户个人评论数据
+ * 包含评论正文、所属文章定位信息、属地、设备环境及审核状态，不顺带返回文章正文或其他用户资料，适用于个人中心评论管理场景。
  */
 @Data
 @SuperBuilder
@@ -21,48 +22,78 @@ public class CommentOwnVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 评论ID
+    /**
+     * 评论 ID
+     */
     private Long commentId;
 
-    // 文章ID
+    /**
+     * 文章 ID
+     */
     private Long articleId;
 
-    // 评论用户ID
+    /**
+     * 评论用户 ID
+     */
     private Long userId;
 
-    // 父评论ID
+    /**
+     * 父评论 ID
+     */
     private Long parentId;
 
-    // 所属文章标题
+    /**
+     * 所属文章标题
+     */
     private String articleTitle;
 
-    // 所属文章别名
+    /**
+     * 所属文章 URL 别名
+     */
     private String articleSlug;
 
-    // 根评论ID
+    /**
+     * 根评论 ID
+     */
     private Long rootParentId;
 
-    // 所在页码
+    /**
+     * 评论所在页码
+     */
     private Integer page;
 
-    // 评论内容
+    /**
+     * 评论内容
+     */
     private String content;
 
-    // 属地信息
+    /**
+     * 评论属地信息
+     */
     private String location;
 
-    // 操作系统
+    /**
+     * 客户端操作系统
+     */
     private String userAgentOs;
 
-    // 浏览器
+    /**
+     * 客户端浏览器
+     */
     private String userAgentBrowser;
 
-    // 审核状态
+    /**
+     * 审核状态
+     */
     private Integer status;
 
-    // 创建时间
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    // 更新时间
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 }

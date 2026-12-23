@@ -32,7 +32,10 @@ type AdminScreenProps = AdminHeaderActionsProps & {
   children: ReactNode;
 };
 
-/** 固定管理页导航栏，随滚动在大小标题之间交接。 */
+/**
+ * 管理页布局
+ * 根据实际滚动距离切换大小标题，为底部页签预留空间。
+ */
 export function AdminScreen({
   title,
   titleNode,

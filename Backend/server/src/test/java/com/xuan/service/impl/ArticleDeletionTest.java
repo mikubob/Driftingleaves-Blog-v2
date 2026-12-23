@@ -57,7 +57,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 验证回收、恢复和永久删除的权限范围与事务回滚。 */
+/**
+ * 文章删除服务测试类 - 验证文章服务实现类在状态流转与删除链路中的核心业务逻辑与边界场景
+ * 覆盖草稿保存、上下架缓存发布、回收站移入与恢复、权限范围校验、关联清理顺序、Mapper 解析及数据库事务回滚等场景
+ */
 class ArticleDeletionTest {
 
     private static final long ACTOR = 12L;
@@ -80,13 +83,19 @@ class ArticleDeletionTest {
             likes, views, userService, sessionUtils, authorizationProvider,
             null, attachments);
 
-    /** 准备有文章删除权限的操作者。 */
+    /**
+     * 每个测试用例执行前初始化具备文章操作权限的默认操作者
+     */
     @BeforeEach
     void prepareActor() {
         allowActor(ACTOR);
     }
 
-    /** 给测试账号配置文章查询和删除权限。 */
+    /**
+     * 为指定测试账号配置后台访问及文章查询、删除、永久删除、恢复权限
+     *
+     * @param actor 操作者用户 ID
+     */
     private void allowActor(long actor) {
         when(sessionUtils.currentUserId()).thenReturn(actor);
         when(userService.requireCurrent()).thenReturn(actor);
@@ -97,9 +106,12 @@ class ArticleDeletionTest {
         when(authorizationProvider.requireScope(actor, "blog:article:restore")).thenReturn("ALL");
     }
 
-    /** 保存草稿不影响公开文章。 */
+    /**
+     * 验证编辑并保存草稿文章时仅更新正文内容，不触发公开缓存刷新事件
+     */
     @Test
     void editingDraftKeepsPublicCaches() {
+        // 1. 准备草稿文章与更新权限、附件检查替身
         article(FIRST, null);
         when(authorizationProvider.requireScope(ACTOR, "blog:article:update")).thenReturn("ALL");
         ArticleWriteDTO request = new ArticleWriteDTO();
@@ -107,23 +119,32 @@ class ArticleDeletionTest {
         when(attachments.inspect(FIRST, "新正文", null))
                 .thenReturn(new FileUrlUtils.References(null, "<p>新正文</p>", Set.of()));
 
+        // 2. 执行更新草稿操作
         service.update(FIRST, request);
 
+        // 3. 验证仅保存正文且未发布公开缓存刷新事件
         verify(articleMapper).saveContent(FIRST, "新正文", "<p>新正文</p>");
         verifyNoInteractions(events);
     }
 
-    /** 下架私密文章不影响公开缓存，下架公开文章需要刷新导航和列表。 */
+    /**
+     * 验证批量下架文章时仅公开文章会触发公开缓存刷新，私密文章不发布事件
+     *
+     * @param visibility 文章可见性（1-公开，2-私密）
+     */
     @ParameterizedTest
     @ValueSource(ints = {1, 2})
     void offlineEvictsOnlyPublicArticles(int visibility) {
+        // 1. 准备已发布文章并设置不同可见性
         ArticleRow row = article(FIRST, null);
         row.setStatus(ContentConstant.ARTICLE_PUBLISHED);
         row.setVisibility(visibility);
         when(authorizationProvider.requireScope(ACTOR, "blog:article:publish")).thenReturn("ALL");
 
+        // 2. 执行批量下架操作
         service.changeStatusBatch(List.of(item(FIRST)), ContentConstant.ARTICLE_OFFLINE);
 
+        // 3. 验证仅公开文章下架时发布公开刷新事件
         if (visibility == ContentConstant.ARTICLE_PUBLIC) {
             verify(events).publishEvent(new ArticleViewService.Publication());
         } else {
@@ -131,7 +152,9 @@ class ArticleDeletionTest {
         }
     }
 
-    /** 文章移入回收站时保留正文、评论和附件关联。 */
+    /**
+     * 验证文章移入回收站时仅软删除主记录，保留正文、评论与附件关联关系
+     */
     @Test
     void recycleKeepsArticleRelations() {
         ArticleRow row = article(FIRST, null);
@@ -144,16 +167,21 @@ class ArticleDeletionTest {
         verifyNoInteractions(commentService);
     }
 
-    /** 恢复文章时转为下架，保留首次发布时间。 */
+    /**
+     * 验证从回收站恢复文章时状态重置为下架，并保留原首次发布时间
+     */
     @Test
     void restoreReturnsArticleToUnpublishedState() {
+        // 1. 准备回收站中曾发布的文章记录
         LocalDateTime firstPublished = RECYCLED_AT.minusDays(1);
         ArticleRow row = article(FIRST, RECYCLED_AT);
         row.setStatus(1);
         row.setPublishTime(firstPublished);
 
+        // 2. 执行批量恢复操作
         service.restoreBatch(List.of(item(FIRST)));
 
+        // 3. 验证恢复为下架状态、保留原发布时间且不触发物理删除
         verify(articleMapper, never()).tags(FIRST);
 
         assertEquals(firstPublished, row.getPublishTime());
@@ -161,58 +189,79 @@ class ArticleDeletionTest {
         verify(articleMapper, never()).deleteScoped(List.of(FIRST), null);
     }
 
-    /** 删除和永久删除任一权限仅限本人时，查询和最终删除都必须限定作者。 */
+    /**
+     * 验证删除或永久删除任一权限范围为 SELF 时，最终物理删除必须附加作者限定条件
+     *
+     * @param permission 限定为 SELF 的权限编码
+     */
     @ParameterizedTest
     @ValueSource(strings = {"blog:article:delete", "blog:article:purge"})
     void purgeRestrictsAuthorWhenEitherPermissionIsSelf(String permission) {
+        // 1. 准备回收站文章并将指定权限收窄为 SELF
         ArticleRow row = article(FIRST, RECYCLED_AT);
         when(authorizationProvider.requireScope(ACTOR, permission)).thenReturn("SELF");
         when(articleMapper.deleteScoped(List.of(FIRST), ACTOR)).thenReturn(1);
 
+        // 2. 执行批量永久删除
         service.purgeBatch(List.of(item(FIRST)));
 
+        // 3. 验证删除调用限定为当前作者而非全局删除
         verify(articleMapper).deleteScoped(List.of(FIRST), ACTOR);
         verify(articleMapper, never()).deleteScoped(List.of(FIRST), null);
     }
 
-    /** 删除权限仅限本人时，不能继续清理其他作者的数据。 */
+    /**
+     * 验证删除权限为 SELF 时，尝试永久删除其他作者的文章直接拒绝且不清理任何关联数据
+     */
     @Test
     void purgeRejectsOtherAuthorsForSelfScope() {
+        // 1. 准备归属其他作者的回收站文章并配置 SELF 权限
         ArticleRow row = article(FIRST, RECYCLED_AT);
         row.setAuthorId(ACTOR + 1);
         String target = item(FIRST);
         when(authorizationProvider.requireScope(ACTOR, "blog:article:delete")).thenReturn("SELF");
 
+        // 2. 执行永久删除并验证抛出 NOT_FOUND 异常
         BusinessException error = assertThrows(BusinessException.class, () -> service.purgeBatch(List.of(target)));
 
+        // 3. 验证评论与正文均未被触碰
         assertEquals("NOT_FOUND", error.getCode());
         verifyNoInteractions(commentService);
         verify(articleMapper, never()).deleteContent(List.of(FIRST));
     }
 
-    /** 永久删除前先检查整批，普通文章混入时不清理任何一篇。 */
+    /**
+     * 验证批量永久删除前会校验全部目标，混入未移入回收站的普通文章时拒绝整批且不做任何清理
+     */
     @Test
     void purgeRejectsBatchContainingAnArticleOutsideTrash() {
+        // 1. 构造包含回收站文章与正常文章的混合批次
         ArticleRow first = article(FIRST, RECYCLED_AT);
         ArticleRow second = article(SECOND, null);
         when(articleMapper.loadBatch(List.of(FIRST, SECOND))).thenReturn(List.of(first, second));
         List<String> items = List.of(item(SECOND), item(FIRST));
 
+        // 2. 执行批量永久删除并验证状态冲突异常
         BusinessException error = assertThrows(BusinessException.class, () -> service.purgeBatch(items));
 
+        // 3. 验证整批均未执行正文删除、主表删除或评论清理
         assertEquals("STATE_CONFLICT", error.getCode());
         verify(articleMapper, never()).deleteContent(List.of(FIRST));
         verify(articleMapper, never()).deleteScoped(List.of(FIRST), null);
         verifyNoInteractions(commentService);
     }
 
-    /** 永久删除文章时，先清理关联并保留浏览历史，再删除文章。 */
+    /**
+     * 验证永久删除文章时严格按顺序先清理评论、正文、标签、点赞并置空浏览记录关联，最后删除文章主记录
+     */
     @Test
     void purgeClearsRelationsBeforeDeletingArticle() {
+        // 1. 准备回收站文章并执行永久删除
         article(FIRST, RECYCLED_AT);
         when(articleMapper.deleteScoped(List.of(FIRST), null)).thenReturn(1);
         service.purgeBatch(List.of(item(FIRST)));
 
+        // 2. 按顺序校验各关联表的清理与主记录删除调用次序
         InOrder writes = inOrder(articleMapper, commentService, likes, views);
         writes.verify(articleMapper).loadComments(List.of(FIRST));
         writes.verify(commentService).deleteArticleComments(List.of());
@@ -223,7 +272,9 @@ class ArticleDeletionTest {
         writes.verify(articleMapper).deleteScoped(List.of(FIRST), null);
     }
 
-    /** 加载业务 Mapper，检查共享 SQL 片段（含跨 Mapper 引用）和写语句可以解析。 */
+    /**
+     * 验证全部业务 Mapper XML 能正常解析，确保共享 SQL 片段（含跨 Mapper 引用）与关键写语句有效
+     */
     @Test
     void mapperXmlLoads() throws IOException {
         Configuration configuration = mapperConfiguration();
@@ -237,7 +288,9 @@ class ArticleDeletionTest {
         assertNotNull(configuration.getMappedStatement("com.xuan.mapper.MessageMapper.adminPage"));
     }
 
-    /** 使用隔离 MySQL 验证后半批清理失败时，前半批也会回滚。 */
+    /**
+     * 验证在隔离 MySQL 环境下批量永久删除中途失败时整批事务完整回滚，恢复后重试可彻底清理关联并保留文件与浏览历史
+     */
     @Test
     void purgeRollsBackBothArticlesWhenSecondCleanupFails() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -345,7 +398,11 @@ class ArticleDeletionTest {
                 "SELECT article_id FROM blog_page_view WHERE page_path = '/articles/test-purge'", Long.class));
     }
 
-    /** 将运行时使用的 XML 加载到 MyBatis 配置。 */
+    /**
+     * 加载类路径下全部运行时 Mapper XML 到 MyBatis 配置对象
+     *
+     * @return 解析完成的 MyBatis Configuration 实例
+     */
     private Configuration mapperConfiguration() throws IOException {
         Configuration configuration = new Configuration();
         configuration.setMapUnderscoreToCamelCase(true);
@@ -360,7 +417,13 @@ class ArticleDeletionTest {
         return configuration;
     }
 
-    /** 准备文章主记录所需的正文。 */
+    /**
+     * 构造文章主记录测试数据并配置对应的查询与正文替身
+     *
+     * @param id 文章 ID
+     * @param deletedAt 软删除时间（为空表示未进入回收站）
+     * @return 构造好的文章行对象
+     */
     private ArticleRow article(long id, LocalDateTime deletedAt) {
         ArticleRow row = new ArticleRow();
         row.setArticleId(id);
@@ -373,7 +436,12 @@ class ArticleDeletionTest {
         return row;
     }
 
-    /** 将文章编号转换为批量请求中的字符串 ID。 */
+    /**
+     * 将文章主键转换为批量接口使用的字符串 ID
+     *
+     * @param id 文章 ID
+     * @return 字符串形式的文章 ID
+     */
     private String item(long id) {
         return Long.toString(id);
     }

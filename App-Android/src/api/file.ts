@@ -1,3 +1,7 @@
+/**
+ * 文件管理接口
+ * 通过原生模块选择、传输和试听文件，区分公开展示图与后台附件。
+ */
 import { apiBaseUrl, nativeSession, observeUpload, parseReply, SessionError } from '@/lib/api-client';
 
 export const audioUploadHint = '音频支持 MP3、WAV、OGG、FLAC、M4A、AAC、Opus，最大 128 MB';
@@ -88,10 +92,12 @@ async function requestMetadata(generation: string, fileId: string, reparse = fal
   return { data: result.data };
 }
 
+/** 查询指定文件已有的音频元数据，用于回填曲目资料。 */
 export function readAudioMetadata(generation: string, fileId: string) {
   return requestMetadata(generation, fileId);
 }
 
+/** 请求服务端重新解析音频，返回前核对文件编号。 */
 export async function reparseAudioMetadata(generation: string, fileId: string) {
   return requestMetadata(generation, fileId, true);
 }

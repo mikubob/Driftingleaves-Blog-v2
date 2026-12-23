@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 页面浏览记录数据访问接口。
+ * 页面浏览记录数据访问接口 - 定义页面浏览明细数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供多维度浏览记录分页查询以及删除文章或访客时保留明细的引用置空操作
  */
 @Mapper
 public interface PageViewMapper extends BaseMapper<BlogPageView> {

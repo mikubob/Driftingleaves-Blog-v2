@@ -23,7 +23,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 使用实际鉴权流程，区分全站共享资源和显式要求 ALL 的展示资料。 */
+/**
+ * 内容权限范围服务测试类 - 验证友链、站点配置与技能等服务实现类的权限范围控制与边界场景
+ * 覆盖无作者维度资源允许 SELF 范围读取，以及显式要求 ALL 权限的展示资料越权拒绝等场景
+ */
 class ContentScopeTest {
 
     private final UserMapper users = mock(UserMapper.class);
@@ -33,6 +36,9 @@ class ContentScopeTest {
     private final AdminGuard guard = new AdminGuard(accounts, sessions, permissions);
     private final JsonMapper json = JsonMapper.builder().build();
 
+    /**
+     * 每个测试用例执行前模拟当前后台登录用户及其基础后台访问权限
+     */
     @BeforeEach
     void login() {
         when(accounts.requireCurrent()).thenReturn(1L);
@@ -40,7 +46,9 @@ class ContentScopeTest {
         when(permissions.requireScope(1L, "admin:access")).thenReturn("ALL");
     }
 
-    /** 友链没有作者范围，持 SELF 权限也能读取其他账号提交的申请。 */
+    /**
+     * 验证友链资源不按作者隔离，持有 SELF 查询权限仍可读取其他申请人提交的友链详情
+     */
     @Test
     void selfCanReadAnotherApplicantsLink() {
         when(permissions.requireScope(1L, "blog:link:query")).thenReturn("SELF");
@@ -54,7 +62,9 @@ class ContentScopeTest {
         assertSame(link, service.detail(10L));
     }
 
-    /** SELF 范围也能读取站点配置。 */
+    /**
+     * 验证站点配置为全站共享只读配置，持有 SELF 查询权限仍可正常读取站点详情
+     */
     @Test
     void selfCanReadSite() {
         when(permissions.requireScope(1L, "blog:config:query")).thenReturn("SELF");
@@ -69,7 +79,9 @@ class ContentScopeTest {
         assertEquals("Blog", service.detail("site").getConfigValue().get("title"));
     }
 
-    /** 技能要求 ALL，拒绝时不得查询目标是否存在。 */
+    /**
+     * 验证简历技能查询显式要求 ALL 权限，持有 SELF 权限时直接抛出 FORBIDDEN 且不查询数据库
+     */
     @Test
     void selfCannotReadAdminSkill() {
         when(permissions.requireScope(1L, "cv:skill:query")).thenReturn("SELF");

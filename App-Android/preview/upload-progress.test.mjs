@@ -1,3 +1,7 @@
+/**
+ * 并发上传测试
+ * 检查各请求只接收自己的进度，成功或失败后均释放监听。
+ */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'

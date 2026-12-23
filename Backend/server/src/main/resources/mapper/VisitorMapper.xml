@@ -2,13 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.VisitorMapper">
 
-    <!-- 访客的访问资料和封禁状态 -->
+    <!-- 访客数据访问映射文件 - 负责 blog_visitor 表的访客幂等建档、访问轨迹更新、封禁控制及后台访客列表分页查询 -->
+
+    <!-- 公共 SQL 片段：访客表基础访问轨迹、地域信息与封禁状态字段列表 -->
     <sql id="visitorColumns">
         visitor_id, fingerprint, ip_address, user_agent, country, province, city, is_blocked,
         blocked_until, blocked_ip_address, first_visit_time, last_visit_time, create_time, update_time
     </sql>
 
-    <!-- 幂等创建访客记录，并发首次访问由唯一键串行化且不覆盖封禁状态 -->
+    <!-- 幂等创建访客记录，借助 fingerprint 唯一键应对并发首次访问，且冲突时不覆盖既有封禁状态与首次访问时间 -->
     <insert id="ensure">
         INSERT INTO blog_visitor (fingerprint, first_visit_time, last_visit_time)
         VALUES (#{fingerprint}, #{now}, #{now})
@@ -16,14 +18,14 @@
             fingerprint = VALUES(fingerprint)
     </insert>
 
-    <!-- 按统计标识查询访客记录 -->
+    <!-- 根据访客唯一统计指纹（fingerprint）查询完整访客记录 -->
     <select id="loadFingerprint" resultType="com.xuan.entity.BlogVisitor">
         SELECT <include refid="visitorColumns"/>
         FROM blog_visitor
         WHERE fingerprint = #{fingerprint}
     </select>
 
-    <!-- 更新访客最近访问时间、IP、地域与 User-Agent -->
+    <!-- 更新访客最近访问的 IP、User-Agent、国家省市地域及最近访问时间（不早于首次访问时间） -->
     <update id="visit">
         UPDATE blog_visitor
         SET ip_address = #{row.ipAddress},
@@ -35,7 +37,7 @@
         WHERE visitor_id = #{row.visitorId}
     </update>
 
-    <!-- 更新访客封禁状态、封禁 IP 与到期时间 -->
+    <!-- 更新指定访客的手动封禁状态、封禁到期时间及封禁记录 IP -->
     <update id="restriction">
         UPDATE blog_visitor
         SET is_blocked = #{row.isBlocked},
@@ -44,14 +46,14 @@
         WHERE visitor_id = #{row.visitorId}
     </update>
 
-    <!-- 仅统计指定 IP 的永久封禁和尚未到期的限时封禁 -->
+    <!-- 公共 SQL 片段：筛选指定 IP 当前仍处于生效中的封禁记录（永久封禁或尚未过期的限时封禁） -->
     <sql id="activeIpBlock">
         WHERE blocked_ip_address = #{ip}
           AND is_blocked = 1
           AND (blocked_until IS NULL OR blocked_until &gt; #{now})
     </sql>
 
-    <!-- 汇总指定 IP 当前生效中的手动封禁记录数、永久封禁数和最晚到期时间 -->
+    <!-- 汇总指定 IP 当前生效中的手动封禁记录总数、永久封禁数及最晚封禁到期时间 -->
     <select id="activeIpBlockSummary" resultType="com.xuan.mapper.VisitorMapper$IpBlockSummary">
         SELECT
             COUNT(*) AS active_count,
@@ -61,7 +63,7 @@
         <include refid="activeIpBlock"/>
     </select>
 
-    <!-- 访客资料及关联浏览次数查询公共片段 -->
+    <!-- 公共 SQL 片段：访客基础信息及通过相关子查询实时统计的总浏览次数（total_views） -->
     <sql id="visitorWithViews">
         SELECT
             v.visitor_id,
@@ -82,13 +84,13 @@
         FROM blog_visitor v
     </sql>
 
-    <!-- 根据访客 ID 查询访客详情 -->
+    <!-- 根据访客 ID 查询单个访客完整资料、封禁状态及累计浏览次数 -->
     <select id="visitorDetail" resultType="com.xuan.vo.VisitorVO">
         <include refid="visitorWithViews"/>
         WHERE v.visitor_id = #{id}
     </select>
 
-    <!-- 分页查询访客列表 -->
+    <!-- 分页查询后台访客列表，支持按国家/省/市地域及当前生效封禁状态筛选，按最近访问时间与访客 ID 倒序排列 -->
     <select id="visitorPage" resultType="com.xuan.vo.VisitorVO">
         <include refid="visitorWithViews"/>
         <where>

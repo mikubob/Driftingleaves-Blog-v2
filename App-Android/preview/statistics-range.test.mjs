@@ -1,3 +1,7 @@
+/**
+ * 报表日期测试
+ * 覆盖跨月、闰日、本地日期选择和十年查询上限。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { validDateOnly } from '../src/lib/date-only.mjs'

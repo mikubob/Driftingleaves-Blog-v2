@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 管理端邮件订阅接口
+ * 邮件订阅管理端前端控制器 - 提供后台 RSS 邮件订阅管理相关的 REST API 接口
+ * 包含订阅分页查询、订阅详情获取、批量状态变更及批量删除等功能
  */
 @Slf4j
 @RestController("adminSubscriptionController")
@@ -35,23 +36,27 @@ public class SubscriptionController {
 
     /**
      * 分页查询邮件订阅列表
+     * 此接口用于后台按邮箱关键词、订阅状态等条件分页检索 RSS 邮件订阅者，并转换为管理端视图返回，需具备订阅查询权限
      *
-     * @param query 查询参数
-     * @return 订阅分页结果
+     * @param query 邮件订阅分页及条件查询参数
+     * @return 封装后的后台邮件订阅分页结果
      */
     @GetMapping
     @SaCheckPermission("blog:rss:query")
     public Result<PageResult<SubscriptionAdminVO>> list(@Valid @ModelAttribute SubscriptionQueryDTO query) {
         log.info("分页查询邮件订阅列表");
+        // 1. 分页查询邮件订阅实体数据
         PageResult<BlogRssSubscription> pageResult = subscriptionService.listSubscriptions(query);
+        // 2. 转换为管理端视图对象并返回
         return Result.ok(pageResult.map(SubscriptionAdminVO::from));
     }
 
     /**
      * 根据 ID 查询订阅详情
+     * 此接口用于后台获取单条邮件订阅记录的邮箱地址、验证状态及时间信息，需具备订阅查询权限
      *
-     * @param id 订阅 ID
-     * @return 订阅详情
+     * @param id 订阅主键 ID 字符串
+     * @return 封装后的后台邮件订阅详情对象
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:rss:query")
@@ -62,9 +67,10 @@ public class SubscriptionController {
 
     /**
      * 批量修改订阅状态
+     * 此接口用于后台批量调整指定邮件订阅记录的生效或退订状态，需具备订阅更新权限
      *
-     * @param body 批量状态变更参数
-     * @return 操作结果，数据为空
+     * @param body 批量状态变更参数（包含订阅 ID 列表与目标状态值）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("blog:rss:update")
@@ -76,9 +82,10 @@ public class SubscriptionController {
 
     /**
      * 批量删除订阅
+     * 此接口用于后台批量移除指定的 RSS 邮件订阅记录，需具备订阅删除权限
      *
-     * @param body 批量删除参数
-     * @return 成功结果
+     * @param body 批量删除参数（包含待删除的订阅 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("blog:rss:delete")

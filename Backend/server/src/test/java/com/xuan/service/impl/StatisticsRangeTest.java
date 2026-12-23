@@ -25,7 +25,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 校验统计区间和十年边界，不连接数据库。 */
+/**
+ * 统计查询区间校验服务测试类 - 验证统计服务实现类在日期解析与时间跨度校验中的核心业务逻辑与边界场景
+ * 覆盖最长十年合法区间放行、超限/非法日期/起止倒挂与缺失参数拦截，以及闰日和数据库最大日期边界等场景
+ */
 class StatisticsRangeTest {
     private final StatisticsReportService cache = mock(StatisticsReportService.class);
     private final IUserService users = mock(IUserService.class);
@@ -38,11 +41,17 @@ class StatisticsRangeTest {
             cache, new AdminGuard(users, sessions, authorization), clock,
             mock(RateLimitConfiguration.class), requestProvider);
 
+    /**
+     * 初始化具备全站统计查询权限的默认管理员替身
+     */
     StatisticsRangeTest() {
         when(users.requireCurrent()).thenReturn(7L);
         when(authorization.requireScope(7L, "blog:statistics:query")).thenReturn("ALL");
     }
 
+    /**
+     * 验证恰好满十年上限的合法闭区间查询被接受并正确委托给报表服务
+     */
     @Test
     void acceptsTenYearRange() {
         service.viewTrend(query("2016-12-09", "2026-12-08"));
@@ -51,6 +60,9 @@ class StatisticsRangeTest {
         verify(cache).viewTrend(new Range(begin, end), null);
     }
 
+    /**
+     * 验证超十年跨度、不存在的日期、起止倒挂、超低年份及单边缺失参数均在查库前返回 400
+     */
     @Test
     void rejectsInvalidDatesAndRangesBeforeReadingData() {
         String[][] invalid = {
@@ -66,6 +78,9 @@ class StatisticsRangeTest {
         verifyNoInteractions(cache);
     }
 
+    /**
+     * 验证闰日起始的十年合法边界以及数据库支持的最大日期（9999-12-31）单日查询均能正常通过
+     */
     @Test
     void acceptsLeapDayBoundaryAndLastDatabaseDate() {
         service.viewTrend(query("2024-02-29", "2034-02-27"));
@@ -74,6 +89,13 @@ class StatisticsRangeTest {
         verify(cache).viewTrend(new Range(last, last), null);
     }
 
+    /**
+     * 构造仅包含起止日期字符串的统计查询参数对象
+     *
+     * @param begin 开始日期字符串
+     * @param end 结束日期字符串
+     * @return 统计查询 DTO
+     */
     private StatisticsQueryDTO query(String begin, String end) {
         return StatisticsQueryDTO.builder().begin(begin).end(end).build();
     }

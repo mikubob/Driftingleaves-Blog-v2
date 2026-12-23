@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 分类与标签文章列表
+ * 根据页面类型选择查询接口，使用路由中的别名定位分类或标签。
+ */
 import { computed, inject } from 'vue'
 import { useRoute } from 'vue-router'
 import { getTaxonomy } from '@/api/taxonomy.js'

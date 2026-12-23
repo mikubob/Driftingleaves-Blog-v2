@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客首页
+ * 将搜索词同步到路由，并根据屏幕宽度决定是否加载时间组件。
+ */
 import { defineAsyncComponent, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isId } from '@/utils/request.js'
@@ -28,6 +32,7 @@ const { searchKeyword, listing, articles, changePage } = useArticleList(6, async
       throw new Error('作者地址无效')
     }
     const { data } = await getAuthor(route.params.userId, signal)
+    // 切换作者后，旧请求返回的昵称和简介不能覆盖当前头图。
     signal.throwIfAborted()
     filters.authorId = data.userId
     articleTitle.value = data.nickname + '的文章'

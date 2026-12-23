@@ -30,7 +30,10 @@ type Props = {
   onRetry?: () => void;
 };
 
-/** 显示表单缩略图，点击进入全屏查看和更换。 */
+/**
+ * 表单图片字段
+ * 展示当前缩略图，点击后进入全屏预览或更换图片。
+ */
 export function ImageUploadField({
   kind, uri, generation, loading, failed, uploading, uploadDisabled, uploadLabel,
   busyLabel, progress, notice, onUpload, onRetry,

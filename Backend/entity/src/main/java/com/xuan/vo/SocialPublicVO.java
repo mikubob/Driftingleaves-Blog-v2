@@ -9,7 +9,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 主页展示的社交链接、图标和排序信息。
+ * 公开社交链接视图对象 - 用于封装返回给前端的主页社交外链展示数据
+ * 包含社交链接名称、图标、跳转地址及排序权重，适用于前台主页社交入口展示场景
  */
 @Data
 @Builder
@@ -20,18 +21,28 @@ public class SocialPublicVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 社交链接ID
+    /**
+     * 社交链接ID
+     */
     private Long socialId;
 
-    // 名称
+    /**
+     * 社交平台名称
+     */
     private String name;
 
-    // 图标
+    /**
+     * 图标标识或地址
+     */
     private String icon;
 
-    // 链接地址
+    /**
+     * 社交主页链接地址
+     */
     private String url;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     private Integer sortOrder;
 }

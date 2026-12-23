@@ -26,7 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 
 /**
- * 博客端友情链接与申请接口
+ * 友情链接前端控制器 - 提供博客端公开友链展示与本人友链申请相关的 REST API 接口
+ * 面向博客前台访客及已登录用户，提供公开友链分页列表以及个人友链申请的查询、提交与删除功能
  */
 @Slf4j
 @RestController("publicFriendLinkController")
@@ -38,9 +39,10 @@ public class FriendLinkController {
 
     /**
      * 分页查询公开友情链接列表
+     * 此接口用于博客前台友链页分页获取已审核通过且公开展示的友情链接集合
      *
-     * @param query 分页参数
-     * @return 友链分页结果
+     * @param query 分页查询参数对象，包含页码与每页条数
+     * @return 统一响应结果，包含公开友链分页数据 {@link PageResult}（元素为 {@link LinkPublicVO}）
      */
     @GetMapping("/links")
     public Result<PageResult<LinkPublicVO>> list(@Valid @ModelAttribute PageQueryDTO query) {
@@ -50,8 +52,9 @@ public class FriendLinkController {
 
     /**
      * 查询当前用户的友链申请
+     * 此接口用于博客前台已登录用户查看自己最近一次提交的友链申请记录及审核状态
      *
-     * @return 友链申请记录，无申请时返回 null
+     * @return 统一响应结果，包含本人友链申请视图 {@link LinkVO}，尚未提交申请时数据为 null
      */
     @GetMapping("/me/link-application")
     public Result<LinkVO> application() {
@@ -62,23 +65,27 @@ public class FriendLinkController {
 
     /**
      * 提交本人友链申请
+     * 此接口用于博客前台已登录用户以 JSON 格式提交新的友情链接申请，成功后返回 HTTP 201 及资源地址
      *
-     * @param body 友链申请参数
-     * @return 201 响应及申请记录
+     * @param body 友链申请参数对象，包含站点名称、链接地址、头像与简介等信息
+     * @return HTTP 201 响应，包含 Location 响应头及新建申请记录视图 {@link LinkVO}
      */
     @PostMapping(path = "/me/link-application", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Result<LinkVO>> apply(@Valid @RequestBody LinkApplicationDTO body) {
         log.info("提交本人友链申请");
+        // 1. 提交当前用户的友链申请并保存记录
         BlogFriendLink application = friendLinkService.submitApplication(body);
+        // 2. 构造资源地址并返回 201 创建响应
         String location = "/api/v1/blog/me/link-application";
         return ResponseEntity.created(URI.create(location)).body(Result.ok(LinkVO.from(application)));
     }
 
     /**
      * 删除本人的友链申请
+     * 此接口用于博客前台已登录用户撤销并删除自己名下指定的友链申请记录
      *
-     * @param linkId 友链申请 ID
-     * @return 成功结果
+     * @param linkId 待删除的友链申请主键 ID 字符串
+     * @return 统一响应结果，删除成功时数据为 null
      */
     @DeleteMapping("/me/link-application/{linkId}")
     public Result<Void> deleteApplication(@PathVariable String linkId) {

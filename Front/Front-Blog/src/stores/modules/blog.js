@@ -1,3 +1,7 @@
+/**
+ * 博客公共数据管理
+ * 集中加载站点信息，分类、标签和社交链接按需获取并复用进行中的请求。
+ */
 import { defineStore } from 'pinia'
 import { onScopeDispose, reactive, ref } from 'vue'
 import { getDirectoryPage } from '../../api/taxonomy.js'

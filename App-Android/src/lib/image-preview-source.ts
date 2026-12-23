@@ -1,4 +1,7 @@
-/** 只预览站内路径和无内嵌凭据的 HTTP(S) 图片。 */
+/**
+ * 解析预览图片地址
+ * 允许站内路径和不含凭据的 HTTP(S) 地址，无效输入由图片组件显示占位。
+ */
 export function resolveImageUrl(value: string | null | undefined, baseUrl: string): string | undefined {
   const url = value?.trim();
   if (!url || /[\\\p{Cc}]/u.test(url) || url.startsWith('//')) {

@@ -57,7 +57,10 @@ const destinations: Record<PageComponentKey, { href: Href } | { resource: System
   'system/log/index': { resource: 'operation-logs' },
 };
 
-/** 按当前账号授权打开管理页，拒绝未知组件、按钮节点和未授权深链。 */
+/**
+ * 动态管理页入口
+ * 校验组件登记和账号权限，按钮节点不能作为页面打开。
+ */
 export default function ManagePageScreen() {
   const colors = useTheme();
   const { state } = useSession();

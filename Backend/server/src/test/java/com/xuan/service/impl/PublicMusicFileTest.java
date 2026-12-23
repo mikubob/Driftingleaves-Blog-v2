@@ -38,7 +38,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 验证公开音乐读取从引用检查到跳转或中转的完整流程。 */
+/**
+ * 公开音乐文件服务测试类 - 验证文件服务实现类在公开音频与歌词分发链路中的核心业务逻辑与边界场景
+ * 覆盖 CDN 302 跳转与安全响应头、非法路径与域名配置拦截、未公开文件 404 保护、OSS 区间流式中转及本地音频读取等场景
+ */
 class PublicMusicFileTest {
 
     private final AliOssProperties properties = new AliOssProperties();
@@ -47,7 +50,9 @@ class PublicMusicFileTest {
     private final MusicMapper music = mock(MusicMapper.class);
     private final OSS oss = mock(OSS.class);
 
-    /** 准备公开音频和私有存储测试配置。 */
+    /**
+     * 每个测试用例执行前初始化 OSS 基础配置及可公开访问的音频文件测试记录
+     */
     @BeforeEach
     void prepare() {
         properties.setEndpoint("https://oss-cn-hangzhou.aliyuncs.com");
@@ -64,7 +69,9 @@ class PublicMusicFileTest {
         when(music.publicFile(1L)).thenReturn(file);
     }
 
-    /** 验证 CDN 使用原对象路径，无需签名或读取 OSS。 */
+    /**
+     * 验证配置合法 CDN 域名后，公开音频直接返回 302 重定向与安全响应头且不调用 OSS SDK
+     */
     @Test
     void cdn() throws IOException {
         properties.setCdnDomain("https://cdn.example.com/");
@@ -78,7 +85,9 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 旧歌词链接也使用固定 CDN 地址。 */
+    /**
+     * 验证公开歌词文件同样通过固定 CDN 地址执行 302 跳转且不触达 OSS
+     */
     @Test
     void redirectsLyric() throws IOException {
         properties.setCdnDomain("cdn.example.com");
@@ -88,7 +97,9 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 验证 CDN 跳转前也必须校验对象目录。 */
+    /**
+     * 验证对象键包含路径穿越字符时，在执行 CDN 跳转前直接返回 400 业务异常
+     */
     @Test
     void invalidKey() {
         properties.setCdnDomain("cdn.example.com");
@@ -97,7 +108,11 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 拒绝非 HTTPS 协议、路径、端口或空白的 CDN 配置。 */
+    /**
+     * 验证校验启用的 CDN 域名配置时，拒绝非 HTTPS 协议、含路径或端口、含空白及 OSS 源站域名
+     *
+     * @param domain 待校验的非法 CDN 域名配置
+     */
     @ParameterizedTest
     @ValueSource(strings = {"https://", "/", "http://cdn.example.com", "cdn.example.com/x", "cdn.example.com:443",
             " cdn.example.com", "oss-cn-hangzhou.aliyuncs.com", "test-bucket.oss-cn-hangzhou.aliyuncs.com"})
@@ -106,7 +121,9 @@ class PublicMusicFileTest {
         assertThrows(IllegalArgumentException.class, properties::validateEnabled);
     }
 
-    /** 验证无公开引用时直接返回 404，不能跳转或打开对象。 */
+    /**
+     * 验证文件没有公开音乐引用时直接返回 404，既不跳转也不读取底层对象存储
+     */
     @Test
     void hidden() {
         when(music.publicFile(1L)).thenReturn(null);
@@ -114,7 +131,11 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 未配置 CDN 时公网和内网 OSS 都按指定区间中转。 */
+    /**
+     * 验证未配置 CDN 时，无论是公网还是内网 OSS 端点均按 Range 请求区间流式中转返回 206
+     *
+     * @param endpoint OSS 访问端点域名
+     */
     @ParameterizedTest
     @ValueSource(strings = {"oss-cn-hangzhou.aliyuncs.com", "oss-cn-hangzhou-internal.aliyuncs.com"})
     void streamed(String endpoint) throws IOException {
@@ -125,7 +146,11 @@ class PublicMusicFileTest {
         assertPartial(read(oss));
     }
 
-    /** 验证本地音频始终使用文件流。 */
+    /**
+     * 验证本地存储的音频文件即使配置了 CDN 域名仍始终走本地文件流分段输出，不触发 OSS 调用
+     *
+     * @param directory JUnit 提供的临时本地存储目录
+     */
     @Test
     void localAudio(@TempDir Path directory) throws IOException {
         properties.setCdnDomain("cdn.example.com");
@@ -139,14 +164,23 @@ class PublicMusicFileTest {
         verifyNoInteractions(oss);
     }
 
-    /** 检查实际响应只包含第二个字节。 */
+    /**
+     * 断言响应为 206 分段内容、无重定向头，且仅包含请求的第二个字节
+     *
+     * @param response 模拟 HTTP 响应对象
+     */
     private void assertPartial(MockHttpServletResponse response) {
         assertEquals(206, response.getStatus());
         assertNull(response.getHeader("Location"));
         assertArrayEquals(new byte[]{2}, response.getContentAsByteArray());
     }
 
-    /** 使用真实服务和存储组件发起单区间请求，隔离数据库。 */
+    /**
+     * 通过真实控制器、文件服务与存储组件发起带字节区间头的公开音乐内容读取请求
+     *
+     * @param sdk 模拟阿里云 OSS 客户端
+     * @return 执行后的模拟 HTTP 响应对象
+     */
     private MockHttpServletResponse read(OSS sdk) throws IOException {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("oss", new AliOssUtil(sdk, properties));

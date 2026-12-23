@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 邮件订阅数据访问接口。
+ * 邮件订阅数据访问接口 - 定义博客 RSS 邮件订阅数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供用户订阅查询与条件激活、邮箱变更停用、后台分页查询及有效通知接收者分批检索操作
  */
 @Mapper
 public interface SubscriptionMapper extends BaseMapper<BlogRssSubscription> {
@@ -24,7 +25,16 @@ public interface SubscriptionMapper extends BaseMapper<BlogRssSubscription> {
      */
     BlogRssSubscription byUser(@Param("user") long user);
 
-    /** 仅激活邮箱仍匹配且未被撤销或重发的申请。 */
+    /**
+     * 条件激活用户的邮件订阅申请，仅激活邮箱仍匹配且未被撤销或重发的申请记录
+     *
+     * @param user 用户 ID
+     * @param id 订阅记录 ID
+     * @param email 待校验的订阅邮箱
+     * @param requestedAt 发起本次订阅申请的 UTC 时间
+     * @param at 激活生效的 UTC 时间
+     * @return 受影响行数
+     */
     int activate(@Param("user") long user, @Param("id") long id, @Param("email") String email,
                  @Param("requestedAt") LocalDateTime requestedAt, @Param("at") LocalDateTime at);
 

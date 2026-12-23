@@ -11,7 +11,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 密码登录只收用户名，不能拿邮箱当登录名。
+ * 账号密码登录请求参数对象 - 封装用户名与密码登录凭证
+ * 仅接收用户名和密码登录，不支持以邮箱作为登录名，适用于用户名密码登录接口
  */
 @Data
 @NoArgsConstructor
@@ -20,12 +21,16 @@ public class LoginDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 用户名
+    /**
+     * 用户名（3-64 位字母、数字或下划线）
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "{validation.username}")
     private String username;
 
-    // 密码
+    /**
+     * 登录密码（长度 8-64 位）
+     */
     @NotNull
     @Size(min = 8, max = 64, message = "{validation.password}")
     @ToString.Exclude

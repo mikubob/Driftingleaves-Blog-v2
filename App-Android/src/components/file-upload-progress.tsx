@@ -4,7 +4,10 @@ import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import type { UploadProgress } from '@/hooks/use-upload-progress';
 
-/** 显示已发送的百分比，发送完成后等待服务端确认。 */
+/**
+ * 文件上传进度
+ * 显示已发送比例，传输结束后等待服务端确认。
+ */
 export function FileUploadProgress({ progress, onDark = false }: { progress: UploadProgress | null; onDark?: boolean }) {
   const colors = useTheme();
   if (!progress) return null;

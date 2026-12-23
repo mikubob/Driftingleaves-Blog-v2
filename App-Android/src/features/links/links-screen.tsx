@@ -47,7 +47,10 @@ const statusTones: Record<LinkStatus, BadgeTone> = { 0: 'pending', 1: 'success',
 const sourceLabels: Record<LinkSource, string> = { APPLICATION: '用户申请', ADMIN: '后台创建' };
 const sourceTones: Record<LinkSource, BadgeTone> = { APPLICATION: 'blue', ADMIN: 'teal' };
 
-/** 友链管理页面，提供搜索筛选、详情查看、新建编辑、状态审核、排序及批量删除功能。 */
+/**
+ * 友链管理
+ * 查询友链来源与申请信息，处理审核、资料编辑和展示排序。
+ */
 export default function LinksScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

@@ -1,3 +1,7 @@
+/**
+ * 标签管理接口
+ * 按关键词查询标签，新增和编辑分别提交，删除统一使用编号列表。
+ */
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type TagItem = {

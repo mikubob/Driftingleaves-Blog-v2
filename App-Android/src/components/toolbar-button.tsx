@@ -35,7 +35,10 @@ export type ToolbarAction = {
   disabled?: boolean;
 };
 
-/** 显示工具栏按钮，顶栏使用 40dp 控件和 48dp 触控区。 */
+/**
+ * 工具栏按钮
+ * 将图标显示区域与触控范围分开，方便在紧凑的顶栏中点按。
+ */
 export function ToolbarButton({
   icon, label, text, onPress, count = 0, active, disabled = false,
   variant = 'default',

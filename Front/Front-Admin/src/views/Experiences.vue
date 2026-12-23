@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 简历经历管理页面 - 提供后台教育、工作/实习与项目经历的展示与维护界面
+ * 支持按经历类型分栏、关键词和展示状态筛选，提供 Markdown 内容详情预览、新建/编辑弹窗、手动排序以及批量展示/隐藏/删除功能。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import { experienceApi } from '@/api/resource.js'
 import RowMoreActions from '@/components/table/RowMoreActions.vue'
@@ -19,23 +23,30 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示、异步 Markdown 预览组件与 UTF-8 字节编码器
 const { formError, reportFormError } = useFormError()
-
 const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 const textEncoder = new TextEncoder()
 
+// 简历经历分页列表状态
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   experienceApi.resource,
   { keyword: '', status: '', experienceType: '' },
 )
+
+// 不同经历类型对应的标签文案、徽标色调与表单字段标题元信息
 const experienceTypeMeta = {
   0: { label: '教育经历', tone: 'violet', titleLabel: '学校名称', subtitleLabel: '专业 / 学历' },
   1: { label: '工作 / 实习', tone: 'teal', titleLabel: '公司名称', subtitleLabel: '职位 / 部门' },
   2: { label: '项目经历', tone: 'amber', titleLabel: '项目名称', subtitleLabel: '担任角色 / 技术栈' },
 }
+
+// 当前列表筛选分栏对应的字段元信息
 const listTypeMeta = computed(() => experienceTypeMeta[filters.experienceType])
+
+// 详情抽屉、编辑弹窗、提交/删除/上传状态与表单模型
 const detailId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
@@ -54,13 +65,16 @@ const form = reactive({
   sortOrder: 0,
   status: 1,
 })
+
+// 当前弹窗选中经历类型对应的字段标签元信息
 const currentTypeMeta = computed(
   () => experienceTypeMeta[form.experienceType] || experienceTypeMeta[0],
 )
 
 /**
- * 切换顶部经历类型分栏并重新加载第一页。
- * @param {number|''} type 经历类型，空串表示全部
+ * 切换顶部经历类型分栏并重置到第一页重新加载
+ *
+ * @param {number|''} type 经历类型值，空字符串表示全部经历
  * @returns {void}
  */
 function switchType(type) {
@@ -68,19 +82,22 @@ function switchType(type) {
   load(true)
 }
 
+// 弹窗详情请求控制器，防止快速切换编辑行时旧响应覆盖表单
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑简历经历弹窗
+ * 新增时初始化默认表单；编辑时按 ID 拉取最新详情后回填表单与原始展示状态。
+ *
+ * @param {Object} [row] 待编辑的简历经历行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 取消上次加载，新增时直接初始化表单。
+  // 1. 取消可能未完成的详情请求，新建时直接重置表单字段
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -99,7 +116,7 @@ function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
+  // 2. 编辑时查询最新详情并回填表单，忽略已取消的旧请求响应
   return dialogRequest.run(
     (signal) => experienceApi.getDetail(row.experienceId, signal),
     (result) => {
@@ -123,10 +140,13 @@ function edit(row) {
 }
 
 /**
- * 保存经历。
- * @returns {Promise<void>}
+ * 校验并保存简历经历资料
+ * 校验 Markdown 内容大小和起止日期顺序；编辑时仅在展示状态发生变化后单独同步状态。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
+  // 1. 校验互斥状态、正文 UTF-8 字节上限及起止日期顺序
   if (saving.value || uploading.value) {
     return
   }
@@ -141,6 +161,7 @@ async function save() {
   }
   saving.value = true
   try {
+    // 2. 组装提交体并保存基础资料（新建时随资料携带初始展示状态）
     const body = {
       experienceType: form.experienceType,
       title: form.title,
@@ -154,10 +175,9 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料。
     await experienceApi.save(id.value, body)
+    // 3. 编辑模式下如状态变动则单独调用状态更新接口
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(experienceApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
@@ -174,9 +194,10 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条简历经历记录
+ *
+ * @param {Object} row 当前经历行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -184,7 +205,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹出确认框明确目标经历名称
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除简历经历', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -194,8 +215,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口清理单条记录并刷新列表
     const payload = prepareBatch('experienceId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await experienceApi.deleteBatch(payload)
     ElMessage.success('简历经历已删除')
     load()
@@ -208,6 +229,7 @@ async function remove(row) {
 
 onMounted(load)
 
+// 批量操作组件、表格引用及按权限生成的批量操作配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

@@ -1,3 +1,7 @@
+/**
+ * 文章管理接口
+ * 分页查询普通文章或回收站，保存时核对文章编号，新建时另查响应中的资源地址。
+ */
 import { apiBaseUrl, nativeSession, observeUpload, parseReply, SessionError } from '@/lib/api-client';
 
 export type ArticleStatus = 0 | 1 | 2;
@@ -101,6 +105,7 @@ export async function readArticleOptions<K extends 'categories' | 'tags'>(genera
 /** 校验文章详情或保存响应的数据结构、Location 头。 */
 function articleResult(json: string, expected: 200 | 201, id?: string) {
   const { data, location } = parseReply<ArticleDetail>(json, expected);
+  // 新建时用资源地址核对返回的编号，更新时直接与请求编号比较。
   const expectedLocation = data ? `/api/v1/admin/articles/${data.articleId}` : '';
   const validLocation = expected !== 201 || location === expectedLocation || location?.endsWith(expectedLocation);
   if (!data || typeof data.articleId !== 'string' || !/^[1-9]\d{0,18}$/.test(data.articleId) ||

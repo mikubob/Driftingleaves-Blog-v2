@@ -15,13 +15,22 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
 
-/** 单条已登录账号的站点、用户 ID 与会话令牌。 */
+/**
+ * 移动端登录凭据
+ * 将令牌与签发站点、用户编号一起保存，供原生层核对请求身份。
+ */
 internal data class Credential(val origin: String, val userId: String, val token: String)
 
-/** 当前进程内的账号代次及对应会话凭据。 */
+/**
+ * 本机登录状态
+ * 每次更换凭据时更新代次，供异步请求识别已过期的结果。
+ */
 internal data class CredentialState(val generation: String, val session: Credential?)
 
-/** 管理加密保存的手机端登录凭据；前台和后台共用同一份状态，换号时先落盘再更新代次。 */
+/**
+ * 移动端凭据管理
+ * 前台与后台共用加密存储，先写入本地文件再更新内存中的账号代次。
+ */
 internal object MobileCredentials {
   private const val keyAlias = "mobile-admin.session"
   private val generationPattern = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")

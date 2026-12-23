@@ -63,10 +63,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-/** 检查 Lua 脚本的资源路径和原子操作。 */
+/**
+ * Redis Lua 脚本与原子操作服务测试类 - 验证限流、票据、会话、验证码、阅读量及缓存服务的核心业务逻辑与边界场景
+ * 覆盖类路径 Lua 脚本加载、Redis 断连降级，以及独立隔离 Redis 实例下的原子计数、一次性消费、OAuth 状态绑定与按域缓存清理等场景
+ */
 class RedisScriptTest {
 
-    /** 校验两个模块的全部脚本都能在运行时类路径读取。 */
+    /**
+     * 验证类路径下全部业务 Lua 脚本均能被正常读取且内容非空
+     *
+     * @param path 相对 lua 目录的脚本路径（不含扩展名）
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "ratelimit/not-found-check", "ratelimit/fixed-window",
@@ -77,7 +84,9 @@ class RedisScriptTest {
         assertFalse(RedisScriptUtils.load("lua/" + path + ".lua", Long.class).getScriptAsString().isBlank());
     }
 
-    /** Redis 断开时保留数据库快照，不同步写库。 */
+    /**
+     * 验证 Redis 连接不可用时阅读量服务降级保留数据库快照值，不触发额外写库
+     */
     @Test
     void disconnectedRedisKeepsSnapshot() {
         var redis = mock(StringRedisTemplate.class, call -> {
@@ -92,7 +101,10 @@ class RedisScriptTest {
         verifyNoMoreInteractions(mapper);
     }
 
-    /** 使用独立 Redis 验证脚本返回值和键的生命周期。 */
+    /**
+     * 独立 Redis 集成测试嵌套类
+     * 启动临时隔离 Redis 进程，验证各业务 Lua 脚本的原子返回值、TTL 保持及缓存域隔离行为
+     */
     @Nested
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     @EnabledIfEnvironmentVariable(named = "DRIFTING_LEAVES_TEST_REDIS_SERVER", matches = ".+")
@@ -106,7 +118,9 @@ class RedisScriptTest {
         private LettuceConnectionFactory connectionFactory;
         private StringRedisTemplate redis;
 
-        /** 启动独立 Redis，使用临时目录、端口和密码。 */
+        /**
+         * 测试类执行前启动带随机端口与随机密码的隔离 Redis 进程，并初始化连接模板
+         */
         @BeforeAll
         void startRedis() throws Exception {
             int port;
@@ -146,9 +160,12 @@ class RedisScriptTest {
             throw new IllegalStateException("隔离 Redis 未能启动，端口为 " + port);
         }
 
-        /** 模拟提交后断线和刷库期间的访问，验证重复快照、增量和删除。 */
+        /**
+         * 验证文章阅读量刷库失败重试、刷库期间并发新增访问累加以及文章永久删除后移除待刷记录的完整流程
+         */
         @Test
         void flushViewsWithRetries() {
+            // 1. 记录初始访问并配置首次同步失败、二次同步期间再触发一次新访问的替身行为
             ArticleMapper mapper = mock(ArticleMapper.class);
             ArticleViewService views = new ArticleViewService(redis, mapper, new AuthProperties());
             ArticlePublicVO article = ArticlePublicVO.builder().articleId(9L).viewCount(BigInteger.TEN).build();
@@ -160,12 +177,16 @@ class RedisScriptTest {
                         views.record(article);
                         return 1;
                     });
+
+            // 2. 连续执行刷库，验证重试提交旧快照后继续刷出增量快照且无冗余写入
             views.flush();
             views.flush();
             views.flush();
             views.flush();
             verify(mapper, times(2)).syncViews(9L, BigInteger.valueOf(11));
             verify(mapper).syncViews(9L, BigInteger.valueOf(12));
+
+            // 3. 验证列表合并读回最新计数值，文章永久删除后不再向数据库刷入任何变更
             article.setViewCount(BigInteger.TEN);
             views.merge(List.of(article));
             assertEquals(BigInteger.valueOf(12), article.getViewCount());
@@ -175,7 +196,9 @@ class RedisScriptTest {
             verifyNoMoreInteractions(mapper);
         }
 
-        /** 关闭连接并停止本次测试启动的 Redis。 */
+        /**
+         * 测试类结束后关闭 Redis 连接工厂、终止隔离进程并清理临时数据目录
+         */
         @AfterAll
         void stopRedis() throws IOException, InterruptedException {
             try {
@@ -191,7 +214,9 @@ class RedisScriptTest {
             }
         }
 
-        /** 等待 Windows 释放 Redis 的工作目录，超时保留删除异常。 */
+        /**
+         * 轮询等待 Windows 释放 Redis 临时数据目录锁后再删除目录，超时则保留原始异常抛出
+         */
         private void deleteDataDirectory() throws IOException, InterruptedException {
             for (int attempt = 0; ; attempt++) {
                 try {
@@ -206,6 +231,9 @@ class RedisScriptTest {
             }
         }
 
+        /**
+         * 验证登录前置检查不扣减失败额度、失败计数触发 429 限流，且被拒邮件请求不会重复计入 IP 限流次数
+         */
         @Test
         void sharesLoginFailuresWithoutChargingChecksOrRejectedEmails() {
             var auth = new AuthProperties();
@@ -227,6 +255,9 @@ class RedisScriptTest {
             assertEquals("1", redis.opsForValue().get(address));
         }
 
+        /**
+         * 验证图形验证码按用途隔离键空间，且答错一次即销毁验证码防止暴力重放
+         */
         @Test
         void isolatesCaptchaPurposesAndConsumesWrongAnswers() {
             var auth = new AuthProperties();
@@ -243,6 +274,9 @@ class RedisScriptTest {
             assertFalse(redis.hasKey(key));
         }
 
+        /**
+         * 验证固定窗口限流脚本在任一键超限时返回等待时间且不对其他维度键重复累加计数
+         */
         @Test
         void appliesFixedWindowsWithoutCountingRejectedHits() {
             List<String> keys = List.of("window:ip", "window:account");
@@ -252,6 +286,9 @@ class RedisScriptTest {
             assertEquals("1", redis.opsForValue().get(keys.get(1)));
         }
 
+        /**
+         * 验证高频 404 探测达到阈值后返回 429 并写入 IP 封禁状态，后续请求校验直接返回 403
+         */
         @Test
         void blocksRepeatedNotFoundReports() {
             var limits = new RateLimitConfiguration(redis, new AuthProperties(), mock(SessionUtils.class));
@@ -269,6 +306,9 @@ class RedisScriptTest {
             assertTrue(blocked.getRetryAfter() > 0);
         }
 
+        /**
+         * 验证公开接口读取按普通浏览、带关键词搜索与附件下载分别计入独立限流桶
+         */
         @Test
         void chargesSearchAndAttachmentToSeparatePublicQuotas() {
             var auth = new AuthProperties();
@@ -286,6 +326,9 @@ class RedisScriptTest {
             }
         }
 
+        /**
+         * 验证验证码一次性原子读取脚本仅成功一次，以及票据比对删除脚本拒绝错误值且仅删除匹配值一次
+         */
         @Test
         void consumesCodesOnceAndRejectsMismatchedTickets() {
             String code = "ticket/code-consume";
@@ -300,9 +343,12 @@ class RedisScriptTest {
             assertEquals(0L, execute(ticket, Long.class, List.of(ticket), "ticket"));
         }
 
-        /** 使用真实验证码存储和独立 Redis，仅替换外部邮件投递。 */
+        /**
+         * 验证邮箱验证码以摘要形式存入 Redis 且仅可核销一次，邮件投递异常时立即撤销已写入的验证码
+         */
         @Test
         void consumesDeliveredCodeOnceAndRevokesFailedDelivery() {
+            // 1. 准备验证码服务与截取真实 6 位验证码的邮件发送替身
             String email = "reader@example.test";
             var auth = new AuthProperties();
             String key = auth.getRedisPrefix() + "email-code:login:" + TokenUtils.digest(email);
@@ -321,10 +367,13 @@ class RedisScriptTest {
                 assertEquals(TokenUtils.digest(code.get()), redis.opsForValue().get(key));
                 return null;
             }).when(mail).send(anyString(), anyString(), anyString(), anyString());
+
+            // 2. 验证成功发送后验证码仅能核销一次
             store.sendEmail(email, ICaptchaService.LOGIN);
             store.verifyEmail(email, ICaptchaService.LOGIN, code.get());
             assertThrows(BusinessException.class, () -> store.verifyEmail(email, ICaptchaService.LOGIN, code.get()));
 
+            // 3. 模拟发送阶段抛错，确认已预存的验证码被补偿清除
             doAnswer(call -> {
                 assertTrue(redis.hasKey(key));
                 throw new IllegalStateException("模拟投递失败");
@@ -333,6 +382,11 @@ class RedisScriptTest {
             assertFalse(redis.hasKey(key));
         }
 
+        /**
+         * 验证三方登录 state 严格绑定发起浏览器令牌，拒绝跨浏览器回调并在合法拒绝回调后一次性销毁 state
+         *
+         * @param source 三方登录平台标识（GITHUB、GITEE、QQ）
+         */
         @ParameterizedTest
         @ValueSource(strings = {"GITHUB", "GITEE", "QQ"})
         void bindsOAuthStateToBrowserAndConsumesDenialOnce(String source) {
@@ -360,6 +414,9 @@ class RedisScriptTest {
                     () -> service.callback(WebSession.BLOG, source, state, null, "denied", browser));
         }
 
+        /**
+         * 验证订阅确认票据与退订票据按类型隔离，确认票据消费一次即失效而退订票据可重复读取
+         */
         @Test
         void consumesOnlyMatchingSubscriptionTicket() {
             var auth = new AuthProperties();
@@ -376,6 +433,9 @@ class RedisScriptTest {
             assertEquals("link", store.readUnsubscribe(unsubscribe));
         }
 
+        /**
+         * 验证会话更新脚本在会话不存在时不复活键，存在时更新值并保留原有剩余过期时间
+         */
         @Test
         void keepsSessionExpiryAndDoesNotReviveMissingSessions() {
             List<String> keys = List.of("session:token");
@@ -388,7 +448,9 @@ class RedisScriptTest {
             assertEquals("new", redis.opsForValue().get(keys.getFirst()));
         }
 
-        /** 用同一隔离实例核对实际键、TTL 和同步失效。 */
+        /**
+         * 验证 Spring Cache 与 RedisTemplate 共用 JSON 序列化器，写入后 TTL 生效且驱逐立即删除键
+         */
         @Test
         void usesSharedJsonAndEvictsImmediately() {
             RedisConfiguration config = new RedisConfiguration();
@@ -410,7 +472,9 @@ class RedisScriptTest {
             assertFalse(redis.hasKey(key));
         }
 
-        /** 整域清理只删除当前域的键。 */
+        /**
+         * 验证清空单个缓存域时仅删除当前命名空间下的键，不影响其他缓存域数据
+         */
         @Test
         void clearsOnlyOneDomain() {
             RedisConfiguration config = new RedisConfiguration();
@@ -426,6 +490,16 @@ class RedisScriptTest {
             assertEquals("<urlset/>", sitemap.get("page:1", String.class));
         }
 
+        /**
+         * 加载并执行指定路径的 Lua 脚本
+         *
+         * @param path 相对 lua 目录的脚本路径（不含扩展名）
+         * @param resultType 期望返回结果类型
+         * @param keys 传递给脚本的 Redis 键列表
+         * @param args 传递给脚本的参数列表
+         * @param <T> 脚本返回值泛型
+         * @return Lua 脚本执行结果
+         */
         private <T> T execute(String path, Class<T> resultType, List<String> keys, String... args) {
             return redis.execute(RedisScriptUtils.load("lua/" + path + ".lua", resultType), keys, (Object[]) args);
         }

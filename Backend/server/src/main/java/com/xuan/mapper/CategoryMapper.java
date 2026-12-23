@@ -11,7 +11,8 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 文章分类数据访问接口。
+ * 文章分类数据访问接口 - 定义文章分类数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开分类详情与文章数统计、后台条件分页查询及分类资料与状态更新操作
  */
 @Mapper
 public interface CategoryMapper extends BaseMapper<BlogCategory> {

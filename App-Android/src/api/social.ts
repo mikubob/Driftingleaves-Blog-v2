@@ -1,3 +1,7 @@
+/**
+ * 社交链接接口
+ * 维护链接资料和展示顺序，支持批量切换状态与删除。
+ */
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

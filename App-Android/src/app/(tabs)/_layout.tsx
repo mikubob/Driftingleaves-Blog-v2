@@ -49,7 +49,10 @@ const tabs = [
   },
 ] as const;
 
-/** 底部毛玻璃四页签栏：仅展示当前账号有权访问的入口，并在审核图标右上角展示待审总数。 */
+/**
+ * 底部导航
+ * 按当前账号权限显示页签，在审核入口汇总待审数量。
+ */
 export default function TabLayout() {
   const colors = useTheme();
   const { bottom } = useSafeAreaInsets();

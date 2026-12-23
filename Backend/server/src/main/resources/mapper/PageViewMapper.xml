@@ -2,13 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.PageViewMapper">
 
-    <!-- 浏览记录及其访客、账号和文章关联字段 -->
+    <!-- 页面浏览明细数据访问映射文件 - 负责 blog_page_view 表的访问日志分页查询及文章/访客删除前的关联字段置空 -->
+
+    <!-- 公共 SQL 片段：页面浏览明细表完整字段列表（包含访客、账号、文章、站点、路径与客户端环境信息） -->
     <sql id="viewColumns">
         view_id, visitor_id, user_id, article_id, site_code, page_path, page_title, referer, ip_address,
         user_agent, view_time
     </sql>
 
-    <!-- 分页查询页面浏览记录 -->
+    <!-- 分页查询页面浏览明细记录，支持按访客、用户、文章、站点编码、页面路径、来源关键词及左闭右开时间区间筛选，按浏览时间与 ID 倒序排列 -->
     <select id="viewPage" resultType="com.xuan.entity.BlogPageView">
         SELECT <include refid="viewColumns"/>
         FROM blog_page_view
@@ -41,14 +43,14 @@
         ORDER BY view_time DESC, view_id DESC
     </select>
 
-    <!-- 永久删除文章前清空浏览明细中的文章 ID，保留浏览记录 -->
+    <!-- 永久删除文章前按文章 ID 集合批量清空浏览明细中的 article_id，保留历史浏览统计记录 -->
     <update id="clearArticle">
         UPDATE blog_page_view
         SET article_id = NULL
         WHERE article_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </update>
 
-    <!-- 删除访客前清空浏览明细中的访客 ID，保留浏览记录 -->
+    <!-- 删除访客前清空该访客在浏览明细中的 visitor_id 引用，保留历史浏览记录 -->
     <update id="clearVisitor">
         UPDATE blog_page_view
         SET visitor_id = NULL

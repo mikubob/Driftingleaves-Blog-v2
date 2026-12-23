@@ -1,3 +1,7 @@
+/**
+ * 统计报表接口
+ * 按站点和日期范围查询总览、浏览与访客趋势，以及地区、文章和来源分布。
+ */
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type SiteCode = '' | 'home' | 'blog' | 'cv';

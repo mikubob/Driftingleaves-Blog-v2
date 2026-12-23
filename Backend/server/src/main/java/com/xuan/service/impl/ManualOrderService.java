@@ -16,28 +16,51 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 查询和保存手动排序，由各业务入口负责权限、事务和缓存。 */
+/**
+ * 手动排序服务实现类
+ * 校验提交的编号是否覆盖当前排序范围，再分批更新顺序，权限和事务由调用方管理。
+ */
 @Service
 @RequiredArgsConstructor
 public class ManualOrderService {
+
+    /**
+     * 单次批量更新排序值的最大记录条数
+     */
     private static final int UPDATE_BATCH_SIZE = 500;
 
+    /**
+     * 手动排序数据访问层，用于按范围查询和批量更新排序值
+     */
     private final ManualOrderMapper mapper;
 
-    /** 读取指定范围的完整顺序。 */
+    /**
+     * 读取指定排序范围内的完整顺序快照
+     *
+     * @param scope 排序业务范围
+     * @param parentId 上级节点 ID，无层级结构的范围传 null
+     * @return 当前按顺序排列的排序项列表
+     */
     public List<ManualOrderVO> snapshot(ManualOrderScope scope, Long parentId) {
         return mapper.list(scope, parentId);
     }
 
-    /** 查询当前排序范围并校验完整的 ID 集合。 */
+    /**
+     * 校验完整排序 ID 集合并保存新的排序结果
+     * 沿用调用方现有事务，仅在顺序实际变化时按批次写入变更记录
+     *
+     * @param scope 排序业务范围
+     * @param parentId 上级节点 ID，无层级结构的范围传 null
+     * @param orderedIds 按目标新顺序排列的完整 ID 列表
+     */
     public void save(ManualOrderScope scope, Long parentId, List<String> orderedIds) {
+        // 1. 查询当前排序范围的全部记录，校验提交数量是否完整匹配
         List<ManualOrderVO> rows = mapper.list(scope, parentId);
-
-        // 每个 ID 只能移除一次，拒绝重复、遗漏和跨范围的记录。
         if (orderedIds.size() != rows.size()) {
             throw invalidOrder();
         }
 
+        // 2. 构建现有排序索引，逐项核对目标 ID 集合，拒绝重复、遗漏或跨范围记录并收集变更项
         Map<Long, Integer> currentRanks = new HashMap<>();
         for (ManualOrderVO row : rows) {
             currentRanks.put(row.getId(), row.getSortOrder());
@@ -57,11 +80,13 @@ public class ManualOrderService {
                 changes.put(id, index);
             }
         }
+
+        // 3. 若整体顺序未发生实质移动则直接返回，避免无意义写库
         if (!moved) {
             return;
         }
 
-        // 仅在顺序改变时分批写入有变化的排序值，沿用调用方事务。
+        // 4. 按批次写入排序值发生变化的记录，沿用调用方事务
         Map<Long, Integer> batch = new LinkedHashMap<>();
         for (Map.Entry<Long, Integer> change : changes.entrySet()) {
             batch.put(change.getKey(), change.getValue());
@@ -75,7 +100,11 @@ public class ManualOrderService {
         }
     }
 
-    /** 对无效排序统一返回参数错误。 */
+    /**
+     * 构造无效排序集合的参数校验异常
+     *
+     * @return 400 参数校验失败业务异常
+     */
     private BusinessException invalidOrder() {
         return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INCOMPLETE_ORDER);
     }

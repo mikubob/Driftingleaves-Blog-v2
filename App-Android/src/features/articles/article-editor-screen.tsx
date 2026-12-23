@@ -89,7 +89,10 @@ function editableFields(article: ArticleDetail): ArticleFields {
   };
 }
 
-/** 文章编辑路由壳：会话或文章 ID 变化时通过 key 重建编辑器实例。 */
+/**
+ * 文章编辑入口
+ * 以会话代次和文章编号区分编辑器实例，切换时重置编辑状态。
+ */
 export default function ArticleEditorRoute() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { state } = useSession();

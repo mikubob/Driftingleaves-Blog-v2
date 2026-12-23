@@ -42,7 +42,10 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 验证操作类型字典、查询权限和请求参数。 */
+/**
+ * 操作日志类型测试类 - 验证后台操作日志类型字典接口与权限边界的核心行为
+ * 覆盖固定路径字典返回、ALL/SELF 数据范围鉴权、批量注解与字典码一致性校验，以及批量升序删除等场景
+ */
 class OperationLogTypeTest {
 
     private static final String TYPES_PATH = "/admin/operation-logs/types";
@@ -52,7 +55,9 @@ class OperationLogTypeTest {
     private OperationLogServiceImpl service;
     private MockMvc mvc;
 
-    /** 使用实际控制器和服务，替换账号、会话与权限查询。 */
+    /**
+     * 组装真实操作日志控制器与服务实例，并配置默认用户、会话与权限替身
+     */
     @BeforeEach
     void setUp() {
         IUserService userService = mock(IUserService.class);
@@ -69,7 +74,9 @@ class OperationLogTypeTest {
                 .build();
     }
 
-    /** 查询固定路径，返回类型数组和标准结果包。 */
+    /**
+     * 验证查询固定字典路径时返回标准响应包装及完整操作类型列表
+     */
     @Test
     void returnsDictionaryOnFixedPath() throws Exception {
         MvcResult result = mvc.perform(get(TYPES_PATH)).andExpect(status().isOk()).andReturn();
@@ -104,7 +111,9 @@ class OperationLogTypeTest {
                 """), response.path("data"));
     }
 
-    /** 拒绝没有 ALL 范围的日志查询。 */
+    /**
+     * 验证日志查询权限仅为 SELF 范围时拒绝访问并返回 403 FORBIDDEN
+     */
     @Test
     void deniesSelfScope() throws Exception {
         when(authorization.requireScope(7L, "sys:log:query")).thenReturn("SELF");
@@ -112,7 +121,9 @@ class OperationLogTypeTest {
         assertEquals("FORBIDDEN", responseBody(result).path("code").stringValue());
     }
 
-    /** 权限为 SELF 时优先拒绝，不泄露目标是否存在，也不能删除。 */
+    /**
+     * 验证删除日志权限仅为 SELF 范围时优先拒绝，不查询目标也不触发批量删除
+     */
     @Test
     void checksScopeBeforeReadingLogs() {
         when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("SELF");
@@ -123,9 +134,12 @@ class OperationLogTypeTest {
         verify(logs, never()).deleteByIds(List.of(9L));
     }
 
-    /** 核对所有注解声明及批量只选一条时写入的类型码。 */
+    /**
+     * 验证类路径下全部 @OperationLog 声明的类型码及其单条降级码与字典接口完全一致
+     */
     @Test
     void coversAllRecordedTypes() throws IOException {
+        // 1. 扫描类路径下所有带 @OperationLog 注解的方法，收集声明类型码及对应的单条类型码
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         CachingMetadataReaderFactory reader = new CachingMetadataReaderFactory(resolver);
         String annotation = OperationLog.class.getName();
@@ -145,6 +159,7 @@ class OperationLogTypeTest {
         }
         assertTrue(expected.containsAll(Set.of("sort-order", "revoke-sessions", "status", "batch-status")));
 
+        // 2. 校验字典返回的类型码无重复、格式合规、含中文标签，且集合与扫描结果完全一致
         List<OperationLogTypeVO> entries = service.listTypes();
         Set<String> actual = new HashSet<>();
         for (OperationLogTypeVO entry : entries) {
@@ -156,12 +171,19 @@ class OperationLogTypeTest {
         assertEquals(expected, actual);
     }
 
-    /** 读取 MVC 响应中的 JSON。 */
+    /**
+     * 将 MockMvc 响应体字节解析为 JSON 树节点
+     *
+     * @param result MockMvc 执行结果
+     * @return 响应体对应的 JsonNode
+     */
     private JsonNode responseBody(MvcResult result) {
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
 
-    /** 所有目标存在时按升序处理，一次删除整批日志。 */
+    /**
+     * 验证具备 ALL 权限时按 ID 升序归一化并一次提交整批日志删除
+     */
     @Test
     void deletesLogsTogether() {
         when(authorization.requireScope(7L, "sys:log:delete")).thenReturn("ALL");

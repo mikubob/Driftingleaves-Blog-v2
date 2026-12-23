@@ -1,3 +1,7 @@
+/**
+ * 图片来源测试
+ * 区分站内附件与外链，确保只有需要授权的附件走后台下载。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

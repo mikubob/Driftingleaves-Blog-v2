@@ -7,6 +7,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * 移动端身份核验测试
+ * 区分单个请求被拒绝、核验失败和确实失去访问权限，检查返回结果是否泄露本人资料。
+ */
 class MobileAuthenticationTest {
   private val session = Credential("https://admin.example", "42", "test")
   private val unauthorized = ApiReply(401, "UNAUTHENTICATED")

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 个人主页
+ * 分别加载资料、站点配置与社交链接，离开页面时停止在线连接并取消请求。
+ */
 import { createOnlineConnection } from '../../utils/online.js'
 import { apiRoot, setRequestFailureHandler } from '../../utils/request.js'
 import { getOnlineTicket, recordPageView } from '../../api/analytics.js'

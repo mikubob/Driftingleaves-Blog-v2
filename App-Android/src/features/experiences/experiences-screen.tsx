@@ -66,7 +66,10 @@ function utf8ByteLength(text: string): number {
   return encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length;
 }
 
-/** 简历经历管理页面，支持按类型与状态筛选、新建编辑、批量变更状态、删除及手动排序。 */
+/**
+ * 简历经历管理
+ * 按经历类型与状态筛选，支持编辑、排序和批量调整展示状态。
+ */
 export default function ExperiencesScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

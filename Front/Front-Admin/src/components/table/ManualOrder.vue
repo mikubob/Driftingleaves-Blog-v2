@@ -1,20 +1,31 @@
 <script setup>
+/**
+ * 手动排序弹窗组件 - 提供同级资源的全量排序加载、跨页勾选移动、拖拽调序与整体保存能力
+ * 支持按父节点范围（如菜单同级节点）拉取排序列表，内置关键词筛选、移至开头/末尾/指定名次及单行拖拽交互，保存后触发 saved 事件刷新列表。
+ */
 import { computed, onScopeDispose, ref } from 'vue'
 import { isId, queryString, request } from '@/utils/request.js'
 import ListPager from '@/components/common/ListPager.vue'
 import RequestError from '@/components/common/RequestError.vue'
 
+// 组件入参：resource 为排序接口对应的资源前缀，disabled 控制触发按钮是否禁用
 const props = defineProps({
   resource: { type: String, required: true },
   disabled: Boolean,
 })
+
+// 对外事件：saved 在排序成功提交后端后通知父列表重新查询
 const emit = defineEmits(['saved'])
+
+// 弹窗与异步请求状态（显隐、加载/保存态、错误信息及当前排序范围）
 const visible = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const scope = ref(null)
 const scopeLabel = ref('')
+
+// 排序列表数据、跨页勾选集、前端搜索分页以及位置移动/拖拽交互状态
 const original = ref([])
 const rows = ref([])
 const selected = ref(new Set())
@@ -28,6 +39,7 @@ const dragging = ref('')
 const dropTarget = ref(null)
 let controller
 
+// 派生视图数据：搜索过滤、当前页切片、总页数、ID 到名次索引、脏变更检测与接口地址
 const keyword = computed(() => search.value.trim().toLocaleLowerCase())
 const matches = computed(() => rows.value.filter((row) => row.label.toLocaleLowerCase().includes(keyword.value)))
 const start = computed(() => (page.value - 1) * pageSize.value)
@@ -40,9 +52,11 @@ const lastPosition = computed(() => rows.value.length - selected.value.size + 1)
 const endpoint = computed(() => `${props.resource}/sort-order${queryString({ parentId: scope.value })}`)
 
 /**
- * 打开排序列表，菜单只加载当前父菜单下的节点。
- * @param {string|null} [parentId] 父节点ID
- * @param {string} [parentName] 父节点名称
+ * 打开手动排序弹窗并加载目标范围的完整顺序
+ * 普通列表直接不传参打开全量排序；树形菜单等分层资源可传入父节点 ID 与名称仅排序同级节点。
+ *
+ * @param {string | null} [parentId] 父节点 ID，为空表示顶层或平铺列表
+ * @param {string} [parentName] 父节点名称，用于拼接弹窗标题
  * @returns {void}
  */
 function open(parentId = null, parentName = '') {
@@ -55,20 +69,28 @@ function open(parentId = null, parentName = '') {
   load()
 }
 
+// 对外暴露 open 方法，便于树形表格行内入口按指定父节点唤起排序弹窗
 defineExpose({ open })
 
-/** 每页条数变化后从第一页查看当前排序。 */
+/**
+ * 切换每页显示条数并回到第一页查看当前排序
+ *
+ * @param {number} size 新的每页条数
+ * @returns {void}
+ */
 function changePageSize(size) {
   pageSize.value = size
   page.value = 1
 }
 
 /**
- * 加载同级记录的完整顺序。
- * @returns {Promise<void>}
+ * 拉取当前排序范围内的完整记录列表
+ * 切换范围或重试时中止前序请求，校验返回数组格式合法后分别记录原始顺序与可编辑顺序。
+ *
+ * @returns {Promise<void>} 加载请求执行结果
  */
 async function load() {
-  // 1. 切换排序范围时取消旧请求并重置选择。
+  // 1. 中止前一次未完成请求并重置搜索、分页、勾选及列表数据
   controller?.abort()
   const current = new AbortController()
   controller = current
@@ -82,7 +104,7 @@ async function load() {
   original.value = []
   try {
     const result = await request(endpoint.value, { signal: current.signal })
-    // 2. 忽略被取消的结果，校验完整列表。
+    // 2. 忽略已被取消的过期响应，并校验每条排序记录包含合法 id 与 label
     if (current.signal.aborted) {
       return
     }
@@ -90,7 +112,7 @@ async function load() {
       || !result.data.every((row) => isId(row?.id) && typeof row.label === 'string')) {
       throw new Error('排序列表加载异常，请重新加载。')
     }
-    // 3. 保存原始顺序供比较，后续移动会创建新数组。
+    // 3. 保存原始快照供脏状态对比，后续调序均基于新数组替换 rows
     original.value = result.data
     rows.value = result.data
   } catch (failure) {
@@ -104,12 +126,15 @@ async function load() {
   }
 }
 
+// 作用域销毁时取消未完成的排序列表请求
 onScopeDispose(() => controller?.abort())
 
 /**
- * 更新跨页选择。
- * @param {Object[]} items 待处理记录
- * @param {boolean} checked 是否选中
+ * 批量更新跨页勾选集合
+ * 勾选变更时收起“移到指定名次”输入条，避免已输入的最大名次上限失效。
+ *
+ * @param {Object[]} items 待勾选或取消勾选的记录数组
+ * @param {boolean} checked 目标勾选状态
  * @returns {void}
  */
 function selectRows(items, checked) {
@@ -126,17 +151,18 @@ function selectRows(items, checked) {
 }
 
 /**
- * 将选中项按原有顺序插入指定位置，并跳到新位置所在页。
- * @param {Set<string>} ids 移动的记录ID
- * @param {number} index 目标索引
+ * 将指定记录集合按原有相对顺序插入目标索引，并自动跳转到目标位置所在页
+ *
+ * @param {Set<string>} ids 待移动记录的 ID 集合
+ * @param {number} index 插入到剩余数组中的 0 基目标索引
  * @returns {void}
  */
 function move(ids, index) {
-  // 1. 先移出所选记录，保持它们之间的相对顺序。
+  // 1. 分离待移动项与剩余项（保持相对顺序），并在目标索引处重新拼接
   const moved = rows.value.filter((row) => ids.has(row.id))
   const remaining = rows.value.filter((row) => !ids.has(row.id))
   rows.value = [...remaining.slice(0, index), ...moved, ...remaining.slice(index)]
-  // 2. 清空筛选并定位到新位置所在页。
+  // 2. 移动后清空勾选与搜索词，并切换页码以便用户立即确认落位结果
   selected.value = new Set()
   search.value = ''
   page.value = Math.floor(index / pageSize.value) + 1
@@ -144,8 +170,9 @@ function move(ids, index) {
 }
 
 /**
- * 将选中项移到指定位置。
- * @param {string} destination 目标位置
+ * 处理下拉菜单中的快捷移动指令（开头、末尾或展开指定名次表单）
+ *
+ * @param {'first' | 'last' | 'position'} destination 目标移动方式
  * @returns {void}
  */
 function chooseMove(destination) {
@@ -158,8 +185,9 @@ function chooseMove(destination) {
 }
 
 /**
- * 处理单行排序选择。
- * @param {Object} row 当前记录
+ * 点击单行抓手按钮时快速选中该行并展开指定名次输入框
+ *
+ * @param {Object} row 当前点击的排序记录
  * @returns {void}
  */
 function chooseRow(row) {
@@ -168,9 +196,10 @@ function chooseRow(row) {
 }
 
 /**
- * 记录被拖动的行。
- * @param {Event} event 触发事件
- * @param {Object} row 当前记录
+ * 开始拖拽单行记录，筛选中或保存中时阻止拖拽
+ *
+ * @param {DragEvent} event 原生拖拽开始事件
+ * @param {Object} row 被拖动的记录
  * @returns {void}
  */
 function startDrag(event, row) {
@@ -184,8 +213,9 @@ function startDrag(event, row) {
 }
 
 /**
- * 根据指针位置标记插入点。
- * @param {Event} event 触发事件
+ * 拖拽经过表格行时，根据鼠标纵坐标相对于行中线的位置计算前置/后置插入线
+ *
+ * @param {DragEvent} event 原生拖拽经过事件
  * @returns {void}
  */
 function dragOver(event) {
@@ -201,7 +231,8 @@ function dragOver(event) {
 }
 
 /**
- * 清除拖动状态。
+ * 清理当前拖拽状态与高亮落点标记
+ *
  * @returns {void}
  */
 function endDrag() {
@@ -210,8 +241,9 @@ function endDrag() {
 }
 
 /**
- * 按落点调整记录顺序。
- * @param {Event} event 触发事件
+ * 在拖拽释放时依据落点行及上下半区换算最终索引并执行移动
+ *
+ * @param {DragEvent} event 原生拖拽释放事件
  * @returns {void}
  */
 function drop(event) {
@@ -227,9 +259,10 @@ function drop(event) {
 }
 
 /**
- * 标记拖动行和插入位置。
- * @param {Object} context 包含当前行的表格参数
- * @returns {string} 拖动提示类名
+ * 计算表格行的拖拽状态类名（拖动中半透明、落点行顶部或底部指示线）
+ *
+ * @param {{ row: Object }} context Element Plus 表格行上下文对象
+ * @returns {string} 行样式类名
  */
 function rowClass({ row }) {
   if (row.id === dragging.value) {
@@ -242,8 +275,10 @@ function rowClass({ row }) {
 }
 
 /**
- * 保存当前范围的完整排序。
- * @returns {Promise<void>}
+ * 向后端提交当前范围的完整排序结果
+ * 仅在加载成功且顺序确有变动（dirty）时发送 PUT 请求，保存后关闭弹窗并通知父页面刷新。
+ *
+ * @returns {Promise<void>} 保存请求执行结果
  */
 async function save() {
   if (saving.value || loading.value || error.value || !dirty.value) {
@@ -251,12 +286,12 @@ async function save() {
   }
   saving.value = true
   try {
-    // 1. 提交完整顺序。
+    // 1. 按当前列表顺序提取完整 ID 配列提交保存
     await request(endpoint.value, {
       method: 'PUT',
       body: { ids: rows.value.map((row) => row.id) },
     })
-    // 2. 保存成功后关闭窗口并通知列表刷新。
+    // 2. 保存成功后关闭弹窗、提示用户并通知父列表刷新
     visible.value = false
     ElMessage.success('排序已保存')
     emit('saved')

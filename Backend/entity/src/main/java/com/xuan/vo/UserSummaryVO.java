@@ -8,7 +8,10 @@ import lombok.NoArgsConstructor;
 import java.io.Serial;
 import java.io.Serializable;
 
-/** 后台文章作者和友链申请人仅展示账号 ID 和昵称。 */
+/**
+ * 用户精简信息视图对象 - 用于封装返回给前端的轻量级用户标识数据
+ * 仅包含用户账号 ID 和昵称，适用于后台文章作者、友链申请人等关联展示场景
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -18,9 +21,13 @@ public class UserSummaryVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 用户 ID */
+    /**
+     * 用户ID
+     */
     private Long userId;
 
-    /** 昵称 */
+    /**
+     * 用户昵称
+     */
     private String nickname;
 }

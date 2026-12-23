@@ -8,7 +8,10 @@ type BrandMarkProps = {
   size?: number;
 };
 
-/** 漂流叶官方落叶品牌标志，与四端网站 favicon 保持一致。 */
+/**
+ * 漂流叶标志
+ * 按指定尺寸绘制与网页端一致的落叶图标。
+ */
 export function BrandMark({ size = 48 }: BrandMarkProps) {
   const inverted = useTheme().isDark;
   const bg = inverted ? Colors.dark.action : Colors.light.action;

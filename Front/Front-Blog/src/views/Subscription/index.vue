@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 邮件订阅确认与退订
+ * 从地址中取出票据后立即清除地址栏参数，仅在可重试的失败后保留票据。
+ */
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { confirmSubscription, unsubscribeByTicket } from '@/api/subscription.js'

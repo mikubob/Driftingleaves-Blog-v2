@@ -26,7 +26,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { isSessionEnded, SessionError, sessionErrorText } from '@/lib/api-client';
 import { canBrowseReview, useSession, type ReviewReplyDraft } from '@/session/session';
 
-/** 审核详情外层入口：校验路由参数、十进制 ID 与访问权限，会话或记录切换时重置对话视图。 */
+/**
+ * 审核详情入口
+ * 校验记录编号和访问权限，切换会话或记录时重新加载对话。
+ */
 export default function ReviewDetailScreen() {
   const { queue, id } = useLocalSearchParams<{ queue?: string; id?: string }>();
   const current = reviewQueues.find((item) => item.queue === queue);

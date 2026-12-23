@@ -1,3 +1,7 @@
+/**
+ * 邮件订阅接口
+ * 按邮箱、用户和状态筛选订阅记录，支持批量变更状态与删除。
+ */
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 
 export type SubscriptionStatus = 0 | 1 | 2;

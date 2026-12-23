@@ -19,12 +19,18 @@ import java.util.concurrent.TimeoutException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 在独立 MySQL 事务中检查批量写入和并发点赞，测试结束回滚。 */
+/**
+ * 批量写入与并发点赞 MySQL 测试类 - 验证文章、评论、留言批量操作及点赞并发幂等的核心业务逻辑与边界场景
+ * 覆盖隔离 MySQL 事务下的多线程并发点赞幂等性、文章批量回收恢复及评论留言批量审核防重复写入等场景
+ */
 class BatchWriteMySqlTest {
 
-    /** 两个用户必须能同时点赞同一文章，重复点赞不增加总数。 */
+    /**
+     * 验证两个不同用户并发点赞同一篇文章时互不阻塞，且单用户重复点赞保持幂等不重复累加计数
+     */
     @Test
     void concurrentLikesAreIdempotent() throws Exception {
+        // 1. 连接隔离测试库并筛选可公开访问的文章与两个尚未点赞的测试账号
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
         long article = database.jdbc().queryForObject("""
                 SELECT MIN(article_id) FROM blog_article
@@ -40,6 +46,8 @@ class BatchWriteMySqlTest {
                 ) ORDER BY user_id LIMIT 2
                 """, Long.class, article);
         assertEquals(2, actors.size());
+
+        // 2. 启动双线程在各自回滚事务中通过栅栏同步发起并发点赞与取消点赞
         CompletableFuture<Void> connected = new CompletableFuture<>();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var jobs = actors.stream().map(actor -> CompletableFuture.runAsync(() -> {
@@ -62,11 +70,16 @@ class BatchWriteMySqlTest {
                     assertEquals(before, likes.state(article, actor).getLikeCount());
                 });
             }, executor)).toList();
+            // 3. 等待并发任务全部完成并传播断言异常
             jobs.forEach(CompletableFuture::join);
         }
     }
 
-    /** 同时开始两次写入，等待超时则报告失败。 */
+    /**
+     * 阻塞等待所有并发测试线程到达栅栏后同时发起写入，超时或中断时直接抛出断言失败
+     *
+     * @param barrier 用于同步并发线程的循环栅栏
+     */
     private void await(CyclicBarrier barrier) {
         try {
             barrier.await(5, TimeUnit.SECONDS);
@@ -78,7 +91,9 @@ class BatchWriteMySqlTest {
         }
     }
 
-    /** 批量恢复保留首次发布时间，重复审核不重复写入。 */
+    /**
+     * 验证文章批量回收恢复保留首次发布时间，以及评论与留言批量审核重复提交时不产生重复写入
+     */
     @Test
     void batchChangesPersistForAllTargets() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -87,6 +102,7 @@ class BatchWriteMySqlTest {
         MessageMapper messages = database.sessions().getMapper(MessageMapper.class);
         database.transaction().executeWithoutResult(status -> {
             status.setRollbackOnly();
+            // 1. 验证文章批量发布、回收与恢复后状态变为下架且首次发布时间不变
             List<Long> ids = database.jdbc().queryForList(
                     "SELECT article_id FROM blog_article WHERE deleted_at IS NULL ORDER BY article_id LIMIT 2", Long.class);
             assertEquals(2, articles.loadBatch(ids).size());
@@ -101,6 +117,7 @@ class BatchWriteMySqlTest {
                 assertEquals(published.get(index).getPublishTime(), restored.get(index).getPublishTime());
             }
 
+            // 2. 验证评论批量审核生效且重复审核返回受影响行数为 0
             List<Long> commentIds = database.jdbc().queryForList(
                     "SELECT comment_id FROM blog_comment ORDER BY comment_id LIMIT 2", Long.class);
             assertEquals(2, comments.locate(commentIds, null).size());
@@ -110,6 +127,7 @@ class BatchWriteMySqlTest {
             assertEquals(0, comments.review(commentIds, 1));
             assertEquals(1, comments.loadBatch(commentIds).getFirst().getStatus());
 
+            // 3. 验证留言批量审核生效且重复审核返回受影响行数为 0
             List<Long> messageIds = database.jdbc().queryForList(
                     "SELECT message_id FROM blog_message WHERE parent_id IS NULL ORDER BY message_id LIMIT 2", Long.class);
             assertEquals(2, messages.roots(messageIds).size());

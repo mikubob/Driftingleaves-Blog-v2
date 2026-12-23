@@ -52,7 +52,10 @@ export type ResourcePageError = {
   pullRefresh: boolean;
 };
 
-/** 列表加载失败或翻页失败提示卡片，保留重试入口。 */
+/**
+ * 列表错误提示
+ * 首次加载或翻页失败时展示原因和重试入口。
+ */
 export function ResourceErrorCard({ message, onRetry, retryLabel = '重试' }: ErrorCardProps) {
   const colors = useTheme();
   return (

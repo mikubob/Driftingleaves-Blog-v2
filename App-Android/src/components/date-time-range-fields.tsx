@@ -13,7 +13,10 @@ const timeFields = [
   { key: 'end', label: '结束时间（不含）' },
 ] as const;
 
-/** 选择本机日期与时间，按 UTC 保存筛选值。 */
+/**
+ * 时间范围选择器
+ * 按本地时间选择起止值，转换为 UTC 时间供筛选接口使用。
+ */
 export function DateTimeRangeFields({
   begin, end, onChange, exact = false, onToggleExact,
 }: DateTimeRange & {

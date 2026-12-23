@@ -9,7 +9,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * RSS 与站点地图数据访问接口。
+ * RSS 与站点地图数据访问接口 - 定义订阅源与站点地图数据的持久化查询方法
+ * 提供最近公开文章检索以及按资源类型与游标分批读取站点地图条目的操作
  */
 @Mapper
 public interface FeedMapper {

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 浏览记录页面 - 提供后台全站页面访问明细的查询、详情查看与清理界面
+ * 支持按站点分栏、访客 ID、用户 ID、文章 ID、页面路径、来源地址与访问时间范围筛选，提供完整访问元数据详情弹窗及单条/批量清理操作。
+ */
 import * as pageViewApi from '@/api/pageView.js'
 import { onMounted, ref, computed } from 'vue'
 import { can } from '@/stores/session.js'
@@ -10,9 +14,11 @@ import BatchActions from '@/components/table/BatchActions.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+// 站点编码对应的中文标签与徽标色调映射
 const siteLabels = { home: '主页', blog: '博客', cv: '简历' }
 const siteTones = { home: 'teal', blog: 'blue', cv: 'violet' }
 
+// 浏览记录分页列表与筛选状态
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -28,13 +34,16 @@ const {
     end: '',
   },
 )
+
+// 行删除锁与明细详情弹窗状态
 const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
 /**
- * 打开记录详情。
- * @param {Object} row 当前记录
+ * 打开单条浏览记录的详情弹窗
+ *
+ * @param {Object} row 当前浏览记录行数据
  * @returns {void}
  */
 function view(row) {
@@ -43,9 +52,11 @@ function view(row) {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条浏览明细记录
+ * 删除会影响按日期区间统计的 PV/UV 报表，但不会扣减文章历史累计阅读数。
+ *
+ * @param {Object} row 当前浏览记录行数据
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (busy.value) {
@@ -53,7 +64,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前提示对统计报表和文章累计阅读数的影响范围并等待确认
     await ElMessageBox.confirm(
       '删除这条浏览明细？日期范围内的报表将同步变化，文章累计阅读数不回退。',
       '删除浏览记录',
@@ -64,7 +75,7 @@ async function remove(row) {
     return
   }
   try {
-    // 2. 确认后通过批量接口提交当前记录。
+    // 2. 确认后调用批量删除接口清理单条记录并刷新列表
     await pageViewApi.deleteBatch({ ids: [row.viewId] })
     ElMessage.success('记录已删除')
     load()
@@ -74,11 +85,13 @@ async function remove(row) {
     busy.value = false
   }
 }
+
 onMounted(load)
 
 /**
- * 切换顶部站点分栏并立即查询第一页。
- * @param {string} siteCode 站点编码
+ * 切换顶部站点分栏并重置到第一页重新查询
+ *
+ * @param {string} siteCode 站点编码，空字符串表示全部站点
  * @returns {void}
  */
 function switchSite(siteCode) {
@@ -86,6 +99,7 @@ function switchSite(siteCode) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量清理配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

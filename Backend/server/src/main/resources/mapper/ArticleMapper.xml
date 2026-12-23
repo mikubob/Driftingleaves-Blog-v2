@@ -2,21 +2,23 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ArticleMapper">
 
-    <!-- 入口已校验的非空批量目标 -->
+    <!-- 文章数据访问映射文件 - 负责文章主表、正文、分类标签关联、文件引用及归档排行等 SQL 查询与更新 -->
+
+    <!-- 公共 SQL 片段：展开入口已校验的非空批量文章 ID 集合，供 IN 条件复用 -->
     <sql id="batchIds">
         <foreach collection="ids" item="id" open="(" separator=", " close=")">
             #{id}
         </foreach>
     </sql>
 
-    <!-- 文章资料字段 -->
+    <!-- 公共 SQL 片段：文章主表基础资料与状态统计字段列表 -->
     <sql id="articleColumns">
         a.article_id, a.author_id, a.category_id, a.title, a.slug, a.summary, a.cover_url, a.article_type,
         a.original_url, a.status, a.visibility, a.is_top, a.allow_comment, a.view_count, a.comment_count, a.publish_time,
         a.deleted_at, a.create_time, a.update_time
     </sql>
 
-    <!-- 已发布、公开且未回收的文章，发布时间上限由调用方绑定 -->
+    <!-- 公共 SQL 片段：公开文章基础有效状态（已发布、公开可见、未进回收站且存在发布时间），发布时间上限由调用方约束 -->
     <sql id="publishedState">
         a.status = 1
         AND a.visibility = 1
@@ -24,18 +26,18 @@
         AND a.publish_time IS NOT NULL
     </sql>
 
-    <!-- 公开文章统一可见条件，使用应用传入的 UTC 时刻 -->
+    <!-- 公共 SQL 片段：前台公开文章统一可见条件，在基础有效状态上附加发布时间不晚于应用传入 UTC 时刻 -->
     <sql id="publicCondition">
         <include refid="com.xuan.mapper.ArticleMapper.publishedState"/>
         AND a.publish_time &lt;= #{now}
     </sql>
 
-    <!-- 按文章实时统计点赞数 -->
+    <!-- 公共 SQL 片段：通过相关子查询从点赞明细表实时统计单篇文章点赞数 -->
     <sql id="likeCount">
         (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
     </sql>
 
-    <!-- 文章列表公共查询列，点赞数从真实明细表实时统计 -->
+    <!-- 公共 SQL 片段：文章列表与详情共用查询列，包含文章主表字段、作者昵称头像及实时点赞数 -->
     <sql id="columns">
         <include refid="articleColumns"/>,
         u.nickname AS author_nickname,
@@ -43,7 +45,7 @@
         <include refid="likeCount"/>
     </sql>
 
-    <!-- 分页查询文章列表，列表与总数共用筛选条件，仅关键词搜索时关联正文表 -->
+    <!-- 分页查询前台或后台文章列表：前台仅查已发布公开文章，后台支持回收站切换、SELF 权限按作者过滤、状态/可见性/分类/标签/时间范围与关键词筛选（关键词查询时关联正文表）；前台按置顶与发布时间倒序，后台按置顶与更新时间倒序 -->
     <select id="articlePage" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>
@@ -124,7 +126,7 @@
         </choose>
     </select>
 
-    <!-- 公开作者汇总公共片段，仅返回公开展示资料 -->
+    <!-- 公共 SQL 片段：按作者关联公开文章，汇总作者公开资料、公开文章数及最近发布时间 -->
     <sql id="authorSummary">
         SELECT
             u.user_id,
@@ -138,21 +140,21 @@
         WHERE <include refid="publicCondition"/>
     </sql>
 
-    <!-- 分页查询有公开文章的作者列表 -->
+    <!-- 分页查询拥有公开文章的作者列表，按作者分组并按公开文章数倒序、用户 ID 升序排列 -->
     <select id="authorPage" resultType="com.xuan.vo.AuthorPublicVO">
         <include refid="authorSummary"/>
         GROUP BY u.user_id, u.nickname, u.avatar, u.intro
         ORDER BY COUNT(*) DESC, u.user_id ASC
     </select>
 
-    <!-- 根据用户 ID 查询公开作者资料 -->
+    <!-- 根据用户 ID 查询单个作者的公开资料、公开文章总数及最近发布时间 -->
     <select id="publicAuthor" resultType="com.xuan.vo.AuthorPublicVO">
         <include refid="authorSummary"/>
         AND u.user_id = #{id}
         GROUP BY u.user_id, u.nickname, u.avatar, u.intro
     </select>
 
-    <!-- 分页查询当前用户点赞的公开文章，按点赞时间倒序排列 -->
+    <!-- 分页查询指定用户点赞过的公开文章列表，关联点赞表与作者表，按点赞时间与文章 ID 倒序排列 -->
     <select id="likedPage" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>,
@@ -165,7 +167,7 @@
         ORDER BY l.create_time DESC, a.article_id DESC
     </select>
 
-    <!-- 查询文章下的全部评论节点 -->
+    <!-- 批量查询指定文章集合下的全部评论节点（主键、父节点与审核状态），按评论 ID 升序排列 -->
     <select id="loadComments" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, parent_id, status
         FROM blog_comment
@@ -173,14 +175,14 @@
         ORDER BY comment_id
     </select>
 
-    <!-- 写操作按作者限制 SELF 范围，ALL 不追加条件 -->
+    <!-- 公共 SQL 片段：文章写操作的作者数据权限过滤条件，SELF 范围追加作者 ID 限制，ALL 范围不追加条件 -->
     <sql id="writeAuthorScope">
         <if test="author != null">
             AND author_id = #{author}
         </if>
     </sql>
 
-    <!-- 永久删除回收站中的文章，并在 SQL 中限制可操作的作者范围 -->
+    <!-- 永久删除回收站中的指定文章（仅限 deleted_at 非空记录），并按作者数据权限（ALL / SELF）限制可删范围 -->
     <delete id="deleteScoped">
         DELETE FROM blog_article
         WHERE article_id IN <include refid="batchIds"/>
@@ -188,7 +190,7 @@
         <include refid="writeAuthorScope"/>
     </delete>
 
-    <!-- 读取详情时补充作者与点赞统计 -->
+    <!-- 公共 SQL 片段：文章详情基础查询语句，联表补充作者昵称头像与实时点赞数 -->
     <sql id="articleDetail">
         SELECT
             <include refid="columns"/>
@@ -196,7 +198,7 @@
         JOIN sys_user u ON u.user_id = a.author_id
     </sql>
 
-    <!-- 按作者权限范围查询文章 -->
+    <!-- 按文章 ID 与作者数据权限范围（ALL / SELF）查询单篇文章详情及作者、点赞信息 -->
     <select id="scoped" resultType="com.xuan.dto.ArticleRow">
         <include refid="articleDetail"/>
         WHERE a.article_id = #{id}
@@ -205,7 +207,7 @@
         </if>
     </select>
 
-    <!-- 根据区分大小写的 slug 查询公开文章 -->
+    <!-- 根据文章唯一标识 slug 查询前台公开文章详情，附带作者资料与实时点赞数 -->
     <select id="publicBySlug" resultType="com.xuan.dto.ArticleRow">
         SELECT <include refid="columns"/>
         FROM blog_article a
@@ -214,7 +216,7 @@
           AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 采集只读文章身份 -->
+    <!-- 根据 slug 查询公开文章的轻量身份标识（文章 ID 与 slug），供访问统计采集使用 -->
     <select id="publicArticleForTracking" resultType="com.xuan.dto.ArticleRow">
         SELECT a.article_id, a.slug
         FROM blog_article a
@@ -222,7 +224,7 @@
           AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 根据文章 ID 查询公开文章 -->
+    <!-- 根据文章 ID 查询前台公开文章基础资料及实时点赞数 -->
     <select id="publicById" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="articleColumns"/>,
@@ -232,14 +234,14 @@
           AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 详情只使用 Markdown，避免同时加载整篇 HTML。 -->
+    <!-- 根据文章 ID 查询正文表中的 Markdown 原文，避免详情读取时同时加载整篇 HTML -->
     <select id="content" resultType="com.xuan.entity.BlogArticleContent">
         SELECT markdown_content
         FROM blog_article_content
         WHERE article_id = #{id}
     </select>
 
-    <!-- RSS 按文章 ID 匹配正文，缺少渲染缓存时使用 Markdown。 -->
+    <!-- 按文章 ID 集合批量查询正文 Markdown 与渲染 HTML，供 RSS 订阅源生成与回退渲染使用 -->
     <select id="contentsByIds" resultType="com.xuan.entity.BlogArticleContent">
         SELECT article_id, markdown_content, html_content
         FROM blog_article_content
@@ -249,12 +251,12 @@
         </foreach>
     </select>
 
-    <!-- 文章关联的标签资料 -->
+    <!-- 公共 SQL 片段：标签表基础字段列表 -->
     <sql id="tagColumns">
         t.tag_id, t.tag_name, t.slug, t.create_time, t.update_time
     </sql>
 
-    <!-- 查询文章关联的标签列表，按标签 ID 升序排列 -->
+    <!-- 查询单篇文章关联的全部标签信息，关联文章标签关系表并按标签 ID 升序排列 -->
     <select id="tags" resultType="com.xuan.entity.BlogTag">
         SELECT
             <include refid="tagColumns"/>
@@ -264,7 +266,7 @@
         ORDER BY t.tag_id
     </select>
 
-    <!-- 批量查询多篇文章关联的标签，按文章 ID 与标签 ID 升序排列 -->
+    <!-- 批量查询多篇文章关联的标签明细，按文章 ID 与标签 ID 升序排列 -->
     <select id="tagsByArticles" resultType="com.xuan.mapper.ArticleMapper$ArticleTagRow">
         SELECT r.article_id, <include refid="tagColumns"/>
         FROM blog_article_tag r
@@ -276,7 +278,7 @@
         ORDER BY r.article_id, t.tag_id
     </select>
 
-    <!-- 查询这批文章当前引用的标签 ID -->
+    <!-- 批量查询指定文章集合当前引用的去重标签 ID 列表，按标签 ID 升序排列 -->
     <select id="tagIdsByArticles" resultType="long">
         SELECT DISTINCT tag_id
         FROM blog_article_tag
@@ -287,12 +289,12 @@
         ORDER BY tag_id
     </select>
 
-    <!-- 文章关联的分类资料 -->
+    <!-- 公共 SQL 片段：分类表完整字段列表 -->
     <sql id="categoryColumns">
         category_id, category_name, slug, description, sort_order, status, create_time, update_time
     </sql>
 
-    <!-- 根据分类 ID 查询分类记录 -->
+    <!-- 根据分类 ID 查询单条分类完整信息 -->
     <select id="category" resultType="com.xuan.entity.BlogCategory">
         SELECT
             <include refid="categoryColumns"/>
@@ -300,7 +302,7 @@
         WHERE category_id = #{id}
     </select>
 
-    <!-- 批量查询多个分类记录 -->
+    <!-- 按分类 ID 集合批量查询多条分类完整信息 -->
     <select id="categoriesByIds" resultType="com.xuan.entity.BlogCategory">
         SELECT
             <include refid="categoryColumns"/>
@@ -311,14 +313,14 @@
         </foreach>
     </select>
 
-    <!-- 检查分类是否存在 -->
+    <!-- 根据分类 ID 查询主键以校验目标分类是否存在 -->
     <select id="loadCategory" resultType="long">
         SELECT category_id
         FROM blog_category
         WHERE category_id = #{id}
     </select>
 
-    <!-- 完整更新文章可写字段，显式写入可空字段并限制可操作的作者范围 -->
+    <!-- 完整更新文章可编辑字段（显式写入可空字段以支持清空），并按作者权限范围（ALL / SELF）限制更新对象 -->
     <update id="updateArticle">
         UPDATE blog_article
         SET category_id = #{article.categoryId},
@@ -335,7 +337,7 @@
         <include refid="writeAuthorScope"/>
     </update>
 
-    <!-- 更新发布状态和首次发布时间，沿用当前操作的作者范围 -->
+    <!-- 批量更新文章发布状态，并通过 COALESCE 仅在首次发布时写入发布时间，同时校验作者权限范围（ALL / SELF） -->
     <update id="updateStatus">
         UPDATE blog_article
         SET status = #{status},
@@ -344,7 +346,7 @@
         <include refid="writeAuthorScope"/>
     </update>
 
-    <!-- 只写回收时间，原正文和各项关联留待恢复 -->
+    <!-- 批量将未回收的文章逻辑移入回收站（仅设置 deleted_at，保留正文与各类关联），受作者权限范围（ALL / SELF）限制 -->
     <update id="recycle">
         UPDATE blog_article
         SET deleted_at = #{at}
@@ -352,7 +354,7 @@
         <include refid="writeAuthorScope"/>
     </update>
 
-    <!-- 清空回收时间并保存下架状态，保留首次发布时间 -->
+    <!-- 批量从回收站恢复文章（清空 deleted_at 并重置目标状态，保留首次发布时间），受作者权限范围（ALL / SELF）限制 -->
     <update id="restore">
         UPDATE blog_article
         SET status = #{status},
@@ -361,13 +363,13 @@
         <include refid="writeAuthorScope"/>
     </update>
 
-    <!-- 永久删除文章前清理正文 -->
+    <!-- 永久删除文章前按文章 ID 集合批量清理正文表记录 -->
     <delete id="deleteContent">
         DELETE FROM blog_article_content
         WHERE article_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 保存或覆盖文章 Markdown 正文及服务端清理后的 HTML -->
+    <!-- 新增或覆盖保存文章的 Markdown 原文及服务端清洗后的 HTML 内容 -->
     <insert id="saveContent">
         INSERT INTO blog_article_content (article_id, markdown_content, html_content)
         VALUES (#{id}, #{markdown}, #{html})
@@ -376,13 +378,13 @@
             html_content = #{html}
     </insert>
 
-    <!-- 清空文章的全部标签关联 -->
+    <!-- 按文章 ID 集合批量清空文章与标签的关联记录 -->
     <delete id="clearTags">
         DELETE FROM blog_article_tag
         WHERE article_id IN <include refid="batchIds"/>
     </delete>
 
-    <!-- 只关联仍存在的标签，由调用方核对写入数量，缺失时回滚文章 -->
+    <!-- 为文章批量绑定标签，仅写入 blog_tag 中仍存在的标签供调用方核对数量，缺失时可触发回滚 -->
     <insert id="addTags">
         INSERT INTO blog_article_tag (article_id, tag_id)
         SELECT #{id}, tag_id FROM blog_tag
@@ -390,13 +392,13 @@
         <foreach collection="tags" item="tag" open="(" separator="," close=")">#{tag}</foreach>
     </insert>
 
-    <!-- 清空文章的全部站内文件引用关联 -->
+    <!-- 清除指定文章在文件引用表中的全部站内附件与图片关联 -->
     <delete id="clearFiles">
         DELETE FROM blog_file_reference
         WHERE source_type = 'ARTICLE' AND source_key = CAST(#{id} AS CHAR)
     </delete>
 
-    <!-- 批量新增文章与站内文件的复合主键关联 -->
+    <!-- 批量写入文章与站内文件的引用关系记录（source_type 为 ARTICLE） -->
     <insert id="addFiles">
         INSERT INTO blog_file_reference (source_type, source_key, file_id)
         VALUES
@@ -405,21 +407,21 @@
         </foreach>
     </insert>
 
-    <!-- 刷库失败或确认超时可重试，旧快照不能覆盖新值。 -->
+    <!-- 将阅读量刷写回文章表，使用 GREATEST 防止重试或乱序旧快照覆盖更大阅读量，且保持 update_time 不变 -->
     <update id="syncViews">
         UPDATE blog_article
         SET view_count = GREATEST(view_count, #{total}), update_time = update_time
         WHERE article_id = #{id}
     </update>
 
-    <!-- 评论变化不改变文章编辑时间。 -->
+    <!-- 同步更新文章的有效评论总数，同时显式保留原 update_time 不影响文章编辑时间 -->
     <update id="updateCommentCount">
         UPDATE blog_article
         SET comment_count = #{count}, update_time = update_time
         WHERE article_id = #{id}
     </update>
 
-    <!-- 按 UTC 月份倒序分页统计公开文章归档 -->
+    <!-- 按发布时间的 UTC 年月（YYYY-MM）分组统计公开文章数量，按月份倒序输出归档列表 -->
     <select id="archives" resultType="com.xuan.vo.ArchiveVO">
         SELECT
             DATE_FORMAT(a.publish_time, '%Y-%m') AS month,
@@ -430,7 +432,7 @@
         ORDER BY month DESC
     </select>
 
-    <!-- 查询公开文章的上一篇或下一篇导航 -->
+    <!-- 查询当前公开文章的上一篇（更早发布）或下一篇（更晚发布）导航信息，按发布时间与文章 ID 精确定位单条记录 -->
     <select id="adjacent" resultType="com.xuan.vo.ArticlePublicVO$Navigation">
         SELECT a.article_id, a.title, a.slug
         FROM blog_article a
@@ -454,7 +456,7 @@
         LIMIT 1
     </select>
 
-    <!-- 查询同展示分类下最多 6 篇相关公开文章 -->
+    <!-- 查询同启用分类下排除当前文章后的最多 6 篇相关公开文章，按发布时间与文章 ID 倒序排列 -->
     <select id="related" resultType="com.xuan.vo.ArticlePublicVO$Navigation">
         SELECT a.article_id, a.title, a.slug
         FROM blog_article a
@@ -466,7 +468,7 @@
         LIMIT 6
     </select>
 
-    <!-- 推荐排除文章自身。目标排第七时，只有前六篇会引用它。 -->
+    <!-- 使用窗口函数计算同启用分类下的公开文章排名，找出在相关推荐（最多 6 篇）中引用了当前文章的其他文章 slug，供缓存失效使用 -->
     <select id="referencingSlugs" resultType="string">
         WITH ranked AS (
             SELECT a.article_id, a.slug,
@@ -483,7 +485,7 @@
           AND (target.position_no &lt;= 6 OR (target.position_no = 7 AND other.position_no &lt;= 6))
     </select>
 
-    <!-- 查询热门公开文章排行，按点赞数或阅读量降序排列 -->
+    <!-- 查询公开文章热门榜单，支持按发布时间区间筛选，并按实时点赞数或阅读量降序、发布时间与 ID 倒序取前 N 篇 -->
     <select id="rankings" resultType="com.xuan.dto.ArticleRow">
         SELECT
             <include refid="columns"/>
@@ -506,7 +508,7 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 查询文章下全部评论节点，用于父链可见性校验 -->
+    <!-- 查询指定文章下的全部评论树节点（评论 ID、用户 ID、父节点与状态），按创建时间与 ID 升序排列，用于父链可见性校验 -->
     <select id="commentNodes" resultType="com.xuan.entity.BlogComment">
         SELECT comment_id, user_id, parent_id, status
         FROM blog_comment
@@ -514,21 +516,21 @@
         ORDER BY create_time, comment_id
     </select>
 
-    <!-- 删除分类前清空文章的分类 ID，保留文章 -->
+    <!-- 删除分类前将归属该分类的文章 category_id 置空，保留文章本身及原编辑时间 -->
     <update id="clearCategory">
         UPDATE blog_article
         SET category_id = NULL, update_time = update_time
         WHERE category_id = #{id}
     </update>
 
-    <!-- 点赞前查询公开文章。 -->
+    <!-- 根据文章 ID 校验并获取公开文章的轻量身份信息（ID 与 slug），供点赞等交互前检查使用 -->
     <select id="publicIdentity" resultType="com.xuan.dto.ArticleRow">
         SELECT a.article_id, a.slug
         FROM blog_article a
         WHERE a.article_id = #{id} AND <include refid="publicCondition"/>
     </select>
 
-    <!-- 按主键顺序查询整批文章并核对作者范围。 -->
+    <!-- 按文章 ID 集合批量查询文章主表资料并按主键升序返回，供批量操作前核对存在性与作者归属 -->
     <select id="loadBatch" resultType="com.xuan.dto.ArticleRow">
         SELECT <include refid="articleColumns"/>
         FROM blog_article a

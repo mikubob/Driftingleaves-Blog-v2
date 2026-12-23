@@ -1,5 +1,10 @@
 <script setup>
-/** 显示当前文件的传输进度。浏览器未提供总字节数时省略百分比。 */
+/**
+ * 文件上传进度条组件 - 展示单文件传输阶段文案与原生进度条
+ * 当浏览器未上报总字节数（percentage 为 null）时自动隐藏百分比数字并进入不确定进度态，100% 时提示等待服务器确认。
+ */
+
+// 组件入参：label 为当前上传字段或文件说明，percentage 为 0~100 的上传进度（可为空）
 defineProps({
   label: { type: String, required: true },
   percentage: { type: Number, default: null },

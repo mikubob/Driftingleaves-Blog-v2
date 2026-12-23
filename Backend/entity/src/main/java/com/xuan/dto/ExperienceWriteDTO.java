@@ -19,7 +19,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
+ * 个人经历写入请求参数对象 - 封装新增与全量更新经历共用的资料字段
+ * 包含经历类型、标题、副标题、图标、正文内容、起止日期及排序权重；创建与全量替换均须显式传入全部 8 个字段，可空字段传 null 表示清空，状态不随资料修改，适用于后台经历新增基类及编辑接口
  */
 @Data
 @NoArgsConstructor
@@ -28,42 +29,60 @@ public class ExperienceWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 经历类型 0-工作 1-项目 2-教育
+    /**
+     * 经历类型（0-工作 1-项目 2-教育）
+     */
     @NotNull
     @Min(0)
     @Max(2)
     private Integer experienceType;
 
-    // 标题
+    /**
+     * 经历标题（长度 1-200 位）
+     */
     @NotNull
     @Size(min = 1, max = 200)
     private String title;
 
-    // 副标题
+    /**
+     * 副标题（可选，长度 1-200 位，传 null 清空）
+     */
     @Size(min = 1, max = 200)
     private String subtitle;
 
-    // 网站图标URL
+    /**
+     * 标志图标 URL（可选，长度 1-2048 位，传 null 清空）
+     */
     @Size(min = 1, max = 2048)
     private String logoUrl;
 
-    // 内容
+    /**
+     * 经历正文内容（长度 1-65535 字符且 UTF-8 字节数不超过 65535）
+     */
     @NotNull
     @Size(min = 1, max = 65535)
     private String content;
 
-    // 开始日期
+    /**
+     * 开始日期（年份范围 1000-9999）
+     */
     @NotNull
     private LocalDate startDate;
 
-    // 结束日期
+    /**
+     * 结束日期（可选，年份范围 1000-9999 且不早于开始日期，传 null 表示至今）
+     */
     private LocalDate endDate;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     @NotNull
     private Integer sortOrder;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传和传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();

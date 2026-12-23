@@ -2,20 +2,22 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SubscriptionMapper">
 
-    <!-- 订阅资料、验证状态及各状态变更时间 -->
+    <!-- RSS 邮件订阅数据访问映射文件 - 负责 blog_rss_subscription 表的订阅查询、确认激活、资料更新、邮箱变更停发及游标分批投递 -->
+
+    <!-- 公共 SQL 片段：邮件订阅表完整基础字段（含验证状态与订阅/退订时间） -->
     <sql id="subscriptionColumns">
         subscription_id, user_id, email, status, verified_at, subscribe_time, unsubscribe_time,
         create_time, update_time
     </sql>
 
-    <!-- 根据用户 ID 查询本人订阅记录 -->
+    <!-- 根据用户 ID 查询指定用户的 RSS 邮件订阅记录 -->
     <select id="byUser" resultType="com.xuan.entity.BlogRssSubscription">
         SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
         WHERE user_id = #{user}
     </select>
 
-    <!-- 激活条件和写入在同一条语句中完成，避免旧链接覆盖后续申请。 -->
+    <!-- 原子激活待确认订阅：联表校验用户启用且邮箱与当前账号一致，并按订阅 ID、用户 ID、邮箱、待验证状态及请求时间戳乐观校验，防止旧确认链接覆盖新申请 -->
     <update id="activate">
         UPDATE blog_rss_subscription s
         JOIN sys_user u ON u.user_id = s.user_id AND u.status = 1 AND s.email = LOWER(TRIM(u.email))
@@ -24,7 +26,7 @@
           AND s.status = 0 AND s.update_time = #{requestedAt}
     </update>
 
-    <!-- 完整更新订阅资料，显式写入可空状态时间以支持清空 -->
+    <!-- 完整更新用户订阅资料与状态时间（支持清空可空时间），以旧 update_time 作乐观锁并至少推进 1 毫秒防止同毫秒重发复用旧确认链接 -->
     <update id="replace">
         UPDATE blog_rss_subscription
         SET email = #{row.email},
@@ -32,13 +34,13 @@
             verified_at = #{row.verifiedAt},
             subscribe_time = #{row.subscribeTime},
             unsubscribe_time = #{row.unsubscribeTime},
-            <!-- 即使同一毫秒重发且字段未变，也要让上次确认链接失效。 -->
+            <!-- 即使同一毫秒重发且字段未变，也推进 update_time 使上一次确认链接失效 -->
             update_time = GREATEST(UTC_TIMESTAMP(3), update_time + INTERVAL 1000 MICROSECOND)
         WHERE subscription_id = #{row.subscriptionId}
           AND user_id = #{row.userId} AND update_time = #{row.updateTime}
     </update>
 
-    <!-- 邮箱变更后停止投递并清除旧邮箱验证，保留历史退订时间 -->
+    <!-- 用户修改账号邮箱后，自动停用与新邮箱不一致的旧订阅记录（置为退订并清空 verified_at，保留已有退订时间） -->
     <update id="retireForEmailChange">
         UPDATE blog_rss_subscription
         SET status = 2,
@@ -49,7 +51,7 @@
           AND (status &lt;&gt; 2 OR verified_at IS NOT NULL)
     </update>
 
-    <!-- 分页查询后台邮件订阅列表 -->
+    <!-- 分页查询后台邮件订阅列表，支持按用户 ID、邮箱关键词及订阅状态筛选，按创建时间与订阅 ID 倒序排列 -->
     <select id="subscriptionPage" resultType="com.xuan.entity.BlogRssSubscription">
         SELECT <include refid="subscriptionColumns"/>
         FROM blog_rss_subscription
@@ -67,7 +69,7 @@
         ORDER BY create_time DESC, subscription_id DESC
     </select>
 
-    <!-- 仅关联启用且当前邮箱仍与订阅地址一致的账号 -->
+    <!-- 公共 SQL 片段：联表查询启用状态用户且邮箱与订阅地址一致的有效订阅行，供投递名单与确认查询复用 -->
     <sql id="subscriberRows">
         SELECT s.subscription_id, s.user_id, s.email, s.status, s.verified_at, s.subscribe_time,
                s.unsubscribe_time, s.create_time, s.update_time
@@ -76,7 +78,7 @@
           AND s.email = LOWER(TRIM(u.email))
     </sql>
 
-    <!-- 按主键游标分批查询可接收通知的有效订阅记录 -->
+    <!-- 按主键游标（subscription_id > after）分批查询最多 100 条已验证且生效中的可投递订阅记录 -->
     <select id="recipients" resultType="com.xuan.entity.BlogRssSubscription">
         <include refid="subscriberRows"/>
         WHERE s.status = 1
@@ -86,7 +88,7 @@
         LIMIT 100
     </select>
 
-    <!-- 查询指定用户当前有效且已验证的订阅记录 -->
+    <!-- 查询指定用户当前已验证且处于生效状态的订阅记录 -->
     <select id="confirmed" resultType="com.xuan.entity.BlogRssSubscription">
         <include refid="subscriberRows"/>
         WHERE s.user_id = #{user}

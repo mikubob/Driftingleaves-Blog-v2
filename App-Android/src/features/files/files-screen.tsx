@@ -64,7 +64,10 @@ function formatFileUsage(usage: string, publicImage: boolean) {
   return fileUsageLabels[usage] ?? usage;
 }
 
-/** 文件管理页面，支持文件检索筛选、附件与公开展示图上传、流式预览及批量删除。 */
+/**
+ * 文件管理
+ * 区分附件和公开展示图的上传入口，支持检索、预览和批量删除。
+ */
 export default function FilesScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

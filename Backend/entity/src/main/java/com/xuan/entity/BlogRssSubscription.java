@@ -16,7 +16,8 @@ import java.io.Serial;
 import java.time.LocalDateTime;
 
 /**
- * 每个用户保留一条订阅，待验证或已订阅记录独占邮箱。
+ * RSS邮件订阅实体类 - 表示用户的博客更新邮件订阅信息
+ * 映射 blog_rss_subscription 表，每个用户仅保留一条订阅记录，处于待验证或已订阅状态的记录独占对应邮箱地址
  */
 @Data
 @SuperBuilder
@@ -30,31 +31,45 @@ public class BlogRssSubscription extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 订阅ID
+    /**
+     * 主键，订阅ID
+     */
     @TableId(value = "subscription_id", type = IdType.AUTO)
     private Long subscriptionId;
 
-    // 用户ID
+    /**
+     * 订阅用户ID，从当前登录会话读取，单用户全局唯一
+     */
     @TableField("user_id")
     private Long userId;
 
-    // 电子邮箱
+    /**
+     * 订阅接收电子邮箱，经应用归一化并通过邮件验证，不直接信任登录资料邮箱
+     */
     @TableField("email")
     private String email;
 
-    // 状态
+    /**
+     * 订阅状态：0-待验证，1-已订阅，2-已退订；更换邮箱后必须重新验证
+     */
     @TableField("status")
     private Integer status;
 
-    // 验证时间
+    /**
+     * 当前邮箱验证通过时间
+     */
     @TableField("verified_at")
     private LocalDateTime verifiedAt;
 
-    // 订阅时间
+    /**
+     * 最近一次激活订阅时间
+     */
     @TableField("subscribe_time")
     private LocalDateTime subscribeTime;
 
-    // 退订时间
+    /**
+     * 最近一次退订时间，已订阅状态下为 NULL
+     */
     @TableField("unsubscribe_time")
     private LocalDateTime unsubscribeTime;
 }

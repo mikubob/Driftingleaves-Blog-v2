@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.OperationLogMapper">
 
-    <!-- 按左闭右开的时间区间分页，操作参数只提取所选数量 -->
+    <!-- 操作日志数据访问映射文件 - 负责 sys_operation_log 表的审计日志分页筛选与写入 -->
+
+    <!-- 分页查询后台操作审计日志：支持按操作人、目标 ID、操作类型、操作对象、结果及左闭右开时间区间筛选，并从 operation_data 提取 selectedCount，按操作时间与 ID 倒序排列 -->
     <select id="logPage" resultType="com.xuan.vo.OperationLogVO">
         SELECT
             log_id,
@@ -43,7 +45,7 @@
         ORDER BY operation_time DESC, log_id DESC
     </select>
 
-    <!-- 新增日志时关联仍存在的操作人，账号已删除时保留空引用 -->
+    <!-- 写入操作审计日志，通过子查询关联仍存在的 sys_user 账号，操作人已删除时保留 user_id 为空以防外键失败 -->
     <insert id="insertLog">
         INSERT INTO sys_operation_log (
             user_id,

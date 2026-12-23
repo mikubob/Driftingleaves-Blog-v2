@@ -2,20 +2,22 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.AuthorizationMapper">
 
-    <!-- 按用户关联启用角色，供角色、权限和菜单查询使用 -->
+    <!-- 权限授权数据访问映射文件 - 负责基于 RBAC 模型查询启用用户的有效角色、权限范围、菜单及讨论区身份徽标 -->
+
+    <!-- 公共 SQL 片段：关联用户、用户角色表及启用状态角色表，供角色、权限与菜单授权查询复用 -->
     <sql id="enabledRoles">
         FROM sys_user u
         JOIN sys_user_role ur ON ur.user_id = u.user_id
         JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
     </sql>
 
-    <!-- 授权查询只接受指定的启用用户 -->
+    <!-- 公共 SQL 片段：限定授权查询仅针对指定 ID 且处于启用状态的用户 -->
     <sql id="enabledUser">
         WHERE u.user_id = #{userId}
           AND u.status = 1
     </sql>
 
-    <!-- 批量查询用户的讨论区作者与管理员徽标，替代逐行关联子查询 -->
+    <!-- 按用户 ID 集合批量聚合讨论区徽标（是否为启用状态的 author/admin 作者或 admin 管理员），替代逐行子查询 -->
     <select id="discussionBadgesByUsers" resultType="com.xuan.mapper.AuthorizationMapper$DiscussionBadge">
         SELECT
             u.user_id,
@@ -34,7 +36,7 @@
         GROUP BY u.user_id
     </select>
 
-    <!-- 查询启用用户的有效角色编码，按字典序排列 -->
+    <!-- 查询指定启用用户拥有的全部启用角色编码，按角色编码字典序排列 -->
     <select id="roleCodes" resultType="string">
         SELECT r.role_code
         <include refid="enabledRoles"/>
@@ -42,7 +44,7 @@
         ORDER BY r.role_code
     </select>
 
-    <!-- 查询用户已分配的全部角色 ID（含禁用角色） -->
+    <!-- 查询指定用户已分配的全部角色 ID（包含禁用角色），按角色 ID 升序排列 -->
     <select id="roleIds" resultType="long">
         SELECT role_id
         FROM sys_user_role
@@ -50,7 +52,7 @@
         ORDER BY role_id
     </select>
 
-    <!-- 查询用户有效角色授予的启用权限及对应数据范围明细 -->
+    <!-- 查询启用用户通过启用角色获得的全部启用权限编码及对应角色数据范围（ALL / SELF），按权限编码升序排列 -->
     <select id="grants" resultType="com.xuan.mapper.AuthorizationMapper$Grant">
         SELECT p.permission_code, r.data_scope
         <include refid="enabledRoles"/>
@@ -60,7 +62,7 @@
         ORDER BY p.permission_code
     </select>
 
-    <!-- 查询用户有效角色授予的启用菜单及关联权限编码，保留隐藏项和按钮 -->
+    <!-- 查询启用用户通过启用角色获得的全部启用菜单（含隐藏菜单与按钮）及关联启用权限编码，去重后按排序号与菜单 ID 升序排列 -->
     <select id="menus" resultType="com.xuan.mapper.AuthorizationMapper$MenuGrant">
         SELECT DISTINCT m.menu_id, m.parent_id, m.menu_code, m.menu_name, m.menu_type, m.route_name, m.path, m.component,
                m.icon, m.permission_id, m.sort_order, m.is_visible, m.keep_alive, m.status, m.create_time,

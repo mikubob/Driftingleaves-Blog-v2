@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 个人资料与安全页面 - 提供后台当前登录管理员的资料维护、密码管理与第三方账号绑定界面
+ * 包含基本信息与头像修改、邮箱验证码变更、本站密码设置/修改/清除以及第三方 OAuth 账号绑定与解绑操作。
+ */
 import { useFormError, profileChanges, validatePassword } from '@/utils/form.js'
 import { useLatestRequest } from '@/composables/useList.js'
 import * as authApi from '@/api/auth.js'
@@ -9,14 +13,18 @@ import { session, sessionRevoked } from '@/stores/session.js'
 import { useOAuthBinding } from '@/composables/useOAuthBinding.js'
 import RequestError from '@/components/common/RequestError.vue'
 
+// 资料表单与密码表单各自的错误提示状态
 const { formError, reportFormError } = useFormError()
 const { formError: passwordError, reportFormError: reportPasswordError } = useFormError()
 
+// 页面请求、保存、头像上传及第三方平台绑定状态
 const { run, loading, error } = useLatestRequest()
 const saving = ref(false)
 const uploading = ref(false)
 const bindings = ref([])
 const providers = ref([])
+
+// 第三方账号绑定逻辑，绑定完成后刷新最新绑定列表
 const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async (signal) => {
   ElMessage.success('第三方账号已绑定')
   const result = await authApi.getBindings({ signal })
@@ -24,12 +32,16 @@ const { bind, bindingBusy } = useOAuthBinding(() => session.user?.userId, async 
     bindings.value = result.data
   }
 })
+
+// 个人资料与本站密码表单数据
 const form = reactive({ nickname: '', email: '', emailCode: '', avatar: '', intro: '' })
 const password = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
 
 /**
- * 加载账号资料、绑定信息和可用平台。
- * @returns {Promise<void>}
+ * 加载账号资料、已绑定平台和可用第三方登录平台
+ * 并发拉取三项数据，成功后同步全局会话并回填资料表单。
+ *
+ * @returns {Promise<void>} 加载请求 Promise
  */
 function load() {
   formError.value = ''
@@ -41,8 +53,8 @@ function load() {
         authApi.getProviders({ signal })
       ]),
     ([me, bindingResult, providerResult]) => {
+      // 1. 同步全局登录用户信息并回填资料表单
       session.user = me.data
-      // 回填账号信息。
       Object.assign(form, {
         nickname: me.data.nickname,
         email: me.data.email || '',
@@ -50,6 +62,7 @@ function load() {
         avatar: me.data.avatar || '',
         intro: me.data.intro || '',
       })
+      // 2. 更新第三方账号绑定列表和平台配置
       bindings.value = bindingResult.data
       providers.value = providerResult.data
     }
@@ -57,14 +70,18 @@ function load() {
 }
 
 /**
- * 保存当前账号资料。
- * @returns {Promise<void>}
+ * 保存当前管理员的个人资料
+ * 仅提交相对当前会话有变动的字段，保存成功后刷新会话并清空邮箱验证码。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function saveProfile() {
+  // 1. 页面加载中、出错、提交中或头像上传中时禁止重复提交
   if (loading.value || error.value || saving.value || uploading.value) {
     return
   }
   formError.value = ''
+  // 2. 计算变更字段，无改动时直接提示返回
   const changes = profileChanges(form, session.user)
   if (!Object.keys(changes).length) {
     ElMessage.info('资料没有变化。')
@@ -72,9 +89,9 @@ async function saveProfile() {
   }
   saving.value = true
   try {
+    // 3. 提交变更并同步最新资料到全局会话与表单
     const result = await authApi.updateProfile(changes)
     session.user = result.data
-    // 同步保存结果。
     form.email = result.data.email || ''
     form.emailCode = ''
     ElMessage.success('个人资料已保存')
@@ -86,11 +103,14 @@ async function saveProfile() {
 }
 
 /**
- * 修改或清除登录密码。
- * @param {boolean} [clear] 是否清除密码
- * @returns {Promise<void>}
+ * 设置、修改或清除本站登录密码
+ * 变更前校验新密码规则并二次确认，服务端更新成功后主动失效当前会话要求重新登录。
+ *
+ * @param {boolean} [clear=false] 是否执行清除密码操作
+ * @returns {Promise<void>} 密码变更完成后的 Promise
  */
 async function changePassword(clear = false) {
+  // 1. 非清除模式下校验新密码长度、字节上限及两次输入一致性
   if (
     !clear &&
     (!validatePassword(password.newPassword) || password.newPassword !== password.confirmPassword)
@@ -104,7 +124,7 @@ async function changePassword(clear = false) {
   passwordError.value = ''
   saving.value = true
   try {
-    // 1. 确认密码变更带来的登录影响。
+    // 2. 弹窗确认密码变更带来的重新登录影响
     await ElMessageBox.confirm(
       clear ? '清除密码后无法登录后台；需先通过前台第三方登录重新设置密码，确认继续？' : '修改密码后需要重新登录，确认继续？',
       '账号安全',
@@ -115,7 +135,7 @@ async function changePassword(clear = false) {
     return
   }
   try {
-    // 2. 根据是否清除密码及原密码状态组装请求。
+    // 3. 根据操作类型及是否已有旧密码组装请求体并提交
     const body = clear
       ? { currentPassword: password.currentPassword }
       : { newPassword: password.newPassword }
@@ -123,6 +143,7 @@ async function changePassword(clear = false) {
       body.currentPassword = password.currentPassword
     }
     await authApi.changePassword(clear, body)
+    // 4. 清空敏感密码输入并失效本地会话
     Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })
     sessionRevoked()
     ElMessage.success('安全设置已更新，请重新登录')
@@ -134,9 +155,11 @@ async function changePassword(clear = false) {
 }
 
 /**
- * 解除指定平台的账号绑定。
+ * 解除指定第三方平台的账号绑定
+ * 解绑成功后服务端会吊销当前凭证，前端同步触发重新登录流程。
+ *
  * @param {string} source 第三方平台标识
- * @returns {Promise<void>}
+ * @returns {Promise<void>} 解绑完成后的 Promise
  */
 async function unbind(source) {
   if (saving.value) {
@@ -144,7 +167,7 @@ async function unbind(source) {
   }
   saving.value = true
   try {
-    // 1. 先确认解绑对后续登录的影响。
+    // 1. 先确认解绑操作对登录方式及当前会话的影响
     await ElMessageBox.confirm(
       '解绑成功后需要重新登录，且账号必须保留一种可用登录方式。',
       '解除绑定',
@@ -155,7 +178,7 @@ async function unbind(source) {
     return
   }
   try {
-    // 2. 服务端解绑成功后再刷新页面资料。
+    // 2. 服务端解绑成功后失效本地会话并提示重新登录
     await authApi.unbind(source)
     sessionRevoked()
     ElMessage.success('已解除绑定，请重新登录')
@@ -166,6 +189,7 @@ async function unbind(source) {
   }
 }
 
+// 页面挂载时加载个人资料，卸载前清空内存中的密码输入
 onMounted(load)
 onBeforeUnmount(() => {
   Object.assign(password, { currentPassword: '', newPassword: '', confirmPassword: '' })

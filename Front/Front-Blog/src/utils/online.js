@@ -1,4 +1,9 @@
 /**
+ * 博客在线人数统计
+ * 使用一次性票据建立连接，切换账号或断开连接后忽略旧连接的回调。
+ */
+
+/**
  * 连接只发送一次性票据。
  * @param {unknown} data 票据响应
  * @returns {object} 校验通过的票据
@@ -74,7 +79,7 @@ function getOnlineBrowserId(browser, create = false) {
 /**
  * 创建在线统计连接，每个布局只创建一次；切换身份、离线或卸载后忽略旧异步结果。
  * @param {object} options 接口前缀、取票函数、统计参数和状态回调
- * @returns {{{start} Function,restart:Function,stop:Function}}:连接控制方法
+ * @returns {{start: Function, restart: Function, stop: Function}} 连接控制方法
  */
 export function createOnlineConnection({ apiRoot, requestTicket, payload, onState = () => {},
   onSessionInvalid = () => {}, browser = window }) {

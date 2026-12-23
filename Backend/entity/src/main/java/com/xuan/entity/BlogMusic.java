@@ -18,7 +18,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * 展示曲目的音频来源、封面和歌词，手动覆盖的字段与自动解析结果分开保存。
+ * 背景音乐实体类 - 表示站点播放列表中的音乐曲目信息
+ * 映射 blog_music 表，管理展示曲目的音频来源、封面、歌词及排序状态，手动覆盖的字段与音频自动解析结果分开记录
  */
 @Data
 @SuperBuilder
@@ -32,60 +33,88 @@ public class BlogMusic extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 音乐ID
+    /**
+     * 主键，音乐ID
+     */
     @TableId(value = "music_id", type = IdType.AUTO)
     private Long musicId;
 
-    // 标题
+    /**
+     * 音乐标题
+     */
     @TableField("title")
     private String title;
 
-    // 歌手
+    /**
+     * 歌手或作者
+     */
     @TableField("artist")
     private String artist;
 
-    /** 专辑名称。 */
+    /**
+     * 专辑名称
+     */
     @TableField("album")
     private String album;
 
-    /** 站内音频文件 ID，使用外链时为空。 */
+    /**
+     * 站内音频文件ID，关联 blog_file.file_id；使用外部音频链接时为 NULL
+     */
     @TableField("audio_file_id")
     private Long audioFileId;
 
-    /** 数据库保留 SQL NULL，后台始终返回按固定顺序整理的数组。 */
+    /**
+     * 人工覆盖字段的 JSON 文本存储值；数据库保留 SQL NULL，后台接口统一转换为固定顺序的列表返回
+     */
     @JsonIgnore
     @TableField("override_fields")
     private String overrideFieldsJson;
 
-    /** 手动指定、无需从音频元数据同步的字段。 */
+    /**
+     * 手动指定或主动清空、无需从音频元数据自动同步覆盖的字段白名单（非数据库字段）
+     */
     @TableField(exist = false)
     private List<String> overrideFields;
 
-    // 时长（秒）
+    /**
+     * 音乐时长（秒），未知时为 NULL
+     */
     @TableField("duration_seconds")
     private BigDecimal durationSeconds;
 
-    // 封面图URL
+    /**
+     * 封面图URL
+     */
     @TableField("cover_url")
     private String coverUrl;
 
-    // 音频URL
+    /**
+     * 音频资源URL，写入和读取前由应用校验协议与文件访问权限
+     */
     @TableField("audio_url")
     private String audioUrl;
 
-    // 歌词URL
+    /**
+     * 歌词资源URL，无歌词时为 NULL
+     */
     @TableField("lyric_url")
     private String lyricUrl;
 
-    // 歌词类型
+    /**
+     * 歌词格式，支持 lrc、json 或 txt，无歌词时为 NULL
+     */
     @TableField("lyric_type")
     private String lyricType;
 
-    // 排序权重
+    /**
+     * 排序权重，数值越小越靠前
+     */
     @TableField("sort_order")
     private Integer sortOrder;
 
-    // 状态
+    /**
+     * 展示状态：0-隐藏，1-展示
+     */
     @TableField("status")
     private Integer status;
 }

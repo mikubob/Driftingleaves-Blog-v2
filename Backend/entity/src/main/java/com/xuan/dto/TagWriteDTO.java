@@ -10,7 +10,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 新建和修改标签都只收名称、slug，两个字段都要填。
+ * 标签写入请求参数对象 - 用于后台创建和更新文章标签
+ * 包含标签名称与 URL 访问别名两个必填字段，提交时均自动去除首尾空白
  */
 @Data
 @NoArgsConstructor
@@ -19,12 +20,16 @@ public class TagWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 标签名称
+    /**
+     * 标签名称，长度 1-64 个字符
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String tagName;
 
-    // URL别名
+    /**
+     * URL 访问别名（Slug），字母数字与连字符组合，最多 100 个字符
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     @Size(max = 100)

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 音乐管理页面 - 提供后台站点背景音乐曲目的展示、试听与维护界面
+ * 支持按展示状态分栏和关键词筛选，提供音频/封面/歌词上传、音频内嵌元数据自动解析与字段覆写恢复、列表在线试听、手动排序以及批量展示/隐藏/删除。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import * as musicApi from '@/api/music.js'
 import * as fileApi from '@/api/file.js'
@@ -22,16 +26,19 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+// 表单错误提示与歌词格式徽标色调映射
 const { formError, reportFormError } = useFormError()
-
 const lyricTones = { lrc: 'teal', json: 'indigo', txt: 'bronze' }
 
+// 音乐分页列表状态
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   musicApi.resource,
   { keyword: '', status: '' },
 )
+
+// 编辑弹窗、提交/删除/上传状态、上传权限与曲目表单模型
 const dialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
@@ -54,6 +61,7 @@ const form = reactive({
   status: 1
 })
 
+// 音频内嵌元数据解析状态、上传文件名回退标题与可解析文本字段配置
 const audioFileId = ref(null)
 const metadata = ref(null)
 const metadataBusy = ref(false)
@@ -65,14 +73,25 @@ const textFields = [
 ]
 let metadataController
 
-/** 从站内音乐地址提取字符串 ID。 */
+/**
+ * 从站内音乐附件访问路径中提取字符串文件 ID
+ * 支持相对路径及同源完整 URL，外链地址返回 null。
+ *
+ * @param {string} url 音频地址
+ * @returns {string|null} 提取出的文件 ID，非站内音频地址时返回 null
+ */
 function musicFileId(url) {
   const value = url.trim()
   const path = value.startsWith(location.origin + '/') ? value.slice(location.origin.length) : value
   return path.match(/^\/api\/v1\/blog\/music\/files\/([1-9]\d*)\/content$/)?.[1] ?? null
 }
 
-/** 只回填未手动修改的字段，歌词地址和格式一起切换。 */
+/**
+ * 将音频解析出的默认元数据回填至表单中未被人工覆盖的字段
+ * 标题在元数据为空时回退使用上传文件名；歌词地址和格式成对同步更新。
+ *
+ * @returns {void}
+ */
 function applyDefaults() {
   const data = metadata.value?.data
   for (const { key, field } of textFields) {
@@ -95,7 +114,15 @@ function applyDefaults() {
   }
 }
 
-/** 切换音频时清掉上一首的自动值，支持从 CDN 上传结果显式传入文件 ID。 */
+/**
+ * 切换表单音频地址并联动重置关联的文件 ID 与自动解析字段
+ * 支持 CDN 上传后显式传入文件 ID，确保外链场景仍可触发音频元数据解析。
+ *
+ * @param {string} url 新的音频地址
+ * @param {string} [title=''] 从本地文件名提取的候选曲名
+ * @param {string|null} [explicitFileId=null] 显式指定的文件 ID
+ * @returns {void}
+ */
 function changeAudio(url, title = '', explicitFileId = null) {
   const fileId = explicitFileId ?? musicFileId(url)
   form.audioUrl = url
@@ -103,14 +130,20 @@ function changeAudio(url, title = '', explicitFileId = null) {
     return
   }
   filenameTitle.value = title
-  // 同步触发读取，先清掉旧缓存，再显示新文件名。
+  // 同步触发元数据监听，先清掉旧缓存，再回填新文件名兜底标题
   audioFileId.value = fileId
   applyDefaults()
 }
 
-/** 读取或重新解析当前音频，保留请求期间的人工修改。 */
+/**
+ * 读取或强制重新解析当前站内音频的内嵌元数据
+ * 仅回填未被人工修改的字段，避免覆盖请求期间用户的手工录入。
+ *
+ * @param {boolean} [reparse=false] 为 true 时触发服务端重新解析音频标签
+ * @returns {Promise<void>} 元数据解析请求 Promise
+ */
 async function loadMetadata(reparse = false) {
-  // 1. 切换音频或关闭弹窗时取消旧请求，清除上一首的缓存信息。
+  // 1. 切换音频或关闭弹窗时中止旧请求，非重新解析模式下先清除旧元数据缓存
   metadataController?.abort()
   metadataBusy.value = false
   if (!reparse) {
@@ -124,7 +157,7 @@ async function loadMetadata(reparse = false) {
   metadataController = controller
   metadataBusy.value = true
   try {
-    // 2. 按文件 ID 读取或重新解析音频信息。
+    // 2. 按文件 ID 读取或触发重解析，成功后回填默认字段并提示解析结果
     const result = reparse
       ? await fileApi.reparseAudioMetadata(fileId, controller.signal)
       : await fileApi.getAudioMetadata(fileId, controller.signal)
@@ -149,14 +182,26 @@ async function loadMetadata(reparse = false) {
   }
 }
 
+// 同步监听弹窗开合与音频文件 ID 变更，即时加载或取消音频元数据请求
 watch([dialog, audioFileId], () => loadMetadata(), { flush: 'sync' })
 
-/** 已读取当前音频且手动修改过的字段才可恢复。 */
+/**
+ * 判断指定字段当前是否支持恢复为音频解析默认值
+ * 仅在已读取到音频元数据且该字段被手动修改过时返回 true。
+ *
+ * @param {string} field 覆写字段标识（如 TITLE、COVER、LYRIC）
+ * @returns {boolean} 是否可恢复默认值
+ */
 function canRestore(field) {
   return metadata.value && form.overrideFields.has(field)
 }
 
-/** 恢复指定字段，省略字段时恢复全部默认值。 */
+/**
+ * 恢复指定字段或全部字段为音频解析默认值
+ *
+ * @param {string} [field] 指定要恢复的字段标识，省略时清空全部人工覆写标记
+ * @returns {void}
+ */
 function restore(field) {
   if (field) {
     form.overrideFields.delete(field)
@@ -167,10 +212,12 @@ function restore(field) {
 }
 
 /**
- * 上传音乐附件，由文件接口检查权限并处理失败清理；成功后填写表单，保存曲目后才建立公开引用。
- * @param {File} file 待上传文件
- * @param {string} kind 文件类型
- * @returns {Promise<void>}
+ * 上传音乐封面、音频或歌词附件并写入对应表单字段
+ * 由文件接口校验权限与清理失败残留；上传后仅写入表单，保存曲目后才正式建立公开引用。
+ *
+ * @param {File} file 待上传的本地文件
+ * @param {'image'|'audio'|'lyric'} kind 附件类型
+ * @returns {Promise<void>} 上传流程结束后的 Promise
  */
 async function upload(file, kind) {
   if (saving.value || uploading.value) {
@@ -178,12 +225,12 @@ async function upload(file, kind) {
   }
   uploading.value = kind
   try {
+    // 1. 按附件类型映射业务用途并上传，同时汇报上传进度百分比
     const usage = { image: 'MUSIC_COVER', audio: 'SONG', lyric: 'LYRIC' }[kind]
-    // 1. 按附件类型上传并同步进度。
     const result = await fileApi.uploadFile(file, kind, usage, (percentage) => {
       uploadPercentage.value = percentage
     })
-    // 2. 启用 CDN 时优先写入直链，未启用时回退站内路径；音频上传仍保留文件 ID 用于解析内嵌信息。
+    // 2. 启用 CDN 时优先写入直链，未启用时回退站内路径；音频仍携带 fileId 用于解析内嵌信息
     const url = result.file.url || fileApi.publicContentUrl(result.file.fileId)
     if (kind === 'audio') {
       const title = file.name.replace(/\.[^.]+$/, '').trim()
@@ -205,7 +252,12 @@ async function upload(file, kind) {
   }
 }
 
-/** 主动清空歌词时同步清空格式。 */
+/**
+ * 手动编辑歌词地址时标记歌词覆写，清空地址时同步清空歌词格式
+ *
+ * @param {string} url 输入的歌词地址
+ * @returns {void}
+ */
 function changeLyric(url) {
   form.overrideFields.add('LYRIC')
   if (!url.trim()) {
@@ -213,19 +265,22 @@ function changeLyric(url) {
   }
 }
 
+// 详情加载控制器，防止快速切换编辑行时旧请求覆盖表单
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑音乐弹窗
+ * 新增时清空元数据缓存并重置默认表单；编辑时查询最新曲目详情并回填覆写字段集合。
+ *
+ * @param {Object} [row] 待编辑的音乐行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 取消上次加载，新增时直接初始化表单。
+  // 1. 重置文件名兜底标题与音频文件 ID，新建时直接初始化空白表单
   filenameTitle.value = ''
   audioFileId.value = null
   if (!row) {
@@ -248,7 +303,7 @@ function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
+  // 2. 编辑时查询最新详情并回填表单、关联音频 ID 及覆写字段集合
   return dialogRequest.run(
     (signal) => musicApi.getDetail(row.musicId, signal),
     (result) => {
@@ -275,10 +330,13 @@ function edit(row) {
 }
 
 /**
- * 保存曲目。
- * @returns {Promise<void>}
+ * 校验并保存音乐曲目信息
+ * 校验标题必填及歌词地址与格式成对规则；编辑时仅在展示状态变更后单独同步状态。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
+  // 1. 校验互斥状态、曲目标题以及歌词地址与格式的成对填写规则
   if (uploading.value || saving.value || metadataBusy.value) {
     return
   }
@@ -293,7 +351,7 @@ async function save() {
   }
   saving.value = true
   try {
-    // 文件名在提交时才算人工标题，以便重新解析时替换未编辑的文件名。
+    // 2. 整理覆写字段集合（文件名兜底标题仅在提交时记为人工覆写）并保存曲目基础资料
     const overrideFields = new Set(form.overrideFields)
     if (!metadata.value?.data.title && filenameTitle.value && form.title === filenameTitle.value) {
       overrideFields.add('TITLE')
@@ -313,10 +371,9 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料。
     await musicApi.save(id.value, body)
+    // 3. 编辑模式下如展示状态变更则单独调用状态更新接口
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(musicApi.resource, id.value, 'batch-status', {
         status: form.status
       })
@@ -333,9 +390,10 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条音乐曲目记录
+ *
+ * @param {Object} row 当前音乐行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -343,7 +401,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹窗确认曲目名称
     await ElMessageBox.confirm(`确认删除「${row.title}」？`, '删除音乐', {
       confirmButtonText: '删除',
       cancelButtonText: '取消'
@@ -353,8 +411,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口移除曲目并刷新列表
     const payload = prepareBatch('musicId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await musicApi.deleteBatch(payload)
     ElMessage.success('音乐已删除')
     load()
@@ -367,11 +425,13 @@ async function remove(row) {
 
 onMounted(load)
 
+// 列表在线试听状态与当前全局 Audio 实例
 const playingId = ref('')
 let audioInstance = null
 
 /**
- * 停止当前试听并释放音频实例。
+ * 停止当前曲目试听并彻底释放浏览器 Audio 实例
+ *
  * @returns {void}
  */
 function stopAudio() {
@@ -387,9 +447,11 @@ function stopAudio() {
 }
 
 /**
- * 切换列表曲目的试听与暂停状态。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 切换指定曲目的在线试听与暂停状态
+ * 站内音频通过后台会话 Cookie 拉流播放，失败时按媒体错误码提示具体原因。
+ *
+ * @param {Object} row 当前音乐行记录
+ * @returns {Promise<void>} 播放启动或停止完成后的 Promise
  */
 async function togglePlay(row) {
   if (playingId.value === row.musicId) {
@@ -398,10 +460,9 @@ async function togglePlay(row) {
   }
   stopAudio()
 
-  // 站内音频用后台会话 Cookie 读取，浏览器负责缓冲和分段请求。
+  // 1. 解析播放地址（站内文件转为后台鉴权流地址）并创建 Audio 实例
   const fileId = musicFileId(row.audioUrl)
   const source = fileId ? fileApi.contentUrl(fileId) : row.audioUrl
-  // 1. 为当前曲目创建播放器。
   const audio = new Audio(source)
   audioInstance = audio
   playingId.value = row.musicId
@@ -422,7 +483,7 @@ async function togglePlay(row) {
   audio.onended = stopAudio
   audio.onerror = fail
   try {
-    // 2. 等待浏览器确认播放，失败时提示用户。
+    // 2. 启动播放并在浏览器拒绝或加载失败时走统一错误处理
     await audio.play()
   } catch {
     fail()
@@ -430,9 +491,11 @@ async function togglePlay(row) {
 }
 
 /**
- * 将秒数格式化为 mm:ss，空值或无效值显示占位符。
- * @param {number} seconds 秒数
- * @returns {string} 分钟和秒数或占位符
+ * 将曲目时长（秒）格式化为 mm:ss 字符串
+ * 缺失或非合法非负数值时返回占位符 “—”。
+ *
+ * @param {number|null|undefined} seconds 时长秒数
+ * @returns {string} 格式化后的分钟秒数或占位符
  */
 function formatDuration(seconds) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
@@ -444,6 +507,7 @@ function formatDuration(seconds) {
   return `${mins}:${secs}`
 }
 
+// 列表数据变化、组件卸载或 KeepAlive 切走时停止试听并清理异步请求
 watch(rows, stopAudio)
 onBeforeUnmount(() => {
   metadataController?.abort()
@@ -452,8 +516,9 @@ onBeforeUnmount(() => {
 onDeactivated(stopAudio)
 
 /**
- * 切换顶部展示状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部展示状态分栏并重置到第一页重新查询
+ *
+ * @param {number|''} status 状态筛选值，空字符串表示全部音乐
  * @returns {void}
  */
 function switchStatus(status) {
@@ -461,6 +526,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量操作配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

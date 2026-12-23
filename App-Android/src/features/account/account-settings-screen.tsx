@@ -29,7 +29,10 @@ import {
 } from '@/features/system/system-controls';
 import { profileFields } from '@/features/system/system-resources';
 
-/** 账号设置外层入口：会话切换时通过 generation 重置内部表单状态。 */
+/**
+ * 账号设置
+ * 切换会话时重建表单，避免沿用上一个账号的输入。
+ */
 export default function AccountSettingsScreen() {
   const { state } = useSession();
   if (state.phase !== 'ready') return null;

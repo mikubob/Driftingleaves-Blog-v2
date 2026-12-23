@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 用户管理
+ * 资料和账号状态分步保存，分配角色时重新读取用户已有的授权。
+ */
 import { nullable, useFormError, validatePassword } from '@/utils/form.js'
 import { useDialogRequest, useLatestRequest, useList } from '@/composables/useList.js'
 import * as userApi from '@/api/user.js'
@@ -228,7 +232,7 @@ async function saveRoles() {
 }
 
 /**
- * 单个删除也使用批量接口，确认，失败时保留当前列表。
+ * 确认后调用批量接口删除单个用户，只有删除成功才刷新列表。
  * @param {Object} row 当前记录
  * @returns {Promise<void>}
  */

@@ -1,35 +1,47 @@
 <script setup>
+/**
+ * 验证码输入组件 - 按表单需求加载图形验证码或算术题验证码并管理刷新与就绪状态
+ * 向父表单暴露 refresh、getValue 与 ready 能力，避免父组件直接接触验证码获取细节。
+ */
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { getCaptcha } from '@/api/auth.js'
 
-/** 按表单类型加载图形或算术验证码。 */
+// 组件入参：控制禁用态以及是否启用算术题验证码模式
 const props = defineProps({
   disabled: Boolean,
   arithmetic: Boolean,
 })
+
+// 表单控件唯一标识与验证码拉取状态
 const inputId = useId()
 const challenge = ref(null)
 const code = ref('')
 const loading = ref(false)
 const error = ref('')
+
+// 按验证码类型推导输入正则与可提交就绪状态
 const answerPattern = computed(() => props.arithmetic ? '[0-9]{1,2}' : '[0-9]{6}')
 const ready = computed(() => !!challenge.value && new RegExp(`^${answerPattern.value}$`).test(code.value) && !loading.value)
 let controller
 
 /**
- * 刷新立即丢弃旧输入，请求结束后只能提交新验证码对应的答案。
+ * 刷新验证码题目并清空历史输入
+ * 发起新请求前立即作废旧题目与旧答案，确保提交的始终是最新验证码对应的结果。
+ *
  * @returns {Promise<void>}
  */
 async function refresh() {
   if (loading.value) {
     return
   }
+  // 1. 清空旧题目、旧输入与错误提示并进入加载态
   challenge.value = null
   code.value = ''
   error.value = ''
   loading.value = true
   controller = new AbortController()
   try {
+    // 2. 拉取最新验证码挑战数据
     const { data } = await getCaptcha(props.arithmetic, controller.signal)
     challenge.value = data
   } catch (failure) {
@@ -42,15 +54,21 @@ async function refresh() {
 }
 
 /**
- * 父表单只在提交时读取验证码，格式由统一请求入口检查。
- * @returns {object} 验证码标识和原始输入
+ * 获取当前验证码标识与用户输入值，供父表单在提交时一并携带
+ *
+ * @returns {{ captchaId: string | undefined, code: string }} 验证码标识与原始答案
  */
 function getValue() {
   return { captchaId: challenge.value?.captchaId, code: code.value }
 }
 
-/** 提供刷新、取值和就绪状态，让父表单决定何时提交。 */
+/**
+ * 暴露给父表单的验证码操作与状态接口
+ * 包含手动刷新、读取凭据及输入格式就绪标识。
+ */
 defineExpose({ refresh, getValue, ready })
+
+// 挂载时自动获取首个验证码，卸载时中止未完成请求
 onMounted(refresh)
 onBeforeUnmount(() => controller?.abort())
 </script>

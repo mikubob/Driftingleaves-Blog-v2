@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 评论记录，删除时连同全部子回复一起删除。
+ * 文章评论实体类 - 表示博客系统中的文章评论与回复信息
+ * 映射 blog_comment 表，包含评论层级关系、内容、设备环境及审核状态；删除评论时连同全部子回复一并物理删除
  */
 @Data
 @SuperBuilder
@@ -29,43 +30,63 @@ public class BlogComment extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 评论ID
+    /**
+     * 主键，评论ID
+     */
     @TableId(value = "comment_id", type = IdType.AUTO)
     private Long commentId;
 
-    // 所属文章ID，关联blog_article.article_id
+    /**
+     * 所属文章ID，关联 blog_article.article_id
+     */
     @TableField("article_id")
     private Long articleId;
 
-    // 仅登录用户评论
+    /**
+     * 评论作者用户ID，仅支持登录用户发表评论
+     */
     @TableField("user_id")
     private Long userId;
 
-    // 被回复的评论ID，必须属于同一文章
+    /**
+     * 被回复的父评论ID，必须与当前评论属于同一篇文章，根评论为 NULL
+     */
     @TableField("parent_id")
     private Long parentId;
 
-    // 所属会话根评论ID（根评论为 null）
+    /**
+     * 所属会话的顶层根评论ID，根评论本身为 NULL
+     */
     @TableField("root_id")
     private Long rootId;
 
-    // 纯文本或只保留安全标签的内容
+    /**
+     * 评论正文，仅允许纯文本或经过白名单过滤的安全内容
+     */
     @TableField("content")
     private String content;
 
-    // 发布时的 IP 属地，只保存地域文字，不公开原始 IP
+    /**
+     * 发布时的IP属地信息，仅保存地域文字，不公开原始IP地址
+     */
     @TableField("location")
     private String location;
 
-    // 操作系统
+    /**
+     * 发布时的操作系统类型
+     */
     @TableField("user_agent_os")
     private String userAgentOs;
 
-    // 浏览器
+    /**
+     * 发布时的浏览器类型
+     */
     @TableField("user_agent_browser")
     private String userAgentBrowser;
 
-    // 0待审核 1通过 2驳回
+    /**
+     * 审核状态：0-待审核，1-通过，2-驳回
+     */
     @TableField("status")
     private Integer status;
 }

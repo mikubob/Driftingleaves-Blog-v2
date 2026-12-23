@@ -1,10 +1,18 @@
 <script setup>
+/**
+ * 请求错误提示组件 - 在局部区块或弹窗加载失败时展示错误信息与重试入口
+ * 仅在存在非空错误文案时渲染，支持自定义标题与重试按钮文案，广泛复用于列表与详情页。
+ */
 import AdminIcon from '@/components/common/AdminIcon.vue'
+
+// 组件入参：message 为接口错误说明，title 与 retryLabel 提供默认中文提示文案
 defineProps({
   message: String,
   title: { type: String, default: '内容暂不可用' },
   retryLabel: { type: String, default: '重新加载' },
 })
+
+// 对外事件：retry 在用户点击重试按钮时触发，由父组件重新发起请求
 defineEmits(['retry'])
 </script>
 

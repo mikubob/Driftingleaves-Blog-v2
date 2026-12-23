@@ -11,7 +11,8 @@ import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 
 /**
- * 操作日志数据访问接口。
+ * 操作日志数据访问接口 - 定义系统审计操作日志数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供多条件审计日志分页检索以及容忍已删除操作者的日志写入操作
  */
 @Mapper
 public interface OperationLogMapper extends BaseMapper<SysOperationLog> {

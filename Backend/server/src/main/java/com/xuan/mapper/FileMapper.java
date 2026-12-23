@@ -11,12 +11,19 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 文件数据访问接口。
+ * 文件数据访问接口 - 定义站内文件元数据及引用关系的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供权限范围过滤查询与删除、站内文件引用维护、待清理对象记录管理及公开附件检索操作
  */
 @Mapper
 public interface FileMapper extends BaseMapper<BlogFile> {
 
-    /** 保存引用时按当前 OSS 存储桶和对象键批量查找文件。 */
+    /**
+     * 按当前 OSS 存储桶和对象键批量查找文件记录，供保存引用时校验与映射
+     *
+     * @param bucket OSS 存储桶名称
+     * @param keys OSS 对象键列表
+     * @return 匹配的文件记录列表
+     */
     List<BlogFile> ossFiles(@Param("bucket") String bucket, @Param("keys") List<String> keys);
 
     /**
@@ -116,10 +123,22 @@ public interface FileMapper extends BaseMapper<BlogFile> {
      */
     boolean hasArticleFileReference(@Param("articleId") long articleId, @Param("fileId") long fileId);
 
-    /** 仅返回当前公开文章实际引用的附件。 */
+    /**
+     * 查询当前公开文章实际引用的附件文件信息
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param now 当前 UTC 时间
+     * @return 附件文件记录，文章未公开或未引用该文件时返回 null
+     */
     BlogFile publicAttachment(@Param("articleId") long articleId, @Param("fileId") long fileId,
             @Param("now") LocalDateTime now);
 
-    /** 按来源批量清理文件引用。 */
+    /**
+     * 按引用来源类型和来源标识列表批量清理文件引用记录
+     *
+     * @param type 引用来源类型
+     * @param keys 来源记录标识列表
+     */
     void clearSources(@Param("type") String type, @Param("keys") List<String> keys);
 }

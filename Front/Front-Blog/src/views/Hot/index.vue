@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文章排行榜
+ * 按所选统计范围和指标加载排名，切换条件后重新查询。
+ */
 import { computed, inject, ref } from 'vue'
 import { getArticleRankings } from '@/api/article.js'
 import { useResource } from '@/composables/useResource.js'

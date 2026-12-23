@@ -1,5 +1,6 @@
 /**
- * 主页端交互动效：按压回弹（96% -> 103% -> 100%）与波纹跟手。
+ * 主页交互动效
+ * 为链接和按钮添加按压回弹与指针波纹，重复安装时复用已有监听。
  */
 
 const INTERACTIVE_SELECTOR = '.link, .theme-button, .feedback button'

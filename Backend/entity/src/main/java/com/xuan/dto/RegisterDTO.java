@@ -11,7 +11,8 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 公开注册只收这些字段，角色和启用状态由服务端决定。
+ * 用户注册请求参数对象 - 用于公开注册接口提交新账号资料
+ * 继承邮箱地址校验，补充用户名、登录密码、用户昵称与邮箱验证码；新用户的角色和启用状态由服务端统一决定
  */
 @Data
 @NoArgsConstructor
@@ -22,23 +23,31 @@ public class RegisterDTO extends EmailAddressDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 用户名
+    /**
+     * 登录用户名，3-64 位字母、数字或下划线
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "{validation.username}")
     private String username;
 
-    // 密码
+    /**
+     * 登录密码，长度 8-64 个字符
+     */
     @NotNull
     @Size(min = 8, max = 64, message = "{validation.password}")
     @ToString.Exclude
     private String password;
 
-    // 昵称
+    /**
+     * 用户昵称，长度 1-64 个字符
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String nickname;
 
-    // 邮箱验证码
+    /**
+     * 6 位数字邮箱验证码
+     */
     @NotNull
     @Pattern(regexp = "[0-9]{6}", message = "{validation.emailCode}")
     @ToString.Exclude

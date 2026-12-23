@@ -47,7 +47,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 使用隔离 MySQL 验证关联清理、行锁和并发修改。 */
+/**
+ * 关联数据清理与并发锁服务测试类 - 验证用户、标签、文章及日志服务实现类的关联清理与并发控制业务逻辑与边界场景
+ * 覆盖用户批量删除引用拦截与历史保留、最后管理员保护回滚、角色缓存事务提交后失效、OAuth 精确匹配及标签行锁等待等场景
+ */
 class RelationCleanupTest {
 
     private static final List<String> USER_RELATIONS = List.of("sys_user_role", "sys_user_oauth", "blog_article_like",
@@ -55,7 +58,9 @@ class RelationCleanupTest {
     private static final int TIMEOUT_SECONDS = 10;
     private final ConcurrentMapCacheManager caches = new ConcurrentMapCacheManager();
 
-    /** 批量删除时，先确认全部用户可删除，再清理关联并保留历史。 */
+    /**
+     * 验证批量删除用户前先检查全部目标是否存在内容引用，存在引用时整批保留；解除引用后清理从属关联并置空历史外键
+     */
     @Test
     void userDeletionKeepsWholeBatchOnReferenceAndClearsRelationsOnSuccess() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -133,7 +138,9 @@ class RelationCleanupTest {
                 """, free, referenced));
     }
 
-    /** 整批禁用会移除最后一名管理员时，所有账号保持启用且不撤销会话。 */
+    /**
+     * 验证批量禁用用户若会导致失去最后一名管理员，整批事务回滚保持原启用状态且不撤销任何会话
+     */
     @Test
     void disablingLastAdminRollsBackWholeBatchBeforeRevokingSessions() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -155,7 +162,9 @@ class RelationCleanupTest {
         verify(sessions, never()).revokeAll(other);
     }
 
-    /** 清空最后一名管理员的角色时，数据库恢复原关联，当前会话仍有效。 */
+    /**
+     * 验证清空最后一名管理员的角色分配时返回 LAST_ADMIN 冲突、回滚角色关联且保留当前会话
+     */
     @Test
     void removingLastAdminRoleRollsBackAssignments() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -172,7 +181,9 @@ class RelationCleanupTest {
         verify(sessions, never()).revokeAll(1L);
     }
 
-    /** 角色变更回滚时保留授权，提交后只清理发生变更的用户。 */
+    /**
+     * 验证角色分配在事务回滚时保留权限缓存，仅在事务真正提交后驱逐被修改用户的缓存而不影响其他用户
+     */
     @Test
     void evictsOnlyCommittedRoleChanges() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -198,7 +209,13 @@ class RelationCleanupTest {
         assertNotNull(cache.get(1L));
     }
 
-    /** 使用真实账号和授权查询，以内存缓存和模拟会话隔离外部依赖。 */
+    /**
+     * 基于隔离测试库与本地内存缓存构造真实用户服务实现，仅使用替身隔离会话管理
+     *
+     * @param database 隔离 MySQL 测试数据库实例
+     * @param sessions 会话工具替身
+     * @return 用户服务实现对象
+     */
     private UserServiceImpl userService(RelationsMySqlTestDatabase database, SessionUtils sessions) {
         UserMapper users = database.sessions().getMapper(UserMapper.class);
         AuthorizationMapper grants = database.sessions().getMapper(AuthorizationMapper.class);
@@ -213,7 +230,9 @@ class RelationCleanupTest {
         return service;
     }
 
-    /** 第三方登录只按平台和原样保留的身份标识查找绑定。 */
+    /**
+     * 验证三方账号绑定查询按平台与区分大小写的原始标识精确匹配，大小写不符时返回 403 未绑定异常
+     */
     @Test
     void resolvesOnlyExactBoundIdentity() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -230,7 +249,9 @@ class RelationCleanupTest {
         });
     }
 
-    /** 修改标签时由数据库维护时间。 */
+    /**
+     * 验证更新标签时保留原创建时间，并由数据库自动推进更新时间
+     */
     @Test
     void tagUpdateLeavesTimestampsToDatabase() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -261,7 +282,9 @@ class RelationCleanupTest {
         });
     }
 
-    /** 文章保存持有标签锁时，删除标签等待提交并清理刚写入的关联。 */
+    /**
+     * 验证文章创建事务持有标签行锁期间，并发删除该标签会阻塞等待提交，提交后保留文章并彻底清除新建的文章标签关联
+     */
     @Test
     void tagDeletionWaitsForArticleSaveAndRemovesTheNewRelation() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();
@@ -328,7 +351,13 @@ class RelationCleanupTest {
         }
     }
 
-    /** 等到 MySQL 报告删除事务正在等待标签行锁。 */
+    /**
+     * 轮询性能视图直至观察到删除连接正在等待 blog_tag 表行锁，提前完成或超时则判定断言失败
+     *
+     * @param jdbc 数据库查询模板
+     * @param connectionId 删除标签事务对应的 MySQL 连接 ID
+     * @param deleting 删除标签异步任务句柄
+     */
     private void awaitTagLock(JdbcTemplate jdbc, long connectionId, Future<?> deleting) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
         while (System.nanoTime() < deadline) {
@@ -349,7 +378,11 @@ class RelationCleanupTest {
         fail("未观察到删除事务等待标签行锁");
     }
 
-    /** 保存完成后等待测试放行提交，超时则结束事务。 */
+    /**
+     * 在文章保存完成后阻塞等待主测试线程放行提交信号，超时或中断则中止事务
+     *
+     * @param commitArticle 控制文章事务提交时机的门闩
+     */
     private void awaitCommit(CountDownLatch commitArticle) {
         try {
             assertTrue(commitArticle.await(2L * TIMEOUT_SECONDS, TimeUnit.SECONDS), "等待文章提交超时");
@@ -359,25 +392,45 @@ class RelationCleanupTest {
         }
     }
 
-    /** 插入独立的测试账号并返回id。 */
+    /**
+     * 向测试库插入独立测试账号并返回其用户 ID
+     *
+     * @param jdbc 数据库操作模板
+     * @param username 用户名（同时用作昵称）
+     * @return 新插入账号的用户 ID
+     */
     private long createUser(JdbcTemplate jdbc, String username) {
         jdbc.update("INSERT INTO sys_user (username, nickname) VALUES (?, ?)", username, username);
         return jdbc.queryForObject("SELECT user_id FROM sys_user WHERE username = ?", Long.class, username);
     }
 
-    /** 模拟已认证会话，数据库写入使用真正的 Mapper。 */
+    /**
+     * 构造返回指定当前用户 ID 的已认证会话工具替身
+     *
+     * @param userId 模拟登录的用户 ID
+     * @return 会话工具替身对象
+     */
     private SessionUtils actor(long userId) {
         SessionUtils session = mock(SessionUtils.class);
         when(session.currentUserId()).thenReturn(userId);
         return session;
     }
 
-    /** 读取断言所需的记录数。 */
+    /**
+     * 执行计数 SQL 查询并返回整数结果
+     *
+     * @param jdbc 数据库操作模板
+     * @param sql 计数查询 SQL
+     * @param parameters SQL 绑定参数
+     * @return 查询得到的记录条数
+     */
     private int count(JdbcTemplate jdbc, String sql, Object... parameters) {
         return jdbc.queryForObject(sql, Integer.class, parameters);
     }
 
-    /** 在隔离库核对批量删除数量，回滚后保留演示数据。 */
+    /**
+     * 验证在隔离 MySQL 事务中批量删除操作日志与浏览记录返回准确影响行数，回滚后保持演示数据完整
+     */
     @Test
     void deletesLogAndViewBatches() throws Exception {
         RelationsMySqlTestDatabase database = RelationsMySqlTestDatabase.connect();

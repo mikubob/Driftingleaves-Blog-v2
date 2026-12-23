@@ -7,7 +7,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 文章点赞数据访问接口。
+ * 文章点赞数据访问接口 - 定义文章点赞数据的持久化操作方法
+ * 提供点赞状态统计查询、单条点赞记录增删以及文章删除时的关联点赞批量清理操作
  */
 @Mapper
 public interface ArticleLikeMapper {
@@ -22,7 +23,7 @@ public interface ArticleLikeMapper {
     LikeStateVO state(@Param("article") long article, @Param("user") long user);
 
     /**
-     * 新增一条文章点赞记录。
+     * 新增一条文章点赞记录
      *
      * @param article 文章 ID
      * @param user 用户 ID
@@ -38,9 +39,9 @@ public interface ArticleLikeMapper {
     void remove(@Param("article") long article, @Param("user") long user);
 
     /**
-     * 根据文章 ID 删除点赞。
+     * 根据文章 ID 列表批量删除关联点赞记录
      *
-     * @param ids 文章 ID
+     * @param ids 文章 ID 列表
      */
     void deleteByArticle(@Param("ids") List<Long> ids);
 }

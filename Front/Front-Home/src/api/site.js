@@ -1,3 +1,7 @@
+/**
+ * 主页公开数据接口
+ * 校验个人资料、社交链接和站点配置，只返回页面所需字段。
+ */
 import { assertResponse, isSafeSocialUrl, isSafeUrl, request } from '../utils/request.js'
 
 /**

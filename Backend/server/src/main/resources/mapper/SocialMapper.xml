@@ -2,12 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.SocialMapper">
 
-    <!-- 社交链接完整记录字段 -->
+    <!-- 首页社交链接数据访问映射文件 - 负责 home_social_link 表的公开社交链接查询、后台分页与资料状态更新 -->
+
+    <!-- 公共 SQL 片段：首页社交链接表完整字段列表 -->
     <sql id="recordColumns">
         social_id, name, icon, url, sort_order, status, create_time, update_time
     </sql>
 
-    <!-- 分页查询社交链接列表，公开查询仅返回启用记录 -->
+    <!-- 分页查询社交链接列表：公开模式仅查启用记录，后台模式支持按状态与名称关键词筛选，按排序号与社交链接 ID 升序排列 -->
     <select id="resourcePage" resultType="com.xuan.entity.HomeSocialLink">
         SELECT
             <include refid="recordColumns"/>
@@ -26,7 +28,7 @@
         ORDER BY sort_order ASC, social_id ASC
     </select>
 
-    <!-- 完整更新社交链接资料，可空字段显式写入以支持清空 -->
+    <!-- 完整更新指定社交链接的名称、图标、链接地址与排序号，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE home_social_link
         SET name = #{row.name},
@@ -36,7 +38,7 @@
         WHERE social_id = #{row.socialId}
     </update>
 
-    <!-- 查询全部公开展示的社交链接列表 -->
+    <!-- 查询全部处于公开展示状态（status = 1）的社交链接列表，按排序号与 ID 升序排列 -->
     <select id="publicItems" resultType="com.xuan.entity.HomeSocialLink">
         SELECT
             <include refid="recordColumns"/>
@@ -45,7 +47,7 @@
         ORDER BY sort_order, social_id
     </select>
 
-    <!-- 更新社交链接展示状态 -->
+    <!-- 更新指定社交链接的展示/隐藏状态 -->
     <update id="updateStatus">
         UPDATE home_social_link
         SET status = #{status}

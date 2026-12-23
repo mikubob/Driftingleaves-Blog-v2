@@ -1,3 +1,7 @@
+/**
+ * 博客会话管理
+ * 同一页面复用身份核验请求，收到其他标签页的通知后重新向服务端核实身份。
+ */
 import { reactive } from 'vue'
 import { bindSessionState, invalidateSessionRequests, isId } from '../utils/request.js'
 import { getCurrentUser, getCapabilities } from '../api/account.js'

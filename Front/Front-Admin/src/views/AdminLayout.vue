@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 后台主布局页面 - 提供管理端侧栏导航、顶部状态栏、主题切换与路由页面容器
+ * 根据当前登录会话的菜单与权限动态构建侧边导航树，支持移动端抽屉折叠、深浅主题切换、页面 KeepAlive 缓存及安全退出。
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Moon, Sunny } from '@element-plus/icons-vue'
@@ -7,24 +11,31 @@ import { allowedPages } from '@/router/navigation.js'
 import { isDark, toggleTheme } from '@/utils/theme.js'
 import NavMenu from '@/components/common/NavMenu.vue'
 
+// 路由实例与侧栏/退出交互状态
 const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
 const mobileOpen = ref(false)
 const loggingOut = ref(false)
+
+// 主题切换按钮的无障碍文案
 const themeButtonLabel = computed(() => isDark.value ? '切换浅色主题' : '切换深色主题')
+
+// 根据用户菜单权限与可见配置过滤后的侧栏分组树
 const groups = computed(() => {
-  // 1. 从可访问页面中筛选侧栏可见项。
+  // 1. 从当前用户有权限访问的页面中筛选侧栏可见项
   const pages = allowedPages(session.menus, session.capabilities).filter(
     (node) => node.isVisible === 1,
   )
   /**
-   * 递归保留可见页面及其上级分组。
-   * @param {Object[]} nodes 菜单节点
-   * @returns {Object[]} 包含可见页面的菜单树
+   * 递归保留可见页面及其非空上级目录分组
+   * 过滤禁用、隐藏节点以及下属无可见页面的空目录。
+   *
+   * @param {Object[]} nodes 菜单节点列表
+   * @returns {Object[]} 过滤后的侧栏菜单树
    */
   function visibleGroups(nodes) {
-    // 2. 递归过滤分组，移除没有可见子项的目录。
+    // 2. 递归遍历目录与页面节点，移除没有可见子项的目录
     const result = []
     for (const node of nodes) {
       if (node.status !== 1 || node.isVisible !== 1) {
@@ -45,8 +56,10 @@ const groups = computed(() => {
 })
 
 /**
- * 退出登录并返回登录页。
- * @returns {Promise<void>}
+ * 退出当前后台管理会话并返回登录页
+ * 二次确认后调用登出接口撤销服务端会话，再替换路由至登录页。
+ *
+ * @returns {Promise<void>} 退出流程完成后的 Promise
  */
 async function signOut() {
   if (loggingOut.value) {
@@ -54,7 +67,7 @@ async function signOut() {
   }
   loggingOut.value = true
   try {
-    // 1. 确认退出，取消时保留当前页面。
+    // 1. 弹出确认框，用户取消时保持当前页面不变
     await ElMessageBox.confirm('确认退出当前管理会话？', '退出登录', {
       confirmButtonText: '退出',
       cancelButtonText: '取消',
@@ -64,7 +77,7 @@ async function signOut() {
     return
   }
   try {
-    // 2. 服务端撤销成功后再跳转登录页。
+    // 2. 服务端注销成功后再跳转至登录页
     await logout()
     router.replace('/login')
   } catch (error) {
@@ -74,10 +87,13 @@ async function signOut() {
   }
 }
 
+// 视口响应式状态，用于区分移动端抽屉与桌面端折叠侧栏
 const isMobile = ref(false)
 
 /**
- * 根据窗口宽度更新导航布局。
+ * 根据当前窗口宽度同步移动端状态
+ * 切换回桌面端视口时自动关闭移动端抽屉遮罩。
+ *
  * @returns {void}
  */
 function syncViewport() {
@@ -87,8 +103,10 @@ function syncViewport() {
   }
 }
 
+// 开启 keepAlive 的页面组件名缓存集合
 const cachedViews = ref([])
 
+// 监听路由变化：切换页面时收起移动端菜单，并按路由元信息收集需缓存的组件名
 watch(
   () => route.fullPath,
   () => {
@@ -105,6 +123,8 @@ watch(
   },
   { immediate: true },
 )
+
+// 挂载时初始化视口状态并绑定窗口缩放监听，卸载时移除监听
 onMounted(() => {
   syncViewport()
   window.addEventListener('resize', syncViewport, { passive: true })

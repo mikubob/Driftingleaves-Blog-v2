@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.StatisticsMapper">
 
-    <!-- 浏览时间区间包含起点，不含终点，终点为空时不设上限 -->
+    <!-- 统计分析数据访问映射文件 - 负责前台公开概览、管理端统计总览、访问趋势、地域分布、文章排行及来源域名统计 -->
+
+    <!-- 公共 SQL 片段：浏览时间区间过滤条件（左闭右开，end 为空时不设时间上限） -->
     <sql id="viewTimeRange">
         v.view_time &gt;= #{begin}
         <if test="end != null">
@@ -10,7 +12,7 @@
         </if>
     </sql>
 
-    <!-- 浏览记录时间与站点范围过滤片段 -->
+    <!-- 公共 SQL 片段：浏览记录的时间区间与可选站点编码（site_code）组合过滤条件 -->
     <sql id="viewsRange">
         <include refid="com.xuan.mapper.StatisticsMapper.viewTimeRange"/>
         <if test="site != null">
@@ -18,7 +20,7 @@
         </if>
     </sql>
 
-    <!-- 首次访问时间与站点范围过滤片段 -->
+    <!-- 公共 SQL 片段：新增访客的首次访问时间区间过滤条件，指定站点时通过 EXISTS 校验该站点内存在对应时间段浏览记录 -->
     <sql id="firstRange">
         x.first_visit_time &gt;= #{begin}
         <if test="end != null">
@@ -34,7 +36,7 @@
         </if>
     </sql>
 
-    <!-- 查询博客端公开统计汇总，合并同表聚合减少扫描次数 -->
+    <!-- 查询博客端公开统计汇总（公开文章数、启用分类数、标签数及 blog 站点总浏览量、今日浏览量与去重访客数），合并同表聚合减少扫描 -->
     <select id="publicStatistics" resultType="com.xuan.vo.PublicStatisticsVO">
         SELECT
             CAST(a.article_count AS CHAR) AS article_count,
@@ -70,7 +72,7 @@
         ) pv
     </select>
 
-    <!-- 查询管理端统计总览，将同表标量子查询合并为单次条件聚合 -->
+    <!-- 查询管理端统计总览（浏览量、访客数、新增访客数、文章/公开文章数、评论/待审评论数及留言/待审留言数），通过条件聚合减少全表扫描 -->
     <select id="overview" resultType="com.xuan.vo.AdminStatisticsVO">
         SELECT
             CAST(pv.page_view_count AS CHAR) AS page_view_count,
@@ -117,7 +119,7 @@
         ) msg
     </select>
 
-    <!-- 按所选周期统计浏览量与去重访客数，SQL 分支只由服务端选择 -->
+    <!-- 按服务端指定周期（年/月/日）分组统计浏览量与去重访客数趋势，按日期升序排列 -->
     <select id="viewTrend" resultType="com.xuan.vo.ViewTrendVO">
         SELECT
             <choose>
@@ -133,7 +135,7 @@
         ORDER BY date
     </select>
 
-    <!-- 按所选周期统计首次访问的新增访客数 -->
+    <!-- 按服务端指定周期（年/月/日）分组统计首次访问的新增访客数趋势，按日期升序排列 -->
     <select id="visitorTrend" resultType="com.xuan.vo.VisitorTrendVO">
         SELECT
             <choose>
@@ -149,7 +151,7 @@
         ORDER BY date
     </select>
 
-    <!-- 按访客当前省份统计去重后的访客分布 -->
+    <!-- 联表按访客所属省份分组统计指定范围的去重访客数分布，按访客数倒序、省份名升序排列 -->
     <select id="provinces" resultType="com.xuan.vo.ProvinceMetricVO">
         SELECT
             x.province,
@@ -161,7 +163,7 @@
         ORDER BY COUNT(DISTINCT x.visitor_id) DESC, x.province ASC
     </select>
 
-    <!-- 统计指定时间段内的文章访问排行（仅 blog 站点且排除回收站文章） -->
+    <!-- 统计指定时间段内 blog 站点的文章访问量排行（排除回收站文章），按访问量与文章 ID 倒序取前 N 篇 -->
     <select id="articles" resultType="com.xuan.vo.ArticleViewMetricVO">
         SELECT
             a.article_id,
@@ -177,7 +179,7 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 按来源域名统计指定时间段内的访问量与访客数，无来源归为空串（直接访问） -->
+    <!-- 按来源域名分组统计指定范围内的浏览量与去重访客数（空来源归为空串表示直接访问），按浏览量倒序、域名升序取前 N 项 -->
     <select id="referers" resultType="com.xuan.vo.RefererMetricVO">
         SELECT
             CASE
@@ -193,7 +195,7 @@
         LIMIT #{limit}
     </select>
 
-    <!-- 统计 UTC 时间区间内的浏览量，含起点不含终点，未指定站点时统计全站 -->
+    <!-- 统计指定 UTC 左闭右开时间区间内的页面总浏览量，未指定站点时统计全站数据 -->
     <select id="pageViewCount" resultType="java.lang.String">
         SELECT CAST(COUNT(*) AS CHAR)
         FROM blog_page_view v

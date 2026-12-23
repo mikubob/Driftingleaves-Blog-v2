@@ -1,3 +1,8 @@
+/**
+ * 文章预览过滤器
+ * 限制正文中可保留的标记和属性，保留编辑器需要的静态图标。
+ */
+
 /** 创建正文预览清理器，保留编辑器所需标记和静态图标。 */
 export function createPreviewFilter(xss) {
   const whiteList = xss.getDefaultWhiteList()

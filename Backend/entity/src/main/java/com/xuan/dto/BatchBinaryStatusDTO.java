@@ -11,7 +11,8 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 批量设置0或1状态，单个目标也提交一项。
+ * 批量二元状态更新请求参数对象 - 封装批量启停或开关类状态变更参数
+ * 继承批量 ID 列表参数，统一将选中目标的状态设置为 0 或 1，单个目标同样以单元素列表提交，适用于各类批量启停接口
  */
 @Data
 @NoArgsConstructor
@@ -22,7 +23,9 @@ public class BatchBinaryStatusDTO extends BatchIdsDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 状态
+    /**
+     * 目标状态（0 或 1，具体业务含义由各接口定义）
+     */
     @NotNull
     @Min(0)
     @Max(1)

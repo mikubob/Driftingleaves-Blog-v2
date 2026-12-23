@@ -1,3 +1,7 @@
+/**
+ * 抽屉手势测试
+ * 覆盖不同停靠位置、拖动距离和松手速度下的展开与关闭。
+ */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

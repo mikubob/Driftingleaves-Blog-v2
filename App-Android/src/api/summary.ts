@@ -1,3 +1,7 @@
+/**
+ * 工作台摘要接口
+ * 通过原生层刷新待审统计，管理桌面小组件和分队列提醒。
+ */
 import type { ReviewQueue } from '@/constants/review-queues';
 import { nativeSession } from '@/lib/api-client';
 

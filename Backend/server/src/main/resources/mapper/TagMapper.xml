@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.TagMapper">
 
-    <!-- 公开标签公共列，实时统计关联的公开文章数量 -->
+    <!-- 标签数据访问映射文件 - 负责 blog_tag 表的前台公开标签查询、后台标签分页、名称更新及文章关联清理 -->
+
+    <!-- 公共 SQL 片段：前台公开标签展示字段，并通过子查询实时统计该标签关联的公开文章数 -->
     <sql id="publicColumns">
         t.tag_id,
         t.tag_name,
@@ -16,7 +18,7 @@
         ) AS CHAR) AS article_count
     </sql>
 
-    <!-- 根据 slug 查询公开标签详情 -->
+    <!-- 根据唯一标识 slug 查询公开标签详情及实时公开文章数 -->
     <select id="publicBySlug" resultType="com.xuan.vo.TagPublicDetailVO">
         SELECT
             <include refid="publicColumns"/>
@@ -24,7 +26,7 @@
         WHERE t.slug = #{slug}
     </select>
 
-    <!-- 分页查询公开标签列表 -->
+    <!-- 分页查询前台公开标签列表及各自关联的公开文章数，按标签 ID 升序排列 -->
     <select id="publicPage" resultType="com.xuan.vo.TagPublicDetailVO">
         SELECT
             <include refid="publicColumns"/>
@@ -32,12 +34,12 @@
         ORDER BY t.tag_id ASC
     </select>
 
-    <!-- 标签完整记录字段 -->
+    <!-- 公共 SQL 片段：标签表完整基础字段列表 -->
     <sql id="recordColumns">
         tag_id, tag_name, slug, create_time, update_time
     </sql>
 
-    <!-- 分页查询后台标签列表 -->
+    <!-- 分页查询后台标签列表，支持按标签名称关键词筛选，按标签 ID 升序排列 -->
     <select id="tagPage" resultType="com.xuan.entity.BlogTag">
         SELECT
             <include refid="recordColumns"/>
@@ -50,14 +52,14 @@
         ORDER BY tag_id ASC
     </select>
 
-    <!-- 不回写读取时的时间，内容变化时由数据库刷新修改时间。 -->
+    <!-- 更新指定标签的名称与 slug，不回写原时间字段以便数据库在内容变化时自动刷新修改时间 -->
     <update id="updateTag">
         UPDATE blog_tag
         SET tag_name = #{tagName}, slug = #{slug}
         WHERE tag_id = #{id}
     </update>
 
-    <!-- 删除标签后在同一事务中清理文章关联 -->
+    <!-- 批量删除标签时在同一事务中清理 blog_article_tag 表中的文章标签关联记录 -->
     <delete id="deleteArticleTags">
         DELETE FROM blog_article_tag
         WHERE tag_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>

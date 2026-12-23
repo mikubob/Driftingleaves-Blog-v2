@@ -12,7 +12,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 评论和公开留言分页，每页最多 50 条。
+ * 讨论分页查询抽象基类请求参数对象 - 封装评论与公开留言共用的分页参数
+ * 包含页码（默认 1，上限 100000）与每页条数（默认 10，最大 50），作为各类评论和留言分页查询参数的父类
  */
 @Data
 @SuperBuilder
@@ -23,13 +24,17 @@ public abstract class DiscussionPageQueryDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 页码
+    /**
+     * 页码（范围 1-100000，默认 1）
+     */
     @Builder.Default
     @Min(1)
     @Max(100000)
     private Integer page = 1;
 
-    // 每页条数
+    /**
+     * 每页条数（范围 1-50，默认 10）
+     */
     @Builder.Default
     @Min(1)
     @Max(50)

@@ -14,7 +14,10 @@ export function statisticsPeriodLabel(row: { date: string; granularity?: string 
   return compact ? row.date.slice(5) : row.date;
 }
 
-/** UTC 日期区间含首尾，最多覆盖 10 年。 */
+/**
+ * 报表日期校验
+ * 起止日期均计入报表，结束日期必须早于起始日期满十年的当天。
+ */
 export function validStatisticsRange(begin: string, end: string) {
   if (!validDateOnly(begin) || !validDateOnly(end)) return false;
   if (begin < '1000-01-01' || end < '1000-01-01') return false;

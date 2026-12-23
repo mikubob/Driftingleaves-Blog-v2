@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客公共布局
+ * 为子页面提供头图信息，管理在线连接与返回顶部按钮。
+ */
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BlogHeader from '@/components/layout/BlogHeader.vue'

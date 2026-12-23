@@ -14,13 +14,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 
-/** 验证客户端中断下载时由专门处理器静默接管，不再进入统一 JSON 异常写回。 */
+/**
+ * 全局异常处理器测试类 - 验证 GlobalExceptionHandler 对客户端断开连接异常的路由与静默处理行为
+ * 覆盖 AsyncRequestNotUsableException 与 ClientAbortException 命中无返回值静默处理方法、避免二次写入 JSON 响应等场景
+ */
 class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler(mock(RateLimitConfiguration.class));
     private final ExceptionHandlerMethodResolver resolver =
             new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
 
+    /**
+     * 验证异步请求不可用异常路由至返回 void 的 clientAborted 方法且静默处理不抛错
+     */
     @Test
     void routesAsyncRequestNotUsableToSilentVoidHandler() {
         AsyncRequestNotUsableException exception =
@@ -34,6 +40,9 @@ class GlobalExceptionHandlerTest {
         assertDoesNotThrow(() -> handler.clientAborted(exception));
     }
 
+    /**
+     * 验证 Tomcat 客户端中断异常路由至返回 void 的 clientAborted 方法且静默处理不抛错
+     */
     @Test
     void routesClientAbortExceptionToSilentVoidHandler() {
         ClientAbortException exception = new ClientAbortException("client closed", new IOException("Broken pipe"));

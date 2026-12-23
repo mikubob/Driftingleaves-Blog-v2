@@ -12,7 +12,8 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * 权限和菜单一起完整替换，任意一组不合法就全部拒绝。
+ * 角色授权请求参数对象 - 用于后台为角色全量配置权限与菜单
+ * 包含权限 ID 列表和菜单 ID 列表，两者一起整体替换，任意一组存在重复或非法项时全部拒绝
  */
 @Data
 @NoArgsConstructor
@@ -21,12 +22,16 @@ public class RoleGrantDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 权限ID列表
+    /**
+     * 授予角色的权限 ID 列表，最多 1000 项，元素不可为 null 且不可重复
+     */
     @NotNull
     @Size(max = 1000)
     private List<@NotNull Long> permissionIds;
 
-    // 菜单ID列表
+    /**
+     * 授予角色的菜单 ID 列表，最多 1000 项，元素不可为 null 且不可重复
+     */
     @NotNull
     @Size(max = 1000)
     private List<@NotNull Long> menuIds;

@@ -68,7 +68,10 @@ function inferLyricType(name: string): LyricType {
   return 'lrc';
 }
 
-/** 音乐管理页面，提供曲目检索筛选、音频试听、新建编辑、文件上传、排序及批量操作。 */
+/**
+ * 音乐管理
+ * 关联音频文件与曲目资料，支持试听、编辑和调整播放顺序。
+ */
 export default function MusicScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

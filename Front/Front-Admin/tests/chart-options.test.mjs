@@ -1,3 +1,7 @@
+/**
+ * 统计图表测试
+ * 验证按日期合并趋势时保留缺失周期和大整数，并检查深浅主题配色。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { combineTrendRows, makeCategoryGrays, makeProvinceOption, makeRankingOption, makeTrendOption } from '../src/utils/chartOptions.js'

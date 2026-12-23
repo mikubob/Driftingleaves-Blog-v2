@@ -24,7 +24,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { apiBaseUrl, SessionError, sessionErrorText } from '@/lib/api-client';
 import { useSession } from '@/session/session';
 
-/** 登录与会话恢复入口：按会话阶段展示登录表单、恢复加载态或重试卡片。 */
+/**
+ * 登录与会话恢复
+ * 根据会话状态显示登录表单、加载提示或重试入口。
+ */
 export default function LoginScreen() {
   const { state, restore, signOut } = useSession();
   const colors = useTheme();

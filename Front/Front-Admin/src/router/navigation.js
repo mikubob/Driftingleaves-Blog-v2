@@ -1,4 +1,12 @@
-/** 根据数据库中的组件名称查找本地已注册组件，不能直接把名称当作模块路径导入。 */
+/**
+ * 导航与页面白名单模块 - 维护后台组件静态注册表、菜单树展开与页面准入过滤规则
+ * 防止直接按后端字符串动态拼路径导入未知模块，确保只有已登记且权限/数据范围满足要求的页面才能注册路由
+ */
+
+/**
+ * 本地受信任的后台页面组件白名单
+ * 根据数据库菜单记录中的 component 键映射到图标、默认标题、所需查询权限、是否要求全量数据范围及异步组件加载器
+ */
 export const pageRegistry = {
   'content/article/index': {
     icon: 'document',
@@ -146,9 +154,11 @@ export const pageRegistry = {
 }
 
 /**
- * 按原顺序展开菜单树，每个父节点排在子节点前。
- * @param {Object[]} nodes 菜单节点
- * @returns {Object[]} 按父子顺序展开的菜单
+ * 深度优先展开菜单树为一维数组
+ * 保持原始声明顺序，父节点始终排在自身子节点之前
+ *
+ * @param {Object[]} nodes 菜单树节点列表
+ * @returns {Object[]} 按先序遍历展开后的菜单节点列表
  */
 export function flattenMenus(nodes) {
   const result = []
@@ -162,27 +172,32 @@ export function flattenMenus(nodes) {
 }
 
 /**
- * 检查菜单路径是否指向站内，拒绝协议相对地址和带参数的路径。
- * @param {string} path 菜单路径
- * @returns {boolean} 路径是否合法
+ * 校验菜单路径是否为安全的站内路径
+ * 仅允许以单个斜杠开头的字母、数字、斜杠、下划线与连字符路径，拒绝协议相对地址（//）及查询参数
+ *
+ * @param {string} path 待校验的菜单路径
+ * @returns {boolean} 是否为合法的站内路由路径
  */
 export function isInternalPath(path) {
   return typeof path === 'string' && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(path)
 }
 
 /**
- * 隐藏菜单仍可访问；按钮与未知组件都不能生成页面路由。
- * @param {Object[]} menus 菜单树
- * @param {Object} capabilities 账号权限和数据范围
- * @returns {Object[]} 允许注册的菜单
+ * 从菜单树中筛选出允许注册为页面路由的合法菜单节点
+ * 已授权的隐藏页面仍可注册路由；按钮类型、禁用节点、未知组件名或数据范围不足的节点均被过滤
+ *
+ * @param {Object[]} menus 服务端返回的菜单树
+ * @param {{ permissionCodes: string[], dataScopes: Record<string, string> }} capabilities 当前账号权限码与数据范围
+ * @returns {Object[]} 通过白名单与权限范围校验的可访问页面列表
  */
 export function allowedPages(menus, capabilities) {
-  // 1. 展开整棵菜单树，保留已授权的隐藏页面。
+  // 1. 先序展开整棵菜单树，保留所有层级的菜单节点（含隐藏页面）
   return flattenMenus(menus).filter((node) => {
-    // 2. 仅接受启用的站内菜单，并按本地登记的权限及数据范围筛选。
+    // 2. 校验组件名必须命中本地白名单自有属性，防止原型链属性绕过
     if (!Object.hasOwn(pageRegistry, node.component)) {
       return false
     }
+    // 3. 仅放行启用状态的菜单项（M）、合法站内路径，且同时满足权限码与全量数据范围要求
     const page = pageRegistry[node.component]
     return (
       node.menuType === 'M' &&

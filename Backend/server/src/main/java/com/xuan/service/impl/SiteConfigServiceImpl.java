@@ -34,24 +34,43 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 站点配置服务实现类，管理站点信息、评论和留言开关。
- * 后台按配置权限访问全站设置，SELF 也可操作。
+ * 站点配置服务实现类
+ * 按允许的配置键管理全站设置，配置内容与图片引用在同一事务内更新。
  */
 @Service
 @RequiredArgsConstructor
 public class SiteConfigServiceImpl implements ISiteConfigService {
 
+    /**
+     * 允许读取与维护的站点配置键白名单
+     */
     private static final Set<String> KEYS = Set.of(SiteConfigConstant.SITE, SiteConfigConstant.COMMENT, SiteConfigConstant.MESSAGE);
 
+    /**
+     * 站点配置数据访问层
+     */
     private final SiteConfigMapper siteConfigMapper;
+
+    /**
+     * 后台访问与数据范围守卫
+     */
     private final AdminGuard adminGuard;
+
+    /**
+     * JSON 序列化与反序列化工具
+     */
     private final JsonMapper jsonMapper;
+
+    /**
+     * 文件引用解析与同步工具类
+     */
     private final FileUrlUtils fileUrls;
 
     /**
-     * 只返回标记为公开的站点信息，防止泄露审核策略。
+     * 查询允许公开展示的站点配置
+     * 仅返回标记为公开的配置项并缓存结果，避免泄露评论或留言审核策略等私有开关。
      *
-     * @return 允许公开的站点配置
+     * @return 允许公开访问的站点配置列表
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -61,9 +80,10 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 查询白名单内的三类配置，具有查询权限的账号均可查看。
+     * 查询后台白名单内的全部站点配置
+     * 具备配置查询权限的后台账号均可查看全部三类配置项。
      *
-     * @return 白名单内的站点配置
+     * @return 白名单内的全部站点配置列表
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -73,26 +93,31 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 根据配置键查询站点配置，先检查权限再检查配置键，资料在同一个只读事务中读取。
+     * 根据配置键查询站点配置详情
+     * 在同一只读事务中先校验权限，再检查配置键白名单与记录存在性。
      *
      * @param key 配置键
-     * @return 站点配置详情
+     * @return 校验解析后的站点配置详情
      */
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ConfigVO detail(String key) {
+        // 1. 校验后台配置查询权限与配置键白名单
         adminGuard.requireScope("blog:config:query");
         requireKey(key);
+
+        // 2. 查询配置记录并转换为校验后的视图
         BlogSiteConfig row = requireConfig(siteConfigMapper.selectById(key));
         return view(row);
     }
 
     /**
-     * 更新指定配置，配置写入和图片引用同步在同一事务内完成。
+     * 更新指定站点配置
+     * 在同一事务内完成字段策略校验、数据库更新和图片引用同步，修改站点信息时自动清除公开缓存。
      *
      * @param key 配置键
      * @param request 站点配置写入参数
-     * @return 更新后的站点配置
+     * @return 更新并回查后的站点配置详情
      */
     @Override
     @Transactional
@@ -100,29 +125,30 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     @CacheEvict(cacheNames = {CacheConstant.CONFIGS, CacheConstant.RSS, CacheConstant.SITEMAP},
             allEntries = true, condition = "#p0 == '" + SiteConfigConstant.SITE + "'")
     public ConfigVO update(String key, ConfigWriteDTO request) {
+        // 1. 校验更新权限、配置键白名单及现有记录存在性
         adminGuard.requireScope("blog:config:update");
         requireKey(key);
-
         BlogSiteConfig row = siteConfigMapper.selectById(key);
         requireConfig(row);
 
-        // 按配置类型校验字段和公开范围，再保存配置。
+        // 2. 按配置类型校验字段白名单与公开范围，并写入数据库
         Map<String, Object> value = policy(key, request.getConfigValue(), request.getIsPublic());
         row.setConfigValue(jsonMapper.writeValueAsString(value));
         row.setDescription(request.getDescription());
         row.setIsPublic(request.getIsPublic());
         siteConfigMapper.updateConfig(row);
 
-        // 同步图片引用，再回查配置。
+        // 3. 同步配置内容中的图片引用，并回查最新配置返回
         fileUrls.images("CONFIG", key, row.getConfigValue());
         BlogSiteConfig saved = siteConfigMapper.selectById(key);
         return view(saved);
     }
 
     /**
-     * 检查配置键是否在白名单内，未知键返回 404。
+     * 校验配置键是否在允许的白名单内
+     * 未知配置键统一抛出 404 异常。
      *
-     * @param key 配置键
+     * @param key 待校验的配置键
      */
     private void requireKey(String key) {
         if (!KEYS.contains(key)) {
@@ -132,10 +158,11 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 要求配置已存在，更新时不补建缺失的配置。
+     * 确认站点配置记录已存在
+     * 更新操作不自动补建缺失的配置行，不存在时抛出 404 异常。
      *
-     * @param row 站点配置记录
-     * @return 已确认存在的站点配置记录
+     * @param row 数据库查询得到的站点配置记录
+     * @return 已确认存在的站点配置实体
      */
     private BlogSiteConfig requireConfig(BlogSiteConfig row) {
         if (row == null) {
@@ -146,22 +173,23 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 按固定顺序整理配置字段。
+     * 按配置类型校验配置值并整理为固定顺序的有序映射
+     * 限制单条配置 JSON 总字节大小，并严格校验站点信息与评论/留言开关的字段白名单、类型和公开属性。
      *
      * @param key 配置键
      * @param value 待校验的配置对象
-     * @param isPublic 是否公开
-     * @return 按固定顺序整理的配置项
+     * @param isPublic 是否公开标识
+     * @return 按固定字段顺序整理后的合法配置项
      */
     private Map<String, Object> policy(String key, Map<String, Object> value, int isPublic) {
-        // 1. 限制单条配置 JSON 总大小不超过 16 KiB。
+        // 1. 限制单条配置 JSON 序列化后的 UTF-8 字节大小不超过上限（16 KiB）
         String json = jsonMapper.writeValueAsString(value);
         if (json.getBytes(StandardCharsets.UTF_8).length > SiteConfigConstant.MAX_JSON_BYTES) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
                     MessageConstant.CONFIG_TOO_LARGE);
         }
 
-        // 2. 按配置键校验白名单字段与类型，并按固定顺序组装有序 Map。
+        // 2. 站点基础信息配置：严格核对白名单字段、文本长度与建站日期格式
         Map<String, Object> result = new LinkedHashMap<>();
         if (SiteConfigConstant.SITE.equals(key)) {
             if (!value.keySet().equals(Set.of("title", "description", "icp", "publicSecurityRecord", "startDate"))) {
@@ -176,7 +204,7 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
             return result;
         }
 
-        // 3. 评论和留言配置只允许保存两个布尔开关，且必须为私有。
+        // 3. 评论与留言开关配置：必须保持私有，且仅允许包含两个布尔开关字段
         if (isPublic != SiteConfigConstant.PRIVATE) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
                     MessageConstant.PRIVATE_DISCUSSION_CONFIG);
@@ -195,18 +223,20 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 校验可选的建站日期，分别提示格式错误和不存在的日期。
+     * 校验可选的建站日期
+     * 区分日期格式错误与历法中不存在的无效日期并分别给出提示。
      *
-     * @param value 配置中的原始日期
-     * @return 校验后的日期文本，未设置时返回 null
+     * @param value 配置中的原始日期值
+     * @return 校验通过的 yyyy-MM-dd 日期字符串，未设置时返回 null
      */
     private String startDate(Object value) {
-        // 1. 处理空值并校验日期文本
+        // 1. 允许未设置建站日期，非空时先校验字符串类型和固定长度
         if (value == null) {
             return null;
         }
         String date = text(MessageConstant.SITE_START_DATE, value, 10, 10);
-        // 2. 解析日期并检查允许范围
+
+        // 2. 校验格式并解析为真实公历日期，排除非法年份与无效日期
         try {
             if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(date).getYear() < 1) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
@@ -220,21 +250,23 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 内层文本同样按 Unicode 字符校验，不让数字或 null 冒充字符串。
+     * 校验配置内层文本字段
+     * 拒绝数字或 null 冒充字符串，去除首尾空白后按 Unicode 码点数校验长度范围。
      *
-     * @param name 字段名称
+     * @param name 字段显示名称（用于错误提示）
      * @param value 原始字段值
-     * @param min 最少字符数
-     * @param max 最多字符数
-     * @return 去除首尾空白的文本
+     * @param min 允许的最少字符数
+     * @param max 允许的最多字符数
+     * @return 去除首尾空白后的合法文本
      */
     private String text(String name, Object value, int min, int max) {
-        // 1. 先确认配置值是字符串
+        // 1. 确认配置项为字符串类型
         if (!(value instanceof String text)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR,
                     MessageConstant.REQUIRED_TEXT.formatted(name));
         }
-        // 2. 去除首尾空白后按字符码点计数
+
+        // 2. 去除首尾空白并按 Unicode 字符数核对长度区间
         String clean = text.strip();
         int length = clean.codePointCount(0, clean.length());
         if (length < min || length > max) {
@@ -245,17 +277,21 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 解析并校验已保存的配置，损坏时返回 503，避免泄露原始配置。
+     * 解析并校验已持久化的站点配置
+     * 若数据库中配置 JSON 损坏或不满足策略要求，统一返回 503，防止直接泄露原始配置内容。
      *
-     * @param row 站点配置记录
-     * @return 通过校验的配置资料
+     * @param row 站点配置数据库记录
+     * @return 通过策略校验的配置视图对象
      */
     private ConfigVO view(BlogSiteConfig row) {
         try {
+            // 1. 反序列化数据库中的配置 JSON
             Map<String, Object> raw = jsonMapper.readValue(row.getConfigValue(), new TypeReference<Map<String, Object>>() { });
             if (raw == null) {
                 throw invalid();
             }
+
+            // 2. 按最新策略复核并组装对外配置视图
             return ConfigVO.builder()
                     .configKey(row.getConfigKey())
                     .configValue(policy(row.getConfigKey(), raw, row.getIsPublic()))
@@ -270,9 +306,10 @@ public class SiteConfigServiceImpl implements ISiteConfigService {
     }
 
     /**
-     * 配置字段错误只返回通用提示，不回显可能误填的敏感值。
+     * 构造通用的配置项校验异常
+     * 仅返回统一错误提示，避免回显误填的敏感值或非法字段名。
      *
-     * @return 配置项校验异常
+     * @return 400 参数校验业务异常
      */
     private BusinessException invalid() {
         return new BusinessException(HttpStatus.BAD_REQUEST.value(), ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.INVALID_CONFIG_ITEMS);

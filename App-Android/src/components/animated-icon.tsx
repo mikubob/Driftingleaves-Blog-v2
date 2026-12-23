@@ -9,7 +9,10 @@ import appJson from '../../app.json';
 
 const DURATION = 360;
 
-/** 网站漂流叶启动遮罩：与系统冷启动背景（#242424）和漂流叶图标无缝衔接后淡出。 */
+/**
+ * 启动过渡层
+ * 沿用系统启动页的底色和图标，在应用界面就绪后淡出。
+ */
 export function AnimatedSplashOverlay({
   visible,
   onVisibilityChange,

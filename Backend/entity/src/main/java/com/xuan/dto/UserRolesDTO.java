@@ -12,7 +12,8 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * 角色数组表示全部角色，空数组就是清空，不能有重复或空 ID。
+ * 用户角色分配请求参数对象 - 用于后台全量替换指定用户的角色集合
+ * 包含角色 ID 列表，传空数组表示清空用户全部角色，列表元素不可为 null 且不允许重复
  */
 @Data
 @NoArgsConstructor
@@ -21,7 +22,9 @@ public class UserRolesDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 角色ID列表
+    /**
+     * 分配给用户的角色 ID 列表，最多 100 项，元素不可为 null 且不可重复
+     */
     @NotNull
     @Size(max = 100)
     private List<@NotNull Long> roleIds;

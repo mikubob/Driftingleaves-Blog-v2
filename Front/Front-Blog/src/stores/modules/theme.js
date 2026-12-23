@@ -1,3 +1,7 @@
+/**
+ * 博客主题管理
+ * 记录明暗主题选择，同步更新页面的主题标记。
+ */
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 

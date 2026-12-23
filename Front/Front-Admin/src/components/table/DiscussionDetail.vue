@@ -1,25 +1,36 @@
 <script setup>
+/**
+ * 讨论详情展示组件 - 统一呈现文章评论与站点留言的完整元信息与正文内容
+ * 按 kind 动态区分评论专属字段（所属文章）与留言专属字段（悄悄话、格式与通知），在窄屏下自动切换为单列布局并按需异步加载 Markdown 安全正文渲染器。
+ */
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { formatTime } from '@/utils/format.js'
 import DiscussionAuthor from '@/components/table/DiscussionAuthor.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+// 仅在留言采用 Markdown 渲染时按需加载安全富文本组件
 const SafeHtml = defineAsyncComponent(() => import('@/components/common/SafeHtml.vue'))
 
-/** 接收评论或留言详情，窄屏时将信息表改为单列。 */
+// 组件入参：kind 区分 comment / message，detail 为单条讨论详情数据
 const props = defineProps({ kind: { type: String, required: true }, detail: { type: Object, required: true } })
+
+// 当前是否按评论模式渲染，以及响应视口宽度的描述表列数控制
 const isComment = computed(() => props.kind === 'comment')
 const media = window.matchMedia('(max-width: 640px)')
 const columns = ref(media.matches ? 1 : 2)
+
 /**
- * 根据可用宽度调整详情列数。
- * @param {MediaQueryListEvent} event 窄屏查询变化
+ * 响应媒体查询变化，在窄屏与宽屏间动态切换描述表格列数
+ *
+ * @param {MediaQueryListEvent} event 视口宽度媒体查询变更事件
  * @returns {void}
  */
 function updateColumns(event) {
   columns.value = event.matches ? 1 : 2
 }
+
+// 挂载与卸载时维护媒体查询监听
 onMounted(() => media.addEventListener('change', updateColumns))
 onBeforeUnmount(() => media.removeEventListener('change', updateColumns))
 </script>

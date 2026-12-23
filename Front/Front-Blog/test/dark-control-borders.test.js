@@ -1,3 +1,7 @@
+/**
+ * 暗色表单样式测试
+ * 检查输入框和下拉框在默认、错误与聚焦状态下的边框。
+ */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

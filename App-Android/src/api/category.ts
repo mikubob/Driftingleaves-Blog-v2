@@ -1,3 +1,7 @@
+/**
+ * 分类管理接口
+ * 按条件分页查询分类，手动排序时单独读取并提交完整顺序。
+ */
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

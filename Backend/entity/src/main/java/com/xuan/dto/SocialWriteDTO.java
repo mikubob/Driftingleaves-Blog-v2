@@ -15,7 +15,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 创建和修改共用资料字段，可空字段用null清空；状态不随资料修改。
+ * 社交链接写入请求参数对象 - 用于创建和更新社交链接资料的共用请求体
+ * 包含社交平台名称、图标地址、跳转链接与排序权重；可空字段显式传 null 表示清空，状态不随资料更新修改
  */
 @Data
 @NoArgsConstructor
@@ -24,25 +25,35 @@ public class SocialWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 名称
+    /**
+     * 社交平台或链接名称，长度 1-64 个字符
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String name;
 
-    // 图标
+    /**
+     * 图标地址或标识，长度 1-2048 个字符
+     */
     @Size(min = 1, max = 2048)
     private String icon;
 
-    // 链接地址
+    /**
+     * 社交主页跳转链接地址，长度 1-2048 个字符
+     */
     @NotNull
     @Size(min = 1, max = 2048)
     private String url;
 
-    // 排序权重
+    /**
+     * 排序权重
+     */
     @NotNull
     private Integer sortOrder;
 
-    /** 请求中显式提交的字段名，用于区分漏传和传入 null。 */
+    /**
+     * 请求中显式提交的字段名集合，用于区分漏传与主动传入 null
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private final Set<String> present = new HashSet<>();

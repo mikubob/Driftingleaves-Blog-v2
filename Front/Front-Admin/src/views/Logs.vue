@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 操作日志页面 - 提供后台系统审计操作日志的查询、详情查看与清理界面
+ * 支持按操作人 ID、操作类型、操作目标、目标 ID、执行结果及起止时间筛选，提供 JSON 操作数据详情弹窗及单条/批量清理功能。
+ */
 import { useDialogRequest, useLatestRequest, useList } from '@/composables/useList.js'
 import * as logApi from '@/api/log.js'
 import { onMounted, ref, computed } from 'vue'
@@ -10,6 +14,7 @@ import BatchActions from '@/components/table/BatchActions.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+// 操作日志分页列表状态与筛选条件
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
@@ -24,15 +29,18 @@ const {
     end: '',
   },
 )
+
+// 行删除互斥状态与日志详情弹窗状态
 const busy = ref(false)
 const detail = ref(null)
 const visible = ref(false)
 
+// 操作类型字典列表、快速索引映射及字典加载状态
 const operationTypes = ref([])
 const operationTypeByCode = computed(() => new Map(operationTypes.value.map((item) => [item.code, item])))
 const { run: loadTypes, loading: typesLoading, error: typesError } = useLatestRequest()
 
-// 按类型码选色，批量操作用更醒目的同色系实底。
+// 操作类型码到徽标色调的映射，批量操作使用更醒目的实底同色系
 const operationTones = new Map([
   ['create', 'green'],
   ['update', 'blue'],
@@ -58,8 +66,10 @@ const operationTones = new Map([
 ])
 
 /**
- * 查询操作类型字典，失败时仍可查看日志。
- * @returns {Promise<void>}
+ * 加载操作类型字典列表
+ * 字典查询失败时仅显示顶部重试提示，不影响日志主表正常浏览。
+ *
+ * @returns {Promise<void>} 操作类型字典查询 Promise
  */
 function loadOperationTypes() {
   return loadTypes(logApi.getTypes, ({ data }) => {
@@ -71,20 +81,24 @@ function loadOperationTypes() {
 }
 
 /**
- * 按日志保存的类型码显示中文名称。
- * @param {Object} row 当前记录
- * @returns {string} 操作名称
+ * 根据日志记录中的操作类型码解析对应的中文标签
+ * 未匹配到字典项时直接回退显示原始类型码。
+ *
+ * @param {Object} row 当前日志记录
+ * @returns {string} 操作类型中文名称或原始编码
  */
 function operationLabel(row) {
   return operationTypeByCode.value.get(row.operationType)?.label ?? row.operationType
 }
 
+// 详情弹窗请求控制器，避免快速切换查看不同日志时旧结果覆盖
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开记录详情。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 查询并打开指定操作日志的完整详情弹窗
+ *
+ * @param {Object} row 当前日志行记录
+ * @returns {Promise<void>} 详情查询请求 Promise
  */
 function view(row) {
   return dialogRequest.run(
@@ -97,9 +111,11 @@ function view(row) {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条操作日志记录
+ * 清理动作本身也会由服务端新增一条新的审计日志。
+ *
+ * @param {Object} row 当前日志行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (busy.value) {
@@ -107,7 +123,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前确认清理动作并提示将生成新的审计记录
     await ElMessageBox.confirm(
       '清理这条操作日志？本次清理操作会新增一条审计记录。',
       '删除操作日志',
@@ -118,7 +134,7 @@ async function remove(row) {
     return
   }
   try {
-    // 2. 确认后通过批量接口提交当前记录。
+    // 2. 确认后调用批量删除接口清理单条记录并刷新列表
     await logApi.deleteBatch({ ids: [row.logId] })
     ElMessage.success('记录已删除')
     load()
@@ -128,11 +144,14 @@ async function remove(row) {
     busy.value = false
   }
 }
+
+// 页面挂载时并行加载日志列表与操作类型字典
 onMounted(() => {
   load()
   loadOperationTypes()
 })
 
+// 批量操作组件、表格引用及按权限生成的批量清理配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

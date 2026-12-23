@@ -16,7 +16,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 创建菜单只收这些字段，父节点要明确传入；按钮默认隐藏，其余按菜单约定取默认值。
+ * 创建菜单请求参数对象 - 封装后台新增目录、菜单或按钮节点的提交参数
+ * 包含父级 ID、菜单编码、名称、类型、路由、组件、图标、关联权限、排序权重、显示状态、缓存标记与启停状态；父节点须显式传入，按钮类型默认隐藏，其余字段按菜单约定取默认值，适用于后台新增菜单接口
  */
 @Data
 @NoArgsConstructor
@@ -25,70 +26,100 @@ public class MenuCreateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 父级ID
+    /**
+     * 父级菜单 ID（必须显式传入，根节点传 null 或 0 由业务约定）
+     */
     private Long parentId;
 
-    // 菜单编码
+    /**
+     * 菜单编码（1-64 位字母、数字、冒号、下划线或连字符）
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9:_-]{1,64}", message = "{validation.code64}")
     private String menuCode;
 
-    // 菜单名称
+    /**
+     * 菜单名称（长度 1-64 位）
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String menuName;
 
-    // 菜单类型
+    /**
+     * 菜单类型（D-目录 M-菜单 B-按钮）
+     */
     @NotNull
     @Pattern(regexp = "D|M|B", message = "{validation.menuType}")
     private String menuType;
 
-    // 路由名称
+    /**
+     * 前端路由名称（字母开头，1-64 位字母、数字或下划线，可选）
+     */
     @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}", message = "{validation.letterCode64}")
     private String routeName;
 
-    // 路由路径
+    /**
+     * 前端路由路径（可选，最长 255 位）
+     */
     @Size(max = 255)
     private String path;
 
-    // 前端组件路径
+    /**
+     * 前端组件路径（可选，最长 255 位）
+     */
     @Size(max = 255)
     private String component;
 
-    // 图标
+    /**
+     * 菜单图标标识（可选，最长 64 位）
+     */
     @Size(max = 64)
     private String icon;
 
-    // 权限ID
+    /**
+     * 关联权限 ID（可选）
+     */
     private Long permissionId;
 
-    // 排序权重
+    /**
+     * 排序权重（默认 0）
+     */
     @NotNull
     private Integer sortOrder = 0;
 
-    // 是否显示 0-隐藏 1-显示
+    /**
+     * 是否显示（0-隐藏 1-显示；未传时按钮默认 0，其他类型默认 1）
+     */
     @Min(0)
     @Max(1)
     private Integer isVisible;
 
-    // 是否缓存页面 0-否 1-是
+    /**
+     * 是否缓存页面（0-否 1-是，默认 0）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer keepAlive = 0;
 
-    // 状态
+    /**
+     * 启用状态（0-禁用 1-启用，默认 1）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer status = 1;
 
-    // 是否传入父级ID
+    /**
+     * 标记请求中是否显式传入父级菜单 ID 字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean parentPresent;
 
-    // 是否传入显示状态
+    /**
+     * 标记请求中是否显式传入显示状态字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean visiblePresent;
@@ -198,6 +229,9 @@ public class MenuCreateDTO implements Serializable {
 
     /**
      * 去掉路由、组件和图标字段的首尾空白，空白内容转为 null。
+     *
+     * @param value 待清理的文本
+     * @return 清理后的文本，空串或 null 返回 null
      */
     private String clean(String value) {
         return value == null || value.strip().isEmpty() ? null : value.strip();

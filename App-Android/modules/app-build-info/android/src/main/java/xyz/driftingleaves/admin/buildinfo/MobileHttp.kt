@@ -11,7 +11,10 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.UUID
 
-/** 区分后台管理接口与手机专用接口的路由前缀。 */
+/**
+ * 移动端接口分组
+ * 为后台共用接口和手机专用接口选择对应的路径前缀。
+ */
 internal enum class ApiNamespace(val segment: String) {
   ADMIN("admin"),
   MOBILE_ADMIN("mobile-admin")
@@ -344,7 +347,13 @@ private fun extensionForMime(mimeType: String): String = when (mimeType) {
   }
 }
 
-/** 共享接口可能未识别手机凭据。只读核验本人身份，不重放业务请求或返回本人资料。 */
+/**
+ * 核实后台请求被拒绝的原因
+ * 只有未认证响应才触发本人查询，核验期间不重放原请求，也不向调用方返回本人资料。
+ * @param session 发起原请求时使用的凭据
+ * @param readMe 查询当前账号的本人接口
+ * @return 原响应或仅包含状态码和错误码的核验结果
+ */
 internal fun ApiReply.verifyAuthentication(
   session: Credential,
   readMe: (Credential) -> ApiReply = { request(it.origin, ApiNamespace.ADMIN, "/me", credential = it) }
@@ -361,10 +370,16 @@ internal fun ApiReply.verifyAuthentication(
   }
 }
 
-/** 封装图片 MIME 类型与二进制内容。 */
+/**
+ * 文章图片
+ * 将读取到的图片字节与对应的媒体类型一同交给预览视图。
+ */
 internal data class ArticleImage(val mime: String, val bytes: ByteArray)
 
-/** 封装原生网络请求的统一响应结果。 */
+/**
+ * 原生请求结果
+ * 保留状态码、业务码和响应数据，供会话核验及页面错误处理使用。
+ */
 internal data class ApiReply(
   val status: Int,
   val code: String,

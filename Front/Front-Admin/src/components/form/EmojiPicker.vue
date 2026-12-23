@@ -1,16 +1,22 @@
 <script setup>
+/**
+ * 表情选择面板组件 - 提供轻量级弹出式 Emoji 网格选择器
+ * 无必需入参，选中表情后通过 select 事件回传字符，并支持 Esc 快捷键关闭与点击外部自动收起。
+ */
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import emojiList from '@/assets/emoji/emoji.json'
 
-/** 表情选择面板，无输入参数，选中时触发 select(char)，卸载时移除外部点击监听。 */
-
+// 对外事件：select 在点击任意表情项时派发对应 Unicode 字符
 const emit = defineEmits(['select'])
+
+// 面板显隐状态及弹窗与触发按钮 DOM 引用
 const show = ref(false)
 const pickerRef = ref(null)
 const triggerRef = ref(null)
 
 /**
- * 切换表情面板的显示状态。
+ * 切换表情选择面板的展开与收起状态
+ *
  * @returns {void}
  */
 const toggle = () => {
@@ -18,8 +24,9 @@ const toggle = () => {
 }
 
 /**
- * 将选中的表情字符交给编辑器。
- * @param {Object} emoji 表情条目
+ * 选中单个表情并通知父级编辑器插入字符
+ *
+ * @param {Object} emoji 表情配置项（含 char 字符与 codes 标识）
  * @returns {void}
  */
 const pickEmoji = (emoji) => {
@@ -27,7 +34,9 @@ const pickEmoji = (emoji) => {
 }
 
 /**
- * 关闭表情面板。
+ * 关闭表情面板并将键盘焦点还原到触发按钮
+ * 供面板内按下 Esc 键时调用，保障无障碍键盘导航体验。
+ *
  * @returns {void}
  */
 function closePicker() {
@@ -36,8 +45,9 @@ function closePicker() {
 }
 
 /**
- * 点击面板及触发按钮以外的区域时收起面板。
- * @param {MouseEvent} e 点击事件
+ * 监听全局点击事件，在点击面板及触发按钮以外区域时自动收起面板
+ *
+ * @param {MouseEvent} e 浏览器点击事件对象
  * @returns {void}
  */
 const onClickOutside = (e) => {
@@ -51,6 +61,7 @@ const onClickOutside = (e) => {
   }
 }
 
+// 挂载与卸载时注册和注销全局点击监听，防止内存泄漏
 onMounted(() => document.addEventListener('click', onClickOutside))
 onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 </script>

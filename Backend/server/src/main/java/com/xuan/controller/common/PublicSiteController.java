@@ -15,7 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 博客、简历和主页共用的站点信息接口
+ * 公共站点信息前端控制器 - 提供多站点公开配置、站长资料与社交链接相关的 REST API 接口
+ * 面向博客前台、简历页与个人主页，统一提供无需登录即可访问的站点基础展示信息
  */
 @Slf4j
 @RestController
@@ -28,8 +29,9 @@ public class PublicSiteController {
 
     /**
      * 查询公开站点配置列表
+     * 此接口用于博客前台与个人主页获取可公开展示的站点配置项集合
      *
-     * @return 公开配置列表
+     * @return 统一响应结果，包含公开站点配置列表 {@link ConfigVO}
      */
     @GetMapping({"/blog/configs", "/home/configs"})
     public Result<List<ConfigVO>> configs() {
@@ -39,8 +41,9 @@ public class PublicSiteController {
 
     /**
      * 查询站长公开资料
+     * 此接口用于博客前台、简历页与个人主页获取站长对外展示的个人资料信息
      *
-     * @return 站长公开资料
+     * @return 统一响应结果，包含站长公开资料视图 {@link SiteOwnerProfilePublicVO}
      */
     @GetMapping({"/blog/profile", "/cv/profile", "/home/profile"})
     public Result<SiteOwnerProfilePublicVO> profile() {
@@ -50,8 +53,9 @@ public class PublicSiteController {
 
     /**
      * 查询公开社交链接列表
+     * 此接口用于博客前台、简历页与个人主页获取启用中的站长社交媒体链接列表
      *
-     * @return 社交链接列表
+     * @return 统一响应结果，包含公开社交链接列表 {@link SocialPublicVO}
      */
     @GetMapping({"/blog/social-links", "/cv/social-links", "/home/social-links"})
     public Result<List<SocialPublicVO>> socialLinks() {

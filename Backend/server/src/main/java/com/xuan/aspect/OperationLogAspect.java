@@ -81,7 +81,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 记录操作日志，成功日志与业务一起提交，写入失败就回滚；失败日志在回滚后另写。
+ * 操作日志切面 - 拦截管理端写操作并记录审计日志
+ * 切面优先级为 200，运行于业务写事务内部：成功日志与业务数据在同一事务内同步提交，写入失败则整体回滚；事务回滚或异常时通过事务完成回调异步补写失败日志，并对入参与错误码执行白名单脱敏。
  */
 @Aspect
 @Component
@@ -89,11 +90,18 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
+    /**
+     * 允许写入审计失败原因的安全业务错误码白名单
+     */
     private static final Set<String> SAFE_ERRORS = Set.of(ErrorCodeConstant.VALIDATION_ERROR, ErrorCodeConstant.UNAUTHENTICATED, ErrorCodeConstant.FORBIDDEN,
             ErrorCodeConstant.ACCOUNT_DISABLED, ErrorCodeConstant.NOT_FOUND, ErrorCodeConstant.STATE_CONFLICT, ErrorCodeConstant.UNIQUE_CONFLICT,
             ErrorCodeConstant.REAUTH_REQUIRED, ErrorCodeConstant.SERVICE_UNAVAILABLE, ErrorCodeConstant.LAST_ADMIN, ErrorCodeConstant.RESOURCE_IN_USE,
             ErrorCodeConstant.PAYLOAD_TOO_LARGE, ErrorCodeConstant.EMAIL_CODE_INVALID);
-    // 明确列出业务字段，新增 DTO 或字段时需要同步登记，不能自动把凭据带进日志。
+
+    /**
+     * 各类请求 DTO 允许记录到审计日志的字段白名单
+     * 新增 DTO 或业务字段时必须同步登记，严禁自动反射序列化全部字段而将密码、密钥等凭据带入日志。
+     */
     private static final Map<Class<?>, Set<String>> DATA_FIELDS = Map.ofEntries(
             Map.entry(AdminUserCreateDTO.class, Set.of("username", "nickname", "email", "avatar", "intro", "status")),
             Map.entry(AdminUserUpdateDTO.class, Set.of("nickname", "email", "avatar", "intro")),
@@ -130,31 +138,67 @@ public class OperationLogAspect {
             Map.entry(MusicWriteDTO.class, Set.of("title", "artist", "album", "overrideFields", "durationSeconds", "coverUrl", "audioUrl",
                     "lyricUrl", "lyricType", "sortOrder")),
             Map.entry(MessageEditDTO.class, Set.of("content", "contentFormat", "notifyReply")));
+
+    /**
+     * 允许直接记录的标量参数名白名单
+     */
     private static final Set<String> SCALAR_FIELDS = Set.of("id", "userId", "roleId", "permissionId", "menuId",
             "status", "key", "until", "expected");
+
+    /**
+     * 站点配置写入时允许记录的配置项键名白名单
+     */
     private static final Set<String> CONFIG_FIELDS = Set.of("title", "description", "icp", "publicSecurityRecord",
             "startDate", SiteConfigConstant.ENABLED, SiteConfigConstant.REVIEW_REQUIRED);
+
+    /**
+     * 操作日志数据访问层，用于同事务同步写入成功日志
+     */
     private final OperationLogMapper operationLogMapper;
+
+    /**
+     * 操作日志业务服务，用于在事务回滚后独立写入失败日志
+     */
     private final IOperationLogService operationLogService;
+
+    /**
+     * 会话工具类，用于获取当前操作人用户 ID
+     */
     private final SessionUtils sessionUtils;
+
+    /**
+     * 认证安全配置，提供受信任代理网段以解析真实客户端 IP
+     */
     private final AuthProperties authProperties;
+
+    /**
+     * 全局 UTC 时钟
+     */
     private final Clock clock;
+
+    /**
+     * JSON 序列化器，用于序列化脱敏后的操作参数
+     */
     private final JsonMapper jsonMapper;
 
     /**
-     * 记录本次操作，先保存 JSON 参数供成功和失败日志共用，不记录响应或异常原文。
+     * 环绕拦截带 {@link OperationLog} 注解的写操作方法并完成审计落库
+     * 先提取脱敏后的 JSON 参数供成功与失败日志共用，不记录响应体内容或原始异常信息。
      *
-     * @param point 被拦截的方法调用
-     * @param operation 审计注解配置
-     * @return 被拦截方法的返回值
+     * @param point 被拦截的方法连接点
+     * @param operation 方法上的操作日志注解配置
+     * @return 被拦截业务方法的执行返回值
+     * @throws Throwable 业务方法抛出的原始异常或非写事务调用引发的状态异常
      */
     @Around("@annotation(operation)")
     public Object around(ProceedingJoinPoint point, OperationLog operation) throws Throwable {
-        // 1. 确认处于业务写事务并保存审计数据，批量只选一条时记成单条操作。
+        // 1. 校验当前处于活动写事务，避免成功日志脱离业务事务提交
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             throw new IllegalStateException("操作审计必须在业务写事务内执行");
         }
+
+        // 2. 组装基础审计记录，批量操作仅选中单条时降级记录为单条操作类型与目标 ID
         SysOperationLog log = new SysOperationLog();
         log.setUserId(sessionUtils.currentUserId());
         Map<String, Object> data = operationData(point);
@@ -175,10 +219,13 @@ public class OperationLogAspect {
         }
         log.setOperationData(jsonMapper.writeValueAsString(data));
 
-        // 2. 先登记事务结束回调，业务、外层事务或提交阶段出错都能记录失败。
+        // 3. 注册事务完成回调，确保业务异常、外层回滚或提交阶段失败都能补记失败日志
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             /**
-             * 事务未成功提交时，提交失败日志任务。
+             * 事务结束回调
+             * 当事务状态不是已提交时，补充默认失败码并触发失败日志写入。
+             *
+             * @param status 事务完成状态码
              */
             @Override
             public void afterCompletion(int status) {
@@ -192,24 +239,29 @@ public class OperationLogAspect {
             }
         });
         try {
+            // 4. 执行目标业务方法，并在创建操作缺少目标 ID 时从返回值提取主键
             Object result = point.proceed();
             if (log.getTargetId() == null) {
                 log.setTargetId(createdId(result));
             }
 
-            // 3. 成功日志要在提交前写进同一事务，不能异步保存。
+            // 5. 在当前业务事务提交前同步写入成功日志，确保日志与业务变更原子一致
             log.setResult(StatusConstant.LOG_SUCCESS);
             operationLogMapper.insertLog(log);
             return result;
         } catch (Throwable error) {
-            // 4. 只留下允许记录的失败原因，原异常继续交给外层事务处理。
+            // 6. 仅记录脱敏后的安全错误码，原始异常继续向上抛出交由外层事务回滚
             log.setErrorMessage(safeError(error));
             throw error;
         }
     }
 
     /**
-     * 提取日志参数，只保存已登记的业务字段，上传只记录文件信息。
+     * 提取允许记入审计日志的请求参数
+     * 仅保留白名单 DTO 字段、标量参数及批量 ID 列表，文件上传仅记录元信息而不读取文件内容。
+     *
+     * @param point 被拦截的方法连接点
+     * @return 脱敏后的参数键值映射
      */
     private Map<String, Object> operationData(ProceedingJoinPoint point) {
         String[] names = ((MethodSignature) point.getSignature()).getParameterNames();
@@ -234,10 +286,23 @@ public class OperationLogAspect {
         return data;
     }
 
+    /**
+     * 上传文件审计摘要记录 - 仅保留文件名、内容类型与字节大小
+     *
+     * @param originalFilename 原始上传文件名
+     * @param contentType 文件 MIME 类型
+     * @param sizeBytes 文件大小（字节，字符串表示）
+     */
     private record Upload(String originalFilename, String contentType, String sizeBytes) {
     }
 
-    /** 只读取登记字段，凭据不参与序列化。配置对象还须逐键筛选。 */
+    /**
+     * 按白名单提取指定 DTO 对象的审计字段
+     * 严格过滤未登记属性，避免凭据泄露；针对配置写入对象还需按配置键白名单二次筛选。
+     *
+     * @param argument 已登记的 DTO 参数实例
+     * @return 仅包含白名单字段的键值映射
+     */
     private Map<String, Object> auditFields(Object argument) {
         Map<String, Object> result = new LinkedHashMap<>();
         var properties = PropertyAccessorFactory.forBeanPropertyAccess(argument);
@@ -259,13 +324,16 @@ public class OperationLogAspect {
     }
 
     /**
-     * 从已知的创建结果中获取目标 ID。
+     * 从已知创建接口的返回对象中提取新建资源的主键 ID
+     *
+     * @param value 目标业务方法的返回值
+     * @return 提取到的主键 ID；返回值为空或类型不在已知清单内时返回 null
      */
     private Long createdId(Object value) {
         if (value == null) {
             return null;
         }
-        // 仅提取已知响应类型的主键
+        // 仅从已知响应对象中提取主键，避免依赖不稳定的反射推断
         return switch (value) {
             case UserAdminVO user -> user.getUserId();
             case RoleVO role -> role.getRoleId();
@@ -287,17 +355,21 @@ public class OperationLogAspect {
     }
 
     /**
-     * 获取可记录的错误码，只保留名单中的固定值，不保存异常原文。
+     * 将异常映射为允许写入审计日志的脱敏错误码
+     * 仅保留安全错误码白名单中的固定枚举值，绝不保存原始异常消息或堆栈。
+     *
+     * @param error 业务方法抛出的异常对象
+     * @return 脱敏后的标准错误码
      */
     private String safeError(Throwable error) {
-        // 1. 保留登录状态和白名单内的业务错误码
+        // 1. 保留未登录异常和白名单内的已知业务错误码
         if (error instanceof NotLoginException) {
             return ErrorCodeConstant.UNAUTHENTICATED;
         }
         if (error instanceof BusinessException business && SAFE_ERRORS.contains(business.getCode())) {
             return business.getCode();
         }
-        // 2. 其余异常只记录分类，避免泄露原文
+        // 2. 其余数据库与系统异常统一归类，避免将敏感 SQL 或异常原文落库
         if (error instanceof DuplicateKeyException) {
             return ErrorCodeConstant.UNIQUE_CONFLICT;
         }

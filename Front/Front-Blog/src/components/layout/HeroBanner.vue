@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 页面头图
+ * 根据路由区分首页、文章和普通页面，文章信息由详情页提供。
+ */
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBlogStore } from '@/stores'

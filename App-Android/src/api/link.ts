@@ -1,3 +1,7 @@
+/**
+ * 友情链接接口
+ * 按来源和申请人查询友链，支持审核、批量删除和手动排序。
+ */
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

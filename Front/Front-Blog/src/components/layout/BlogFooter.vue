@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客页脚
+ * 根据站点配置显示备案信息和版权年份。
+ */
 import { computed } from 'vue'
 import { useBlogStore } from '@/stores'
 import { sitemapUrl, rssFeedUrl } from '@/api/site.js'

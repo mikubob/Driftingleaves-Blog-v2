@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 接口权限单独保存，菜单存不存在、看不看得见都不能代替权限检查。
+ * 系统权限实体类 - 表示系统中的接口与操作权限字典信息
+ * 映射 sys_permission 表，独立维护后端鉴权所需的权限编码与启用状态；前端菜单是否存在或可见均不能替代后端权限校验
  */
 @Data
 @SuperBuilder
@@ -29,27 +30,39 @@ public class SysPermission extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 权限ID
+    /**
+     * 主键，权限ID
+     */
     @TableId(value = "permission_id", type = IdType.AUTO)
     private Long permissionId;
 
-    // 按“模块:资源:动作”命名，后端注解和权限检查使用，多个接口可以共用
+    /**
+     * 权限编码，按“模块:资源:动作”命名，供后端注解和鉴权逻辑使用，多个接口可共用
+     */
     @TableField("permission_code")
     private String permissionCode;
 
-    // 权限显示名称
+    /**
+     * 权限显示名称
+     */
     @TableField("permission_name")
     private String permissionName;
 
-    // 所属业务模块，如admin、blog、sys
+    /**
+     * 所属业务模块，如 admin、blog、sys
+     */
     @TableField("module")
     private String module;
 
-    // 权限用途及使用说明
+    /**
+     * 权限用途及使用说明
+     */
     @TableField("description")
     private String description;
 
-    // 0禁用 1启用
+    /**
+     * 启用状态：0-禁用，1-启用
+     */
     @TableField("status")
     private Integer status;
 }

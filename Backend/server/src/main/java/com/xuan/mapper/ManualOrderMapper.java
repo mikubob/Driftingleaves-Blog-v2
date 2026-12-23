@@ -7,7 +7,10 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 import java.util.Map;
 
-/** 按服务端限定的表和列读取顺序，并在写事务内分批更新排序值。 */
+/**
+ * 手动排序数据访问接口 - 定义各资源模块人工排序数据的持久化操作方法
+ * 按服务端限定的表和列读取当前排序列表，并在写事务内分批更新发生变化的排序值
+ */
 public interface ManualOrderMapper {
 
     /**

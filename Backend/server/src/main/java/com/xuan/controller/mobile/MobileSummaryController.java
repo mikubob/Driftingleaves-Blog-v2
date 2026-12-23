@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 读取当前手机账号的工作台摘要。
+ * 手机端工作台摘要前端控制器 - 提供移动端概览数据查询相关的 REST API 接口
+ * 面向手机管理端，提供当前管理员权限范围内站点访问量与待审事项汇总统计功能
  */
 @Slf4j
 @RestController
@@ -22,8 +23,9 @@ public class MobileSummaryController {
 
     /**
      * 查询手机后台工作台摘要
+     * 此接口用于手机管理端首页获取当前账号可查看的站点访问统计与待审核数量汇总信息
      *
-     * @return 当前账号可查看的访问量和待审摘要
+     * @return 统一响应结果，包含工作台访问量与待审摘要视图 {@link MobileSummaryVO}
      */
     @GetMapping("/summary")
     public Result<MobileSummaryVO> summary() {

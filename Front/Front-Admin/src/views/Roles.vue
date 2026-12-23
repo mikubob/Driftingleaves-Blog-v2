@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 角色管理页面 - 提供后台系统角色的展示、维护与权限菜单授权界面
+ * 支持按启用状态分栏和关键词筛选，提供角色新建/编辑弹窗、接口权限与菜单/按钮授权弹窗以及受内置角色保护的批量启用/禁用/删除操作。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import * as permissionApi from '@/api/permission.js'
 import * as roleApi from '@/api/role.js'
@@ -17,14 +21,16 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示与角色分页列表状态
 const { formError, reportFormError } = useFormError()
-
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   roleApi.resource,
   { keyword: '', status: '' },
 )
+
+// 角色编辑弹窗、授权弹窗、提交/删除锁及授权备选数据
 const dialog = ref(false)
 const grantsDialog = ref(false)
 const saving = ref(false)
@@ -35,21 +41,26 @@ const permissions = ref([])
 const menus = ref([])
 const permissionIds = ref([])
 const menuIds = ref([])
+
+// 角色基础资料表单模型
 const form = reactive({ roleCode: '', roleName: '', description: '', dataScope: 'SELF', status: 1 })
 
+// 编辑与授权弹窗共用详情请求控制器，防止不同记录的并发响应互相串扰
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑角色弹窗
+ * 新增时初始化默认表单；编辑时按 ID 拉取最新角色详情后回填表单与原始状态。
+ *
+ * @param {Object} [row] 待编辑的角色行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 取消上次加载，新增时直接初始化表单。
+  // 1. 新建角色：取消未完成详情请求并初始化默认字段
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -64,7 +75,7 @@ function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
+  // 2. 编辑角色：拉取最新详情后回填表单及原始启用状态
   return dialogRequest.run(
     (signal) => roleApi.getDetail(row.roleId, signal),
     (result) => {
@@ -84,8 +95,10 @@ function edit(row) {
 }
 
 /**
- * 保存角色。
- * @returns {Promise<void>}
+ * 提交保存角色基础资料
+ * 新建时随资料提交角色编码和初始状态；编辑时仅在启用状态变更后单独调用状态更新接口。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (saving.value) {
@@ -94,6 +107,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
+    // 1. 组装基础资料并保存（新建时携带角色编码和启用状态）
     const body = {
       roleName: form.roleName,
       description: nullable(form.description),
@@ -103,10 +117,9 @@ async function save() {
       body.status = form.status
       body.roleCode = form.roleCode
     }
-    // 1. 先保存资料。
     await roleApi.save(id.value, body)
+    // 2. 编辑模式下如启用状态变更，单独同步状态字段
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(roleApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
@@ -123,16 +136,18 @@ async function save() {
 }
 
 /**
- * 打开角色授权表单。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 打开角色权限与菜单授权弹窗
+ * 并发拉取角色当前授权、全量权限选项和菜单树，并与编辑弹窗共享请求取消通道。
+ *
+ * @param {Object} row 待授权的角色行记录
+ * @returns {Promise<void>|undefined} 授权数据加载请求 Promise
  */
 function grant(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 同时读取当前授权和候选项，与编辑弹窗共用取消通道，防止授权信息串到其他记录。
+  // 1. 并发查询当前角色授权与全量权限/菜单候选列表
   return dialogRequest.run(
     (signal) =>
       Promise.all([
@@ -141,6 +156,7 @@ function grant(row) {
         menuApi.getMenus(signal),
       ]),
     ([current, dictionary, menuResult]) => {
+      // 2. 回填候选项与已勾选的权限 ID / 菜单 ID 后打开授权弹窗
       id.value = row.roleId
       permissions.value = dictionary
       menus.value = flattenMenus(menuResult.data)
@@ -152,8 +168,10 @@ function grant(row) {
 }
 
 /**
- * 保存角色授权。
- * @returns {Promise<void>}
+ * 提交角色权限与菜单授权配置
+ * 整体替换当前角色的权限和菜单集合，保存成功后相关用户的现有会话需重新登录生效。
+ *
+ * @returns {Promise<void>} 授权提交完成后的 Promise
  */
 async function saveGrants() {
   if (saving.value) {
@@ -162,10 +180,12 @@ async function saveGrants() {
   formError.value = ''
   saving.value = true
   try {
+    // 1. 提交当前勾选的权限 ID 与菜单 ID 集合
     await roleApi.updateGrants(id.value, {
       permissionIds: [...permissionIds.value],
       menuIds: [...menuIds.value],
     })
+    // 2. 关闭授权弹窗、提示会话失效影响并刷新列表
     grantsDialog.value = false
     ElMessage.success('角色授权已更新，受影响会话需重新登录')
     load()
@@ -177,9 +197,11 @@ async function saveGrants() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条角色记录
+ * 删除后关联账号会失去该角色授予的全部权限。
+ *
+ * @param {Object} row 当前角色行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -187,7 +209,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹窗确认角色名称及已分配用户影响
     await ElMessageBox.confirm(
       `删除角色「${row.roleName}」？已分配用户将失去此角色的授权。`,
       '删除角色',
@@ -198,8 +220,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口清理记录并刷新列表
     const payload = prepareBatch('roleId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await roleApi.deleteBatch(payload)
     ElMessage.success('角色已删除')
     load()
@@ -209,11 +231,13 @@ async function remove(row) {
     deleting.value = false
   }
 }
+
 onMounted(load)
 
 /**
- * 切换顶部角色状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部启用状态分栏并重置到第一页重新查询
+ *
+ * @param {number|''} status 状态筛选值，空字符串表示全部角色
  * @returns {void}
  */
 function switchStatus(status) {
@@ -221,6 +245,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量启停与删除配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

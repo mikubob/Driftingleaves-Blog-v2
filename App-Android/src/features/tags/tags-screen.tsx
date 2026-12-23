@@ -28,7 +28,10 @@ import { canBrowseTags, hasPermission, useSession } from '@/session/session';
 
 const SLUG_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 
-/** 标签管理页面：支持标签查询、详情查看、新建、编辑及批量删除。 */
+/**
+ * 标签管理
+ * 按关键词定位标签，支持查看详情、编辑和批量删除。
+ */
 export default function TagsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

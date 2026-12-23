@@ -1,3 +1,7 @@
+/**
+ * 时间格式化测试
+ * 检查本地时区转换和无效时间的占位显示。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { formatTime } from '../src/utils/format.js'

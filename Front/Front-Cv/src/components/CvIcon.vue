@@ -1,8 +1,11 @@
 <script setup>
-/** 根据简历图标键选择本地路径。 */
+/**
+ * 简历图标
+ * 根据预设名称查找本地图标，未知名称使用链接图标。
+ */
+
 defineProps({ name: { type: String, default: 'link' } })
 
-// 数据库图标键只在此白名单解析，未知键使用链接图标。
 const paths = {
   education: 'M2 9 12 4l10 5-10 5L2 9Zm4 2v7c4 3 8 3 12 0v-7M22 9v7',
   work: 'M8 7V4h8v3M3 7h18v14H3V7Zm0 6c6 3 12 3 18 0M12 12v5',

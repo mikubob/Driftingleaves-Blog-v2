@@ -1,10 +1,14 @@
 <script setup>
+/**
+ * 图片缩略预览组件 - 统一渲染外链图片与需鉴权的后台站内附件，并支持点击放大查看灯箱
+ * 自动区分普通图片地址与后台私密文件接口，对站内图片按需拉取并回收临时 Object URL（外部传入的 objectUrl 由调用方负责释放）。
+ */
 import { computed, onWatcherCleanup, ref, watch } from 'vue'
 import { getImage } from '@/utils/request.js'
 import { imagePreviewSource } from '@/utils/markdown.js'
 import ImageLightbox from '@/components/media/ImageLightbox.vue'
 
-/** 预览外链图片和后台附件，调用方提供的 objectUrl 由调用方释放。 */
+// 组件入参：图片原地址、替代文本、紧凑模式、外部预生成 objectUrl 及灯箱替换操作配置
 const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '图片预览' },
@@ -15,14 +19,20 @@ const props = defineProps({
   replaceDisabled: Boolean,
   uploading: Boolean,
 })
+
+// 对外事件与预览内部状态：实际渲染地址、加载错误、图片就绪态及灯箱显隐双向绑定
 const emit = defineEmits(['replace'])
 const imageUrl = ref('')
 const error = ref('')
 const loaded = ref(false)
 const open = defineModel('open', { type: Boolean, default: false })
+
+// 解析最终图片来源：优先采用外部传入的 objectUrl，否则经 markdown 工具规范化预览地址
 const source = computed(() => props.objectUrl || imagePreviewSource(props.src))
 
+// 监听图片来源变化：外链直接交由浏览器加载，后台私密文件通过带鉴权请求转临时 URL
 watch(source, async (value) => {
+  // 1. 切换图片源时重置灯箱、加载状态与错误文案
   open.value = false
   loaded.value = false
   imageUrl.value = ''
@@ -30,12 +40,14 @@ watch(source, async (value) => {
   if (!value) {
     return
   }
+
+  // 2. 非后台鉴权路径直接作为 img 的 src 使用
   if (!/^\/api\/v1\/admin\/(?:files|articles)\//.test(value)) {
     imageUrl.value = value
     return
   }
 
-  // 站内附件通过后台会话鉴权，外链直接由浏览器加载。
+  // 3. 站内附件走后台会话鉴权拉取，并在源变化或组件卸载时中止请求并回收临时 URL
   const controller = new AbortController()
   let objectUrl = ''
   onWatcherCleanup(() => {
@@ -60,7 +72,9 @@ watch(source, async (value) => {
 }, { immediate: true })
 
 /**
- * 标记图片加载失败。
+ * 处理图片加载失败回调
+ * 自动收起灯箱、重置就绪态并向用户展示统一的地址或权限排查提示。
+ *
  * @returns {void}
  */
 function onImageError() {

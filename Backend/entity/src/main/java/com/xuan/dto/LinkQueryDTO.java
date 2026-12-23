@@ -13,7 +13,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 后台按友链名称、网址、状态、来源和申请人筛选。
+ * 后台友链查询请求参数对象 - 封装后台友链管理列表的多条件分页筛选条件
+ * 继承关键词分页查询参数，支持按友链名称/网址关键词、审核状态、来源类型与申请人 ID 组合筛选，适用于后台友链分页查询接口
  */
 @Data
 @SuperBuilder
@@ -26,15 +27,21 @@ public class LinkQueryDTO extends KeywordPageQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 状态
+    /**
+     * 友链状态（0-待审 1-通过 2-下架）
+     */
     @Min(0)
     @Max(2)
     private Integer status;
 
-    // 来源
+    /**
+     * 友链来源（APPLICATION-用户申请 ADMIN-后台创建）
+     */
     @Pattern(regexp = "APPLICATION|ADMIN")
     private String source;
 
-    // 申请人ID
+    /**
+     * 申请人用户 ID
+     */
     private String applicantId;
 }

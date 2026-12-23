@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文章管理页面 - 提供后台文章列表查询、状态发布与回收站管理界面
+ * 支持按关键词、状态、分类、标签、可见性与作者筛选，提供文章详情预览、单条与批量发布/下架/回收/恢复/永久删除及按权限控制操作入口。
+ */
 import { useLatestRequest, useList } from '@/composables/useList.js'
 import { batchStatus } from '@/utils/batch.js'
 import * as articleApi from '@/api/article.js'
@@ -16,8 +20,10 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 异步加载文章正文 Markdown 预览组件
 const MarkdownPreview = defineAsyncComponent(() => import('@/components/media/MarkdownPreview.vue'))
 
+// 路由实例与文章分页列表状态
 const route = useRoute()
 const router = useRouter()
 const {
@@ -34,6 +40,8 @@ const {
     trash: 0,
   },
 )
+
+// 筛选字典选项、文章详情弹窗状态与行操作互斥标记
 const categories = ref([])
 const tags = ref([])
 const detail = ref(null)
@@ -46,11 +54,15 @@ const {
   error: detailError,
 } = useLatestRequest()
 const busy = ref(false)
+
+// 当前是否处于回收站视图
 const trash = computed(() => filters.trash === 1)
 
 /**
- * 切换文章列表与回收站。
- * @param {0|1} value 0 查看全部文章，1 查看回收站
+ * 切换文章列表与回收站视图
+ * 同步修改 trash 筛选值并重置到第一页重新加载。
+ *
+ * @param {0|1} value 0 表示全部文章，1 表示回收站
  * @returns {void}
  */
 function switchTrash(value) {
@@ -59,9 +71,11 @@ function switchTrash(value) {
 }
 
 /**
- * 查询文章完整详情，切换文章时取消上次请求，避免显示旧正文。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 打开文章详情弹窗并查询完整正文
+ * 切换查看不同文章时自动取消前一次未完成请求，避免旧正文覆盖当前详情。
+ *
+ * @param {Object} row 当前文章行记录
+ * @returns {Promise<void>} 详情查询请求 Promise
  */
 function view(row) {
   selectedArticle.value = row
@@ -76,7 +90,8 @@ function view(row) {
 }
 
 /**
- * 关闭详情并取消未完成的查询。
+ * 关闭文章详情弹窗并取消进行中的详情查询请求
+ *
  * @returns {void}
  */
 function closeDetail() {
@@ -84,16 +99,19 @@ function closeDetail() {
   detailVisible.value = false
 }
 
+// 页面被 KeepAlive 停用时关闭详情弹窗，避免切回时残留旧弹层
 onDeactivated(closeDetail)
 
 /**
- * 执行选中的记录操作。
- * @param {Object} row 当前记录
- * @param {string} operation 操作类型
- * @returns {Promise<void>}
+ * 执行单篇文章的状态流转或回收站操作
+ * 支持发布、下架、移入回收站、恢复与永久删除，执行前均弹窗确认操作范围。
+ *
+ * @param {Object} row 当前文章行记录
+ * @param {'publish'|'unpublish'|'recycle'|'restore'|'purge'} operation 操作类型标识
+ * @returns {Promise<void>} 操作完成后的 Promise
  */
 async function action(row, operation) {
-  // 1. 确认操作范围，永久删除时明确提示关联内容也会删除。
+  // 1. 构造确认文案，永久删除时额外提醒关联内容不可恢复
   const titles = {
     publish: '发布文章',
     unpublish: '下架文章',
@@ -110,6 +128,7 @@ async function action(row, operation) {
   }
   busy.value = true
   try {
+    // 2. 弹窗二次确认，取消时直接复位状态
     await ElMessageBox.confirm(prompt, titles[operation], {
       confirmButtonText: '确认',
       cancelButtonText: '取消',
@@ -120,6 +139,7 @@ async function action(row, operation) {
     return
   }
   try {
+    // 3. 按操作类型调用状态更新或回收站管理接口并刷新列表
     const ids = [row.articleId]
     if (operation === 'publish' || operation === 'unpublish') {
       await articleApi.updateStatus({ ids, status: operation === 'publish' ? 1 : 2 })
@@ -135,10 +155,18 @@ async function action(row, operation) {
   }
 }
 
+// KeepAlive 重新激活时刷新文章列表，确保编辑页返回后数据同步
 onActivated(() => load())
+
+// 分类与标签筛选下拉选项请求状态
 const { run: queryOptions, loading: optionsLoading, error: optionsError } = useLatestRequest()
 
-/** 筛选项加载失败时保留文章列表，允许单独重试。 */
+/**
+ * 加载文章筛选所需的分类和标签下拉选项
+ * 按权限并发拉取；加载失败时不影响文章列表展示，允许单独重试。
+ *
+ * @returns {Promise<void>} 筛选项加载请求 Promise
+ */
 function loadOptions() {
   return queryOptions(
     (signal) =>
@@ -153,6 +181,7 @@ function loadOptions() {
   )
 }
 
+// 非 KeepAlive 模式下挂载时主动加载列表，并同步拉取筛选选项
 onMounted(() => {
   if (!route.meta.keepAlive) {
     load()
@@ -160,10 +189,14 @@ onMounted(() => {
   loadOptions()
 })
 
+// 批量操作组件与表格引用
 const batch = ref(null)
 const batchTable = ref(null)
+
+// 根据当前是否处于回收站及账号权限动态生成可用批量操作列表
 const batchActions = computed(() => {
   const actions = []
+  // 1. 常规文章列表：按权限装配批量发布、批量下架与批量回收
   if (!trash.value && can('blog:article:publish')) {
     actions.push({
       label: '批量发布',
@@ -189,6 +222,7 @@ const batchActions = computed(() => {
       danger: true,
     })
   }
+  // 2. 回收站视图：按权限装配批量恢复与批量永久删除
   if (trash.value && can('blog:article:restore')) {
     actions.push({
       label: '批量恢复',

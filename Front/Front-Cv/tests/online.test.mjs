@@ -1,3 +1,7 @@
+/**
+ * 在线连接测试
+ * 验证过期票据、异常推送和限流后的重连，以及停止时的资源释放。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createOnlineConnection } from '../src/utils/online.js'

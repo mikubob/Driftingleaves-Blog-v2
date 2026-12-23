@@ -2,20 +2,22 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.FileMapper">
 
-    <!-- SELF 范围只允许操作本人上传的文件 -->
+    <!-- 文件数据访问映射文件 - 负责 blog_file、blog_file_reference 与 blog_file_deletion 表的文件查询、引用维护及存储待清理记录管理 -->
+
+    <!-- 公共 SQL 片段：文件读写操作的上传者数据权限过滤条件，SELF 范围仅限操作本人上传的文件，ALL 范围不限制 -->
     <sql id="uploaderScope">
         <if test="uploader != null">
             AND uploader_id = #{uploader}
         </if>
     </sql>
 
-    <!-- 文件资料和存储定位字段 -->
+    <!-- 公共 SQL 片段：文件表基础元数据与对象存储定位字段列表 -->
     <sql id="fileColumns">
         file_id, uploader_id, original_name, storage_type, bucket, object_key, mime_type, upload_usage,
         size_bytes, create_time
     </sql>
 
-    <!-- 使用存储类型、桶和对象键的联合唯一索引，未登记的 CDN 地址按外链处理 -->
+    <!-- 按存储类型（oss）、存储桶及对象键集合批量匹配已登记文件（命中联合唯一索引），未匹配地址按外链处理 -->
     <select id="ossFiles" resultType="com.xuan.entity.BlogFile">
         SELECT file_id, object_key
         FROM blog_file
@@ -23,7 +25,7 @@
         <foreach collection="keys" item="key" open="(" separator="," close=")">#{key}</foreach>
     </select>
 
-    <!-- 分页查询文件列表，并在 SQL 中限制上传者权限范围 -->
+    <!-- 分页查询文件列表，支持按上传者权限范围（ALL / SELF）、指定上传者、原始文件名或存储文件名关键词及 MIME 类型筛选，按创建时间与 ID 倒序排列 -->
     <select id="filePage" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
         FROM blog_file
@@ -50,7 +52,7 @@
         ORDER BY create_time DESC, file_id DESC
     </select>
 
-    <!-- 按上传者权限范围查询文件记录 -->
+    <!-- 按文件 ID 与上传者权限范围（ALL / SELF）查询单条文件记录 -->
     <select id="scopedFile" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
         FROM blog_file
@@ -58,26 +60,26 @@
         <include refid="uploaderScope"/>
     </select>
 
-    <!-- 按文件 ID 升序筛选 -->
+    <!-- 公共 SQL 片段：按文件 ID 集合筛选并按文件 ID 升序排列 -->
     <sql id="loadFileIds">
         WHERE file_id IN
         <foreach collection="ids" item="id" open="(" separator=", " close=")">#{id}</foreach>
         ORDER BY file_id
     </sql>
 
-    <!-- 批量查询即将建立引用的文件 -->
+    <!-- 按文件 ID 集合批量查询文件完整资料，供建立站内引用前核验文件存在性 -->
     <select id="loadFiles" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
         FROM blog_file
         <include refid="loadFileIds"/>
     </select>
 
-    <!-- 清除指定来源的全部文件引用 -->
+    <!-- 按来源类型与来源主键清除对应的全部站内文件引用记录 -->
     <delete id="clearReferences">
         DELETE FROM blog_file_reference WHERE source_type = #{type} AND source_key = #{key}
     </delete>
 
-    <!-- 批量登记同一来源的文件引用 -->
+    <!-- 为指定业务来源批量写入与站内文件的引用关联记录 -->
     <insert id="addReferences">
         INSERT INTO blog_file_reference (source_type, source_key, file_id) VALUES
         <foreach collection="ids" item="id" separator=", ">
@@ -85,13 +87,13 @@
         </foreach>
     </insert>
 
-    <!-- 删除文件资料前保留存储位置，供提交后清理 -->
+    <!-- 删除文件主表记录前登记对象存储待清理任务，供事务提交后异步或立即清理物理文件 -->
     <insert id="addPendingDeletion">
         INSERT INTO blog_file_deletion (file_id, uploader_id, storage_type, bucket, object_key)
         VALUES (#{fileId}, #{uploaderId}, #{storageType}, #{bucket}, #{objectKey})
     </insert>
 
-    <!-- 在上传者范围内查询待重试的清理记录 -->
+    <!-- 按文件 ID 与上传者权限范围（ALL / SELF）查询待重试的存储对象清理记录 -->
     <select id="pendingDeletion" resultType="com.xuan.entity.BlogFile">
         SELECT file_id, uploader_id, storage_type, bucket, object_key
         FROM blog_file_deletion
@@ -99,19 +101,19 @@
         <include refid="uploaderScope"/>
     </select>
 
-    <!-- 存储对象删除成功后移除待清理记录 -->
+    <!-- 物理存储对象删除成功后，按文件 ID 移除对应的待清理记录 -->
     <delete id="removePendingDeletion">
         DELETE FROM blog_file_deletion WHERE file_id = #{id}
     </delete>
 
-    <!-- 按上传者权限范围删除文件记录 -->
+    <!-- 按文件 ID 与上传者权限范围（ALL / SELF）删除文件主表记录 -->
     <delete id="deleteScoped">
         DELETE FROM blog_file
         WHERE file_id = #{id}
         <include refid="uploaderScope"/>
     </delete>
 
-    <!-- 按文件 ID 检查站内引用 -->
+    <!-- 检查指定文件是否仍被任意站内业务记录引用，用于删除前保护 -->
     <select id="hasReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
@@ -120,7 +122,7 @@
         )
     </select>
 
-    <!-- 检查指定文章是否引用了指定文件，走主键精确查找 -->
+    <!-- 按主键精确检查指定文章是否引用了目标文件 -->
     <select id="hasArticleFileReference" resultType="boolean">
         SELECT EXISTS (
             SELECT 1
@@ -130,7 +132,7 @@
         )
     </select>
 
-    <!-- 公开下载同时核验文章可见性和指定附件引用 -->
+    <!-- 公开附件下载校验：同时验证文件存在、被指定文章引用且该文章处于前台公开可见状态 -->
     <select id="publicAttachment" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="fileColumns"/>
         FROM blog_file
@@ -146,7 +148,7 @@
     </select>
 
 
-    <!-- 按来源批量清理文件引用。 -->
+    <!-- 按来源类型与来源主键集合批量清理对应的站内文件引用记录 -->
     <delete id="clearSources">
         DELETE FROM blog_file_reference
         WHERE source_type = #{type} AND source_key IN

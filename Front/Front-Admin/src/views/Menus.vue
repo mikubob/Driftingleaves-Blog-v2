@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 菜单管理页面 - 提供后台系统菜单树的展示、配置与维护界面
+ * 支持目录/页面/按钮三类节点的新建与编辑、权限绑定、同级手动排序、实时同步侧栏导航以及批量启用/禁用/叶子节点删除操作。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import { useDialogRequest, useLatestRequest } from '@/composables/useList.js'
 import * as permissionApi from '@/api/permission.js'
@@ -16,11 +20,13 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示、菜单树数据与权限下拉选项
 const { formError, reportFormError } = useFormError()
-
 const rows = ref([])
 const permissions = ref([])
 const { run, loading, error } = useLatestRequest()
+
+// 编辑弹窗状态、提交/删除锁及可选内置图标集合
 const saving = ref(false)
 const deleting = ref(false)
 const dialog = ref(false)
@@ -43,6 +49,8 @@ const icons = [
   'home',
   'chart',
 ]
+
+// 菜单表单数据模型
 const form = reactive({
   parentId: null,
   menuCode: '',
@@ -58,6 +66,8 @@ const form = reactive({
   keepAlive: 0,
   status: 1,
 })
+
+// 根据当前节点类型动态筛选合法的上级父节点（按钮归属页面，目录/页面归属目录）并排除自身
 const parentOptions = computed(() =>
   flattenMenus(rows.value).filter(
     (node) =>
@@ -67,8 +77,10 @@ const parentOptions = computed(() =>
 )
 
 /**
- * 刷新菜单树。
- * @returns {Promise<void>}
+ * 加载完整菜单树及权限选项列表
+ * 按权限并发拉取菜单树与权限字典，并校验返回结构为数组。
+ *
+ * @returns {Promise<void>} 加载请求 Promise
  */
 function load() {
   return run(
@@ -87,19 +99,22 @@ function load() {
   )
 }
 
+// 详情加载控制器，防止快速切换编辑行时旧请求覆盖表单
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑菜单弹窗
+ * 新增时初始化默认页面类型表单；编辑时查询最新详情后回填各项路由与权限配置。
+ *
+ * @param {Object} [row] 待编辑的菜单节点，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
-  // 1. 取消上次加载，新增时直接初始化表单。
+  // 1. 新建菜单：取消可能未完成的详情请求并重置默认字段
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -122,7 +137,7 @@ function edit(row) {
     dialog.value = true
     return
   }
-  // 2. 编辑时只回填当前请求的详情，忽略已取消的响应。
+  // 2. 编辑菜单：拉取节点最新详情并回填表单及原始启用状态
   return dialogRequest.run(
     (signal) => menuApi.getDetail(row.menuId, signal),
     (result) => {
@@ -150,7 +165,9 @@ function edit(row) {
 }
 
 /**
- * 切换菜单类型并调整关联字段。
+ * 切换菜单类型（目录/页面/按钮）时联动重置关联字段
+ * 按钮类型清空路由和可见性，目录类型默认绑定 Layout 组件并清空权限关联。
+ *
  * @returns {void}
  */
 function changeType() {
@@ -171,10 +188,13 @@ function changeType() {
 }
 
 /**
- * 保存菜单。
- * @returns {Promise<void>}
+ * 校验并提交保存菜单配置
+ * 校验页面/按钮的权限及归属页面约束；编辑时若启用状态发生变化则单独调用状态更新接口。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
+  // 1. 校验互斥状态以及页面/按钮的必填归属规则
   if (saving.value) {
     return
   }
@@ -189,6 +209,7 @@ async function save() {
   }
   saving.value = true
   try {
+    // 2. 按节点类型组装菜单提交字段并保存基础资料
     const body = {
       parentId: form.parentId,
       menuName: form.menuName,
@@ -206,10 +227,9 @@ async function save() {
       body.status = form.status
       body.menuCode = form.menuCode
     }
-    // 1. 先保存资料。
     await menuApi.save(id.value, body)
+    // 3. 编辑模式下如启用状态发生变更，单独同步状态字段
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(menuApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
@@ -226,9 +246,11 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单个菜单节点
+ * 删除前提醒需先处理子节点与角色授权关系。
+ *
+ * @param {Object} row 当前菜单节点记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -236,7 +258,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前确认节点名称并提示关联约束
     await ElMessageBox.confirm(
       `删除菜单「${row.menuName}」？请先移除子节点与相关角色授权。`,
       '删除菜单',
@@ -247,8 +269,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口移除当前节点并刷新菜单树
     const payload = prepareBatch('menuId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await menuApi.deleteBatch(payload)
     ElMessage.success('菜单已删除')
     load()
@@ -258,15 +280,18 @@ async function remove(row) {
     deleting.value = false
   }
 }
+
 onMounted(load)
 
+// 批量操作、表格与手动排序弹窗组件引用
 const batch = ref(null)
 const batchTable = ref(null)
 const manualOrder = ref(null)
 
 /**
- * 打开同级菜单排序。
- * @param {Object} row 当前记录
+ * 打开指定菜单节点所在同级分组的手动排序弹窗
+ *
+ * @param {Object} row 当前菜单节点
  * @returns {void}
  */
 function sortSiblings(row) {
@@ -274,9 +299,14 @@ function sortSiblings(row) {
   manualOrder.value?.open(row.parentId, parent?.menuName)
 }
 
+// 刷新当前账号侧边栏菜单的请求控制器
 const sidebarRequest = useLatestRequest((failure) => ElMessage.error(failure.message))
 
-/** 保存后同步后台菜单树和当前账号的侧栏顺序。 */
+/**
+ * 排序保存后同步刷新管理页菜单树与当前登录会话的侧栏菜单
+ *
+ * @returns {Promise<void[]>} 并发刷新请求 Promise
+ */
 function reloadSortedMenus() {
   return Promise.all([
     load(),
@@ -291,6 +321,8 @@ function reloadSortedMenus() {
     )
   ])
 }
+
+// 按菜单修改与删除权限动态生成的批量操作配置
 const batchActions = computed(() => {
   const actions = []
   if (can('sys:menu:update')) {

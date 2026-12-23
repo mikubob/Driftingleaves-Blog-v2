@@ -31,13 +31,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** 验证前台留言响应模型中 isOwn 字段的 JSON 序列化结果。 */
+/**
+ * 留言 JSON 序列化测试类 - 验证前台留言响应模型中 isOwn 字段的契约序列化行为
+ * 覆盖公开与私密留言视图直接序列化，以及公开列表、本人列表和创建留言接口经 MVC 消息转换器输出等场景
+ */
 class MessageJsonTest {
 
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 1, 1, 0, 0);
     private final JsonMapper mapper = configuredMapper();
 
-    /** 核对两种留言模型在本人、他人及匿名读取时的字段名和布尔值。 */
+    /**
+     * 验证公开和私密留言模型在本人、他人及默认未赋值状态下均以 isOwn 布尔字段输出
+     */
     @Test
     void serializesOwnershipWithContractName() {
         assertOwnership(mapper.valueToTree(MessagePublicVO.builder().isOwn(true).build()), true);
@@ -49,9 +54,12 @@ class MessageJsonTest {
         assertOwnership(mapper.valueToTree(new MessagePrivateVO()), false);
     }
 
-    /** 用虚构记录走公开列表、本人列表和创建接口的 MVC 转换器。 */
+    /**
+     * 验证公开留言列表、本人留言列表与新增留言接口经 MVC 序列化后准确输出 isOwn 与字段隔离规则
+     */
     @Test
     void writesOwnershipInListAndCreateResponses() throws Exception {
+        // 1. 构造公开与私密留言测试数据，并装配留言控制器 MockMvc 环境
         IMessageService service = mock(IMessageService.class);
         MessagePublicVO publicMessage = MessagePublicVO.builder()
                 .messageId(21L).content("公开测试留言").htmlContent("<p>公开测试留言</p>")
@@ -71,12 +79,14 @@ class MessageJsonTest {
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
                 .build();
 
+        // 2. 请求公开列表，验证 isOwn 为 false、长整型 ID 转为字符串且不含私密通知字段
         MvcResult publicList = mvc.perform(get("/blog/messages")).andExpect(status().isOk()).andReturn();
         JsonNode publicRow = responseData(publicList).path("records").path(0);
         assertOwnership(publicRow, false);
         assertEquals("21", publicRow.path("messageId").stringValue());
         assertFalse(publicRow.has("notifyReply"));
 
+        // 3. 请求本人列表与创建留言接口，验证私密标记与 isOwn 为 true
         MvcResult ownList = mvc.perform(get("/blog/me/messages")).andExpect(status().isOk()).andReturn();
         JsonNode ownRow = responseData(ownList).path("records").path(0);
         assertOwnership(ownRow, true);
@@ -88,16 +98,33 @@ class MessageJsonTest {
         assertOwnership(responseData(created), true);
     }
 
+    /**
+     * 提取 MockMvc 响应体中的 data JSON 节点
+     *
+     * @param response MockMvc 执行结果
+     * @return 响应的 data 节点
+     */
     private JsonNode responseData(MvcResult response) {
         return mapper.readTree(response.getResponse().getContentAsByteArray()).path("data");
     }
 
+    /**
+     * 构建应用了 WebMvcConfiguration 定制规则的 JSON 映射器
+     *
+     * @return 配置完成的 JsonMapper
+     */
     private static JsonMapper configuredMapper() {
         JsonMapper.Builder builder = JsonMapper.builder();
         new WebMvcConfiguration(null, null).webJsonCustomizer().customize(builder);
         return builder.build();
     }
 
+    /**
+     * 断言 JSON 节点以 isOwn 布尔字段表示归属权，且不出现错误映射的 own 字段
+     *
+     * @param row      待校验的留言 JSON 节点
+     * @param expected 预期的 isOwn 布尔值
+     */
     private static void assertOwnership(JsonNode row, boolean expected) {
         assertTrue(row.path("isOwn").isBoolean());
         assertEquals(expected, row.path("isOwn").booleanValue());

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 博客目录
+ * 根据路由加载作者、分类或标签，分别使用用户编号或别名生成链接。
+ */
 import { useRoute, useRouter } from 'vue-router'
 import { pageNumber } from '@/utils/request.js'
 import { getDirectoryPage } from '@/api/taxonomy.js'

@@ -1,3 +1,7 @@
+/**
+ * 博客请求入口
+ * 校验响应和外部链接，统一处理登录失效、请求取消与错误提示。
+ */
 import axios, { AxiosHeaders } from 'axios'
 
 export const apiRoot = '/api/v1'

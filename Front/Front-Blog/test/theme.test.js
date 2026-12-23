@@ -1,3 +1,7 @@
+/**
+ * 博客主题测试
+ * 验证偏好恢复、系统主题变化和销毁后的监听清理。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp, nextTick } from 'vue'

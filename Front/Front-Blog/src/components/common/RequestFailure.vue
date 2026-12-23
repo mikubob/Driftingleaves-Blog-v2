@@ -1,10 +1,17 @@
 <script setup>
+/**
+ * 全屏请求异常与 404 兜底组件 - 展示严重请求错误状态或路由未命中提示
+ * 当未传入 error 对象时自动降级展示 404 页面不存在视图，并同步更新浏览器标签页标题。
+ */
 import { onMounted } from 'vue'
 
-/** 展示请求错误，路由没有传入错误时展示 404 页面。 */
+// 组件入参：可选的全局异常对象，缺失时按 404 页面处理
 const props = defineProps({ error: Error })
+
+// 兜底页面主标题文案
 const title = props.error ? '请求失败' : '页面不存在'
 
+// 挂载后同步更新文档标题，便于用户辨识当前异常状态
 onMounted(() => {
   document.title = props.error ? title : `404 - ${title}`
 })

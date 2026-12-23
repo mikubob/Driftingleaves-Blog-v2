@@ -14,7 +14,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 后台创建用户只收这些字段，默认启用，角色要走单独的分配接口。
+ * 后台创建用户请求参数对象 - 封装管理员新增用户时的基础资料与初始状态
+ * 包含用户名、密码、昵称、邮箱、头像、个人简介及启用状态（默认启用），角色需通过单独的角色分配接口设置，适用于后台新增用户接口
  */
 @Data
 @NoArgsConstructor
@@ -23,36 +24,50 @@ public class AdminUserCreateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 用户名
+    /**
+     * 用户名（3-64 位字母、数字或下划线）
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9_]{3,64}", message = "{validation.username}")
     private String username;
 
-    // 密码
+    /**
+     * 登录密码（长度 8-64 位）
+     */
     @NotNull
     @Size(min = 8, max = 64, message = "{validation.password}")
     @ToString.Exclude
     private String password;
 
-    // 昵称
+    /**
+     * 用户昵称（长度 1-64 位）
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String nickname;
 
-    // 电子邮箱
+    /**
+     * 电子邮箱（可选，最长 254 位）
+     */
     @Email
     @Size(max = 254)
     private String email;
 
-    // 头像URL
+    /**
+     * 头像 URL（可选，最长 2048 位）
+     */
     @Size(max = 2048)
     private String avatar;
 
-    // 个人简介
+    /**
+     * 个人简介（可选，最长 500 位）
+     */
     @Size(max = 500)
     private String intro;
 
-    // 状态
+    /**
+     * 账号状态（0-禁用 1-启用，默认 1）
+     */
     @NotNull
     @Min(0)
     @Max(1)

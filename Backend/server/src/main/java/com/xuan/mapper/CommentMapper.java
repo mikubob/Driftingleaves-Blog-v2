@@ -13,7 +13,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 文章评论数据访问接口。
+ * 文章评论数据访问接口 - 定义文章评论数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供评论树节点加载、可见性分页与排序统计、权限范围查询及批量审核删除操作
  */
 @Mapper
 public interface CommentMapper extends BaseMapper<BlogComment> {
@@ -160,12 +161,29 @@ public interface CommentMapper extends BaseMapper<BlogComment> {
             @Param("author") Long author,
             @Param("user") Long user);
 
-    /** 仅更新状态发生变化的审核目标。 */
+    /**
+     * 批量审核评论，仅更新状态发生变化的审核目标
+     *
+     * @param ids 待审核评论 ID 列表
+     * @param status 目标审核状态
+     * @return 受影响行数
+     */
     int review(@Param("ids") List<Long> ids, @Param("status") int status);
 
-    /** 按文章作者范围定位评论。 */
+    /**
+     * 按文章作者权限范围批量定位评论记录
+     *
+     * @param ids 评论 ID 列表
+     * @param author SELF 范围文章作者 ID，ALL 范围为 null
+     * @return 权限范围内的评论记录列表
+     */
     List<CommentRow> locate(@Param("ids") List<Long> ids, @Param("author") Long author);
 
-    /** 按主键顺序查询评论及待删除的回复。 */
+    /**
+     * 按主键顺序批量查询目标评论及其待删除的子回复记录
+     *
+     * @param ids 评论 ID 列表
+     * @return 按主键顺序排列的评论及回复记录列表
+     */
     List<CommentRow> loadBatch(@Param("ids") List<Long> ids);
 }

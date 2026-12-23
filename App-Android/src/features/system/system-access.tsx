@@ -91,7 +91,10 @@ function UserRolesForm({
   );
 }
 
-/** 并行加载角色详情、权限字典和菜单树，渲染角色授权面板。 */
+/**
+ * 角色授权面板
+ * 并行读取角色详情、权限字典与菜单树，回显当前授权。
+ */
 export function RoleGrants({ generation, id, onSaved, onToast }: AccessProps) {
   const read = useCallback(async () => {
     const [detail, dictionary, menus] = await Promise.all([

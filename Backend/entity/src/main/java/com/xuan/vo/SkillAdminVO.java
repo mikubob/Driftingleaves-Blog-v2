@@ -11,7 +11,10 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/** 后台技能。 */
+/**
+ * 后台简历技能视图对象 - 用于封装返回给前端的管理端个人技能配置数据
+ * 包含技能名称、描述、图标、排序权重、状态及审计时间，适用于后台简历技能列表与编辑场景
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -21,31 +24,52 @@ public class SkillAdminVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 技能ID */
+    /**
+     * 技能ID
+     */
     private Long skillId;
 
-    /** 名称 */
+    /**
+     * 技能名称
+     */
     private String name;
 
-    /** 描述 */
+    /**
+     * 技能描述
+     */
     private String description;
 
-    /** 图标 */
+    /**
+     * 技能图标标识或地址
+     */
     private String icon;
 
-    /** 排序权重 */
+    /**
+     * 排序权重
+     */
     private Integer sortOrder;
 
-    /** 状态 */
+    /**
+     * 启用状态
+     */
     private Integer status;
 
-    /** 创建时间 */
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    /** 更新时间 */
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 
-    /** 仅复制响应模型声明的字段。 */
+    /**
+     * 从简历技能实体转换为后台视图对象（仅复制响应模型声明的字段）
+     *
+     * @param row 简历技能实体对象
+     * @return 后台简历技能视图对象，入参为空时返回 null
+     */
     public static SkillAdminVO from(CvSkill row) {
         if (row == null) {
             return null;

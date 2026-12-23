@@ -1,4 +1,10 @@
 <script setup>
+/**
+ * 异步资源状态指示组件 - 统一渲染 useResource 对象的加载中提示与错误重试区域
+ * 接收包含 loading、error 与 reload 方法的资源对象，供各业务卡片复用。
+ */
+
+// 组件入参：由 useResource 返回的响应式资源状态对象
 defineProps({ resource: { type: Object, required: true } })
 </script>
 

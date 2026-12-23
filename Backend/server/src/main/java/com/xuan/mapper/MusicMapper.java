@@ -10,7 +10,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 /**
- * 音乐数据访问接口。
+ * 音乐数据访问接口 - 定义站点音乐曲目数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开与后台音乐分页查询、公开曲目关联文件读取、资料替换及状态更新操作
  */
 @Mapper
 public interface MusicMapper extends BaseMapper<BlogMusic> {

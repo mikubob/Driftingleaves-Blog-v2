@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 订阅管理
+ * 按条件查询订阅记录，支持查看详情、切换订阅状态和批量处理。
+ */
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as subscriptionApi from '@/api/subscription.js'
 import { onMounted, ref, computed } from 'vue'

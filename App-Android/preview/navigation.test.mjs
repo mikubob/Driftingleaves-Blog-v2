@@ -1,3 +1,7 @@
+/**
+ * 菜单导航测试
+ * 对照网页端核对页面登记，验证隐藏菜单、未授权深链及未知组件的处理。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

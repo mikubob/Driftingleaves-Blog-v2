@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.ManualOrderMapper">
 
-    <!-- 按服务端枚举查询排序范围，菜单限同一父级 -->
+    <!-- 人工排序数据访问映射文件 - 负责按服务端白名单范围枚举查询与批量更新各类资源的 sort_order 排序值 -->
+
+    <!-- 按服务端枚举指定的表与列查询待排序项列表（菜单类型限定同一 parent_id 下），按排序号升序及兜底字段排序 -->
     <select id="list" resultType="com.xuan.vo.ManualOrderVO">
         SELECT ${scope.idColumn} AS id, ${scope.labelColumn} AS label, sort_order AS sortOrder
         FROM ${scope.table}
@@ -12,7 +14,7 @@
         ORDER BY sort_order ASC, ${scope.tieOrder}
     </select>
 
-    <!-- 只更新排序值变化的记录 -->
+    <!-- 使用 CASE WHEN 一次性批量更新目标表中排序值发生变化的记录 sort_order -->
     <update id="updateOrder">
         UPDATE ${scope.table}
         SET sort_order = CASE ${scope.idColumn}

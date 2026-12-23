@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 菜单分目录、页面、按钮，写入时要检查父子类型和循环引用。
+ * 系统菜单实体类 - 表示管理后台的目录、页面与按钮树节点信息
+ * 映射 sys_menu 表，包含节点层级、路由组件配置、图标与可见启用状态；写入时须校验父子类型约束及防止循环引用
  */
 @Data
 @SuperBuilder
@@ -29,59 +30,87 @@ public class SysMenu extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 菜单ID
+    /**
+     * 主键，菜单ID
+     */
     @TableId(value = "menu_id", type = IdType.AUTO)
     private Long menuId;
 
-    // 根节点NULL；父节点必须为目录或页面
+    /**
+     * 父级菜单ID，根节点为 NULL；父节点类型必须为目录或页面
+     */
     @TableField("parent_id")
     private Long parentId;
 
-    // 唯一菜单编码，供前端及授权配置识别
+    /**
+     * 唯一菜单编码，供前端渲染及授权配置识别
+     */
     @TableField("menu_code")
     private String menuCode;
 
-    // 菜单显示名称
+    /**
+     * 菜单显示名称
+     */
     @TableField("menu_name")
     private String menuName;
 
-    // D目录 M页面 B按钮
+    /**
+     * 菜单节点类型：D-目录，M-页面，B-按钮
+     */
     @TableField("menu_type")
     private String menuType;
 
-    // Vue路由名，目录/页面唯一
+    /**
+     * Vue 前端路由名称，目录和页面节点全局唯一，按钮节点为 NULL
+     */
     @TableField("route_name")
     private String routeName;
 
-    // 前端路由，非后端接口URL
+    /**
+     * 前端路由路径，非后端接口URL，按钮节点为 NULL
+     */
     @TableField("path")
     private String path;
 
-    // 前端组件注册键，只能选前端允许的组件
+    /**
+     * 前端组件注册键，仅允许从前端白名单组件中选择，按钮节点为 NULL
+     */
     @TableField("component")
     private String component;
 
-    // 菜单图标标识，由前端图标库解析
+    /**
+     * 菜单图标标识，由前端图标库解析渲染
+     */
     @TableField("icon")
     private String icon;
 
-    // 页面访问/按钮所需权限；目录可为空
+    /**
+     * 页面访问或按钮操作所需权限ID，关联 sys_permission.permission_id；目录节点可为 NULL
+     */
     @TableField("permission_id")
     private Long permissionId;
 
-    // 排序值，数值越小越靠前
+    /**
+     * 排序权重，数值越小越靠前
+     */
     @TableField("sort_order")
     private Integer sortOrder;
 
-    // 0不在导航显示 1显示；隐藏不等于撤权
+    /**
+     * 是否在导航栏显示：0-隐藏，1-显示；隐藏菜单不等于撤销对应接口权限
+     */
     @TableField("is_visible")
     private Integer isVisible;
 
-    // 是否缓存页面组件：0否 1是
+    /**
+     * 是否缓存页面组件：0-否，1-是
+     */
     @TableField("keep_alive")
     private Integer keepAlive;
 
-    // 0禁用 1启用；禁用目录时不返回整棵子树
+    /**
+     * 启用状态：0-禁用，1-启用；禁用目录时查询不返回其整棵子树
+     */
     @TableField("status")
     private Integer status;
 }

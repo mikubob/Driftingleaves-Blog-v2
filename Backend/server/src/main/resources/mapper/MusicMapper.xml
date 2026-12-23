@@ -2,7 +2,9 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.MusicMapper">
 
-    <!-- 公开歌单分页查询，只返回展示曲目的生效字段，不读取文件缓存和人工覆盖项 -->
+    <!-- 音乐歌单数据访问映射文件 - 负责 blog_music 表的公开歌单分页、后台曲目管理、状态切换及公开音频附件校验 -->
+
+    <!-- 分页查询公开展示中（status = 1）的歌单曲目生效字段，不读取内部文件缓存与覆盖配置，按排序号与 ID 升序排列 -->
     <select id="publicPage" resultType="com.xuan.vo.MusicPublicVO">
         SELECT music_id, title, artist, album, duration_seconds, cover_url, audio_url, lyric_url,
                lyric_type, sort_order
@@ -11,14 +13,14 @@
         ORDER BY sort_order ASC, music_id ASC
     </select>
 
-    <!-- 曲目完整记录字段 -->
+    <!-- 公共 SQL 片段：音乐表完整字段列表（将 override_fields 映射为 override_fields_json） -->
     <sql id="recordColumns">
         music_id, title, artist, album, audio_file_id, override_fields AS override_fields_json,
         duration_seconds, cover_url, audio_url, lyric_url, lyric_type,
         sort_order, status, create_time, update_time
     </sql>
 
-    <!-- 分页查询后台音乐 -->
+    <!-- 分页查询后台音乐列表，支持按状态及歌名/歌手关键词筛选，按排序号与曲目 ID 升序排列 -->
     <select id="resourcePage" resultType="com.xuan.entity.BlogMusic">
         SELECT
             <include refid="recordColumns"/>
@@ -37,7 +39,7 @@
         ORDER BY sort_order ASC, music_id ASC
     </select>
 
-    <!-- 完整更新音乐资料，可空字段显式写入以支持清空 -->
+    <!-- 完整更新指定曲目的全部可编辑字段及人工覆盖 JSON，可空字段显式写入以支持清空 -->
     <update id="replace">
         UPDATE blog_music
         SET title = #{row.title},
@@ -54,7 +56,7 @@
         WHERE music_id = #{row.musicId}
     </update>
 
-    <!-- 按文件 ID 查引用，再检查对应曲目是否公开 -->
+    <!-- 按文件 ID 校验并返回公开音乐引用的站内文件记录，仅当关联曲目处于展示状态（status = 1）时允许公开访问 -->
     <select id="publicFile" resultType="com.xuan.entity.BlogFile">
         SELECT <include refid="com.xuan.mapper.FileMapper.fileColumns"/>
         FROM blog_file
@@ -66,7 +68,7 @@
         )
     </select>
 
-    <!-- 更新音乐展示状态 -->
+    <!-- 更新指定曲目的公开展示/隐藏状态 -->
     <update id="updateStatus">
         UPDATE blog_music
         SET status = #{status}

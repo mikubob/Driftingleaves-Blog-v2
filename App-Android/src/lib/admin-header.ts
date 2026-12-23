@@ -2,7 +2,10 @@ export const LARGE_TITLE_FADE_DISTANCE = 20;
 export const SMALL_TITLE_FADE_DISTANCE = 24;
 export const SMALL_TITLE_ENTER_OFFSET = 6;
 
-/** 计算标题交接位置和实际可滚动的过渡距离，忽略两端回弹。 */
+/**
+ * 导航标题滚动计算
+ * 根据实际可滚动距离确定标题切换区间，忽略列表两端的回弹。
+ */
 export function getAdminHeaderScroll(
   offset: number,
   titleEnd: number,

@@ -31,7 +31,8 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * 管理端音乐接口
+ * 音乐管理端前端控制器 - 提供后台音乐管理相关的 REST API 接口
+ * 包含音乐排序查询与保存、分页列表查询、详情获取、新增、编辑、批量展示状态变更及批量删除等功能
  */
 @Slf4j
 @RestController("adminMusicController")
@@ -42,9 +43,10 @@ public class MusicController {
     private final IMusicService musicService;
 
     /**
-     * 查询音乐排序
+     * 查询音乐排序列表
+     * 此接口用于后台获取音乐歌单当前的手动排序序列，供拖拽排序展示，需具备音乐更新权限
      *
-     * @return 排序列表
+     * @return 封装后的音乐排序项列表
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("blog:music:update")
@@ -55,9 +57,10 @@ public class MusicController {
 
     /**
      * 保存音乐排序
+     * 此接口用于持久化后台调整后的音乐列表完整播放顺序，需具备音乐更新权限
      *
-     * @param body 调整后的完整顺序
-     * @return 成功结果
+     * @param body 手动排序提交参数（包含按新顺序排列的完整音乐 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/sort-order")
     @SaCheckPermission("blog:music:update")
@@ -69,23 +72,27 @@ public class MusicController {
 
     /**
      * 分页查询音乐列表
+     * 此接口用于后台按关键词和展示状态分页检索音乐曲目，并转换为管理端视图返回，需具备音乐查询权限
      *
-     * @param query 查询参数
-     * @return 音乐分页结果
+     * @param query 关键词与状态分页查询参数
+     * @return 封装后的后台音乐分页结果
      */
     @GetMapping
     @SaCheckPermission("blog:music:query")
     public Result<PageResult<MusicAdminVO>> list(@Valid @ModelAttribute KeywordStatusQueryDTO query) {
         log.info("分页查询音乐列表");
+        // 1. 分页查询音乐实体数据
         PageResult<BlogMusic> pageResult = musicService.listItems(query);
+        // 2. 转换为管理端视图对象并返回
         return Result.ok(pageResult.map(MusicAdminVO::from));
     }
 
     /**
-     * 根据 ID 查询音乐生效值、站内音频id和覆盖项
+     * 根据 ID 查询音乐详情
+     * 此接口用于后台查看指定音乐的生效元数据、关联站内音频 ID 及手动覆盖配置项，需具备音乐查询权限
      *
-     * @param id 音乐 ID
-     * @return 音乐详情
+     * @param id 音乐主键 ID 字符串
+     * @return 封装后的后台音乐详情对象
      */
     @GetMapping("/{id}")
     @SaCheckPermission("blog:music:query")
@@ -96,25 +103,29 @@ public class MusicController {
 
     /**
      * 新增音乐
+     * 此接口用于后台添加新的音乐曲目，创建成功后返回 201 状态码及新资源 Location 响应头，需具备音乐创建权限
      *
-     * @param request 音乐创建参数
-     * @return 201 响应及 Location 响应头
+     * @param request 音乐创建参数（包含音频来源、标题、歌手、封面等信息）
+     * @return HTTP 201 响应实体，携带 Location 响应头及新建音乐详情
      */
     @PostMapping
     @SaCheckPermission("blog:music:create")
     public ResponseEntity<Result<MusicAdminVO>> create(@Valid @RequestBody MusicCreateDTO request) {
         log.info("新增音乐");
+        // 1. 新增音乐记录
         BlogMusic result = musicService.create(request);
+        // 2. 构建新资源 Location 地址并返回 201 响应
         String location = "/api/v1/admin/music/" + result.getMusicId();
         return ResponseEntity.created(URI.create(location)).body(Result.ok(MusicAdminVO.from(result)));
     }
 
     /**
      * 根据 ID 更新音乐
+     * 此接口用于后台修改指定音乐的音频绑定或元数据覆盖项，需具备音乐更新权限
      *
-     * @param id 音乐 ID
+     * @param id 音乐主键 ID 字符串
      * @param request 音乐更新参数
-     * @return 更新后的音乐详情
+     * @return 封装后的更新完成音乐详情对象
      */
     @PutMapping("/{id}")
     @SaCheckPermission("blog:music:update")
@@ -126,9 +137,10 @@ public class MusicController {
 
     /**
      * 批量修改音乐展示状态
+     * 此接口用于后台批量控制指定音乐曲目在前台播放器的上架与下架状态，需具备音乐更新权限
      *
-     * @param body 批量状态变更参数
-     * @return 操作结果，数据为空
+     * @param body 批量二值状态变更参数（包含音乐 ID 列表与目标状态）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("blog:music:update")
@@ -140,9 +152,10 @@ public class MusicController {
 
     /**
      * 批量删除音乐
+     * 此接口用于后台批量移除指定的音乐曲目记录，需具备音乐删除权限
      *
-     * @param body 批量删除参数
-     * @return 成功结果
+     * @param body 批量删除参数（包含待删除的音乐 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("blog:music:delete")

@@ -1,3 +1,7 @@
+/**
+ * 音乐管理接口
+ * 区分本站附件与外部地址，解析音频信息时保留用户手动填写的字段。
+ */
 import type { AudioMetadata } from '@/api/file';
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';

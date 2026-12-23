@@ -11,7 +11,8 @@ import java.io.Serializable;
 import java.util.Locale;
 
 /**
- * 邮箱必须与当前账号邮箱一致，规范化后仍须收信确认。
+ * 邮件订阅写入请求参数对象 - 用于发起或更新博客更新邮件订阅
+ * 包含待订阅的电子邮箱地址，提交邮箱必须与当前账号邮箱一致，经去空白与小写规范化后仍须通过确认邮件完成激活
  */
 @Data
 @NoArgsConstructor
@@ -20,7 +21,9 @@ public class SubscriptionWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 电子邮箱
+    /**
+     * 订阅电子邮箱地址，长度 1-254 个字符，自动去首尾空白并转为小写
+     */
     @NotNull
     @Email
     @Size(min = 1, max = 254)

@@ -49,7 +49,10 @@ export type ReviewReplyDraft = { text: string; previousReplyIds?: ReadonlySet<st
 const emptyReviewChanges = { comments: 0, messages: 0 };
 const Session = createContext<SessionContext | null>(null);
 
-/** 恢复或复核账号，只有最新一次操作可以更新界面。 */
+/**
+ * 恢复或复核账号
+ * 每次核验都分配新的序号，只有最后发起的操作可以更新页面状态。
+ */
 export async function restoreAccount(
   operation: { current: number },
   setState: (state: SessionState) => void,
@@ -68,6 +71,7 @@ export async function restoreAccount(
   let stage = '读取本机登录状态';
   let generation: string | undefined;
   try {
+    // 1. 先读取本机账号，未登录时直接显示登录页。
     const identity = await readIdentity();
     if (attempt !== operation.current) return;
     generation = identity.generation;
@@ -79,6 +83,7 @@ export async function restoreAccount(
     if (!keepReady) {
       setState({ phase: 'loading', generation });
     }
+    // 2. 确认服务端返回的用户与本机一致，再加载该账号的授权信息。
     stage = '核对本人资料';
     const { data: user } = await readResource(generation, 'me');
     if (attempt !== operation.current) return;
@@ -86,7 +91,7 @@ export async function restoreAccount(
       throw new SessionError('IDENTITY_MISMATCH');
     }
 
-    // 另一项请求可能正在清理失效凭据，等两项都结束后再回读本机账号。
+    // 3. 另一项请求可能正在清理失效凭据，等两项都结束后再回读本机账号。
     const [capabilities, menus] = await Promise.allSettled([
       readResource(generation, 'capabilities'),
       readResource(generation, 'menus'),
@@ -101,6 +106,7 @@ export async function restoreAccount(
       throw menus.reason;
     }
 
+    // 4. 即使重新登录的是同一用户，也不能混用两次登录的权限和菜单。
     stage = '核对本机登录状态';
     const current = await readIdentity();
     if (attempt !== operation.current) return;
@@ -129,7 +135,10 @@ export async function restoreAccount(
   }
 }
 
-/** 管理手机端登录会话、权限菜单与摘要轮询状态的根 Provider。 */
+/**
+ * 移动端会话管理
+ * 维护当前账号、权限和菜单，按会话代次隔离审核草稿和摘要刷新。
+ */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ phase: 'loading' });
   const operation = useRef(0);

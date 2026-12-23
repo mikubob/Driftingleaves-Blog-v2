@@ -42,7 +42,10 @@ type Sheet =
 
 const labels = { enable: '启用', disable: '禁用', delete: '删除' };
 
-/** 系统管理通用列表页面，统一承接用户、角色、权限、菜单和操作日志的查询、筛选、批处理与抽屉编辑。 */
+/**
+ * 系统管理列表
+ * 用户、角色、权限、菜单和操作日志共用查询及详情入口。
+ */
 export default function SystemScreen({ resource, account, title }: { resource: SystemResource; account: Account; title: string }) {
   const colors = useTheme();
   const isDark = colors.isDark;

@@ -2,12 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.OAuthBindingMapper">
 
-    <!-- 按平台身份或用户查询时返回的绑定字段 -->
+    <!-- 第三方登录绑定数据访问映射文件 - 负责 sys_user_oauth 表的第三方身份查询、用户绑定列表读取及解绑删除 -->
+
+    <!-- 公共 SQL 片段：第三方账号绑定记录基础字段列表 -->
     <sql id="bindingColumns">
         oauth_id, user_id, source, uuid, create_time
     </sql>
 
-    <!-- 根据平台标识与平台用户唯一标识查询绑定记录 -->
+    <!-- 根据第三方平台标识（source）与平台用户唯一标识（uuid）查询已绑定的站内账号记录 -->
     <select id="findIdentity" resultType="com.xuan.entity.SysUserOAuth">
         SELECT <include refid="bindingColumns"/>
         FROM sys_user_oauth
@@ -15,7 +17,7 @@
           AND uuid = #{uuid}
     </select>
 
-    <!-- 查询指定用户的全部第三方绑定记录，按平台标识升序排列 -->
+    <!-- 查询指定站内用户已绑定的全部第三方平台记录，按平台标识升序排列 -->
     <select id="findByUser" resultType="com.xuan.entity.SysUserOAuth">
         SELECT <include refid="bindingColumns"/>
         FROM sys_user_oauth
@@ -23,7 +25,7 @@
         ORDER BY source
     </select>
 
-    <!-- 按用户 ID 与平台标识删除第三方绑定记录 -->
+    <!-- 按用户 ID 与第三方平台标识删除指定绑定记录（解除绑定） -->
     <delete id="deleteBinding">
         DELETE FROM sys_user_oauth
         WHERE user_id = #{userId}

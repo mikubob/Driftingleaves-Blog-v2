@@ -9,7 +9,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 用户已分配的角色，只返回详情展示需要的名称、编码和状态。
+ * 用户角色概要视图对象 - 用于封装返回给前端的用户已分配角色精简数据
+ * 仅返回详情展示所需的角色 ID、编码、名称和状态，适用于后台用户列表及用户详情页角色标签展示场景
  */
 @Data
 @Builder
@@ -20,15 +21,23 @@ public class UserRoleVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 角色ID
+    /**
+     * 角色ID
+     */
     private Long roleId;
 
-    // 角色编码
+    /**
+     * 角色编码
+     */
     private String roleCode;
 
-    // 角色名称
+    /**
+     * 角色名称
+     */
     private String roleName;
 
-    // 状态
+    /**
+     * 角色启用状态
+     */
     private Integer status;
 }

@@ -14,11 +14,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 验证展示链接和附件链接共用解码规则，各自保留原有的拒绝方式。 */
+/**
+ * 链接与附件路径校验测试类 - 验证 UrlUtils 与 FileUrlUtils 共用解码规则及各自拒绝边界
+ * 覆盖加号字符保留、站内附件路径识别与展示外链过滤，以及双重编码伪装、路径穿越和畸形百分号编码拦截等场景
+ */
 class UrlUtilsTest {
 
     private final FileUrlUtils files = new FileUrlUtils(new FileProperties(), new AliOssProperties(), null);
 
+    /**
+     * 验证路径中的加号不被误解码，附件校验保留原始站内附件路径而展示链接拒绝指向站内附件
+     */
     @Test
     void preservesPlusAndChecksTheOriginalAttachmentPath() {
         String path = "/api/v1/blog/files/a+b";
@@ -28,6 +34,11 @@ class UrlUtilsTest {
         assertNull(files.attachmentPath("/a+b"));
     }
 
+    /**
+     * 验证双重编码绕过、路径穿越及非法编码序列同时被展示链接校验拒绝并触发附件路径 400 异常
+     *
+     * @param path 待检测的伪装或畸形路径样本
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "/api/v1/blog/%2566iles/2",

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 留言板
+ * 支持发表留言和回复，登录身份变化后重置表单与留言计数。
+ */
 import { inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { postMessage } from '@/api/discussion.js'

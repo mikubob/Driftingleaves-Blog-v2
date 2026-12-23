@@ -54,15 +54,21 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** 检查表单校验和音频、曲目、文件引用的共同生命周期。 */
+/**
+ * 音频元数据服务测试类 - 验证音频上传解析与音乐曲目服务实现类的核心业务逻辑与边界场景
+ * 覆盖曲目覆写字段 JSON 校验、上传提交失败后的派生文件补偿清理，以及音频元数据保存、权限隔离与重新解析等场景
+ */
 class AudioMetadataTest {
 
     @TempDir
     Path directory;
 
-    /** 按生产 JSON 配置区分省略、清空和非法覆盖数组。 */
+    /**
+     * 验证按生产 JSON 序列化配置反序列化曲目表单时，能正确区分字段省略、合法空覆写及非法覆写数组
+     */
     @Test
     void validatesOverrides() {
+        // 1. 按生产 WebMvc 配置构建 JsonMapper
         JsonMapper.Builder builder = JsonMapper.builder();
         new WebMvcConfiguration(null, null).webJsonCustomizer().customize(builder);
         JsonMapper json = builder.build();
@@ -70,19 +76,26 @@ class AudioMetadataTest {
                 {"title":"歌","artist":null,"durationSeconds":null,"coverUrl":null,
                 "audioUrl":"https://example.org/a.mp3","lyricUrl":null,"lyricType":null,"sortOrder":0
                 """;
+
+        // 2. 验证缺失必填键时表单不完整，提供空覆写数组时校验通过
         assertFalse(json.readValue(form + ",\"album\":null}", MusicWriteDTO.class).isComplete());
         assertFalse(json.readValue(form + ",\"overrideFields\":[]}", MusicWriteDTO.class).isComplete());
         String prefix = form + ",\"album\":null,\"overrideFields\":";
         assertTrue(json.readValue(prefix + "[]}", MusicWriteDTO.class).isComplete());
+
+        // 3. 验证空数组值、含空元素、重复字段、未知字段及非字符串元素均判定非法
         for (String invalid : List.of("null", "[null]", "[\"ALBUM\",\"ALBUM\"]", "[\"UNKNOWN\"]")) {
             assertFalse(json.readValue(prefix + invalid + "}", MusicWriteDTO.class).isComplete());
         }
         assertFalse(json.readValue(prefix + "[1]}", MusicWriteDTO.class).isComplete());
     }
 
-    /** 提交失败时清理原音频和两份派生文件，保留既有文件。 */
+    /**
+     * 验证音频上传数据库提交失败时，能补偿清理原音频及派生封面与歌词文件，且不误删既有文件
+     */
     @Test
     void compensatesFailedCommit() throws Exception {
+        // 1. 准备带内嵌封面和歌词标签的测试音频文件
         Path cover = directory.resolve("cover.png");
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", cover.toFile());
         Path path = Files.copy(Path.of("src/test/resources/audio/silent.mp3"), directory.resolve("song.mp3"));
@@ -92,6 +105,7 @@ class AudioMetadataTest {
         tag.setField(ArtworkFactory.createArtworkFromFile(cover.toFile()));
         audio.commit();
 
+        // 2. 配置本地存储与必定失败的提交替身，断言提交前已落盘主文件与两份派生文件
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(directory);
         DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
@@ -112,13 +126,17 @@ class AudioMetadataTest {
                 null, mock(AdminGuard.class), mock(SessionUtils.class),
                 policy, store, images, null, null, new AudioMetadataUtils(policy, images), null, null);
         MockMultipartFile upload = new MockMultipartFile("file", "song.mp3", "audio/mpeg", Files.readAllBytes(path));
+
+        // 3. 执行上传并确认抛出异常后磁盘仅剩余原本的两个测试素材文件
         assertThrows(IllegalStateException.class, () -> service.upload(upload, false, "SONG"));
         try (var paths = Files.walk(directory)) {
             assertEquals(List.of(cover, path), paths.filter(Files::isRegularFile).sorted().toList());
         }
     }
 
-    /** 使用真实本地存储和隔离数据库，测试重新解析不修改已有曲目。 */
+    /**
+     * 验证结合真实本地存储与隔离数据库时，音频元数据提取、权限隔离、曲目覆写以及重新解析不影响既有曲目引用的完整生命周期
+     */
     @Test
     void savesAndReparses() throws Exception {
         RelationsMySqlTestDatabase db = RelationsMySqlTestDatabase.connect();

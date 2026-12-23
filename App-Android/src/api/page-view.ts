@@ -1,3 +1,7 @@
+/**
+ * 浏览记录接口
+ * 按条件查询和清理访问明细，清理会影响依赖明细的统计报表。
+ */
 import type { SiteCode } from '@/api/statistics';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

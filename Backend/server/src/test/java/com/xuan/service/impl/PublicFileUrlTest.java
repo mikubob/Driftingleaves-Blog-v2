@@ -58,7 +58,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 只替换云端 SDK，检查直链、原路径和保存时的文件保护。 */
+/**
+ * 公开文件链接服务测试类 - 验证文件上传、CDN 直链解析与内容文件引用保护的核心业务逻辑与边界场景
+ * 覆盖 CDN、私有 OSS 与本地存储上传及分段读取、源站直链拒绝、外部文件忽略、音乐启用前文件校验以及隔离 MySQL 直链引用保存等场景
+ */
 class PublicFileUrlTest {
 
     private static final String CDN = "https://cdn.example.com/site/";
@@ -71,6 +74,11 @@ class PublicFileUrlTest {
     private final AuthorizationProvider permissions = mock(AuthorizationProvider.class);
     private final IUserService users = mock(IUserService.class);
 
+    /**
+     * 每个测试用例执行前初始化本地临时目录、阿里云 OSS 配置以及管理员会话权限替身
+     *
+     * @param directory JUnit 提供的临时本地存储目录
+     */
     @BeforeEach
     void prepare(@TempDir Path directory) {
         local.setLocalRoot(directory);
@@ -87,6 +95,11 @@ class PublicFileUrlTest {
         when(permissions.requireScope(eq(1L), anyString())).thenReturn("ALL");
     }
 
+    /**
+     * 按当前存储配置装配文件存储工具，启用 OSS 时注册基于模拟 SDK 的阿里云工具 Bean
+     *
+     * @return 文件存储工具实例
+     */
     private FileStorageUtils store() {
         if (oss.isEnabled()) {
             beans.registerSingleton("oss", new AliOssUtil(sdk, oss));
@@ -94,10 +107,15 @@ class PublicFileUrlTest {
         return new FileStorageUtils(local, oss, beans.getBeanProvider(AliOssUtil.class));
     }
 
-    /** 上传和详情共用同一地址，本地读取仍支持三种历史路径。 */
+    /**
+     * 验证 CDN、无 CDN 私有 OSS 和本地存储三种模式下展示图上传返回地址与详情一致，且本地模式支持三条历史读取路径的 Range 分段下载
+     *
+     * @param mode 存储运行模式（cdn、oss、local）
+     */
     @ParameterizedTest
     @ValueSource(strings = {"cdn", "oss", "local"})
     void upload(String mode) throws Exception {
+        // 1. 按存储模式调整 OSS/CDN 开关并构造文件服务及测试图片
         oss.setEnabled(!"local".equals(mode));
         if ("oss".equals(mode)) {
             oss.setCdnDomain("");
@@ -123,6 +141,8 @@ class PublicFileUrlTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", bytes);
         var upload = new MockMultipartFile("file", "leaf.png", "image/png", bytes.toByteArray());
+
+        // 2. 执行展示图上传并校验 OSS 私有 ACL 上传请求与返回地址规则
         String url = service.uploadDisplayImage(upload, "IMAGE").toString();
         BlogFile file = saved[0];
         when(files.scopedFile(42L, null)).thenReturn(file);
@@ -141,6 +161,8 @@ class PublicFileUrlTest {
         }
         assertNull(service.detail(42L).getUrl());
         assertEquals("https://api.example.com/api/v1/blog/display-images/42", url);
+
+        // 3. 本地模式下验证展示图、文章附件及后台原图三条历史路径均支持 206 分段读取
         if ("local".equals(mode)) {
             when(files.publicAttachment(eq(7L), eq(42L), any())).thenReturn(file);
             var controller = new FileController(service);
@@ -162,6 +184,9 @@ class PublicFileUrlTest {
         }
     }
 
+    /**
+     * 验证文章与音乐链接校验会拒绝 OSS 源站域名直链，同时允许渲染外部 CDN 链接并忽略无站内记录的外链
+     */
     @Test
     void rejectsStorageOriginsAndIgnoresExternalFiles() {
         FileMapper files = mock(FileMapper.class);
@@ -182,7 +207,9 @@ class PublicFileUrlTest {
                 "![图](/api/v1/blog/articles/7/files/2/content)", CDN + "image/missing.png").fileIds());
     }
 
-    /** 启用音乐时文件记录缺失，不得绕过文件校验。 */
+    /**
+     * 验证批量启用音乐时若对应的云端音频文件对象不存在，直接返回 409 状态冲突且阻止启用
+     */
     @Test
     void rejectsMissingFileBeforeEnabling() {
         var tracks = mock(MusicMapper.class);
@@ -201,7 +228,9 @@ class PublicFileUrlTest {
                 () -> music.changeStatusBatch(List.of("1"), 1)).getStatus());
     }
 
-    /** 在隔离 MySQL 中保存直链文章和曲目，验证真实引用表和删除限制。 */
+    /**
+     * 验证在隔离 MySQL 中保存包含 CDN 直链的文章与音乐时，正确维护真实文件引用关系并在被引用期间禁止删除对应文件
+     */
     @Test
     void savesCdnReferences() throws Exception {
         var db = RelationsMySqlTestDatabase.connect();
@@ -222,6 +251,7 @@ class PublicFileUrlTest {
         when(sdk.doesObjectExist(eq(oss.getBucket()), anyString())).thenReturn(true);
         db.transaction().executeWithoutResult(status -> {
             status.setRollbackOnly();
+            // 1. 插入 OSS 文件测试数据并验证用户头像与文章封面、正文直链引用及删除保护
             long audio = insert(db, "audio/a.mp3", "audio/mpeg", "SONG");
             long cover = insert(db, "image/b.png", "image/png", "MUSIC_COVER");
             long lyric = insert(db, "lyric/c.lrc", "text/plain", "LYRIC");
@@ -240,6 +270,7 @@ class PublicFileUrlTest {
             assertTrue(files.hasArticleFileReference(saved.getArticleId(), image));
             assertEquals(409, assertThrows(BusinessException.class, () -> service.delete(cover)).getStatus());
 
+            // 2. 写入音频元数据并创建曲目，验证继承元数据直链及覆写字段后的状态切换
             metadata.insert(BlogAudioMetadata.builder().audioFileId(audio).title("曲目").parseStatus("READY")
                     .parserVersion("test").parsedAt(java.time.LocalDateTime.now()).coverFileId(cover)
                     .lyricFileId(lyric).lyricType("lrc").build());
@@ -258,6 +289,8 @@ class PublicFileUrlTest {
             assertEquals(preview.getLyricUrl(), created.getLyricUrl());
             song.setOverrideFields(List.of("COVER", "LYRIC"));
             music.update(created.getMusicId(), song);
+
+            // 3. 验证曲目禁用时不可公开访问、重新启用后三个关联文件均可访问且禁止删除
             List<String> selected = List.of(created.getMusicId().toString());
             music.changeStatusBatch(selected, 0);
             assertNull(tracks.publicFile(audio));
@@ -269,6 +302,15 @@ class PublicFileUrlTest {
         });
     }
 
+    /**
+     * 向隔离测试库插入一条 OSS 类型文件记录并返回自增主键
+     *
+     * @param db 隔离 MySQL 测试数据库实例
+     * @param key 相对前缀的对象路径
+     * @param mime 文件 MIME 类型
+     * @param usage 上传用途标识
+     * @return 新插入文件的自增主键 ID
+     */
     private long insert(RelationsMySqlTestDatabase db, String key, String mime, String usage) {
         db.jdbc().update("""
                 INSERT INTO blog_file (uploader_id, original_name, storage_type, bucket, object_key,

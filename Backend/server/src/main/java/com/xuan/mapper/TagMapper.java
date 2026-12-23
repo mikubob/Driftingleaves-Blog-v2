@@ -12,7 +12,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 文章标签数据访问接口。
+ * 文章标签数据访问接口 - 定义文章标签数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开标签详情与文章数统计、后台条件分页查询、名称别名更新及文章关联清理操作
  */
 @Mapper
 public interface TagMapper extends BaseMapper<BlogTag> {
@@ -44,7 +45,14 @@ public interface TagMapper extends BaseMapper<BlogTag> {
      */
     IPage<BlogTag> tagPage(IPage<BlogTag> page, @Param("query") KeywordPageQueryDTO query);
 
-    /** 只修改已有标签的名称和别名，时间由数据库维护。 */
+    /**
+     * 更新已有标签的名称和别名，更新时间由数据库维护
+     *
+     * @param id 标签 ID
+     * @param tagName 标签名称
+     * @param slug 标签别名
+     * @return 受影响行数
+     */
     int updateTag(@Param("id") long id, @Param("tagName") String tagName, @Param("slug") String slug);
 
     /**

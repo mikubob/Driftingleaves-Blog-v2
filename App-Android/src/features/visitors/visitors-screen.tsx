@@ -55,7 +55,10 @@ function visitorBlockBadge(item: VisitorItem, blocked = isVisitorBlocked(item)) 
   return { label: 'IP 已封禁', tone: 'danger' } as const;
 }
 
-/** 访客管理页面，支持按封禁状态与地域筛选、查看详情、封禁解封 IP 及删除统计记录。 */
+/**
+ * 访客管理
+ * 按地域和封禁状态筛选，查看访问详情并管理地址封禁。
+ */
 export default function VisitorsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

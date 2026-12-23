@@ -1,3 +1,7 @@
+/**
+ * 音频预览测试
+ * 验证文件归属、元数据回填和重新解析时对人工输入的保留。
+ */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'

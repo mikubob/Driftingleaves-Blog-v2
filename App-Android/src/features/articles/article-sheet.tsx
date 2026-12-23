@@ -2,7 +2,10 @@ import type { ReactNode } from 'react';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 
-/** 文章模块抽屉封装：复用统一不透明苹果底部抽屉，支持半屏/全屏停靠与紧凑确认。 */
+/**
+ * 文章操作抽屉
+ * 编辑表单可在半屏与全屏之间切换，确认操作使用紧凑布局。
+ */
 export function ArticleSheet({
   title,
   close,

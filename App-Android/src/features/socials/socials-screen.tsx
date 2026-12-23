@@ -51,7 +51,10 @@ function parseSortOrder(raw: string): number | null {
   return num;
 }
 
-/** 社交链接管理页面，支持状态分段筛选、搜索、详情查看、新建编辑、排序及批量操作。 */
+/**
+ * 社交链接管理
+ * 按状态和关键词筛选链接，支持编辑、手动排序和批量操作。
+ */
 export default function SocialsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

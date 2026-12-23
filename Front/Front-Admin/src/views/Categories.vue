@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 分类管理页面 - 提供后台文章分类的展示与维护界面
+ * 支持按展示状态分栏和关键词筛选，提供分类详情查看、新建/编辑弹窗、手动拖拽排序以及单条与批量展示/隐藏/删除功能。
+ */
 import { useFormError, nullable } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as categoryApi from '@/api/category.js'
@@ -15,14 +19,16 @@ import ManualOrder from '@/components/table/ManualOrder.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示与分类分页列表状态
 const { formError, reportFormError } = useFormError()
-
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   categoryApi.resource,
   { keyword: '', status: '' },
 )
+
+// 详情弹窗、新建/编辑弹窗、并发互斥锁及表单数据
 const detailId = ref('')
 const dialog = ref(false)
 const saving = ref(false)
@@ -31,19 +37,21 @@ const changingStatus = ref(false)
 const id = ref('')
 const initialStatus = ref(1)
 const form = reactive({ categoryName: '', slug: '', description: '', sortOrder: 0, status: 1 })
-
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑分类弹窗
+ * 新增时直接重置表单；编辑时先拉取最新分类详情再回填表单并展示弹窗。
+ *
+ * @param {Object} [row] 待编辑的分类行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
+  // 1. 新建分类：取消残留的详情请求并重置表单默认值
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -52,6 +60,7 @@ function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑分类：查询最新详情后回填表单和原始状态
   return dialogRequest.run(
     (signal) => categoryApi.getDetail(row.categoryId, signal),
     (result) => {
@@ -70,8 +79,10 @@ function edit(row) {
 }
 
 /**
- * 保存文章分类。
- * @returns {Promise<void>}
+ * 提交保存分类资料
+ * 新建时随资料一起提交展示状态；编辑时仅在状态发生变化后额外调用状态同步接口。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (saving.value) {
@@ -80,6 +91,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
+    // 1. 组装分类基础资料，新建时附带初始状态并保存
     const body = {
       categoryName: form.categoryName,
       slug: form.slug,
@@ -89,15 +101,15 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料。
     await categoryApi.save(id.value, body)
+    // 2. 编辑模式下如展示状态变更则单独调用状态更新接口
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(categoryApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
       initialStatus.value = form.status
     }
+    // 3. 关闭弹窗、提示成功并刷新列表
     dialog.value = false
     ElMessage.success('分类已保存')
     load()
@@ -109,9 +121,11 @@ async function save() {
 }
 
 /**
- * 单个分类也使用批量状态接口，不随资料编辑提交。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 切换单条分类的展示或隐藏状态
+ * 复用批量状态更新接口，不随资料编辑接口一并提交。
+ *
+ * @param {Object} row 当前分类行记录
+ * @returns {Promise<void>} 状态切换完成后的 Promise
  */
 async function changeStatus(row) {
   const status = row.status === 1 ? 0 : 1
@@ -121,7 +135,7 @@ async function changeStatus(row) {
   }
   changingStatus.value = true
   try {
-    // 1. 确认要切换的目标状态。
+    // 1. 弹窗确认将要切换的目标状态
     await ElMessageBox.confirm(`确认${title}「${row.categoryName}」？`, title, {
       confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning',
     })
@@ -130,7 +144,7 @@ async function changeStatus(row) {
     return
   }
   try {
-    // 2. 提交状态变更。
+    // 2. 构造单条批量负载提交状态变更并刷新列表
     const payload = prepareBatch('categoryId', [row])
     await categoryApi.updateStatus({ ...payload, status })
     ElMessage.success(`${title}成功`)
@@ -143,9 +157,11 @@ async function changeStatus(row) {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除指定分类
+ * 删除后关联文章会被保留，仅解除其所属分类关系。
+ *
+ * @param {Object} row 当前分类行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -153,7 +169,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前提示关联文章的处理方式并等待确认
     await ElMessageBox.confirm(
       `删除分类「${row.categoryName}」？已有文章会保留并移除分类关联。`,
       '删除分类',
@@ -164,8 +180,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后通过批量删除接口提交单条记录并刷新列表
     const payload = prepareBatch('categoryId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await categoryApi.deleteBatch(payload)
     ElMessage.success('分类已删除')
     load()
@@ -179,8 +195,9 @@ async function remove(row) {
 onMounted(load)
 
 /**
- * 切换顶部展示状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部展示状态分栏并重置到第一页重新查询
+ *
+ * @param {number|''} status 状态筛选值，空字符串表示全部
  * @returns {void}
  */
 function switchStatus(status) {
@@ -188,6 +205,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量动作配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

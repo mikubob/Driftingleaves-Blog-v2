@@ -5,38 +5,43 @@ import com.xuan.vo.LikeStateVO;
 import java.util.List;
 
 /**
- * 文章点赞业务接口，查询本人状态、点赞和取消点赞，重复操作保持相同结果，不单独生成点赞id。
+ * 文章点赞服务接口 - 定义文章点赞状态查询及增删管理相关的业务操作方法
+ * 涵盖本人点赞状态查询、幂等点赞与取消点赞以及文章永久删除时的关联点赞清理
  */
 public interface IArticleLikeService {
 
     /**
-     * 查询本人点赞状态，要求用户登录、文章公开，不额外要求点赞权限。
+     * 查询当前登录用户对指定文章的点赞状态
+     * 要求用户已登录且目标文章处于公开状态，不额外校验点赞操作权限
      *
-     * @param article 文章 ID
-     * @return 本人点赞状态及文章点赞总数
+     * @param article 目标文章 ID
+     * @return 当前用户的点赞状态及文章点赞总数
      */
     LikeStateVO state(long article);
 
     /**
-     * 为文章点赞，检查原会话、点赞权限和公开状态，重复点赞仍返回 true。
+     * 为指定公开文章执行点赞操作
+     * 校验原会话有效性、点赞权限及文章公开状态，重复点赞保持幂等并返回已点赞结果
      *
-     * @param article 文章 ID
-     * @return 操作后的点赞状态及总数
+     * @param article 目标文章 ID
+     * @return 点赞操作后的点赞状态及文章点赞总数
      */
     LikeStateVO like(long article);
 
     /**
-     * 取消文章点赞，只能操作公开文章，没点过赞也返回成功；非公开文章的历史点赞记录保留。
+     * 取消当前用户对指定公开文章的点赞
+     * 仅允许操作公开文章且未点赞时保持幂等成功，非公开文章的历史点赞记录予以保留
      *
-     * @param article 文章 ID
-     * @return 取消后的点赞状态及总数
+     * @param article 目标文章 ID
+     * @return 取消点赞后的点赞状态及文章点赞总数
      */
     LikeStateVO unlike(long article);
 
     /**
-     * 永久删除文章时清理点赞。
+     * 批量清理指定文章的全部点赞记录
+     * 供文章永久删除事务内同步调用，确保文章关联点赞数据一并清除
      *
-     * @param articleIds 待清理的文章 ID
+     * @param articleIds 待清理点赞记录的文章 ID 列表
      */
     void deleteByArticle(List<Long> articleIds);
 }

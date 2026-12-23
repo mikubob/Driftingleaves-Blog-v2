@@ -8,20 +8,24 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * 随机标识和 SHA-256 摘要工具，不依赖会话、Redis 或业务配置。
+ * 令牌与摘要工具类 - 提供密码学安全的随机令牌生成与 UTF-8 SHA-256 摘要计算能力
+ * 纯无状态工具，不依赖会话、Redis 或外部业务配置，广泛用于令牌、文件名、OAuth State 与脱敏缓存键生成。
  */
 public final class TokenUtils {
 
-    /** 生成随机凭据的安全随机源。 */
+    /**
+     * 密码学安全伪随机数生成器，用于签发高熵随机令牌
+     */
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private TokenUtils() {
     }
 
     /**
-     * 生成 256 bit 随机值，给 Token、浏览器标识、state 和 ticket 使用。
+     * 生成 256 bit 高熵随机字符串
+     * 适用于访问 Token、浏览器标识、随机对象名、OAuth State 与一次性票据生成。
      *
-     * @return 无填充的 URL 安全 Base64 字符串，长度固定为 43
+     * @return 无填充的 URL 安全 Base64 编码字符串（固定 43 个字符）
      */
     public static String random() {
         byte[] bytes = new byte[32];
@@ -30,11 +34,12 @@ public final class TokenUtils {
     }
 
     /**
-     * 按 UTF-8 计算 SHA-256 摘要，用来生成敏感标识的 Redis 键。
+     * 按 UTF-8 编码计算输入文本的 SHA-256 十六进制摘要
+     * 常用于将邮箱、IP、原始令牌等敏感标识脱敏映射为固定长度的 Redis 键或数据库索引。
      *
-     * @param value 待摘要文本，不可为 null
-     * @return 64 位小写十六进制 SHA-256
-     * @throws IllegalStateException JDK 不支持 SHA-256 时抛出异常，不改用其他算法
+     * @param value 待计算摘要的原始文本，不可为 null
+     * @return 64 位小写十六进制 SHA-256 摘要字符串
+     * @throws IllegalStateException 当前运行环境不支持 SHA-256 算法时抛出，不降级使用弱哈希算法
      */
     public static String digest(String value) {
         try {

@@ -20,7 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 
 /**
- * 前端 404 上报接口
+ * 前端 404 安全上报前端控制器 - 提供前端页面未命中记录上报相关的 REST API 接口
+ * 面向博客前台与管理后台，用于校验上报来源并统计异常客户端 IP 的 404 触发次数以支持安全防护
  */
 @Slf4j
 @RestController
@@ -33,10 +34,11 @@ public class NotFoundController {
 
     /**
      * 上报前端 404 访问记录
+     * 此接口用于接收来自同源站点的空载荷 404 上报请求，并按客户端真实 IP 累加 404 频次用于风控拦截
      *
-     * @param request 当前 HTTP 请求
-     * @return 成功结果
-     * @throws IOException 读取请求流失败时抛出
+     * @param request 当前 HTTP 请求对象，用于校验请求来源、确保无额外输入并解析客户端 IP
+     * @return 统一响应结果，记录成功时数据为 null
+     * @throws IOException 读取请求输入流检查是否为空请求体失败时抛出
      */
     @PostMapping({"/blog/security/not-found", "/admin/security/not-found"})
     public Result<Void> report(HttpServletRequest request) throws IOException {

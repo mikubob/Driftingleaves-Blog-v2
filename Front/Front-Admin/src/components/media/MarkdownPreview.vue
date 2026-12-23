@@ -1,12 +1,19 @@
 <script setup>
+/**
+ * Markdown 预览组件 - 渲染文章编辑区的 Markdown 正文、排版主题切换与折叠目录
+ * 复用统一渲染组合式函数完成 HTML 安全净化与后台私密文章图片鉴权替换，并同步跟随全局明暗主题。
+ */
 import { isDark } from '@/utils/theme.js'
 import { computed } from 'vue'
 import { MdPreview, MdCatalog } from 'md-editor-v3'
 import { getImage } from '@/utils/request.js'
 import { adminArticleUrl } from '@/utils/markdown.js'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
-/** 接收编辑器中的 Markdown，私密图片通过后台接口读取。 */
+
+// 组件入参：markdown 为待预览的 Markdown 原文字符串
 const props = defineProps({ markdown: { type: String, default: '' } })
+
+// 作者端排版主题偏好及 Markdown 净化/标题锚点/私密图片渲染控制器
 const previewTheme = useMarkdownPreferences('author')
 const source = computed(() => props.markdown)
 const { renderer, error, sanitize, headingId, onRendered } = useMarkdownRendering(source, adminArticleUrl, getImage)

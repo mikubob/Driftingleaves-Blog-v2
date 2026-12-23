@@ -84,7 +84,10 @@ function maxBigIntString(values: readonly string[]): string {
   return max.toString();
 }
 
-/** 统计报表页面，按站点和 UTC 自然日区间并行加载 6 项指标与趋势图表。 */
+/**
+ * 统计报表
+ * 按站点和 UTC 日期区间并行加载总览、趋势及各项分布。
+ */
 export default function StatisticsScreen() {
   const colors = useTheme();
   const { fontScale } = useWindowDimensions();

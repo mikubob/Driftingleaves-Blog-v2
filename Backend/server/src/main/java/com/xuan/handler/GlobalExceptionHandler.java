@@ -51,19 +51,26 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * 统一处理接口异常，不返回用户输入、SQL、第三方响应或堆栈。
+ * 全局异常处理器 - 统一捕获控制器与业务层异常并转换为标准 JSON 错误响应
+ * 严格保留语义化 HTTP 状态码与业务错误码，在 404 时联动高频 404 防护计数，并确保绝不向客户端泄露用户输入原文、SQL 语句、第三方原始响应或异常堆栈。
  */
 @RestControllerAdvice
 @Slf4j
 @RequiredArgsConstructor
 public class GlobalExceptionHandler {
 
+    /**
+     * 限流与 404 计数防护配置组件
+     */
     private final RateLimitConfiguration rateLimits;
 
+    /**
+     * MySQL 唯一索引冲突异常消息中提取唯一键名称的正则
+     */
     private static final Pattern UNIQUE_KEY = Pattern.compile("for key ['`](?:[^'`]+\\.)?([^'`]+)['`]\\s*$");
 
     /**
-     * 处理上传文件过大，返回 413，不返回临时目录。
+     * 处理上传文件超出体积上限异常，返回 413 且不暴露服务端临时目录信息
      *
      * @return 413 上传大小超限响应
      */
@@ -73,7 +80,7 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理上传格式错误，缺少文件等问题按请求错误返回。
+     * 处理 multipart 上传格式损坏或缺少文件字段异常，统一返回 400 参数错误
      *
      * @return 400 上传格式错误响应
      */
@@ -83,14 +90,16 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 保留业务错误状态、错误码和字段说明，限流时补充 Retry-After。
+     * 处理主动抛出的业务异常，保留原始 HTTP 状态码、业务错误码与字段明细
+     * 当状态码为 404 时联动累计 404 频控计数，限流类异常补充 Retry-After 响应头。
      *
-     * @param exception 含 HTTP 状态和业务错误码的异常
-     * @param request 发生 404 时用于确认客户端地址
-     * @return 原业务状态及可公开的错误详情
+     * @param exception 包含 HTTP 状态与业务错误码的业务异常
+     * @param request 当前 HTTP 请求（404 计数时用于解析客户端真实 IP）
+     * @return 按原业务状态组装的统一错误响应
      */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> business(BusinessException exception, HttpServletRequest request) {
+        // 1. 业务 404 触发防扫描计数；若本次触发限流阈值则切换为 429 响应异常
         if (exception.getStatus() == HttpStatus.NOT_FOUND.value()) {
             try {
                 rateLimits.recordNotFoundResponse(request);
@@ -99,11 +108,11 @@ public class GlobalExceptionHandler {
             }
         }
 
-        // 1. 保留业务错误的 HTTP 状态，不能把失败包成 200。
+        // 2. 严格保留业务异常本身的 HTTP 状态码，不将错误包装为 200
         ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.getStatus())
                 .contentType(MediaType.APPLICATION_JSON);
 
-        // 2. 限流错误补上要等多少秒，其他错误按统一格式返回。
+        // 3. 限流或封禁场景补充 Retry-After 等待秒数头，输出统一错误体
         if (exception.getRetryAfter() != null) {
             response.header(HttpConstant.HEADER_RETRY_AFTER, exception.getRetryAfter().toString());
         }
@@ -111,14 +120,15 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 返回字段校验说明，不回显密码等被拒绝的输入。
+     * 处理 {@code @Valid} 请求体对象字段校验失败异常
+     * 仅提取字段名与本地化校验提示，绝不回显密码或敏感错误输入值。
      *
      * @param exception 请求体字段校验异常
-     * @return 含字段错误列表的 400 响应
+     * @return 含字段错误明细的 400 响应
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Result<Void>> validation(MethodArgumentNotValidException exception) {
-        // 只提取字段名和校验说明，不把密码等被拒绝的输入放进错误列表。
+        // 仅提取字段名和规范化文案，不回显用户提交的原始值
         List<Result.FieldError> errors = exception.getBindingResult().getFieldErrors().stream()
                 .map(error -> new Result.FieldError(error.getField(),
                         MessageConstant.fieldError(error.getField(), error.getDefaultMessage()))).toList();
@@ -126,16 +136,16 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理参数格式、类型或必填项错误。
+     * 统一处理请求参数缺失、类型不匹配、约束违规与 JSON 请求体反序列化失败
      *
-     * @param exception 请求参数绑定、校验或反序列化异常
-     * @return 参数错误响应
+     * @param exception 参数绑定、校验或反序列化异常
+     * @return 400 参数校验错误响应
      */
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingRequestValueException.class,
             MethodArgumentTypeMismatchException.class, ConstraintViolationException.class,
             HandlerMethodValidationException.class})
     public ResponseEntity<Result<Void>> invalid(Exception exception) {
-        // 1. 识别参数类型错误和缺失字段
+        // 1. 识别单个查询参数类型不匹配、必填参数缺失及必填请求头缺失
         if (exception instanceof MethodArgumentTypeMismatchException mismatch) {
             return validationErrors(List.of(new Result.FieldError(mismatch.getName(),
                     MessageConstant.INVALID_PARAMETER_FORMAT.formatted(MessageConstant.fieldName(mismatch.getName())))));
@@ -148,7 +158,8 @@ public class GlobalExceptionHandler {
             String field = MessageConstant.fieldName(missing.getHeaderName());
             return error(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.REQUIRED_HEADER.formatted(field));
         }
-        // 2. 提取约束校验失败的字段
+
+        // 2. 提取 Bean Validation 与 Spring 方法级参数约束校验错误列表
         if (exception instanceof ConstraintViolationException violations) {
             List<Result.FieldError> errors = violations.getConstraintViolations().stream()
                     .map(violation -> new Result.FieldError(violation.getPropertyPath().toString(),
@@ -166,7 +177,8 @@ public class GlobalExceptionHandler {
             }
             return validationErrors(errors);
         }
-        // 3. 区分请求体解析错误和其他输入错误
+
+        // 3. 解析 Jackson JSON 反序列化出错的具体字段路径，其余情况返回通用请求体格式错误
         if (exception instanceof HttpMessageNotReadableException) {
             for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
                 if (cause instanceof JacksonException json && !json.getPath().isEmpty()) {
@@ -185,9 +197,9 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 登录失效时返回 401，提示客户端重新登录。
+     * 处理 Sa-Token 未登录或会话失效异常，返回 401 提示重新登录
      *
-     * @return 401 重新登录提示
+     * @return 401 未认证响应
      */
     @ExceptionHandler(NotLoginException.class)
     public ResponseEntity<Result<Void>> unauthenticated() {
@@ -195,9 +207,9 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 当前用户没有操作权限时返回 403。
+     * 处理 Sa-Token 缺少权限或角色异常，返回 403 拒绝访问
      *
-     * @return 403 权限不足提示
+     * @return 403 权限不足响应
      */
     @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
     public ResponseEntity<Result<Void>> forbidden() {
@@ -205,36 +217,41 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 唯一字段冲突时返回 409，不暴露数据库约束信息。
+     * 处理数据库唯一索引冲突异常，返回 409 并映射为友好字段提示
+     * 绝不直接透出底层 SQL 语句、表名或重复值原文。
      *
-     * @param exception 数据库唯一约束冲突
-     * @return 409 冲突提示，能定位字段时附带字段错误
+     * @param exception Spring 数据层唯一键冲突异常
+     * @return 409 唯一冲突响应（能匹配已知唯一索引时附带对应字段错误）
      */
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<Result<Void>> unique(DuplicateKeyException exception) {
-        // 沿异常链查找数据库错误，避免漏掉中间层。
+        // 1. 沿异常链查找 MySQL 1062 重复键错误并提取唯一索引名
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (!(cause instanceof SQLException sql) || sql.getErrorCode() != 1062 || sql.getMessage() == null) {
                 continue;
             }
-            // 1. 从数据库错误中提取唯一键名称
             Matcher match = UNIQUE_KEY.matcher(sql.getMessage());
             if (!match.find()) {
                 continue;
             }
-            // 2. 将已知唯一键映射为字段提示
+
+            // 2. 将已知唯一索引名映射为可读字段冲突提示
             Result.FieldError field = duplicateField(match.group(1));
             if (field != null) {
                 return ResponseEntity.status(HttpStatus.CONFLICT.value()).contentType(MediaType.APPLICATION_JSON)
                         .body(new Result<>(ErrorCodeConstant.UNIQUE_CONFLICT, field.message(), null, List.of(field)));
             }
         }
-        // 3. 无法定位字段时只提示唯一性冲突
+
+        // 3. 未识别具体唯一键时返回通用记录冲突提示
         return error(409, ErrorCodeConstant.UNIQUE_CONFLICT, MessageConstant.DUPLICATE_RECORD);
     }
 
     /**
-     * 将数据库已声明的唯一键转换成具体字段提示，不返回 SQL 和冲突值。
+     * 将数据库声明的唯一索引名映射为面向前端的字段错误提示
+     *
+     * @param key 数据库唯一索引名称
+     * @return 对应的字段错误对象；未知索引返回 null
      */
     private Result.FieldError duplicateField(String key) {
         return switch (key) {
@@ -262,7 +279,11 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 将字段说明直接组成可展示的提示，各前端不需要再拼接英文字段名。
+     * 汇总字段错误列表并拼接为可直接展示的顶层提示文案
+     * 使前端无需再自行拼接英文字段名即可直接展示完整原因。
+     *
+     * @param errors 字段错误列表
+     * @return 400 参数校验失败响应
      */
     private ResponseEntity<Result<Void>> validationErrors(List<Result.FieldError> errors) {
         String message = errors.stream().map(Result.FieldError::message).distinct().collect(Collectors.joining("；"));
@@ -274,14 +295,15 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 数据库或事务不可用时返回 503，不伪装成成功结果。
+     * 处理数据库访问或事务基础设施异常，返回 503 服务暂不可用
+     * 日志仅记录异常类名、SQLState、数据库错误码与顶层定位栈帧，避免异常消息泄露 SQL 参数或连接凭据。
      *
-     * @param exception 数据库访问或事务异常
-     * @return 503 服务暂不可用提示
+     * @param exception 数据访问或事务异常
+     * @return 503 服务不可用响应
      */
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
     public ResponseEntity<Result<Void>> unavailable(Exception exception) {
-        // 只记录诊断码和类型，异常消息可能包含 SQL、参数或连接凭据。
+        // 仅输出脱敏诊断信息，严禁打印原始异常消息以防泄露 SQL 参数或凭据
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
         StackTraceElement[] frames = cause.getStackTrace();
         StackTraceElement location = frames.length == 0 ? null : frames[0];
@@ -296,9 +318,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 请求路由不存在时返回统一的 404 响应。
+     * 处理路由或静态资源不存在异常，交由业务异常分支统一返回 404 并计入 404 防护计数
      *
-     * @return 404 接口不存在提示
+     * @param request 当前 HTTP 请求
+     * @return 404 接口不存在或 429 限流响应
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<Result<Void>> missing(HttpServletRequest request) {
@@ -306,9 +329,9 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 请求方法不受支持时返回 405。
+     * 处理 HTTP 请求方法不被接口支持异常，返回 405
      *
-     * @return 405 请求方法错误提示
+     * @return 405 方法不允许响应
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Result<Void>> method() {
@@ -316,9 +339,9 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 请求类型不受支持时返回 415。
+     * 处理请求体 Content-Type 媒体类型不受支持异常，返回 415
      *
-     * @return 415 媒体类型错误提示
+     * @return 415 不支持的媒体类型响应
      */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Result<Void>> mediaType() {
@@ -326,9 +349,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 客户端中途断开连接时不再尝试写回响应，避免已设图片类型等场景触发二次序列化异常。
+     * 静默处理客户端主动断开连接引发的异常
+     * 不再向已关闭响应流写出内容，避免图片/音频等二进制响应触发二次内容协商或序列化异常。
      *
-     * @param exception 客户端断开连接引发的异常
+     * @param exception 客户端连接中断异常
      */
     @ExceptionHandler({AsyncRequestNotUsableException.class, ClientAbortException.class})
     public void clientAborted(Exception exception) {
@@ -337,10 +361,11 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 记录未预期异常的类型和位置，响应不包含堆栈或秘密输入。
+     * 兜底处理未预期系统异常，返回 500 通用错误提示
+     * 日志仅记录脱敏后的异常类型与首行代码位置，响应体不包含任何内部堆栈或输入细节。
      *
-     * @param exception 未被其他处理器匹配的异常
-     * @return 500 通用错误响应
+     * @param exception 未被专门处理器捕获的兜底异常
+     * @return 500 内部错误响应
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> unexpected(Exception exception) {
@@ -352,7 +377,12 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 按指定 HTTP 状态组装统一的 JSON 错误响应。
+     * 按指定 HTTP 状态码、业务错误码与提示文案组装统一 JSON 错误响应
+     *
+     * @param status HTTP 状态码
+     * @param code 业务错误码
+     * @param message 错误提示文案
+     * @return 标准 JSON 错误响应实体
      */
     private ResponseEntity<Result<Void>> error(int status, String code, String message) {
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(Result.error(code, message));

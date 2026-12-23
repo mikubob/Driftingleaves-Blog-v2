@@ -12,7 +12,10 @@ type Options = {
   onSessionError: (error: unknown) => void;
 };
 
-/** 读取会话可见的封面附件，普通图片仍直接使用原地址。 */
+/**
+ * 封面预览
+ * 按当前会话读取受保护的附件，普通图片沿用原地址。
+ */
 export function useCoverPreview({ value, kind, generation, localImages, onSessionError }: Options) {
   const url = resolveImageUrl(value, apiBaseUrl);
   const attachment = coverAttachment(url, apiBaseUrl, kind);

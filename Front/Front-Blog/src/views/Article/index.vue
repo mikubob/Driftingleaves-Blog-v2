@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文章详情
+ * 加载正文后更新头图和浏览记录，处理点赞、评论回复及阅读进度。
+ */
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getArticle, getArticleLike, setArticleLike } from '@/api/article.js'
@@ -21,6 +25,7 @@ const router = useRouter()
 const { articleCover, articleTitle, articleMeta, articleDescription } = inject('setHero')
 const resource = useResource(() => route.params.slug, async (signal) => {
   const { data } = await getArticle(route.params.slug, signal)
+  // 路由切换后丢弃上一页的结果，避免更新头图或重复记录浏览。
   if (!signal.aborted) {
     articleTitle.value = data.title
     articleCover.value = data.coverUrl || ''
@@ -100,6 +105,7 @@ const { form: commentForm, errors, contentLength, validateContent, insertEmoji: 
 const replyTarget = ref(null)
 const submitting = ref(false)
 const refresh = ref(0)
+// 切换账号时清空尚未发送的内容，避免沿用上一位用户的回复目标。
 watch(() => session.user?.userId, () => {
   resetForm()
   replyTarget.value = null

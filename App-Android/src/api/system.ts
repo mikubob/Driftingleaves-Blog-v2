@@ -1,3 +1,7 @@
+/**
+ * 系统管理接口
+ * 通过受限的后台请求入口处理账号授权、菜单维护和日志查询。
+ */
 import type { Menu } from '@/api/auth';
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, isResourceId, nativeSession, parseReply, SessionError } from '@/lib/api-client';

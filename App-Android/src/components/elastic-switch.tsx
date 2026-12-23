@@ -25,7 +25,10 @@ const TRACK_HEIGHT = 28;
 const KNOB_SIZE = 22;
 const TRAVEL = TRACK_WIDTH - KNOB_SIZE - 6;
 
-/** 弹性胶囊开关：切换时圆点横向拉成胶囊形，到位后回弹为标准正圆。 */
+/**
+ * 弹性开关
+ * 切换状态时滑块沿移动方向伸展，到达目标位置后恢复圆形。
+ */
 export function ElasticSwitch({ value, onValueChange, disabled = false, accessibilityLabel }: ElasticSwitchProps) {
   const colors = useTheme();
   const isDark = colors.isDark;

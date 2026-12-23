@@ -36,7 +36,10 @@ function formatLocalTime(iso?: string | null) {
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
-/** 浏览记录管理页面，支持按站点及多维条件筛选、查看明细与批量清理。 */
+/**
+ * 浏览记录管理
+ * 按站点和访问条件查询明细，支持批量清理选中记录。
+ */
 export default function PageViewsScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

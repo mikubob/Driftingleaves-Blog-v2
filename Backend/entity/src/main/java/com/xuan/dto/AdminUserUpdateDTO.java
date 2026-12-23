@@ -16,7 +16,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 修改资料要填全，可空字段也不能漏；用户名、密码和角色不在这里修改。
+ * 后台更新用户资料请求参数对象 - 封装全量替换用户资料所需的参数
+ * 包含昵称、邮箱、新邮箱验证码、头像与个人简介，修改资料须完整提交可空字段；用户名、密码和角色不在此接口修改，适用于后台编辑用户资料接口
  */
 @Data
 @NoArgsConstructor
@@ -25,40 +26,56 @@ public class AdminUserUpdateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 昵称
+    /**
+     * 用户昵称（长度 1-64 位）
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String nickname;
 
-    // 电子邮箱
+    /**
+     * 电子邮箱（可传空清空，最长 254 位）
+     */
     @Email
     @Size(max = 254)
     private String email;
 
-    // 新邮箱验证码
+    /**
+     * 新邮箱验证码（6 位数字，换绑邮箱时校验）
+     */
     @Pattern(regexp = "[0-9]{6}", message = "{validation.newEmailCode}")
     @ToString.Exclude
     private String emailCode;
 
-    // 头像URL
+    /**
+     * 头像 URL（可传空清空，最长 2048 位）
+     */
     @Size(max = 2048)
     private String avatar;
 
-    // 个人简介
+    /**
+     * 个人简介（可传空清空，最长 500 位）
+     */
     @Size(max = 500)
     private String intro;
 
-    // 是否传入邮箱
+    /**
+     * 标记请求中是否显式传入邮箱字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean emailPresent;
 
-    // 是否传入头像
+    /**
+     * 标记请求中是否显式传入头像字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean avatarPresent;
 
-    // 是否传入个人简介
+    /**
+     * 标记请求中是否显式传入个人简介字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean introPresent;

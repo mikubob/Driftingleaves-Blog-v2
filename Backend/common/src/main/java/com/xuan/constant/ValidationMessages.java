@@ -2,12 +2,23 @@ package com.xuan.constant;
 
 import java.util.ListResourceBundle;
 
-/** 提供 Jakarta Validation 的默认提示和请求表单的专用提示。 */
+/**
+ * 参数校验消息资源类 - 提供 Jakarta Validation 默认约束提示与业务表单专用校验文案
+ * 继承 ListResourceBundle，按消息键统一维护中文化校验提示并保留校验器占位符。
+ */
 public final class ValidationMessages extends ListResourceBundle {
 
+    /**
+     * 密码长度与字节数约束的通用提示文案（8 至 64 个字符，UTF-8 总长不超过 72 字节）
+     */
     public static final String PASSWORD = "请填写 8 至 64 个字符，密码总长不能超过 72 字节。使用汉字或表情时请适当缩短。";
 
-    /** 按规则或表单用途提供提示，保留校验器需要替换的数值。 */
+    /**
+     * 返回校验消息键与提示文案的二维映射表
+     * 按标准约束注解和业务表单用途提供中文化提示，保留校验器需动态替换的参数占位符。
+     *
+     * @return 消息键与对应提示文案组成的二维数组
+     */
     @Override
     protected Object[][] getContents() {
         return new Object[][] {

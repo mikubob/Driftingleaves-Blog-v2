@@ -1,3 +1,7 @@
+/**
+ * 统计图配色测试
+ * 检查深浅主题下的灰度顺序与最小对比度。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

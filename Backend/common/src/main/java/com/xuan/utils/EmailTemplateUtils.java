@@ -5,7 +5,8 @@ import cn.hutool.core.util.EscapeUtil;
 import java.time.Year;
 
 /**
- * 生成邮件卡片，动态文本和链接先转义再放入 HTML。
+ * 邮件模板工具类 - 生成系统验证码、订阅确认与业务通知的 HTML 卡片邮件正文
+ * 所有动态文本与链接在拼接前均执行 HTML4 转义并使用内联样式，兼容主流邮箱客户端且防 XSS 注入。
  */
 public final class EmailTemplateUtils {
 
@@ -13,11 +14,12 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成邮箱验证码卡片，标明操作用途和五分钟有效期。
+     * 生成邮箱验证码 HTML 邮件正文
+     * 展示本次验证的操作用途、6 位验证码卡片及 5 分钟有效期安全提示。
      *
-     * @param action 验证码用途
-     * @param code 邮件验证码
-     * @return 验证码邮件的 HTML 正文
+     * @param action 验证码对应的业务操作描述（如注册账号、重置密码）
+     * @param code   待发送的一次性邮箱验证码
+     * @return 完整的 HTML 邮件正文
      */
     public static String verificationCode(String action, String code) {
         String content = """
@@ -36,10 +38,11 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成订阅确认邮件，点击链接即可确认。
+     * 生成邮件订阅确认 HTML 正文
+     * 提供 24 小时有效的免登录一键确认按钮。
      *
-     * @param url 邮件中的跳转地址
-     * @return 订阅确认邮件的 HTML 正文
+     * @param url 包含订阅确认票据的跳转链接
+     * @return 完整的订阅确认 HTML 邮件正文
      */
     public static String subscriptionConfirmation(String url) {
         String content = """
@@ -54,15 +57,16 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成文章和留言通知卡片，正文由业务层控制，不加入私密原文。
+     * 生成新文章发布、评论回复或留言回复通知的 HTML 邮件正文
+     * 正文摘要由调用方控制，不直接拼接私密原文，并在页底提供独立退订入口。
      *
-     * @param title 通知标题
-     * @param description 通知说明
-     * @param detail 通知详情
-     * @param buttonText 操作按钮文案
-     * @param url 邮件中的跳转地址
-     * @param unsubscribeUrl 退订链接
-     * @return 通知邮件的 HTML 正文
+     * @param title          邮件卡片主标题
+     * @param description    通知场景引导说明
+     * @param detail         通知核心内容标题或摘要
+     * @param buttonText     主操作按钮文案
+     * @param url            点击按钮后的目标跳转链接
+     * @param unsubscribeUrl 退订通知的专属链接
+     * @return 完整的通知 HTML 邮件正文
      */
     public static String notification(String title, String description, String detail, String buttonText,
             String url, String unsubscribeUrl) {
@@ -82,7 +86,12 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成邮件中的操作按钮，链接使用双引号属性并转义。
+     * 生成邮件内联样式操作按钮 HTML 片段
+     * 对链接地址与按钮文案均做 HTML4 转义并置于双引号属性内。
+     *
+     * @param text 按钮显示文案
+     * @param url  按钮跳转地址
+     * @return 转义后的按钮 HTML 片段
      */
     private static String button(String text, String url) {
         return """
@@ -92,7 +101,12 @@ public final class EmailTemplateUtils {
     }
 
     /**
-     * 生成共用页眉和页脚，使用内联样式，避免邮箱过滤 style 标签后丢失布局。
+     * 组装统一品牌页眉、主体卡片与版权页脚的完整 HTML 文档
+     * 全程使用 table 布局与内联样式，避免部分邮箱客户端剔除 style 标签后破坏排版。
+     *
+     * @param title   文档标题与页眉副标题
+     * @param content 已完成动态字段转义的主体 HTML 片段
+     * @return 完整的 HTML 邮件文档字符串
      */
     private static String layout(String title, String content) {
         return """

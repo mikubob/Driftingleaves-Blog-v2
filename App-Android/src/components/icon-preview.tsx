@@ -7,7 +7,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { apiBaseUrl } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/image-preview-source';
 
-/** 预览技能和社交图标，支持外链图片和站内公开展示图。 */
+/**
+ * 技能与社交图标预览
+ * 支持外部图片地址和站内公开展示图。
+ */
 export function IconPreview({ value, compact = false, showValue = false }: {
   value?: string | null;
   compact?: boolean;

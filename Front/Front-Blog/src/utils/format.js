@@ -1,3 +1,8 @@
+/**
+ * 博客展示与表单工具
+ * 处理日期、文章路径、密码校验和讨论数据，计数插值保留大整数精度。
+ */
+
 /** 只有动画进度使用浮点数，计数用精确整数插值并返回字符串。 */
 export function interpolateCount(from, to, progress) {
   const scale = 1000000n

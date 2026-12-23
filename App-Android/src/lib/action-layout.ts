@@ -1,4 +1,7 @@
-/** 按行均分按钮，四项使用两列，大字体使用单列。 */
+/**
+ * 操作按钮分行
+ * 按屏宽和字体缩放计算可用列数，尽量让各行的按钮数量接近。
+ */
 export function actionRows<T>(items: T[], width: number, fontScale: number): T[][] {
   if (items.length === 0) {
     return [];

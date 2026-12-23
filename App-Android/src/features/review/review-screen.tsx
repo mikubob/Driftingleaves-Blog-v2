@@ -39,7 +39,10 @@ import { hasNextPage, isSessionEnded, SessionError, sessionErrorText } from '@/l
 import { hapticLight, hapticMedium, hapticNotification } from '@/lib/haptics';
 import { canBrowseReview, hasAllScope, hasPermission, useSession } from '@/session/session';
 
-/** 审核入口页：按路由参数与权限解析当前评论/留言队列，无权访问时回退到工作台。 */
+/**
+ * 审核队列入口
+ * 根据路由选择评论或留言队列，当前账号没有访问权限时返回工作台。
+ */
 export default function ReviewScreen() {
   const { queue } = useLocalSearchParams<{ queue?: string }>();
   const { state } = useSession();

@@ -1,3 +1,4 @@
+/* 代码高亮样式。为本地预览提供明暗主题下的语法配色。 */
 /* 本地 highlighter 不会自动加载 CSS，显式提供两端共用的 Atom 配色。 */
 .md-editor div.md-editor-preview {
   --md-theme-code-block-bg-color: #f7f8fa;

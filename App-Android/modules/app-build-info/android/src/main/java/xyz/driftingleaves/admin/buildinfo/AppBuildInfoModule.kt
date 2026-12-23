@@ -12,6 +12,10 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
+/**
+ * 应用信息与主题模块
+ * 读取安装包版本和主题偏好，保持主窗口与弹窗的导航栏图标一致。
+ */
 class AppBuildInfoModule : Module(), ExtraWindowEventListener {
   private var reactContext: ReactContext? = null
   private var lightNavigationIcons = true

@@ -8,7 +8,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 站点配置数据访问接口。
+ * 站点配置数据访问接口 - 定义站点配置数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供公开与后台白名单配置列表查询以及配置项完整更新操作
  */
 @Mapper
 public interface SiteConfigMapper extends BaseMapper<BlogSiteConfig> {

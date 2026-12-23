@@ -15,7 +15,10 @@ import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-/** 桌面审核摘要小组件，展示待审评论、待审留言和今日浏览量并支持手动刷新。 */
+/**
+ * 桌面审核小组件
+ * 根据可用宽度和显示偏好展示待审数与今日浏览量，支持手动刷新。
+ */
 class ReviewWidget : AppWidgetProvider() {
   override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
     ReviewReminders.schedule(context)

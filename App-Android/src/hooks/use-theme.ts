@@ -14,7 +14,10 @@ const AppearanceContext = createContext<{
 } | null>(null);
 const storageKey = 'app-appearance';
 
-/** 读取本机外观偏好，跟随系统时响应系统的深浅色变化。 */
+/**
+ * 应用外观管理
+ * 读取本机偏好，选择跟随系统时响应系统明暗模式变化。
+ */
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
   const [preference, setPreference] = useState<ThemePreference | null>(null);
@@ -51,12 +54,14 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   }, children);
 }
 
+/** 读取当前外观偏好和切换方法，必须在外观提供组件内调用。 */
 export function useAppearance() {
   const appearance = use(AppearanceContext);
   if (!appearance) throw new Error('AppearanceProvider is required');
   return appearance;
 }
 
+/** 按当前生效的明暗模式选择组件色板。 */
 export function useTheme() {
   return Colors[useAppearance().scheme];
 }

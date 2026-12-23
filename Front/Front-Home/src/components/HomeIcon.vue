@@ -1,7 +1,10 @@
 <script setup>
+/**
+ * 主页图标
+ * 根据预设名称选择本地路径，避免把外部值当作组件或 HTML 执行。
+ */
 import { computed } from 'vue'
 
-/** 按本地注册键选择图标，不将外部输入作为组件名或 HTML 执行。 */
 const props = defineProps({ name: { type: String, default: 'link' } })
 
 const paths = {

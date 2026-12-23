@@ -1,3 +1,7 @@
+/**
+ * 博客内容展示测试
+ * 检查大整数动画的精度和文章过滤器对链接及附件的处理。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import xss from 'xss'

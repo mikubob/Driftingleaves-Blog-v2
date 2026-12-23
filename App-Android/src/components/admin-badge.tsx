@@ -15,7 +15,10 @@ const tones = {
 
 export type BadgeTone = keyof typeof tones | 'neutral' | 'solid';
 
-/** 显示带主题色的状态或类型标签。 */
+/**
+ * 状态标签
+ * 按当前主题选取文字和背景色，可附加状态圆点。
+ */
 export function AdminBadge({
   label,
   tone = 'neutral',

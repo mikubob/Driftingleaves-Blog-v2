@@ -39,10 +39,17 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
-/** 验证请求约束、中文提示和字段错误响应。 */
+/**
+ * 校验文案配置测试类 - 验证参数校验约束、中文提示插值与异常响应字段映射行为
+ * 覆盖后台筛选参数约束、中英文区域下的统一中文默认提示插值，以及真实 DTO 与全局异常处理器联动输出等场景
+ */
 class ValidationMessagesTest {
 
-    /** 只加载实际的消息源和校验器，避免初始化无关的 Redis 会话和线程池。 */
+    /**
+     * 仅注册消息源与校验自动装配 Bean 构建轻量容器，避免拉起无关中间件组件
+     *
+     * @return 已刷新的轻量 Spring 应用上下文
+     */
     private static AnnotationConfigApplicationContext validationContext() {
         var context = new AnnotationConfigApplicationContext();
         context.registerBean("messageSource", ResourceBundleMessageSource.class, new WebMvcConfiguration(null, null)::messageSource);
@@ -51,7 +58,9 @@ class ValidationMessagesTest {
         return context;
     }
 
-    /** 检查后台根节点筛选及友链来源，只允许当前支持的值。 */
+    /**
+     * 验证后台评论、留言根节点筛选条件及友链来源枚举仅放行受支持取值
+     */
     @Test
     void validatesDiscussionAndLinkFilters() {
         try (var context = validationContext()) {
@@ -67,9 +76,12 @@ class ValidationMessagesTest {
         }
     }
 
-    /** 校验 Boot 自动装配的校验器，覆盖默认提示、插值和其他约束的回退。 */
+    /**
+     * 验证不同请求 Locale 下内置约束均按统一中文文案插值，未定制约束回退默认英文提示
+     */
     @Test
     void interpolatesDefaultMessagesForDifferentRequestLocales() {
+        // 1. 定义各内置约束对应的预期中文提示映射
         Map<String, String> expected = Map.of(
                 "required", "不能为空，请填写或选择",
                 "text", "不能为空或只填写空格",
@@ -82,6 +94,8 @@ class ValidationMessagesTest {
                 "pattern", "格式不正确，请按页面说明填写",
                 "confirmed", "请检查填写内容后重新提交");
         LocaleContext previousLocale = LocaleContextHolder.getLocaleContext();
+
+        // 2. 分别在简体中文和英文 Locale 下校验无效输入，并在退出时恢复原线程 Locale
         try (AnnotationConfigApplicationContext context = validationContext()) {
             Validator validator = context.getBean(Validator.class);
             for (Locale locale : new Locale[] {Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH}) {
@@ -92,17 +106,23 @@ class ValidationMessagesTest {
                 }
                 assertEquals(expected, messages, locale.toLanguageTag());
             }
+
+            // 3. 验证未定制文案的 @Positive 约束保持默认英文回退提示
             assertEquals("must be greater than 0", validator.validate(new OtherInputs()).iterator().next().getMessage());
         } finally {
             LocaleContextHolder.setLocaleContext(previousLocale);
         }
     }
 
-    /** 校验真实请求模型的中文提示，并检查响应仍带原字段名。 */
+    /**
+     * 验证真实业务 DTO 的中文校验文案，并确认异常响应仍保留原始英文属性字段名
+     */
     @Test
     void resolvesDtoMessagesWithoutChangingErrorFields() {
         try (AnnotationConfigApplicationContext context = validationContext()) {
             Validator validator = context.getBean(Validator.class);
+
+            // 1. 校验密码设置 DTO 经 GlobalExceptionHandler 转换后的错误码、字段名与中文文案
             PasswordSetDTO password = new PasswordSetDTO();
             password.setNewPassword("short");
 
@@ -114,6 +134,7 @@ class ValidationMessagesTest {
             assertEquals("newPassword", body.errors().getFirst().field());
             assertEquals("新密码：请填写 8 至 64 个字符，密码总长不能超过 72 字节。使用汉字或表情时请适当缩短。", body.msg());
 
+            // 2. 校验手动排序空集合与音乐时长小数位约束的中文提示文案
             ManualOrderDTO order = new ManualOrderDTO();
             order.setIds(List.of());
             assertEquals("请至少填写或选择一项", validator.validate(order).iterator().next().getMessage());
@@ -125,7 +146,9 @@ class ValidationMessagesTest {
         }
     }
 
-    /** 覆盖已配置中文提示的无效输入。 */
+    /**
+     * 覆盖全部已配置中文提示的约束注解测试模型
+     */
     private record InvalidInputs(
             @NotNull String required,
             @NotBlank String text,
@@ -143,7 +166,9 @@ class ValidationMessagesTest {
         }
     }
 
-    /** 检查未配置的约束仍使用默认提示。 */
+    /**
+     * 用于校验未配置自定义中文提示的约束仍沿用框架默认文案的测试模型
+     */
     private record OtherInputs(@Positive int count) {
 
         private OtherInputs() {

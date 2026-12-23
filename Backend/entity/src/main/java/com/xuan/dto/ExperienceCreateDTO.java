@@ -11,7 +11,8 @@ import lombok.ToString;
 import java.io.Serial;
 
 /**
- * 创建经历，在资料字段之外指定初始状态。
+ * 创建个人经历请求参数对象 - 封装后台新增工作、项目或教育经历的参数
+ * 继承经历写入资料参数，额外指定记录的初始启用状态，适用于后台新增经历接口
  */
 @Data
 @NoArgsConstructor
@@ -22,7 +23,9 @@ public class ExperienceCreateDTO extends ExperienceWriteDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 状态
+    /**
+     * 初始状态（0-隐藏/禁用 1-展示/启用）
+     */
     @NotNull
     @Min(0)
     @Max(1)

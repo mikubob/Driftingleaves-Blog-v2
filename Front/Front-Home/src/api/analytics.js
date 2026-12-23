@@ -1,3 +1,7 @@
+/**
+ * 主页访问统计
+ * 上报页面浏览记录并申请在线连接所需的票据。
+ */
 import { createPageView, createVisit } from '../utils/tracking.js'
 import { validateOnlineTicket } from '../utils/online.js'
 import { assertResponse, request } from '../utils/request.js'

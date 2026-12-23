@@ -29,7 +29,8 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * 管理端菜单接口
+ * 后台菜单管理端前端控制器 - 提供后台菜单管理相关的 REST API 接口
+ * 包含同级菜单排序查询与保存、完整菜单树获取、菜单详情查询、新增、编辑、批量状态变更及批量删除等功能
  */
 @Slf4j
 @RestController
@@ -40,10 +41,11 @@ public class MenuController {
     private final IMenuService menuService;
 
     /**
-     * 查询菜单排序
+     * 查询菜单排序列表
+     * 此接口用于后台获取指定父菜单下子菜单（或顶级菜单）的手动排序序列，需具备菜单更新权限
      *
-     * @param parentId 父菜单 ID
-     * @return 排序列表
+     * @param parentId 父菜单主键 ID 字符串，为空时查询顶级菜单排序
+     * @return 封装后的菜单排序项列表
      */
     @GetMapping("/sort-order")
     @SaCheckPermission("sys:menu:update")
@@ -54,10 +56,11 @@ public class MenuController {
 
     /**
      * 保存菜单排序
+     * 此接口用于持久化指定父菜单下同级菜单调整后的完整显示顺序，需具备菜单更新权限
      *
-     * @param parentId 父菜单 ID
-     * @param body 调整后的完整顺序
-     * @return 成功结果
+     * @param parentId 父菜单主键 ID 字符串，为空时表示调整顶级菜单顺序
+     * @param body 手动排序提交参数（包含按新顺序排列的同级菜单 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/sort-order")
     @SaCheckPermission("sys:menu:update")
@@ -70,8 +73,9 @@ public class MenuController {
 
     /**
      * 查询完整后台菜单树
+     * 此接口用于后台菜单管理页加载全量树形菜单结构（含启用与禁用节点），需具备菜单查询权限
      *
-     * @return 菜单树列表
+     * @return 封装后的树形菜单节点列表
      */
     @GetMapping
     @SaCheckPermission("sys:menu:query")
@@ -82,9 +86,10 @@ public class MenuController {
 
     /**
      * 根据 ID 查询菜单详情
+     * 此接口用于后台获取单个菜单节点的路由、图标、权限编码及状态详情，需具备菜单查询权限
      *
-     * @param menuId 菜单 ID
-     * @return 菜单详情
+     * @param menuId 菜单主键 ID 字符串
+     * @return 封装后的菜单详情对象
      */
     @GetMapping("/{menuId}")
     @SaCheckPermission("sys:menu:query")
@@ -94,26 +99,30 @@ public class MenuController {
     }
 
     /**
-     * 新增菜单
+     * 新增后台菜单
+     * 此接口用于后台创建新的菜单或目录节点，成功后返回 201 状态码及新资源 Location 响应头，需具备菜单创建权限
      *
-     * @param body 菜单创建参数
-     * @return 201 响应及详情 Location
+     * @param body 菜单创建参数（包含菜单编码、名称、路径、父节点等信息）
+     * @return HTTP 201 响应实体，携带 Location 响应头及新建菜单详情
      */
     @PostMapping
     @SaCheckPermission("sys:menu:create")
     public ResponseEntity<Result<MenuVO>> create(@Valid @RequestBody MenuCreateDTO body) {
         log.info("新增菜单: menuCode={}", body.getMenuCode());
+        // 1. 新增后台菜单记录
         MenuVO menu = menuService.create(body);
+        // 2. 构建新资源 Location 地址并返回 201 响应
         String location = "/api/v1/admin/menus/" + menu.getMenuId();
         return ResponseEntity.created(URI.create(location)).body(Result.ok(menu));
     }
 
     /**
      * 根据 ID 更新菜单
+     * 此接口用于后台修改指定菜单节点的名称、路由、图标或层级属性，需具备菜单更新权限
      *
-     * @param menuId 菜单 ID
+     * @param menuId 菜单主键 ID 字符串
      * @param body 菜单更新参数
-     * @return 更新后的菜单详情
+     * @return 封装后的更新完成菜单详情对象
      */
     @PutMapping("/{menuId}")
     @SaCheckPermission("sys:menu:update")
@@ -125,9 +134,10 @@ public class MenuController {
 
     /**
      * 批量修改菜单状态
+     * 此接口用于后台批量启用或停用指定菜单节点的可见与可用状态，需具备菜单更新权限
      *
-     * @param body 批量状态变更参数
-     * @return 操作结果，数据为空
+     * @param body 批量二值状态变更参数（包含菜单 ID 列表与目标状态）
+     * @return 统一成功响应，data 字段为空
      */
     @PutMapping("/batch-status")
     @SaCheckPermission("sys:menu:update")
@@ -139,9 +149,10 @@ public class MenuController {
 
     /**
      * 批量删除菜单
+     * 此接口用于后台批量移除指定的菜单节点记录，需具备菜单删除权限
      *
-     * @param body 批量操作参数
-     * @return 成功结果
+     * @param body 批量操作参数（包含待删除的菜单 ID 列表）
+     * @return 统一成功响应，data 字段为空
      */
     @PostMapping("/batch-delete")
     @SaCheckPermission("sys:menu:delete")

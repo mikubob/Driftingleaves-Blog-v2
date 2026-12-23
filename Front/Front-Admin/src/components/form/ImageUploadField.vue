@@ -1,11 +1,15 @@
 <script setup>
+/**
+ * 图片上传与地址输入复合组件 - 统一提供缩略图预览、大图更换入口、URL 编辑与上传进度条
+ * 组件仅负责本地选图、预览联动和状态呈现，实际文件上传逻辑通过 select 事件交由父组件实现。
+ */
 import { ref } from 'vue'
 import { Camera } from '@element-plus/icons-vue'
 import { fileAccept } from '@/api/file.js'
 import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
 import ImagePreview from '@/components/media/ImagePreview.vue'
 
-/** 编辑图片地址、预览大图并选择图片，调用方负责上传。 */
+// 组件入参：字段标签、输入框类型、默认占位图标、权限/禁用/上传态及头像裁剪样式标记
 defineProps({
   label: { type: String, required: true },
   type: { type: String, default: 'url' },
@@ -18,13 +22,17 @@ defineProps({
   previewSrc: { type: String, default: undefined },
   isAvatar: Boolean,
 })
+
+// 双向绑定图片地址、选图事件及内部文件框/预览弹窗状态
 const url = defineModel({ type: String, required: true })
 const emit = defineEmits(['select'])
 const input = ref(null)
 const previewOpen = ref(false)
 
 /**
- * 打开文件选择框。
+ * 触发隐藏的文件选择器弹窗
+ * 同时供缩略图角标按钮与大图预览中的「更换」按钮复用。
+ *
  * @returns {void}
  */
 function chooseFile() {
@@ -32,8 +40,10 @@ function chooseFile() {
 }
 
 /**
- * 处理当前选择。
- * @param {Event} event 触发事件
+ * 处理用户选中的图片文件并通知父组件执行上传
+ * 提取首个文件后清空原生输入框，允许重复选择同一文件，同时自动关闭大图预览灯箱。
+ *
+ * @param {Event} event 文件选择框 change 事件对象
  * @returns {void}
  */
 function select(event) {

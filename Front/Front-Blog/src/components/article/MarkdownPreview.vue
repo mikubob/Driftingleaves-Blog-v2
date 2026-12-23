@@ -1,14 +1,22 @@
 <script setup>
+/**
+ * 文章正文 Markdown 预览组件 - 按读者阅读排版偏好渲染文章内容并提供图片放大预览
+ * 负责集成 md-editor-v3 预览、主题偏好切换、内容安全清洗以及渲染完成后的锚点回调通知。
+ */
 import { computed, ref, watch } from 'vue'
 import { MdPreview } from 'md-editor-v3'
 import { useThemeStore } from '@/stores'
 import { previewThemes, useMarkdownPreferences, useMarkdownRendering } from '@/composables/useMarkdownPreview.js'
-/** 接收文章的 Markdown，并按读者偏好渲染正文。 */
+
+// 组件入参：文章的 Markdown 源码字符串
 const props = defineProps({
   markdown: { type: String, required: true },
 })
-/** 正文处理完成后通知文章页恢复链接中的锚点。 */
+
+// 组件事件：正文 DOM 渲染与交互初始化完成后通知父组件恢复锚点定位
 const emit = defineEmits(['rendered'])
+
+// 主题与阅读排版偏好状态
 const themeStore = useThemeStore()
 const previewTheme = useMarkdownPreferences()
 const themeLabels = {
@@ -19,19 +27,26 @@ const themeLabels = {
   'smart-blue': 'Smart Blue',
   cyanosis: 'Cyanosis',
 }
+
+// 正文源码与图片放大弹窗状态
 const source = computed(() => props.markdown)
 const imageDialog = ref(null)
 const previewImage = ref(null)
 watch(source, () => imageDialog.value?.close())
+
+// Markdown 渲染实例、HTML 清洗与标题锚点工具
 const { renderer, sanitize, headingId, onRendered } = useMarkdownRendering()
 
 /**
- * 初始化代码块和独立图片交互，再通知文章页。
+ * 正文 HTML 渲染完成后初始化代码块和独立图片预览交互，再通知文章页恢复锚点
+ * 保留带外链图片的默认跳转行为，仅为独立图片包裹可键盘聚焦的弹窗触发按钮。
+ *
  * @returns {Promise<void>}
  */
 async function contentRendered() {
+  // 1. 执行通用渲染后置处理（如代码块增强与外链属性补齐）
   await onRendered()
-  // 保留带链接图片的跳转行为，只为独立图片添加键盘可操作的预览按钮。
+  // 2. 遍历正文中的独立图片，包裹弹窗放大触发按钮并跳过带链接或禁用缩放的图片
   const root = renderer.value?.$el
   for (const image of root?.querySelectorAll('.md-editor-preview img[src]') || []) {
     if (image.closest('a, button') || image.classList.contains('not-zoom')) {
@@ -49,6 +64,7 @@ async function contentRendered() {
     image.replaceWith(button)
     button.append(image)
   }
+  // 3. 通知父页面正文交互已就绪
   emit('rendered')
 }
 </script>

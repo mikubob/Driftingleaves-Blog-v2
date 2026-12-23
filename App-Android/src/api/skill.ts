@@ -1,3 +1,7 @@
+/**
+ * 简历技能接口
+ * 管理技能资料与展示状态，手动调整后按编号列表保存顺序。
+ */
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

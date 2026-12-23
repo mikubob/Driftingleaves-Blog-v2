@@ -36,7 +36,10 @@ const appearanceLabels: Record<ThemePreference, string> = {
   dark: '深色',
 };
 
-/** 我的页面：采用 Apple Inset Grouped 分组列表呈现账号、提醒、小组件与应用信息。 */
+/**
+ * 我的账号
+ * 分组展示个人资料、提醒偏好、小组件设置和应用信息。
+ */
 export default function MeScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

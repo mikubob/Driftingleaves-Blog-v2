@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端站点配置接口
+ * 站点配置管理端前端控制器 - 提供后台站点配置管理相关的 REST API 接口
+ * 包含站点全量配置列表查询、按键查询配置详情及按键更新配置值等功能
  */
 @Slf4j
 @RestController
@@ -30,8 +31,9 @@ public class SiteConfigController {
 
     /**
      * 查询站点配置列表
+     * 此接口用于后台系统设置页加载全部站点配置项及其当前值，需具备配置查询权限
      *
-     * @return 站点配置列表
+     * @return 封装后的站点配置项列表
      */
     @GetMapping
     @SaCheckPermission("blog:config:query")
@@ -42,9 +44,10 @@ public class SiteConfigController {
 
     /**
      * 根据配置键查询站点配置详情
+     * 此接口用于后台按唯一配置键读取单个站点配置项的详细说明与当前配置值，需具备配置查询权限
      *
-     * @param configKey 配置键
-     * @return 配置详情
+     * @param configKey 站点配置唯一键名
+     * @return 封装后的站点配置详情对象
      */
     @GetMapping("/{configKey}")
     @SaCheckPermission("blog:config:query")
@@ -55,10 +58,11 @@ public class SiteConfigController {
 
     /**
      * 根据配置键更新站点配置
+     * 此接口用于后台修改指定配置键对应的站点参数值并刷新相关生效状态，需具备配置更新权限
      *
-     * @param configKey 配置键
-     * @param body 配置写入参数
-     * @return 更新后的配置详情
+     * @param configKey 站点配置唯一键名
+     * @param body 站点配置写入参数
+     * @return 封装后的更新完成配置详情对象
      */
     @PutMapping("/{configKey}")
     @SaCheckPermission("blog:config:update")

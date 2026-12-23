@@ -32,7 +32,10 @@ function RoleFilter({
   );
 }
 
-/** 编辑系统列表的筛选条件，应用前校验日志时间范围。 */
+/**
+ * 系统列表筛选
+ * 应用操作日志筛选条件前，先校验起止时间。
+ */
 export function SystemFilterDrawer({
   resource, generation, canReadRoles, operationTypes, filters, close, apply,
 }: {

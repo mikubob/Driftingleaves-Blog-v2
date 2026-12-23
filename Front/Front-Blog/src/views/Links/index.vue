@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 友情链接
+ * 分页展示公开友链，提交结果不确定时允许用户重新查询自己的申请。
+ */
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isWebUrl, pageNumber } from '@/utils/request.js'

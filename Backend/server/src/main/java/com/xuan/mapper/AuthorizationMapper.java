@@ -11,7 +11,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 用户授权数据访问接口。
+ * 用户授权数据访问接口 - 定义用户角色、权限及菜单授权数据的持久化查询方法
+ * 提供有效角色编码与角色 ID 检索、带数据范围的权限明细查询、启用菜单授权汇总及讨论区徽标批量查询操作
  */
 @Mapper
 public interface AuthorizationMapper {
@@ -57,13 +58,24 @@ public interface AuthorizationMapper {
     List<DiscussionBadge> discussionBadgesByUsers(@Param("userIds") Collection<Long> userIds);
 
     /**
-     * 讨论区用户的站点作者和管理员徽标信息。
+     * 讨论区用户的站点作者和管理员徽标信息
      */
     @Data
     class DiscussionBadge {
 
+        /**
+         * 用户 ID
+         */
         private Long userId;
+
+        /**
+         * 是否具备站点作者徽标
+         */
         private boolean siteAuthor;
+
+        /**
+         * 是否具备站点管理员徽标
+         */
         private boolean siteAdmin;
     }
 

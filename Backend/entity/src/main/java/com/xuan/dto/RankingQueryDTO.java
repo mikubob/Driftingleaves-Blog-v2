@@ -13,7 +13,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 排行查询共用日期区间和返回条数。
+ * 统计排行查询请求参数对象 - 用于统计报表的排行榜查询
+ * 继承统计日期区间查询条件，并统一指定排行结果的返回条数上限（默认 10 条，最多 100 条）
  */
 @Data
 @SuperBuilder
@@ -26,7 +27,9 @@ public class RankingQueryDTO extends StatisticsRangeQueryDTO {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 返回条数上限
+    /**
+     * 排行返回条数上限，取值范围 1-100，默认值为 10
+     */
     @Builder.Default
     @Min(1)
     @Max(100)

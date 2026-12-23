@@ -2,13 +2,15 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.PermissionMapper">
 
-    <!-- 权限分页和写入前查询记录共用的字段 -->
+    <!-- 权限数据访问映射文件 - 负责 sys_permission 表的权限分页查询、资料与状态更新、菜单引用检查及角色授权清理 -->
+
+    <!-- 公共 SQL 片段：权限表完整基础字段列表 -->
     <sql id="permissionColumns">
         permission_id, permission_code, permission_name, module, description, status,
         create_time, update_time
     </sql>
 
-    <!-- 分页查询权限列表，按权限 ID 升序排列 -->
+    <!-- 分页查询后台权限列表，支持按权限编码/名称关键词、所属模块与启用状态筛选，按权限 ID 升序排列 -->
     <select id="permissionPage" resultType="com.xuan.entity.SysPermission">
         SELECT <include refid="permissionColumns"/>
         FROM sys_permission
@@ -29,7 +31,7 @@
         ORDER BY permission_id ASC
     </select>
 
-    <!-- 查询指定权限关联的全部用户 ID，按用户 ID 升序去重 -->
+    <!-- 查询通过角色持有指定权限的全部用户 ID（去重并按用户 ID 升序排列），用于权限变更后刷新用户缓存 -->
     <select id="userIds" resultType="long">
         SELECT DISTINCT ur.user_id
         FROM sys_user_role ur
@@ -38,7 +40,7 @@
         ORDER BY ur.user_id
     </select>
 
-    <!-- 完整更新权限资料，显式写入可空说明字段 -->
+    <!-- 完整更新权限名称、所属模块及说明字段，description 为 null 时显式置空 -->
     <update id="updatePermission">
         UPDATE sys_permission
         SET permission_name = #{permission.permissionName},
@@ -47,21 +49,21 @@
         WHERE permission_id = #{permission.permissionId}
     </update>
 
-    <!-- 统计引用指定权限的菜单数量（含禁用菜单） -->
+    <!-- 统计 sys_menu 表中引用了指定权限的菜单数量（包含禁用菜单），用于删除权限前校验 -->
     <select id="menuReferences" resultType="long">
         SELECT COUNT(*)
         FROM sys_menu
         WHERE permission_id = #{permissionId}
     </select>
 
-    <!-- 更新权限状态 -->
+    <!-- 更新指定权限的启用/禁用状态 -->
     <update id="updateStatus">
         UPDATE sys_permission
         SET status = #{status}
         WHERE permission_id = #{id}
     </update>
 
-    <!-- 删除权限前清理角色对该权限的授权 -->
+    <!-- 删除权限前清理 sys_role_permission 表中所有角色对该权限的授权关联 -->
     <delete id="deleteRoleGrants">
         DELETE FROM sys_role_permission
         WHERE permission_id = #{id}

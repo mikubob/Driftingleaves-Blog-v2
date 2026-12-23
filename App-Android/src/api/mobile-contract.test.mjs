@@ -1,3 +1,7 @@
+/**
+ * 移动端会话测试
+ * 验证资料、权限和菜单的加载顺序，覆盖核验失败和切换账号时的迟到响应。
+ */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';

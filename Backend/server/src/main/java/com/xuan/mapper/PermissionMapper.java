@@ -10,7 +10,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 权限数据访问接口。
+ * 权限数据访问接口 - 定义系统权限数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供权限分页检索、关联用户与菜单引用统计、资料和状态更新及角色授权清理操作
  */
 @Mapper
 public interface PermissionMapper extends BaseMapper<SysPermission> {

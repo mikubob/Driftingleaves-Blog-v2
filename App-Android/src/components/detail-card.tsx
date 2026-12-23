@@ -5,7 +5,10 @@ import { ThemedText } from '@/components/themed-text';
 import { Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** 将详情字段放在同一张卡片中，字段之间以细线分隔。 */
+/**
+ * 详情卡片
+ * 将相关字段放在同一卡片中，相邻字段用细线分隔。
+ */
 export function DetailCard({ children }: { children: ReactNode }) {
   const colors = useTheme();
   return (

@@ -8,7 +8,8 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 第三方账号绑定数据访问接口。
+ * 第三方账号绑定数据访问接口 - 定义用户第三方 OAuth 账号绑定数据的持久化操作方法
+ * 继承自 MyBatis-Plus 的 BaseMapper，提供按平台标识与用户唯一标识检索绑定、查询用户全部绑定及解除绑定操作
  */
 @Mapper
 public interface OAuthBindingMapper extends BaseMapper<SysUserOAuth> {

@@ -5,7 +5,10 @@ export function pickerTimeToUtc(date: Date) {
   return new Date(Math.floor(date.getTime() / 60_000) * 60_000).toISOString();
 }
 
-/** 校验可单独填写的起止时间，开始计入且结束不计入。 */
+/**
+ * 时间区间校验
+ * 允许只填写一侧边界，同时填写时结束时间必须晚于开始时间。
+ */
 export function dateTimeRangeError({ begin, end }: DateTimeRange) {
   for (const value of [begin, end]) {
     if (!value) continue;

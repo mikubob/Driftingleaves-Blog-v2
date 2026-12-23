@@ -46,7 +46,10 @@ type ConfirmAction =
   | { kind: 'restore'; ids: string[] }
   | { kind: 'purge'; ids: string[] };
 
-/** 文章管理页面：支持正常文章与回收站切换、搜索筛选、多选批处理、详情预览及状态流转。 */
+/**
+ * 文章管理
+ * 普通列表和回收站共用检索与多选操作，按文章状态提供可用操作。
+ */
 export default function ArticlesScreen() {
   const colors = useTheme();
   const isDark = colors.isDark;

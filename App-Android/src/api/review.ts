@@ -1,3 +1,7 @@
+/**
+ * 评论与留言审核接口
+ * 统一两种队列的节点编号，按讨论类型查询详情、审核和删除。
+ */
 import type { ReviewQueue } from '@/constants/review-queues';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

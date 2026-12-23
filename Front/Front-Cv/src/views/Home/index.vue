@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 简历首页
+ * 分区加载个人资料、技能与经历，管理在线连接、列表展开和打印。
+ */
 import { createOnlineConnection } from '@/utils/online.js'
 import { apiRoot } from '@/utils/request.js'
 import { getProfile, getSocialLinks } from '@/api/personalInfo.js'

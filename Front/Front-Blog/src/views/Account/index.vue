@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 个人中心
+ * 管理个人资料、密码和互动记录，修改邮箱时按需发送验证码。
+ */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isWebUrl } from '@/utils/request.js'

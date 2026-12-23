@@ -9,7 +9,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
- * 文件对象不能跨项回滚，逐项报告结果。
+ * 批量文件操作结果视图对象 - 用于封装返回给前端的批量文件逐项执行结果数据
+ * 因文件对象不能跨项回滚，通过结果列表逐项报告每个文件的执行状态与提示信息，适用于后台文件批量操作场景。
  */
 @Data
 @NoArgsConstructor
@@ -19,11 +20,14 @@ public class BatchFileResultsVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 批量处理结果列表
+    /**
+     * 批量处理逐项结果列表
+     */
     private List<Item> results;
 
     /**
-     * 一个文件的实际执行结果，失败不掩盖其他文件已经成功。
+     * 单文件操作结果内嵌视图对象 - 用于封装单个文件的实际执行结果
+     * 单项失败不会掩盖其他文件已成功的结果。
      */
     @Data
     @NoArgsConstructor
@@ -33,16 +37,24 @@ public class BatchFileResultsVO implements Serializable {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        // 主键ID
+        /**
+         * 文件主键 ID
+         */
         private Long id;
 
-        // HTTP状态码
+        /**
+         * HTTP 状态码
+         */
         private int httpStatus;
 
-        // 状态码
+        /**
+         * 业务状态码
+         */
         private String code;
 
-        // 提示信息
+        /**
+         * 结果提示信息
+         */
         private String msg;
     }
 }

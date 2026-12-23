@@ -45,7 +45,10 @@ type BottomSheetProps = {
   toast?: { message?: string; tone?: ToastTone };
 };
 
-/** 苹果风格底部抽屉：独立遮罩淡入 + 100% 不透明抽屉主体上滑，支持跟手拖拽、键盘避让与半屏/全屏停靠。 */
+/**
+ * 底部抽屉
+ * 处理拖动停靠和键盘避让，紧凑模式下不展开到全屏。
+ */
 export function BottomSheet({ title, headerAction, hideCloseButton = false, close, children, footer, dismissDisabled = false, compact = false, toast }: BottomSheetProps) {
   const colors = useTheme();
   const insets = useSafeAreaInsets();

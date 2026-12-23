@@ -16,7 +16,8 @@ import java.io.Serializable;
 import java.util.Map;
 
 /**
- * 配置完整替换，内部对象由配置键的固定字段规则校验，不开放任意系统参数。
+ * 系统配置写入请求参数对象 - 封装后台全量更新指定系统配置项的提交参数
+ * 包含配置值映射、配置描述及公开可见标记，内部配置值由各配置键固定字段规则校验，不开放任意系统参数，适用于后台更新系统配置接口
  */
 @Data
 @NoArgsConstructor
@@ -25,21 +26,29 @@ public class ConfigWriteDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 配置值
+    /**
+     * 配置值键值对映射（结构由对应配置键规则校验）
+     */
     @NotNull
     private Map<String, Object> configValue;
 
-    // 描述
+    /**
+     * 配置描述（可传空清空，最长 255 位）
+     */
     @Size(max = 255)
     private String description;
 
-    // 是否公开 0-否 1-是
+    /**
+     * 是否公开（0-否 1-是）
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isPublic;
 
-    // 是否传入描述
+    /**
+     * 标记请求中是否显式传入配置描述字段
+     */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private boolean descriptionPresent;

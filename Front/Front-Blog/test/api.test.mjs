@@ -1,3 +1,7 @@
+/**
+ * 博客接口测试
+ * 验证歌单分页、歌词解析、登录验证与公开请求的参数约束。
+ */
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import axios from 'axios'

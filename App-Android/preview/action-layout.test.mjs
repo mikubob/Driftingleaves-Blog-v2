@@ -1,3 +1,7 @@
+/**
+ * 操作按钮布局测试
+ * 验证屏宽、字号和可用操作数量变化时的分行顺序。
+ */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionRows } from '../src/lib/action-layout.ts';

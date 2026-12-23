@@ -2,7 +2,10 @@ import { useState } from 'react';
 
 export type UploadProgress = { label: string; percentage: number | null };
 
-/** 在上传期间记录当前文件和进度，请求结束后清除。 */
+/**
+ * 文件上传状态
+ * 记录当前文件与发送进度，请求结束后清空进度。
+ */
 export function useUploadProgress() {
   const [progress, setProgress] = useState<UploadProgress | null>(null);
 

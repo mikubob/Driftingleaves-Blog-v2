@@ -11,7 +11,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 加锁时读取申请人 ID，用于核对关联账号。
+ * 友链申请联表查询行对象 - 封装带申请人用户 ID 的友链加锁查询结果
+ * 继承友链实体，补充申请人用户 ID 字段，用于行锁读取时核对关联申请账号
  */
 @Data
 @SuperBuilder
@@ -24,6 +25,8 @@ public class LinkApplicationRow extends BlogFriendLink {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 申请人用户ID
+    /**
+     * 申请人用户 ID
+     */
     private Long applicantId;
 }

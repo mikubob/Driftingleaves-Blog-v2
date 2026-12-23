@@ -1,3 +1,7 @@
+/**
+ * 时间筛选测试
+ * 检查本地时间换算、夏令时重复时段和无效区间。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 后台首页
+ * 从当前账号有权访问的菜单中筛选可见项，生成快捷入口。
+ */
 import { computed } from 'vue'
 import { session } from '@/stores/session.js'
 import { allowedPages } from '@/router/navigation.js'

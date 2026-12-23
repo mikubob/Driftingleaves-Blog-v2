@@ -2,19 +2,21 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.MessageMapper">
 
-    <!-- 批量查询的根留言 ID 集合 -->
+    <!-- 留言板数据访问映射文件 - 负责 blog_message 表的留言树可见性查询、前后台分页筛选、归属校验与批量审核 -->
+
+    <!-- 公共 SQL 片段：展开根留言 ID 集合，供批量查询子回复与会话树的 IN 条件复用 -->
     <sql id="rootIds">
         <foreach collection="rootIds" item="id" open="(" separator=", " close=")">
             #{id}
         </foreach>
     </sql>
 
-    <!-- 留言树的层级、可见性和排序字段 -->
+    <!-- 公共 SQL 片段：留言树结构与可见性计算所需的精简节点字段（主键、用户、父节点、根节点、状态、私密标记与创建时间） -->
     <sql id="nodeColumns">
         message_id, user_id, parent_id, root_id, status, is_secret, create_time
     </sql>
 
-    <!-- 留言公共展示列 -->
+    <!-- 公共 SQL 片段：留言公共展示字段，联表补充留言作者的昵称与头像 -->
     <sql id="columns">
         m.message_id, m.user_id, m.parent_id, m.root_id, m.content, m.location, m.user_agent_os,
                m.user_agent_browser, m.content_format, m.is_secret, m.notify_reply, m.status, m.edited_at,
@@ -23,7 +25,7 @@
         u.avatar AS author_avatar
     </sql>
 
-    <!-- 留言分页公共筛选条件 -->
+    <!-- 公共 SQL 片段：留言分页查询共用筛选条件，支持按用户 ID、审核状态、私密标记及左闭右开创建时间区间过滤 -->
     <sql id="pageFilters">
         <if test="user != null">
             AND m.user_id = #{user}
@@ -42,7 +44,7 @@
         </if>
     </sql>
 
-    <!-- 分页查询对当前读者可见的顶层根留言节点 -->
+    <!-- 分页查询对当前访客可见的顶层根留言节点（已通过且公开，或当前登录用户本人发布），按创建时间与 ID 升序排列 -->
     <select id="visibleRootPage" resultType="com.xuan.entity.BlogMessage">
         SELECT <include refid="nodeColumns"/>
         FROM blog_message
@@ -56,7 +58,7 @@
         ORDER BY create_time, message_id
     </select>
 
-    <!-- 批量查询指定根留言下的全部回复节点，走 idx_message_root 索引 -->
+    <!-- 批量查询指定根留言集合下的全部回复节点（命中 idx_message_root 索引），按创建时间与 ID 升序排列 -->
     <select id="nodesByRoots" resultType="com.xuan.entity.BlogMessage">
         SELECT <include refid="nodeColumns"/>
         FROM blog_message
@@ -64,7 +66,7 @@
         ORDER BY create_time, message_id
     </select>
 
-    <!-- 查询单棵留言会话树（根节点及全部回复），分别走主键与 idx_message_root 索引 -->
+    <!-- 查询单棵留言会话树的全部节点（根节点 UNION ALL 全部子回复），按创建时间与 ID 升序排列 -->
     <select id="treeNodes" resultType="com.xuan.entity.BlogMessage">
         SELECT <include refid="nodeColumns"/>
         FROM blog_message
@@ -76,7 +78,7 @@
         ORDER BY create_time, message_id
     </select>
 
-    <!-- 查询目标留言的父链和回复分支，不读取同会话里的兄弟分支 -->
+    <!-- 使用递归 CTE 精确查询目标留言的祖先父链与后代回复分支，避免扫描同会话下的无关兄弟分支 -->
     <select id="publicReplyBranch" resultType="com.xuan.entity.BlogMessage">
         WITH RECURSIVE ancestors (message_id, parent_id) AS (
             SELECT message_id, parent_id
@@ -106,7 +108,7 @@
         ORDER BY m.create_time, m.message_id
     </select>
 
-    <!-- 批量查询多棵留言会话树（根节点及全部回复），供本人留言列表计算可见性 -->
+    <!-- 批量查询多棵留言会话树的全部节点（根节点及全部子回复），供本人留言列表计算可见性使用 -->
     <select id="treeNodesByRoots" resultType="com.xuan.entity.BlogMessage">
         SELECT <include refid="nodeColumns"/>
         FROM blog_message
@@ -118,7 +120,7 @@
         ORDER BY create_time, message_id
     </select>
 
-    <!-- 统计排在目标根留言之前的可见根留言数量，用于计算前台跳转页码 -->
+    <!-- 统计排在目标根留言之前的可见根留言数量（按时间与 ID 升序），用于计算前台定位页码 -->
     <select id="visibleRootRank" resultType="long">
         SELECT COUNT(*)
         FROM blog_message
@@ -130,20 +132,20 @@
           )
     </select>
 
-    <!-- 关联上级留言和作者，保留没有上级的根节点 -->
+    <!-- 公共 SQL 片段：左关联父级留言及其作者信息，保证无上级的顶层根留言不被过滤 -->
     <sql id="replyJoins">
         LEFT JOIN blog_message p ON p.message_id = m.parent_id
         LEFT JOIN sys_user ru ON ru.user_id = p.user_id
     </sql>
 
-    <!-- 留言展示字段及被回复内容摘要 -->
+    <!-- 公共 SQL 片段：留言展示列及被回复对象的昵称与前 120 字内容摘要 -->
     <sql id="replyColumns">
         <include refid="columns"/>,
         ru.nickname AS reply_to_nickname,
         LEFT(p.content, 120) AS reply_to_content
     </sql>
 
-    <!-- 根据已筛选可见的留言 ID 列表查询留言详情 -->
+    <!-- 按已校验可见的留言 ID 集合批量查询前台留言完整展示数据，按创建时间与 ID 升序排列 -->
     <select id="visibleRows" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="replyColumns"/>
@@ -156,7 +158,7 @@
         ORDER BY m.create_time, m.message_id
     </select>
 
-    <!-- 按归属范围查询单条留言 -->
+    <!-- 按留言 ID 查询单条留言详情，并在传入用户 ID 时校验留言归属（本人权限限制） -->
     <select id="scoped" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="columns"/>
@@ -167,7 +169,7 @@
         </if>
     </select>
 
-    <!-- 分页查询本人或后台留言列表 -->
+    <!-- 分页查询本人或管理端基础留言列表，支持多条件筛选并按创建时间与 ID 倒序排列 -->
     <select id="messagePage" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="columns"/>
@@ -178,18 +180,18 @@
         ORDER BY m.create_time DESC, m.message_id DESC
     </select>
 
-    <!-- 关联留言和作者资料，供列表与移动端审核共用 -->
+    <!-- 公共 SQL 片段：联表查询留言及留言作者资料，供后台列表与移动端审核复用 -->
     <sql id="adminRows">
         FROM blog_message m
         JOIN sys_user u ON u.user_id = m.user_id
     </sql>
 
-    <!-- 后台与移动端按创建时间和主键倒序排列 -->
+    <!-- 公共 SQL 片段：后台与移动端留言列表默认排序（按创建时间与留言 ID 倒序） -->
     <sql id="adminOrder">
         ORDER BY m.create_time DESC, m.message_id DESC
     </sql>
 
-    <!-- 分页查询后台留言及直接回复标记 -->
+    <!-- 分页查询后台留言列表，附带是否存在直接子回复标记与被回复摘要，支持仅查根留言及常规条件筛选 -->
     <select id="adminPage" resultType="com.xuan.dto.MessageRow">
         SELECT
             <include refid="replyColumns"/>,
@@ -210,7 +212,7 @@
     </select>
 
 
-    <!-- 仅更新状态发生变化的审核目标。 -->
+    <!-- 批量更新留言审核状态，仅修改当前状态与目标状态不同的记录以避免无效写入 -->
     <update id="review">
         UPDATE blog_message
         SET status = #{status}
@@ -218,7 +220,7 @@
           AND status != #{status}
     </update>
 
-    <!-- 按主键顺序查询目标、上级和待删除的回复。 -->
+    <!-- 按留言 ID 集合批量查询留言节点结构与状态并按主键升序返回，供删除、审核及父子关系校验使用 -->
     <select id="loadBatch" resultType="com.xuan.entity.BlogMessage">
         SELECT message_id, user_id, parent_id, root_id, status, is_secret, create_time
         FROM blog_message
@@ -226,7 +228,7 @@
         ORDER BY message_id
     </select>
 
-    <!-- 定位选中留言所属会话。 -->
+    <!-- 按留言 ID 集合去重查询所属会话的根留言 ID（根节点取自身 ID，回复取 root_id） -->
     <select id="roots" resultType="long">
         SELECT DISTINCT COALESCE(root_id, message_id)
         FROM blog_message WHERE message_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>

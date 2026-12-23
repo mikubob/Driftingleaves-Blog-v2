@@ -1,3 +1,7 @@
+/**
+ * 移动端认证接口
+ * 原生层保管令牌，页面通过账号代次读取本人资料、权限和菜单。
+ */
 import Constants from 'expo-constants';
 
 import { apiBaseUrl, isResourceId, nativeSession, parseReply, SessionError, type Identity, type SessionResource } from '@/lib/api-client';

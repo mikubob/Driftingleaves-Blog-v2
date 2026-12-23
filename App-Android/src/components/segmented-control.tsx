@@ -24,7 +24,10 @@ function formatBadgeCount(raw: string) {
   return raw;
 }
 
-/** 苹果风格分段控制器：浅灰槽底与弹簧滑动浮起卡片滑块，右侧可承载橙色待审数。 */
+/**
+ * 分段选择器
+ * 滑块跟随当前选项移动，可在选项旁展示待审数量。
+ */
 export function SegmentedControl<T extends string>({
   options,
   value,

@@ -20,12 +20,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 检查上传和存储共用的音频规则。 */
+/**
+ * 文件工具类测试类 - 验证 FileUtils 与 FileStorageUtils 的音频类型规范及本地读取大小边界
+ * 覆盖音频后缀 MIME 映射、对象键路径前缀校验、各类文件大小上限，以及本地存储恰好 128 MiB 放行与超限拦截等场景
+ */
 class FileUtilsTest {
 
     private static final long AUDIO_LIMIT = 128L * 1024 * 1024;
 
-    /** 检查各后缀的响应类型、对象键和大小上限。 */
+    /**
+     * 验证各音频扩展名的 MIME 映射、对象键前缀合法性以及音频/图片/歌词/总请求大小上限
+     */
     @Test
     void checksAudioTypes() {
         Map<String, String> types = Map.of("mp3", "audio/mpeg", "wav", "audio/wav", "ogg", "audio/ogg",
@@ -42,9 +47,14 @@ class FileUtilsTest {
         assertEquals(129L * 1024 * 1024, HttpConstant.MAX_UPLOAD_REQUEST_BYTES);
     }
 
-    /** 用临时文件验证本地读取允许恰好 128 MiB，超出一字节即拒绝。 */
+    /**
+     * 验证本地存储打开音频文件时允许恰好 128 MiB，超出 1 字节即抛出业务异常拒绝读取
+     *
+     * @param root JUnit 提供的临时本地存储根目录
+     */
     @Test
     void checksLocalSizeLimit(@TempDir Path root) throws IOException {
+        // 1. 初始化指向临时根目录的本地存储工具与音频文件元数据
         FileProperties properties = new FileProperties();
         properties.setLocalRoot(root);
         FileStorageUtils store = new FileStorageUtils(properties, null, null);
@@ -54,6 +64,8 @@ class FileUtilsTest {
         file.setObjectKey("audio/test.opus");
         file.setMimeType("audio/ogg");
         Files.createDirectory(root.resolve("audio"));
+
+        // 2. 分别构造 128 MiB 与 128 MiB + 1B 的稀疏文件，验证边界放行与超限拒绝
         try (RandomAccessFile audio = new RandomAccessFile(root.resolve(file.getObjectKey()).toFile(), "rw")) {
             audio.setLength(AUDIO_LIMIT);
             file.setSizeBytes(BigInteger.valueOf(AUDIO_LIMIT));

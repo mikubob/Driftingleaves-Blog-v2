@@ -1,3 +1,7 @@
+/**
+ * 简历经历接口
+ * 管理经历详情、展示状态和排序，批量操作使用选中记录的编号。
+ */
 import type { ManualOrderItem } from '@/components/manual-order-sheet';
 import { apiBaseUrl, nativeSession, parseReply, SessionError } from '@/lib/api-client';
 

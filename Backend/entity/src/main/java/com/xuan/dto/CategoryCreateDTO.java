@@ -12,7 +12,8 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 新建分类时只收这些字段，没填排序和状态就用默认值。
+ * 创建分类请求参数对象 - 封装后台新建文章分类的提交参数
+ * 包含分类名称、URL 别名、描述、排序权重及启用状态，排序权重默认 0、状态默认启用，适用于后台新增分类接口
  */
 @Data
 @NoArgsConstructor
@@ -21,26 +22,36 @@ public class CategoryCreateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 分类名称
+    /**
+     * 分类名称（长度 1-64 位）
+     */
     @NotNull
     @Size(min = 1, max = 64)
     private String categoryName;
 
-    // URL别名
+    /**
+     * URL 别名（仅允许字母、数字与单连字符，最长 100 位）
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", message = "{validation.slug}")
     @Size(max = 100)
     private String slug;
 
-    // 描述
+    /**
+     * 分类描述（可选，最长 255 位）
+     */
     @Size(max = 255)
     private String description;
 
-    // 排序权重
+    /**
+     * 排序权重（默认 0）
+     */
     @NotNull
     private Integer sortOrder = 0;
 
-    // 状态
+    /**
+     * 启用状态（0-禁用 1-启用，默认 1）
+     */
     @NotNull
     @Min(0)
     @Max(1)

@@ -17,6 +17,10 @@ import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+/**
+ * 待审提醒管理
+ * 分别记录评论和留言队列的最新待审项，切换账号或权限范围后重新确定起点。
+ */
 internal object ReviewReminders {
   private const val WORK_NAME = "review-summary"
   private val idPattern = Regex("[1-9][0-9]*")
@@ -32,6 +36,7 @@ internal object ReviewReminders {
     val channel get() = "review-$target"
   }
 
+  /** 同时返回系统通知权限和各队列开关，便于页面区分两种状态。 */
   fun settings(context: Context): JSONObject {
     val settings = preferences(context)
     val result = JSONObject().put("notificationsAllowed", NotificationManagerCompat.from(context).areNotificationsEnabled())
@@ -41,6 +46,7 @@ internal object ReviewReminders {
     return result
   }
 
+  /** 切换提醒时清除该队列的旧记录，下次刷新从当前待审项开始比较。 */
   fun setEnabled(context: Context, generation: String, target: String, enabled: Boolean) {
     synchronized(MobileCredentials) {
       val account = MobileCredentials.load(context)
@@ -61,6 +67,7 @@ internal object ReviewReminders {
     }
   }
 
+  /** 换号时清除提醒设置和已显示的通知，再判断是否仍需后台刷新。 */
   fun accountChanged(context: Context) {
     check(preferences(context).edit().clear().commit()) { "未能清除提醒设置" }
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -70,6 +77,7 @@ internal object ReviewReminders {
     schedule(context)
   }
 
+  /** 仅在已登录且有桌面小组件或已开启提醒时保留周期任务。 */
   fun schedule(context: Context) {
     synchronized(MobileCredentials) {
       val settings = preferences(context)
@@ -87,7 +95,7 @@ internal object ReviewReminders {
     }
   }
 
-  // 与摘要写回共用账号锁，避免已经退出的会话投递通知。
+  /** 在摘要写回的账号锁内检查新增待审项，避免退出后仍投递通知。 */
   fun check(context: Context, generation: String, origin: String, data: JSONObject) {
     val settings = preferences(context)
     for (queue in Queue.entries) {
@@ -154,6 +162,10 @@ internal object ReviewReminders {
     context.getSharedPreferences("review-reminders", Context.MODE_PRIVATE)
 }
 
+/**
+ * 后台摘要刷新任务
+ * 已退出时直接结束，刷新失败时交给系统重新调度。
+ */
 class ReviewSummaryWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
   override fun doWork(): Result {
     val account = MobileCredentials.load(applicationContext)

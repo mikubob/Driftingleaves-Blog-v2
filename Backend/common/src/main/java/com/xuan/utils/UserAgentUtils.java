@@ -1,7 +1,8 @@
 package com.xuan.utils;
 
 /**
- * 设备识别工具，从请求头获取浏览器和系统，不公开原始 User-Agent。
+ * 客户端设备识别工具类 - 从 HTTP User-Agent 请求头解析常见浏览器与操作系统名称
+ * 仅提取标准化的浏览器和系统展示名供访问统计与会话管理展示，不对外暴露原始 User-Agent 文本。
  */
 public final class UserAgentUtils {
 
@@ -9,16 +10,17 @@ public final class UserAgentUtils {
     }
 
     /**
-     * 识别浏览器，先检查衍生浏览器，再检查 Chrome 和 Safari，避免把兼容标记认错。
+     * 从 User-Agent 中识别客户端浏览器名称
+     * 按特征特异性从高到低匹配：优先识别内嵌与 Chromium 衍生浏览器，再匹配 Chrome、Firefox、Safari 与旧版 IE。
      *
-     * @param agent 请求中的 User-Agent
-     * @return 识别出的浏览器名称
+     * @param agent HTTP 请求头中的原始 User-Agent 字符串
+     * @return 识别出的标准浏览器名称；入参为空白或无法识别时返回 null
      */
     public static String browser(String agent) {
         if (agent == null || agent.isBlank()) {
             return null;
         }
-        // 1. 优先识别带有通用浏览器标识的客户端
+        // 1. 优先识别同时携带 Chrome/Safari 兼容标记的衍生或内嵌浏览器
         if (agent.contains("MicroMessenger/")) {
             return "微信";
         }
@@ -34,7 +36,7 @@ public final class UserAgentUtils {
         if (agent.contains("QQBrowser/") || agent.contains("MQQBrowser/")) {
             return "QQ浏览器";
         }
-        // 2. 再匹配通用浏览器，最后识别旧版浏览器
+        // 2. 再匹配主流通用浏览器及历史 IE 标识
         if (agent.contains("Chrome/") || agent.contains("CriOS/")) {
             return "Chrome";
         }
@@ -51,16 +53,17 @@ public final class UserAgentUtils {
     }
 
     /**
-     * 识别操作系统，先检查手机系统，再检查兼容标记，无法识别时留空。
+     * 从 User-Agent 中识别客户端操作系统名称
+     * 优先匹配具体终端与移动系统标识，避免 Android（含 Linux）或 iOS（含 Mac OS X）被桌面系统误判。
      *
-     * @param agent 请求中的 User-Agent
-     * @return 识别出的操作系统名称
+     * @param agent HTTP 请求头中的原始 User-Agent 字符串
+     * @return 识别出的标准操作系统名称；入参为空白或无法识别时返回 null
      */
     public static String operatingSystem(String agent) {
         if (agent == null || agent.isBlank()) {
             return null;
         }
-        // 1. 优先识别具体平台，避免移动端被误判
+        // 1. 优先识别 Windows、移动端与 Chrome OS，避免兼容标记导致误判
         if (agent.contains("Windows NT")) {
             return "Windows";
         }

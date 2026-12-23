@@ -16,8 +16,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * 采集只收统计字段，账号、IP、UA和时间由服务端确认。
- * 通过 setter 记录字段是否出现，可空字段也必须显式提交，不能只看值是否为 null。
+ * 页面浏览采集请求参数对象 - 用于上报前台页面访问统计数据
+ * 仅接收访客指纹、站点编码、页面路径、页面标题、来源页及关联文章 ID 等统计字段，用户账号、IP、UA 与访问时间由服务端确认；可空字段也须显式提交
  */
 @Data
 @NoArgsConstructor
@@ -26,31 +26,43 @@ public class PageViewCreateDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 访客指纹标识
+    /**
+     * 访客指纹标识，16-150 位字母、数字或连字符
+     */
     @NotNull @Pattern(regexp = "[A-Za-z0-9-]{16,150}", message = "{validation.visitorRefresh}")
     private String fingerprint;
 
-    // 站点编码
+    /**
+     * 站点编码（home、blog 或 cv）
+     */
     @NotNull @Pattern(regexp = "home|blog|cv", message = "{validation.site}")
     private String siteCode;
 
-    // 页面路径
+    /**
+     * 被访问的页面路径，长度 1-2048 个字符
+     */
     @NotNull @Size(min = 1, max = 2048)
     private String pagePath;
 
-    // 页面标题
+    /**
+     * 页面标题，长度 1-200 个字符
+     */
     @Size(min = 1, max = 200)
     private String pageTitle;
 
-    // 来源页面
+    /**
+     * 访问来源页面地址，长度 1-2048 个字符
+     */
     @Size(min = 1, max = 2048)
     private String referer;
 
-    // 文章ID
+    /**
+     * 关联的文章 ID，非文章详情页可传 null
+     */
     private Long articleId;
 
     /**
-     * 区分请求中未提供字段与显式传入 null。
+     * 请求中显式提交的字段名集合，用于区分未提供字段与主动传入 null
      */
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)

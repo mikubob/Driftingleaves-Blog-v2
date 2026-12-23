@@ -15,7 +15,8 @@ import lombok.experimental.SuperBuilder;
 import java.io.Serial;
 
 /**
- * 文章标签字典，标签与文章的多对多关系单独保存。
+ * 文章标签实体类 - 表示博客系统中的文章标签字典信息
+ * 映射 blog_tag 表，维护标签名称与唯一URL别名；标签与文章之间的多对多关联关系单独保存在关联表
  */
 @Data
 @SuperBuilder
@@ -29,15 +30,21 @@ public class BlogTag extends AuditedEntity {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    // 标签ID
+    /**
+     * 主键，标签ID
+     */
     @TableId(value = "tag_id", type = IdType.AUTO)
     private Long tagId;
 
-    // 标签名称
+    /**
+     * 标签名称，全局唯一
+     */
     @TableField("tag_name")
     private String tagName;
 
-    // 标签URL别名，唯一且区分大小写
+    /**
+     * 标签URL别名，全局唯一且区分大小写
+     */
     @TableField("slug")
     private String slug;
 }

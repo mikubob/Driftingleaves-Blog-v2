@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 简历技能管理页面 - 提供后台简历专业技能项的展示与维护界面
+ * 支持按展示状态分栏和关键词筛选，提供技能图标上传或图标键配置、新建/编辑弹窗、手动拖拽排序以及批量展示/隐藏/删除操作。
+ */
 import { nullable, useFormError } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import { skillApi } from '@/api/resource.js'
@@ -18,14 +22,16 @@ import RowStatusActions from '@/components/table/RowStatusActions.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示与技能分页列表状态
 const { formError, reportFormError } = useFormError()
-
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   skillApi.resource,
   { keyword: '', status: '' },
 )
+
+// 编辑弹窗状态、提交/删除/上传锁及技能表单数据
 const dialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
@@ -33,19 +39,21 @@ const uploading = ref(false)
 const id = ref('')
 const initialStatus = ref(1)
 const form = reactive({ name: '', description: '', icon: '', sortOrder: 0, status: 1 })
-
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑简历技能弹窗
+ * 新增时初始化空白表单；编辑时查询技能最新详情并回填表单与原始状态。
+ *
+ * @param {Object} [row] 待编辑的技能行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
+  // 1. 新建技能：取消残留请求并重置默认字段
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -54,6 +62,7 @@ function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑技能：拉取最新详情后回填表单和初始展示状态
   return dialogRequest.run(
     (signal) => skillApi.getDetail(row.skillId, signal),
     (result) => {
@@ -73,8 +82,10 @@ function edit(row) {
 }
 
 /**
- * 保存技能。
- * @returns {Promise<void>}
+ * 提交保存简历技能资料
+ * 新建时随资料提交初始状态；编辑时仅在展示状态发生变化后单独同步状态。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (saving.value || uploading.value) {
@@ -84,6 +95,7 @@ async function save() {
 
   saving.value = true
   try {
+    // 1. 组装基础字段并提交保存（新建时携带展示状态）
     const body = {
       name: form.name,
       description: nullable(form.description),
@@ -93,10 +105,9 @@ async function save() {
     if (!id.value) {
       body.status = form.status
     }
-    // 1. 先保存资料。
     await skillApi.save(id.value, body)
+    // 2. 编辑模式下如状态变更则单独更新状态
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(skillApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
@@ -113,9 +124,10 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条简历技能记录
+ *
+ * @param {Object} row 当前技能行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -123,7 +135,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹窗确认技能名称
     await ElMessageBox.confirm(`确认删除「${row.name}」？`, '删除简历技能', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -133,8 +145,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口清理记录并刷新列表
     const payload = prepareBatch('skillId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await skillApi.deleteBatch(payload)
     ElMessage.success('简历技能已删除')
     load()
@@ -148,8 +160,9 @@ async function remove(row) {
 onMounted(load)
 
 /**
- * 切换顶部展示状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部展示状态分栏并重置到第一页重新查询
+ *
+ * @param {number|''} status 状态筛选值，空字符串表示全部技能
  * @returns {void}
  */
 function switchStatus(status) {
@@ -157,6 +170,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量展示/隐藏/删除配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

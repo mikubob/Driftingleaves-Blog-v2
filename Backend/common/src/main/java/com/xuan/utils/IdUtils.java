@@ -6,7 +6,8 @@ import com.xuan.constant.MessageConstant;
 import com.xuan.exception.BusinessException;
 
 /**
- * id校验工具，路径、查询和 JSON 参数都使用正十进制字符串。
+ * ID 工具类 - 提供业务主键十进制字符串的格式校验与长整型解析能力
+ * 统一规范路径参数、查询参数及 JSON 请求体中的正整数 ID 文本，拒绝正负号、前导零和越界数值。
  */
 public final class IdUtils {
 
@@ -14,16 +15,19 @@ public final class IdUtils {
     }
 
     /**
-     * 将字符串 ID 转为 Long，未传时返回 null，包含符号、前导零或超出范围时报错。
+     * 将正十进制字符串 ID 解析为 Long 类型
+     * 未传（null）时直接返回 null；包含非数字字符、符号或前导零时抛出格式错误，超出 Long 上限时抛出范围错误。
      *
-     * @param value 待解析的十进制 ID
-     * @return 解析后的 ID，未传时返回 null
+     * @param value 待解析的十进制 ID 字符串
+     * @return 解析得到的正长整型 ID；入参为 null 时返回 null
+     * @throws BusinessException ID 格式非法或超出 Long 最大值时抛出 400 校验异常
      */
     public static Long parse(String value) {
-        // 1. 先检查空值和正整数字面格式
+        // 1. 未传值时返回 null，交由上层按可选或必填语义处理
         if (ObjectUtil.isNull(value)) {
             return null;
         }
+        // 2. 校验纯正整数字面量（不允许前导零且最多 19 位）并尝试转为 Long
         if (value.matches("[1-9][0-9]{0,18}")) {
             try {
                 return Long.valueOf(value);
@@ -31,7 +35,7 @@ public final class IdUtils {
                 throw new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_OUT_OF_RANGE);
             }
         }
-        // 2. 格式错误和数值溢出统一报参数错误
+        // 3. 格式不符合规范统一抛出无效 ID 校验异常
         throw new BusinessException(400, ErrorCodeConstant.VALIDATION_ERROR, MessageConstant.RECORD_ID_INVALID);
     }
 }

@@ -32,7 +32,10 @@ type PressableScaleProps = Omit<PressableProps, 'style'> & {
   children: ReactNode;
 };
 
-/** 按压回弹交互容器：按下缩至 96%，松手轻弹至 103% 再落回 100%。 */
+/**
+ * 按压反馈容器
+ * 按下时缩小，松手后短暂放大再恢复原尺寸。
+ */
 export function PressableScale({
   style,
   disabled,

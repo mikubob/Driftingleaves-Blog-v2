@@ -35,10 +35,16 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** 对实际注解求值，检查查询分流、查询键和站点配置失效条件。 */
+/**
+ * 公开缓存表达式测试类 - 验证各业务服务上 Spring Cache SpEL 注解的核心求值逻辑与边界行为
+ * 覆盖固定键生成、详情与分页筛选键拼接、文章列表与搜索缓存域分流条件，以及站点配置缓存失效条件等场景
+ */
 class PublicCacheExpressionTest {
     private final SpelExpressionParser parser = new SpelExpressionParser();
 
+    /**
+     * 验证固定公开查询与站点地图分页方法生成可读且符合预期的缓存键
+     */
     @Test
     void usesReadableKeysForFixedQueriesAndSitemapPages() throws Exception {
         assertKey("profile", SiteOwnerProfileServiceImpl.class.getMethod("publicProfile"));
@@ -53,6 +59,9 @@ class PublicCacheExpressionTest {
         assertKey("page:2", sitemap, 2);
     }
 
+    /**
+     * 验证详情与榜单查询缓存键保留 Slug 大小写并正确拼接维度参数
+     */
     @Test
     void preservesSlugCaseAndIgnoresMarkdownInDetailKey() throws Exception {
         Method detail = ArticleServiceImpl.class.getMethod("publicDetail", String.class);
@@ -64,8 +73,12 @@ class PublicCacheExpressionTest {
         assertKey("month:view:5", rankings, "month", "view", 5);
     }
 
+    /**
+     * 验证公开分页接口仅按公开筛选字段与页码大小生成缓存键
+     */
     @Test
     void keysPagesByPublicFiltersOnly() throws Exception {
+        // 1. 校验博客公开分页接口缓存键格式
         var page = PageQueryDTO.builder().page(2).pageSize(20).build();
         assertKey("page:2:20", CategoryServiceImpl.class.getMethod("publicCategories", PageQueryDTO.class), page);
         assertKey("page:2:20", TagServiceImpl.class.getMethod("publicTags", PageQueryDTO.class), page);
@@ -73,6 +86,7 @@ class PublicCacheExpressionTest {
         assertKey("page:2:20", FriendLinkServiceImpl.class.getMethod("publicLinks", PageQueryDTO.class), page);
         assertKey("page:2:20", ArticleServiceImpl.class.getMethod("archives", int.class, int.class), 2, 20);
 
+        // 2. 校验简历与主页公开分页及经历类型筛选键格式
         assertKey("page:2:20", SkillServiceImpl.class.getMethod("publicItems", PageQueryDTO.class), page);
         assertKey("page:2:20", MusicServiceImpl.class.getMethod("publicItems", PageQueryDTO.class), page);
         Method experiences = ExperienceServiceImpl.class.getMethod("publicItems", ExperiencePublicQueryDTO.class);
@@ -82,6 +96,9 @@ class PublicCacheExpressionTest {
         assertKey("page:1:10:0", experiences, query);
     }
 
+    /**
+     * 验证公开评论缓存键能够区分根评论分页与指定父评论回复分页
+     */
     @Test
     void distinguishesRootCommentsAndReplies() throws Exception {
         Method method = CommentServiceImpl.class.getMethod("publicComments", long.class, DiscussionPublicQueryDTO.class);
@@ -91,11 +108,21 @@ class PublicCacheExpressionTest {
         assertKey("42:2:20:17", method, 42L, query);
     }
 
+    /**
+     * 对目标方法上的 @Cacheable 键表达式求值并断言与预期一致
+     *
+     * @param expected 预期的缓存键字符串
+     * @param method   带缓存注解的目标方法
+     * @param args     调用参数列表
+     */
     private void assertKey(String expected, Method method, Object... args) {
         var key = parser.parseExpression(method.getAnnotation(Cacheable.class).key());
         assertEquals(expected, key.getValue(arguments(method, args)), method.getName());
     }
 
+    /**
+     * 验证公开文章列表与搜索两条缓存规则的键均包含全部查询筛选维度
+     */
     @Test
     void includesAllArticleFiltersInBothKeys() throws Exception {
         Method method = ArticleServiceImpl.class.getMethod("publicArticles", ArticleQueryDTO.class);
@@ -108,6 +135,9 @@ class PublicCacheExpressionTest {
         }
     }
 
+    /**
+     * 验证文章列表查询与关键字搜索分别遵循各自的页码和单页条数缓存阈值
+     */
     @Test
     void distinguishesListAndSearchPageLimits() throws Exception {
         assertEquals(Set.of(CacheConstant.ARTICLES), domains(null, 10, 20));
@@ -118,6 +148,14 @@ class PublicCacheExpressionTest {
         assertEquals(Set.of(), domains(null, 1, 21));
     }
 
+    /**
+     * 计算给定公开文章查询条件下实际命中的缓存域名称集合
+     *
+     * @param keyword 搜索关键字
+     * @param page    页码
+     * @param size    每页条数
+     * @return 命中的缓存域集合
+     */
     private Set<String> domains(String keyword, int page, int size) throws Exception {
         Method method = ArticleServiceImpl.class.getMethod("publicArticles", ArticleQueryDTO.class);
         var query = ArticleQueryDTO.builder().keyword(keyword).page(page).pageSize(size).build();
@@ -131,6 +169,9 @@ class PublicCacheExpressionTest {
         return result;
     }
 
+    /**
+     * 验证更新配置时仅在修改站点基础配置分组时触发配置、RSS 与站点地图缓存清理
+     */
     @Test
     void evictsOnlyForSiteSettings() throws Exception {
         Method method = SiteConfigServiceImpl.class.getMethod("update", String.class, ConfigWriteDTO.class);
@@ -141,6 +182,13 @@ class PublicCacheExpressionTest {
         assertEquals(false, condition.getValue(arguments(method, SiteConfigConstant.COMMENT, null)));
     }
 
+    /**
+     * 构造基于方法参数名与实参值的 SpEL 求值上下文
+     *
+     * @param method 目标方法反射对象
+     * @param args   方法实参列表
+     * @return 方法参数求值上下文
+     */
     private MethodBasedEvaluationContext arguments(Method method, Object... args) {
         return new MethodBasedEvaluationContext(null, method, args, new DefaultParameterNameDiscoverer());
     }

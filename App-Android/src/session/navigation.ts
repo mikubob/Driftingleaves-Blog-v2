@@ -1,3 +1,7 @@
+/**
+ * 后台菜单与路由匹配
+ * 只解析本地登记的页面，分别判断页面访问权限和菜单可见性。
+ */
 import type { Capabilities, Menu } from '@/api/auth';
 
 export type ManagementGroupKey = 'content' | 'site' | 'statistics' | 'system';

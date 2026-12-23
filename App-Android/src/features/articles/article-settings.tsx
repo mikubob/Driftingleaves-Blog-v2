@@ -38,6 +38,10 @@ type Props = {
   close: () => void;
 };
 
+/**
+ * 文章设置
+ * 编辑摘要、封面与发布选项，按查询权限加载分类和标签。
+ */
 export function ArticleSettings({
   generation,
   fields,
@@ -84,6 +88,7 @@ export function ArticleSettings({
     };
   }, [attempt, editable, generation, onError, queryCategories, queryTags]);
 
+  // 选项尚未加载或没有查询权限时，仍需显示文章原有的分类与标签。
   const visibleCategories = new Map(categories.map((item) => [item.categoryId, item]));
   if (category && !visibleCategories.has(category.categoryId)) visibleCategories.set(category.categoryId, category);
   const visibleTags = new Map(tagOptions.map((item) => [item.tagId, item]));

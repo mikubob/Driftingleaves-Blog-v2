@@ -1,3 +1,7 @@
+/**
+ * 管理列表状态测试
+ * 验证切换记录、取消请求和加载失败后页面保留的筛选条件与数据。
+ */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectScope } from 'vue'

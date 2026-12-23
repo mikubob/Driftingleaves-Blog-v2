@@ -1,3 +1,7 @@
+/**
+ * 导航标题切换测试
+ * 覆盖长短列表、回弹和可滚动距离不足时的标题交接。
+ */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 

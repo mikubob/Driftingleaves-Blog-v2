@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 文件管理页面 - 提供后台上传文件的检索、上传、详情预览与清理界面
+ * 支持按文件名、上传者 ID 与 MIME 类型筛选，提供带进度条的文件上传、图片/音频/歌词文本预览以及单条和批量删除（受引用保护的文件无法删除）。
+ */
 import * as fileApi from '@/api/file.js'
 import { onBeforeUnmount, onDeactivated, onMounted, ref, computed } from 'vue'
 import { getFile } from '@/utils/request.js'
@@ -13,14 +17,18 @@ import FileUploadProgress from '@/components/form/FileUploadProgress.vue'
 import ImagePreview from '@/components/media/ImagePreview.vue'
 import AdminBadge from '@/components/common/AdminBadge.vue'
 
+// 存储方式对应的徽标色调映射
 const storageTones = { local: 'cyan', oss: 'indigo' }
 
+// 文件分页列表状态
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   fileApi.resource,
   { keyword: '', uploaderId: '', mimeType: '' },
 )
+
+// 文件上传输入、进度提示与详情/预览弹窗状态
 const input = ref(null)
 const busy = ref(false)
 const uploadName = ref('')
@@ -35,6 +43,7 @@ const previewLoading = ref(false)
 const previewError = ref('')
 let controller
 
+// 文件业务用途枚举到中文名称的映射表
 const usageLabels = {
   ARTICLE_COVER: '文章封面',
   ARTICLE_IMAGE: '文章配图',
@@ -50,9 +59,10 @@ const usageLabels = {
 }
 
 /**
- * 显示上传时选择的用途。
- * @param {Object} file 文件详情
- * @returns {string} 用途名称
+ * 将文件用途枚举值格式化为中文标签
+ *
+ * @param {Object} file 文件记录对象
+ * @returns {string} 对应的中文用途名称，未知值返回“用途异常”
  */
 function fileUsage(file) {
   const usage = file.usage
@@ -60,7 +70,9 @@ function fileUsage(file) {
 }
 
 /**
- * 取消详情和预览请求，释放预览使用的临时地址。
+ * 中止进行中的详情与预览请求并释放图片 Blob 临时地址
+ * 防止内存泄漏或旧请求结果污染新打开的详情弹窗。
+ *
  * @returns {void}
  */
 function releasePreview() {
@@ -73,23 +85,25 @@ function releasePreview() {
 }
 
 /**
- * 查询文件详情，资料加载成功后再读取预览。
- * @param {string} fileId 文件ID
- * @returns {Promise<void>}
+ * 打开文件详情弹窗并依次加载元信息与内容预览
+ * 先展示文件元信息，确认未切换文件后再触发预览内容读取。
+ *
+ * @param {string} fileId 目标文件 ID
+ * @returns {Promise<void>} 详情查询完成后的 Promise
  */
 async function openDetail(fileId) {
   releasePreview()
   controller = new AbortController()
   const { signal } = controller
-  // 1. 清空上次查看的文件资料。
+  // 1. 重置上次文件详情状态并打开弹窗
   detailId.value = fileId
   detail.value = null
   detailError.value = ''
   detailVisible.value = true
 
   try {
+    // 2. 查询文件详情，若期间切换或关闭弹窗则放弃后续预览加载
     const { data } = await fileApi.getDetail(fileId, signal)
-    // 2. 切换文件后禁止旧详情触发新的预览请求。
     if (signal.aborted) {
       return
     }
@@ -103,27 +117,30 @@ async function openDetail(fileId) {
 }
 
 /**
- * 读取预览内容，失败时保留已加载的文件资料。
- * @returns {Promise<void>}
+ * 加载当前文件的预览内容
+ * 音频直接由 audio 标签流式加载；图片生成 ObjectURL，文本歌词按 UTF-8 解码展示；失败时保留已加载的文件元信息。
+ *
+ * @returns {Promise<void>} 预览内容加载完成后的 Promise
  */
 async function loadPreview() {
   const { signal } = controller
   const { mimeType, previewUrl: contentPath } = detail.value
   previewError.value = ''
+  // 1. 音频文件由浏览器原生播放器直接按鉴权地址拉流，无需预下载为 Blob
   if (mimeType.startsWith('audio/')) {
     previewLoading.value = false
     return
   }
   previewLoading.value = true
   try {
-    // 1. 通过后台授权接口获取文件。
+    // 2. 通过后台授权接口下载文件内容，并按类型转换为图片临时链接或文本
     const file = await getFile(contentPath, signal)
     if (mimeType.startsWith('image/')) {
       if (!signal.aborted) {
         previewUrl.value = URL.createObjectURL(file)
       }
     } else {
-      // 2. 文本解码也会异步完成，切换文件后忽略旧结果。
+      // 3. 异步解码文本歌词内容，请求取消后忽略旧解码结果
       const content = await file.text()
       if (!signal.aborted) {
         previewText.value = content
@@ -141,12 +158,14 @@ async function loadPreview() {
 }
 
 /**
- * 上传所选文件。
- * @param {Event} event 触发事件
- * @returns {Promise<void>}
+ * 处理本地文件选择事件并执行上传
+ * 上传过程实时回调传输百分比，完成后清空上传进度并刷新至列表首页。
+ *
+ * @param {Event} event 文件输入框 change 事件
+ * @returns {Promise<void>} 上传流程结束后的 Promise
  */
 async function upload(event) {
-  // 1. 取出文件后重置输入框，允许再次选择同一文件。
+  // 1. 读取选中的首个文件并立即清空 input 值，允许重复选择同一文件
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file || busy.value) {
@@ -155,7 +174,7 @@ async function upload(event) {
   busy.value = true
   uploadName.value = file.name
   try {
-    // 2. 上传时更新进度，结束后统一清空传输状态。
+    // 2. 上传文件并同步更新进度条，成功后刷新列表第一页
     await fileApi.uploadFile(file, undefined, undefined, (percentage) => {
       uploadPercentage.value = percentage
     })
@@ -171,9 +190,11 @@ async function upload(event) {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单个文件记录
+ * 受文章、音乐等站内业务引用的文件会由服务端拒绝并返回具体原因。
+ *
+ * @param {Object} row 当前文件行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (busy.value) {
@@ -181,7 +202,7 @@ async function remove(row) {
   }
   busy.value = true
   try {
-    // 1. 确认删除对象及影响范围。
+    // 1. 弹窗确认删除目标及引用保护规则
     await ElMessageBox.confirm(
       `删除文件「${row.originalName}」？仍被站内内容引用的文件无法删除。`,
       '删除文件',
@@ -192,7 +213,7 @@ async function remove(row) {
     return
   }
   try {
-    // 2. 使用批量删除接口处理单条记录。
+    // 2. 通过批量删除接口提交单条记录，并校验逐项执行结果
     const { data } = await fileApi.deleteBatch({ ids: [row.fileId] })
     if (data.results[0].code !== 'OK') {
       throw new Error(data.results[0].msg)
@@ -205,6 +226,8 @@ async function remove(row) {
     busy.value = false
   }
 }
+
+// 挂载时加载文件列表；卸载或被 KeepAlive 切走时释放预览资源
 onMounted(load)
 onBeforeUnmount(releasePreview)
 onDeactivated(() => {
@@ -212,6 +235,7 @@ onDeactivated(() => {
   releasePreview()
 })
 
+// 批量操作组件、表格引用及按权限生成的批量删除配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

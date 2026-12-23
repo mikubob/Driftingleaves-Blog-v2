@@ -1,3 +1,7 @@
+/**
+ * 主页主题管理
+ * 维护明暗模式和用户偏好，将主题变化同步到页面。
+ */
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 

@@ -22,7 +22,10 @@ export type AdminHeaderActionsProps = {
   selectionBusy?: boolean;
 };
 
-/** 显示固定单行导航栏，并在底部绘制统一分割线。 */
+/**
+ * 管理页导航栏
+ * 保持标题和操作区单行排列，用底部分割线区分页面内容。
+ */
 export function AdminNavigationBar({
   leading,
   title,

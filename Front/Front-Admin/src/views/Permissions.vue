@@ -1,4 +1,8 @@
 <script setup>
+/**
+ * 权限管理页面 - 提供后台系统权限码的展示与维护界面
+ * 支持按启用状态分栏、关键词与模块标识筛选，提供新建/编辑权限弹窗、单条删除以及批量启用/禁用/删除（受菜单引用或后端固定权限保护）。
+ */
 import { useFormError, nullable } from '@/utils/form.js'
 import { useDialogRequest, useList } from '@/composables/useList.js'
 import * as permissionApi from '@/api/permission.js'
@@ -13,14 +17,16 @@ import RowStatusActions from '@/components/table/RowStatusActions.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
 import AdminIcon from '@/components/common/AdminIcon.vue'
 
+// 表单错误提示与权限分页列表状态
 const { formError, reportFormError } = useFormError()
-
 const {
   filters, rows, page, pageSize, total, totalPages, loading, error, load, reset, changePage, changePageSize,
 } = useList(
   permissionApi.resource,
   { keyword: '', status: '', module: '' },
 )
+
+// 编辑弹窗状态、提交/删除锁及权限表单数据
 const dialog = ref(false)
 const saving = ref(false)
 const deleting = ref(false)
@@ -33,19 +39,21 @@ const form = reactive({
   description: '',
   status: 1,
 })
-
 const dialogRequest = useDialogRequest()
 
 /**
- * 打开新增或编辑表单。
- * @param {Object} row 当前记录，新增时省略
- * @returns {Promise<void>}
+ * 打开新建或编辑权限弹窗
+ * 新增时初始化空白表单；编辑时按 ID 拉取最新权限详情并回填表单与原始状态。
+ *
+ * @param {Object} [row] 待编辑的权限行记录，新建时不传
+ * @returns {Promise<void>|undefined} 编辑模式返回详情加载 Promise，新建模式无返回值
  */
 function edit(row) {
   formError.value = ''
   if (saving.value) {
     return
   }
+  // 1. 新建权限：取消未完成详情请求并重置默认字段
   if (!row) {
     dialogRequest.cancel()
     id.value = ''
@@ -60,6 +68,7 @@ function edit(row) {
     dialog.value = true
     return
   }
+  // 2. 编辑权限：查询最新详情后回填表单与初始启用状态
   return dialogRequest.run(
     (signal) => permissionApi.getDetail(row.permissionId, signal),
     (result) => {
@@ -79,8 +88,10 @@ function edit(row) {
 }
 
 /**
- * 保存权限。
- * @returns {Promise<void>}
+ * 提交保存权限配置
+ * 新建时随基础资料提交权限码和初始状态；编辑时仅在启用状态变更后单独调用状态更新接口。
+ *
+ * @returns {Promise<void>} 保存完成后的 Promise
  */
 async function save() {
   if (saving.value) {
@@ -89,6 +100,7 @@ async function save() {
   formError.value = ''
   saving.value = true
   try {
+    // 1. 组装基础字段并提交保存（新建时携带权限码和启用状态）
     const body = {
       permissionName: form.permissionName,
       module: form.module,
@@ -98,10 +110,9 @@ async function save() {
       body.status = form.status
       body.permissionCode = form.permissionCode
     }
-    // 1. 先保存资料。
     await permissionApi.save(id.value, body)
+    // 2. 编辑模式下如启用状态变更则单独同步状态
     if (id.value && form.status !== initialStatus.value) {
-      // 2. 状态有变化才单独更新。
       await syncRowStatus(permissionApi.resource, id.value, 'batch-status', {
         status: form.status,
       })
@@ -118,9 +129,10 @@ async function save() {
 }
 
 /**
- * 确认后删除记录。
- * @param {Object} row 当前记录
- * @returns {Promise<void>}
+ * 二次确认后删除单条权限记录
+ *
+ * @param {Object} row 当前权限行记录
+ * @returns {Promise<void>} 删除完成后的 Promise
  */
 async function remove(row) {
   if (deleting.value || batch.value?.busy) {
@@ -128,7 +140,7 @@ async function remove(row) {
   }
   deleting.value = true
   try {
-    // 1. 删除前确认对象及影响范围。
+    // 1. 删除前弹窗确认权限名称
     await ElMessageBox.confirm(`确认删除「${row.permissionName}」？`, '删除权限', {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
@@ -138,8 +150,8 @@ async function remove(row) {
     return
   }
   try {
+    // 2. 确认后调用批量删除接口移除记录并刷新列表
     const payload = prepareBatch('permissionId', [row])
-    // 2. 确认后通过批量接口提交当前记录。
     await permissionApi.deleteBatch(payload)
     ElMessage.success('权限已删除')
     load()
@@ -153,8 +165,9 @@ async function remove(row) {
 onMounted(load)
 
 /**
- * 切换顶部启用状态分栏并立即查询第一页。
- * @param {number|''} status 状态筛选值，空串表示全部
+ * 切换顶部启用状态分栏并重置到第一页重新查询
+ *
+ * @param {number|''} status 启用状态筛选值，空字符串表示全部权限
  * @returns {void}
  */
 function switchStatus(status) {
@@ -162,6 +175,7 @@ function switchStatus(status) {
   load(true)
 }
 
+// 批量操作组件、表格引用及按权限生成的批量启停与删除配置
 const batch = ref(null)
 const batchTable = ref(null)
 const batchActions = computed(() => {

@@ -16,7 +16,10 @@ type FilterDrawerProps = {
   children: ReactNode;
 };
 
-/** 可复用的管理列表筛选抽屉：统一提供条件区、重置（回第一页）与应用筛选按钮。 */
+/**
+ * 列表筛选抽屉
+ * 承载各页面的筛选条件，统一提供重置与应用入口。
+ */
 export function FilterDrawer({
   title = '筛选条件',
   close,
