@@ -36,7 +36,7 @@
 | 跨模块接口（手动排序） | 方法与完整路径 |
 | --- | --- |
 | [查询及保存菜单手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/menus/sort-order` |
-| [查询及保存分类手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/categories/sort-order` |
+| [查询及保存分类手动排序](API_ADMIN.md#manual-order) | `GET /api/v1/admin/categories/sort-order`、`PUT /api/v1/admin/categories/BatchUpdateSortOrder` |
 | [查询及保存友链手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/links/sort-order` |
 | [查询及保存音乐手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/music/sort-order` |
 | [查询及保存社交链接手动排序](API_ADMIN.md#manual-order) | `GET / PUT /api/v1/admin/home/social-links/sort-order` |
@@ -143,16 +143,16 @@
 | 接口 | 方法与完整路径 |
 | --- | --- |
 | [分页查询后台分类](API_ADMIN.md#api-48) | `GET /api/v1/admin/categories` |
-| [查询分类详情](API_ADMIN.md#api-49) | `GET /api/v1/admin/categories/{categoryId}` |
-| [创建分类](API_ADMIN.md#api-50) | `POST /api/v1/admin/categories` |
-| [修改分类](API_ADMIN.md#api-51) | `PUT /api/v1/admin/categories/{categoryId}` |
-| [批量切换分类状态（支持单个分类）](API_ADMIN.md#batch-category-status) | `PUT /api/v1/admin/categories/batch-status` |
-| [批量删除分类](API_ADMIN.md#batch-category-delete) | `POST /api/v1/admin/categories/batch-delete` |
+| [查询分类详情](API_ADMIN.md#api-49) | `GET /api/v1/admin/categories/detail/{categoryId}` |
+| [创建分类](API_ADMIN.md#api-50) | `POST /api/v1/admin/categories/add` |
+| [修改分类](API_ADMIN.md#api-51) | `PUT /api/v1/admin/categories/update/{categoryId}` |
+| [批量切换分类状态（支持单个分类）](API_ADMIN.md#batch-category-status) | `PUT /api/v1/admin/categories/BatchUpdateStatus` |
+| [批量删除分类](API_ADMIN.md#batch-category-delete) | `POST /api/v1/admin/categories/BatchDelete` |
 | [分页查询后台标签](API_ADMIN.md#api-54) | `GET /api/v1/admin/tags` |
-| [查询标签详情](API_ADMIN.md#api-55) | `GET /api/v1/admin/tags/{tagId}` |
-| [创建标签](API_ADMIN.md#api-56) | `POST /api/v1/admin/tags` |
-| [修改标签](API_ADMIN.md#api-57) | `PUT /api/v1/admin/tags/{tagId}` |
-| [批量删除标签](API_ADMIN.md#batch-tag-delete) | `POST /api/v1/admin/tags/batch-delete` |
+| [查询标签详情](API_ADMIN.md#api-55) | `GET /api/v1/admin/tags/detail/{tagId}` |
+| [创建标签](API_ADMIN.md#api-56) | `POST /api/v1/admin/tags/add` |
+| [修改标签](API_ADMIN.md#api-57) | `PUT /api/v1/admin/tags/update/{tagId}` |
+| [批量删除标签](API_ADMIN.md#batch-tag-delete) | `POST /api/v1/admin/tags/BatchDelete` |
 
 ### 1.9 评论管理
 

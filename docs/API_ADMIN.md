@@ -20,7 +20,7 @@
 
 ## 手动排序
 
-在下列资源路径追加 `/sort-order`。GET 查询完整顺序，PUT 提交调整后的完整顺序。
+在下列资源路径追加 `/sort-order`，用 GET 查询完整顺序。文章分类用 `PUT /api/v1/admin/categories/BatchUpdateSortOrder` 提交完整顺序，其他资源用 PUT 提交到各自的 `/sort-order`。
 
 | 列表 | 资源路径 | 权限前缀 |
 | --- | --- | --- |
@@ -1156,7 +1156,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`sys:menu:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -1195,8 +1195,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.3.2 查询菜单详情](#api-33) 的 `data`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/menus/300`
 
 ```json
 {
@@ -1442,7 +1440,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`sys:user:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -1474,8 +1472,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.4.1 分页查询用户](#api-16) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/users/12`
 
 ```json
 {
@@ -1915,7 +1911,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`sys:role:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -1944,8 +1940,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.5.1 分页查询角色](#api-21) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/roles/4`
 
 ```json
 {
@@ -2209,7 +2203,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`sys:permission:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -2238,8 +2232,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.6.1 分页查询权限字典](#api-27) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/permissions/114`
 
 ```json
 {
@@ -2528,7 +2520,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:article:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -2567,8 +2559,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 响应数据样例：
 
-`Location: /api/v1/admin/articles/101`
-
 ```json
 {
   "code": "OK", "msg": "成功",
@@ -2581,7 +2571,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 #### 补充说明
 
 - 作者固定当前用户，status 固定 0；文章、正文和标签一起保存。正文和封面可直接保存[CDN 直链](API_CONTRACT.md#public-cdn)，匹配本站文件时需具备对应范围的 `blog:file:query` 权限。取得文章 ID 后可通过[编辑文章](#api-43)添加带文章 ID 的附件路径。
-- 创建成功返回详情 `Location`。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
+- 创建后可用 `data.articleId` 查询草稿详情。后台详情返回 Markdown 原文（不含 `htmlContent` 字段），预览本站附件时需使用后台附件读取接口并通过同源请求获取，不能向图片 URL 添加 Token。
 
 <a id="api-43"></a>
 
@@ -2706,6 +2696,10 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 ## 1.8 分类与标签
 
+本节的 `createTime` 和 `updateTime` 按数据库配置的时区（默认 `Asia/Shanghai`）返回，格式为 `yyyy-MM-dd HH:mm`，精确到分钟。分类完整顺序的读取和保存见[手动排序](#manual-order)。
+
+分类和标签的新增、修改、批量删除，以及分类状态与排序修改均异步记录[操作日志](API_CONTRACT.md#model-12-14)。操作目标为 `blog:category` 或 `blog:tag`。类型为 `create`、`update`、`delete`、`status` 或 `sort-order`，操作多个目标时增加 `batch-` 前缀。查询接口不记录操作日志。
+
 <a id="api-48"></a>
 
 ### 1.8.1 分页查询后台分类
@@ -2730,7 +2724,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `page` | 整数 | 否 | 默认 1，范围 1~100000 |
 | `pageSize` | 整数 | 否 | 默认 10，范围 1~100 |
-| `keyword` | string | 否 | 可选 1~100 字，按普通文本做包含匹配，% 和 _ 不作为通配符 |
+| `keyword` | string | 否 | 可选，去除首尾空白后须为 1~100 字，按普通文本做包含匹配，% 和 _ 不作为通配符 |
 | `status` | 整数 | 否 | 0 隐藏、1 展示 |
 
 请求参数样例：`/api/v1/admin/categories?page=1&pageSize=10`
@@ -2749,8 +2743,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `description` | string | 是 | 分类说明，可为 null |
 | `sortOrder` | 整数 | 是 | 32 位整数，越小越靠前 |
 | `status` | 整数 | 是 | 0 隐藏、1 展示 |
-| `createTime` | string | 是 | 创建 UTC 时间 |
-| `updateTime` | string | 是 | 修改 UTC 时间 |
+| `createTime` | string | 是 | 创建时间（`yyyy-MM-dd HH:mm`） |
+| `updateTime` | string | 是 | 修改时间（`yyyy-MM-dd HH:mm`） |
 
 响应数据样例：
 
@@ -2758,14 +2752,15 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 {
   "code": "OK", "msg": "成功",
   "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"categoryId":"1",
-    "categoryName":"技术","slug":"tech","description":null,"sortOrder":0,"status":1}]},
+    "categoryName":"技术","slug":"tech","description":null,"sortOrder":0,"status":1,
+    "createTime":"2026-10-29 10:00","updateTime":"2026-10-29 10:00"}]},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- sortOrder ASC,categoryId ASC；全局字典，不使用 SELF 本人过滤。
+- 按 sortOrder 升序排列，排序值相同时按 categoryId 升序排列；全局字典，不使用 SELF 本人过滤。
 - keyword 去首尾空白后按 categoryName 字面包含匹配，status 精确匹配；所有条件 AND 组合，总数与列表使用相同条件。
 
 <a id="api-49"></a>
@@ -2774,7 +2769,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/categories/{categoryId}`
+> 请求路径：`/api/v1/admin/categories/detail/{categoryId}`
 >
 > 请求方式：`GET`
 >
@@ -2792,7 +2787,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `categoryId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
 
-请求参数样例：`/api/v1/admin/categories/1`
+请求参数样例：`/api/v1/admin/categories/detail/1`
 
 #### 响应数据
 
@@ -2806,14 +2801,14 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 {
   "code": "OK", "msg": "成功",
   "data": {"categoryId":"1","categoryName":"技术","slug":"tech","description":null,"sortOrder":0,
-    "status":1,"createTime":"2026-10-29T02:00:00.000Z","updateTime":"2026-10-29T02:00:00.000Z"},
+    "status":1,"createTime":"2026-10-29 10:00","updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- 隐藏分类也能查看，status 为 0 隐藏、1 展示。ID 保留十进制字符串，时间使用 UTC 毫秒格式。
+- 隐藏分类也能查看，status 为 0 隐藏、1 展示。ID 保留十进制字符串，时间使用 `yyyy-MM-dd HH:mm` 格式。
 - 详情查询不修改资源或文章关联，批量操作遵循[统一约定](#admin-batch)。
 
 - 查看详情只需查询权限，无需编辑或删除权限。
@@ -2834,7 +2829,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/categories`
+> 请求路径：`/api/v1/admin/categories/add`
 >
 > 请求方式：`POST`
 >
@@ -2842,7 +2837,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:category:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -2872,13 +2867,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 响应数据样例：
 
-`Location: /api/v1/admin/categories/1`
-
 ```json
 {
   "code": "OK", "msg": "成功",
   "data": {"categoryId":"1","categoryName":"技术","slug":"tech","description":null,"sortOrder":0,
-    "status":1},
+    "status":1,"createTime":"2026-10-29 10:00","updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
@@ -2893,7 +2886,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/categories/{categoryId}`
+> 请求路径：`/api/v1/admin/categories/update/{categoryId}`
 >
 > 请求方式：`PUT`
 >
@@ -2917,7 +2910,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 请求参数样例：
 
-`/api/v1/admin/categories/1`
+`/api/v1/admin/categories/update/1`
 
 ```json
 {"categoryName":"技术","slug":"tech","description":null,"sortOrder":0}
@@ -2935,7 +2928,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 {
   "code": "OK", "msg": "成功",
   "data": {"categoryId":"1","categoryName":"技术","slug":"tech","description":null,"sortOrder":0,
-    "status":1},
+    "status":1,"createTime":"2026-10-29 10:00","updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
@@ -2969,7 +2962,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `page` | 整数 | 否 | 默认 1，范围 1~100000 |
 | `pageSize` | 整数 | 否 | 默认 10，范围 1~100 |
-| `keyword` | string | 否 | 可选 1~100 字，按普通文本做包含匹配，% 和 _ 不作为通配符 |
+| `keyword` | string | 否 | 可选，去除首尾空白后须为 1~100 字，按普通文本做包含匹配，% 和 _ 不作为通配符 |
 
 请求参数样例：`/api/v1/admin/tags?page=1&pageSize=10`
 
@@ -2984,8 +2977,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `tagId` | string | 是 | 标签 ID |
 | `tagName` | string | 是 | 标签名称 |
 | `slug` | string | 是 | 稳定 URL 标识，区分大小写 |
-| `createTime` | string | 是 | 创建 UTC 时间 |
-| `updateTime` | string | 是 | 修改 UTC 时间 |
+| `createTime` | string | 是 | 创建时间（`yyyy-MM-dd HH:mm`） |
+| `updateTime` | string | 是 | 修改时间（`yyyy-MM-dd HH:mm`） |
 
 响应数据样例：
 
@@ -2993,14 +2986,14 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 {
   "code": "OK", "msg": "成功",
   "data": {"page":1,"pageSize":10,"total":"1","totalPages":"1","records":[{"tagId":"1",
-    "tagName":"Java","slug":"java","createTime":"2026-10-29T02:00:00.000Z","updateTime":"2026-10-29T02:00:00.000Z"}]},
+    "tagName":"Java","slug":"java","createTime":"2026-10-29 10:00","updateTime":"2026-10-29 10:00"}]},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- tagId ASC；全局字典，不使用 SELF 本人过滤。keyword 去首尾空白后按 tagName 字面包含匹配，总数与列表使用相同条件。
+- 按 tagId 升序排列；全局字典，不使用 SELF 本人过滤。keyword 去首尾空白后按 tagName 字面包含匹配，总数与列表使用相同条件。
 - 公开标签列表不要求已关联文章，公开分类列表也不要求已存在文章。
 
 <a id="api-55"></a>
@@ -3009,7 +3002,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/tags/{tagId}`
+> 请求路径：`/api/v1/admin/tags/detail/{tagId}`
 >
 > 请求方式：`GET`
 >
@@ -3027,7 +3020,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | --- | --- | --- | --- |
 | `tagId` | string | 是 | [Path] 十进制正整数 ID 字符串 |
 
-请求参数样例：`/api/v1/admin/tags/1`
+请求参数样例：`/api/v1/admin/tags/detail/1`
 
 #### 响应数据
 
@@ -3040,15 +3033,15 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29T02:00:00.000Z",
-    "updateTime":"2026-10-29T02:00:00.000Z"},
+  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29 10:00",
+    "updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
 
 #### 补充说明
 
-- 标签没有展示状态、描述或排序字段。ID 保留十进制字符串，时间使用 UTC 毫秒格式。
+- 标签没有展示状态、描述或排序字段。ID 保留十进制字符串，时间使用 `yyyy-MM-dd HH:mm` 格式。
 - 详情查询不修改资源或文章关联，批量操作遵循[统一约定](#admin-batch)。
 
 - 查看详情只需查询权限，无需编辑或删除权限。
@@ -3068,7 +3061,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/tags`
+> 请求路径：`/api/v1/admin/tags/add`
 >
 > 请求方式：`POST`
 >
@@ -3076,7 +3069,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:tag:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -3103,13 +3096,11 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 响应数据样例：
 
-`Location: /api/v1/admin/tags/1`
-
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29T02:00:00.000Z",
-    "updateTime":"2026-10-29T02:00:00.000Z"},
+  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29 10:00",
+    "updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
@@ -3124,7 +3115,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 #### 基本信息
 
-> 请求路径：`/api/v1/admin/tags/{tagId}`
+> 请求路径：`/api/v1/admin/tags/update/{tagId}`
 >
 > 请求方式：`PUT`
 >
@@ -3146,7 +3137,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 请求参数样例：
 
-`/api/v1/admin/tags/1`
+`/api/v1/admin/tags/update/1`
 
 ```json
 {"tagName":"Java","slug":"java"}
@@ -3163,8 +3154,8 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 ```json
 {
   "code": "OK", "msg": "成功",
-  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29T02:00:00.000Z",
-    "updateTime":"2026-10-29T02:00:00.000Z"},
+  "data": {"tagId":"1","tagName":"Java","slug":"java","createTime":"2026-10-29 10:00",
+    "updateTime":"2026-10-29 10:00"},
   "errors": []
 }
 ```
@@ -3625,7 +3616,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:message:review`，ALL；手机 Bearer 另需 `blog:message:query` 的 ALL 范围）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -3670,7 +3661,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 - 不要求图形验证码，也无需发送 X-Captcha-Id/X-Captcha-Code；仍须后台登录、`blog:message:review` 的 ALL 范围（手机 Bearer 须同时具备 `blog:message:query` 与 `blog:message:review` 的 ALL 范围）及用户/IP 限流。
 - 作者为当前后台用户，回复目标由路径指定，整组留言的私密设置不变，初始 `status=1`。父链记录不存在返回 `404/NOT_FOUND`，目标或其祖先未通过审核返回 `409/STATE_CONFLICT`；`message.enabled=false` 时返回 `409/STATE_CONFLICT`。
-- 不接受 `isAdminReply` 标志，展示管理员身份时实时核验有效角色。创建成功不设置 `Location`，可凭响应 ID 查询后台留言详情。
+- 不接受 `isAdminReply` 标志，展示管理员身份时实时核验有效角色。创建后可用 `data.messageId` 查询后台留言详情。
 
 <a id="admin-group-11"></a>
 
@@ -3844,7 +3835,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:link:create`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -3889,8 +3880,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 响应数据样例：
 
-`Location: /api/v1/admin/links/1`
-
 ```json
 {
   "code": "OK", "msg": "成功",
@@ -3905,7 +3894,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 后台创建的友链来源为 `ADMIN`。绑定后，目标用户可在博客查询和撤回这条本人申请，并占用一条申请名额。后台绑定不扣减每日提交次数。
 - 目标用户已有申请时返回 `409/STATE_CONFLICT`。
 - 账号 ID 格式无效、账号不存在或已禁用，或传入 `source`、`applicant` 等未声明字段时返回 `400/VALIDATION_ERROR`。名称和 URL 可以重复。
-- 创建后可通过 `Location` 查询完整详情。
+- 创建后可用 `data.linkId` 查询友链详情。
 
 <a id="api-74"></a>
 
@@ -4295,7 +4284,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:file:upload`）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -4319,8 +4308,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.13.1 分页查询文件元数据](#api-80) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/files/42`
 
 ```json
 {
@@ -4410,7 +4397,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:file:upload`），与普通上传共用限流
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -4435,7 +4422,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| `data` | string | 是 | 优先返回 CDN 直链，否则返回本站展示图片绝对地址，与响应头 `Location` 一致 |
+| `data` | string | 是 | 优先返回 CDN 直链，否则返回本站展示图片绝对地址 |
 
 响应数据样例：
 
@@ -4781,7 +4768,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`home:social:create`，ALL）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -4810,8 +4797,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.14.3 查询后台社交链接](#api-92) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/home/social-links/21`
 
 ```json
 {
@@ -5014,7 +4999,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`cv:experience:create`，ALL）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -5048,8 +5033,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.15.1 查询后台简历经历](#api-98) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/cv/experiences/31`
 
 ```json
 {
@@ -5247,7 +5230,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`cv:skill:create`，ALL）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -5276,8 +5259,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.15.6 查询后台简历技能](#api-104) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/cv/skills/41`
 
 ```json
 {
@@ -5487,7 +5468,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 >
 > 访问权限：后台（`blog:music:create`，ALL；引用本站音乐文件时另需 `blog:file:query` 及对应范围）
 >
-> 成功状态：`201 Created`
+> 成功状态：`200 OK`
 
 #### 请求参数
 
@@ -5534,8 +5515,6 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 外层 `Result<T>` 见[通用响应与分页](API.md#pagination)。`data` 字段同 [1.16.1 分页查询后台音乐](#api-121) 的 `data.records[]`。
 
 响应数据样例：
-
-`Location: /api/v1/admin/music/51`
 
 ```json
 {
@@ -6374,7 +6353,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 筛选条件以 AND 组合，且 `begin < end`。按 `operationTime DESC, logId DESC` 排序。
 - `operationType` 返回保存的 ASCII 类型码，并用于精确筛选。共用批量接口的操作在选中一条时记录单条类型，选中多条时记录 `batch-*`。
 - 列表和详情从[操作类型字典](#operation-log-types)获取中文名称，未知类型原样展示。
-- 列表不展开 `operationData`，详情向具有 `sys:log:query` 及 ALL 范围的管理员展示已记录的完整业务字段。
+- 列表不展开 `operationData`，详情向具有 `sys:log:query` 及 ALL 范围的管理员展示已记录的业务字段。操作日志异步保存，接口返回后可能稍有延迟。
 
 <a id="api-152"></a>
 
@@ -6420,7 +6399,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 | `errorMessage` | string | 是 | ≤500，脱敏错误摘要，可为 null |
 | `ipAddress` | string | 是 | 操作IP，可为 null |
 | `operationTime` | string | 是 | 操作时间（UTC 时间） |
-| `operationData` | object | 是 | 按业务方法参数名组织的操作数据，业务字段保留完整原值，不掩码或截断；历史未记录时为 null。密码和登录票据不记录，文件上传仅记录文件名、类型和字节数，不含文件二进制 |
+| `operationData` | object | 是 | 仅记录注解指定的业务字段，按请求体参数名组织，批量操作另含 `ids` 和 `count`；历史未记录时为 null。密码和登录票据不记录，文件上传仅记录文件名、类型和字节数，不含文件二进制 |
 
 响应数据样例：
 
@@ -6511,7 +6490,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 除文件批量删除外，任何一项失败，整批都不生效。
 
-服务端先检查所有目标的权限、数据范围、存在性和业务状态。任一项失败时，数据和成功审计都不保存，只返回一个错误结果。
+服务端先检查所有目标的权限、数据范围、存在性和业务状态。任一项失败时，整批业务数据回滚，只返回一个错误结果。进入写方法后的失败由切面异步记录。
 
 一个目标越出 SELF 范围或不存在均为 404，不披露具体越权目标。
 
@@ -6610,7 +6589,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 ### 1.22.5 批量删除分类
 
-`POST /api/v1/admin/categories/batch-delete`
+`POST /api/v1/admin/categories/BatchDelete`
 
 - 权限：`blog:category:delete`；全局字典
 - 请求体：`ids[]`。
@@ -6624,7 +6603,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 ### 1.22.6 批量删除标签
 
-`POST /api/v1/admin/tags/batch-delete`
+`POST /api/v1/admin/tags/BatchDelete`
 
 - 权限：`blog:tag:delete`；全局字典
 - 请求体：`ids[]`。
@@ -6737,7 +6716,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 已完成的成功项不回滚，单项业务/存储失败后继续检查其余项；身份或权限失效后不再写入，剩余项分别记相应 401/403，仍保留每个请求 ID 的结果。
 - 逐项检查文件权限范围和站内引用。
 - 任何状态的文章、音乐、音频缓存或站内展示内容仍引用时返回 409/RESOURCE_IN_USE，不存在或范围外返回 404。
-- 元数据和审计提交后删除存储对象，清理失败返回 503，可按同一文件 id 重试。
+- 元数据提交后删除存储对象，清理失败返回 503，可按同一文件 id 重试。
 - 重试时发现新引用也返回 409，解除引用后可再次重试。
 - 见[文件一致性约定](API_CONTRACT.md#file-consistency)。
 
@@ -6917,7 +6896,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 请求体：`ids`。
 - 响应：`data` 固定为 `null`。
 
-按[业务规则](API_CONTRACT.md#model-12-14)的显式 ID 清理与审计要求；整批清理本身新增一条审计，与清理操作一起保存，不被本次目标集合删除，也不递归产生清理日志。
+按[业务规则](API_CONTRACT.md#model-12-14)的显式 ID 清理与审计要求；整批清理完成后异步追加一条审计，不被本次目标集合删除，也不递归产生清理日志。
 不存在按条件清空所有日志或公开创建/编辑日志入口。
 
 <a id="api-25"></a>
@@ -7008,7 +6987,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 - 删除后的整批结果必须保留最后有效管理员，否则 `409/LAST_ADMIN`。
 - 应用清理角色关联、OAuth 绑定、点赞、友链申请额度、邮件订阅及用户头像对应的本站文件引用关系（不直接删除文件对象）。
 - 友链保留并清除申请人，浏览记录和操作日志保留并将 userId 置 null。
-- 事务内完成关联清理、用户删除及最后有效管理员校验后，在事务提交前撤销所有目标用户的会话；撤销或成功审计失败则数据库整批回滚，已撤销会话不恢复。
+- 事务内完成关联清理、用户删除及最后有效管理员校验后，在事务提交前撤销所有目标用户的会话；撤销失败则数据库整批回滚，已撤销会话不恢复。
 - 审计记录所选 ID 和数量，不记录密码、Token、OAuth 身份。
 - 删除后重新统计，文章点赞数按剩余点赞明细计算。
 
@@ -7016,7 +6995,7 @@ JSON只接收表中标为JSON的字段，不接受查询参数、额外字段或
 
 ### 1.22.30 批量切换分类状态（支持单个分类）
 
-`PUT /api/v1/admin/categories/batch-status`
+`PUT /api/v1/admin/categories/BatchUpdateStatus`
 
 - 权限：`blog:category:update`；全局字典，SELF 也可操作全部分类
 - 请求体：`ids[]`和 `status`。

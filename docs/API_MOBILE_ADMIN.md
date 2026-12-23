@@ -7,7 +7,7 @@
 - 原生客户端通过 HTTPS 访问手机专用接口和已登记的管理端共享接口，只向预设管理站发送凭据。响应均使用 `Cache-Control: no-store`。
 - 除公开入口外，发送 `Authorization: Bearer <手机会话令牌>`。只接受手机后台签发的令牌，固定有效七天，读取不会续期。服务端每次检查账号启用状态及 `admin:access`。
 - 已登录写请求必须带 `X-Expected-User-Id`，读取时可选，提供即核对。Android 请求待审列表及文章列表、详情时均发送该头。账号和资源 ID 一律保留十进制字符串。
-- 默认成功为 `200/OK`，创建为 `201/OK`。JSON 响应样例只展示 `data`，部分样例只列出主要字段。
+- 普通 JSON 接口成功时统一返回 `200/OK`，新增记录直接从 `data` 读取。JSON 响应样例只展示 `data`，部分样例只列出主要字段。
 
 | HTTP | [错误码](API.md#errors) | 原因 |
 | --- | --- | --- |
@@ -571,13 +571,13 @@ null
 | 回复留言 | `POST /api/v1/admin/messages/{id}/replies` | 查询和审核均须 ALL，保留私密范围与回复超时核对。 |
 | 分页查询文章 | `GET /api/v1/admin/articles` | 正常列表传 trash=0，回收站传 trash=1。可组合提交 keyword、status、visibility、categoryId、tagId、authorId。 |
 | 读取文章详情 | `GET /api/v1/admin/articles/{articleId}` | 保留访问范围。 |
-| 创建草稿 | `POST /api/v1/admin/articles` | 使用后台返回的 Location 和草稿 ID。 |
+| 创建草稿 | `POST /api/v1/admin/articles` | 从 `data.articleId` 读取草稿 ID，用于后续编辑。 |
 | 保存文章 | `PUT /api/v1/admin/articles/{articleId}` | 完整提交正文；线上更新复核发布权。 |
 | 发布或下架文章 | `PUT /api/v1/admin/articles/batch-status` | 提交 `ids` 和 `status`。 |
 | 上传文章图片 | `POST /api/v1/admin/files` | 正文插图通过编辑器上传，封面通过文章设置上传。提交 file 和 ARTICLE_IMAGE 或 ARTICLE_COVER，保留图片校验和共享限流。 |
 | 读取文章附件 | `GET /api/v1/admin/articles/{articleId}/files/{fileId}/content` | 核对文章及文件权限、引用关系，同源读取并禁止重定向。 |
-| 查询分类选项 | `GET /api/v1/admin/categories` | 按分页读取分类。 |
-| 查询标签选项 | `GET /api/v1/admin/tags` | 按分页读取标签。 |
+| 查询分类选项 | `GET /api/v1/admin/categories` | 通过 page、pageSize 分页，可按 keyword 和 status 筛选，从 data.records 读取选项。 |
+| 查询标签选项 | `GET /api/v1/admin/tags` | 通过 page、pageSize 分页，可按 keyword 筛选，从 data.records 读取选项。 |
 
 共享路由核对手机会话固定期限、撤销、账号启用及 `admin:access`，然后执行业务权限和数据范围检查。手机写入必须带 `X-Expected-User-Id`，读取提供时也核对。缺少写入预期账号或预期账号不符时返回 `409/SESSION_ACCOUNT_CHANGED`，无效或被撤销的 Bearer 返回 `401/UNAUTHENTICATED`。同一共享请求携带 `Authorization` 和本站网页登录 Cookie 时返回 `400/VALIDATION_ERROR`。网页继续使用 Cookie 及写入来源校验。共享响应为 `Cache-Control: no-store`。
 
@@ -586,10 +586,10 @@ null
 ### 4.2 其他已开放手机会话的入口
 
 - 本人资料　`PATCH /api/v1/admin/me/profile`
-- 第 6 步分类管理接口（`GET/PUT /api/v1/admin/categories/{categoryId}`、`POST /api/v1/admin/categories`、`PUT /api/v1/admin/categories/batch-status`、`POST /api/v1/admin/categories/batch-delete`、`GET/PUT /api/v1/admin/categories/sort-order`）
+- 第 6 步分类管理接口（`GET /api/v1/admin/categories/detail/{categoryId}`、`PUT /api/v1/admin/categories/update/{categoryId}`、`POST /api/v1/admin/categories/add`、`PUT /api/v1/admin/categories/BatchUpdateStatus`、`POST /api/v1/admin/categories/BatchDelete`、`GET /api/v1/admin/categories/sort-order`、`PUT /api/v1/admin/categories/BatchUpdateSortOrder`）
 - 第 7 步内容管理接口（均以 `/api/v1/admin` 为前缀）：
   - 文章回收站：`POST /articles/batch-recycle`、`POST /articles/batch-restore`、`POST /articles/batch-permanent-delete`
-  - 标签管理：`POST /tags`、`GET/PUT /tags/{tagId}`、`POST /tags/batch-delete`
+  - 标签管理：`POST /tags/add`、`GET /tags/detail/{tagId}`、`PUT /tags/update/{tagId}`、`POST /tags/BatchDelete`
   - 评论与留言：`GET /comments`、`POST /comments/batch-delete`、`GET /messages`、`POST /messages/batch-delete`。两个列表仅在筛选根节点时传 `parentId=0`，其余情况省略该参数。
   - 友链管理：`GET/POST /links`、`GET/PUT /links/{linkId}`、`PUT /links/batch-status`、`POST /links/batch-delete`、`GET/PUT /links/sort-order`
   - 文件管理：`GET /files`、`GET /files/{fileId}`、`POST /files/display-images`、`GET /files/{fileId}/content`、`POST /files/batch-delete`
@@ -614,7 +614,7 @@ null
 
 ### 4.3 系统管理与本人设置
 
-以下路径均从 `/api/v1/admin` 起算。手机沿用共享 Bearer、预期账号、业务权限规则。创建返回 201，批量操作遵循[统一约定](API_ADMIN.md#admin-batch)。普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。
+以下路径均从 `/api/v1/admin` 起算。手机沿用共享 Bearer、预期账号、业务权限规则。批量操作遵循[统一约定](API_ADMIN.md#admin-batch)。普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。
 
 | 页面 | 本步共享入口 |
 | --- | --- |
